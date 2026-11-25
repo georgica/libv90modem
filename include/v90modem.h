@@ -203,6 +203,13 @@ typedef enum {
  * V90M_END_CLEARDOWN_FAR once its carrier goes (2 s at most); ours is
  * v90m_ec_release, v90m_ec_tx_busy 0 (at most 1 s), then v90m_cleardown. */
 #define V90M_MOD_HST      0x0400u
+/* V.23: 1200/75 bps asymmetric FSK (ITU-T V.23). The answering modem
+ * transmits at 1200 bit/s on the forward channel (1300/2100 Hz mark/space)
+ * and receives at 75 bit/s on the backward channel (390/450 Hz mark/space);
+ * the calling modem is the reverse. tx_bps and rx_bps reflect these rates.
+ * Start-stop framed as V.21; no error control. Either role; not in the
+ * defaults. */
+#define V90M_MOD_V23      0x0800u
 /* Bits 0-15 of .modulations are modulations (V90M_MOD_*); bits 16 and up
  * are options (V90M_OPT_*), never modulations. */
 /* Not a modulation (added in 0.6.2): an option bit in .modulations, off by
@@ -260,8 +267,10 @@ typedef enum {
     V90M_CONN_BELL212A,         /* V.22 at 1200 bit/s begun on the 2225 Hz Bell answer tone */
     V90M_CONN_X2,               /* (appended) x2: PCM downstream, V.34 upstream */
     V90M_CONN_K56FLEX,          /* (appended) K56flex: PCM downstream, V.34 upstream */
-    V90M_CONN_HST               /* (appended) HST: tx_bps the channel we send on, rx_bps the
+    V90M_CONN_HST,              /* (appended) HST: tx_bps the channel we send on, rx_bps the
                                    one we receive (they swap at a channel reversal) */
+    V90M_CONN_V23               /* (appended) V.23: 1200 bit/s tx (answering) or rx (calling),
+                                   75 bit/s the other way */
 } v90m_conn;
 
 typedef int  (*v90m_getbit_fn)(void *user);             /* next bit to send, 0 or 1 */
@@ -286,7 +295,7 @@ typedef void (*v90m_event_fn)(void *user, v90m_event ev);
 
 typedef struct {
     v90m_role      role;
-    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex and HST. Either role:
+    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex, HST and V.23. Either role:
                                        at least one (0 gives V90M_EINVAL), and V.92 only with
                                        V.90 (else V90M_ENOTSUP) */
     int            alaw;            /* the codec's law: 0 mu-law, 1 A-law */

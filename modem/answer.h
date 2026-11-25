@@ -109,6 +109,8 @@ typedef enum {
     ANS_HST,             /* HST: from the detection on (u.hst), data mode included */
     ANS_QC,              /* V.92 short Phase 1 after the caller's QC1a (u.qc): QCA1d, QTS,
                             ANSpcm, TONEq (modem/qcd); then ANS_P2, or ANSam and ANS_V8 again */
+    ANS_V23,             /* V.23: 1200 bit/s forward channel (1300/2100 Hz) transmit,
+                            75 bit/s backward channel (390/450 Hz) receive */
     ANS_NPHASES          /* the number of phases (not a phase): a new one goes above */
 } ans_phase;
 
@@ -166,6 +168,7 @@ typedef enum {
 #define ANS_MOD_X2     10    /* x2: PCM downstream, V.34 upstream */
 #define ANS_MOD_K56    11    /* K56flex: PCM downstream, V.34 upstream */
 #define ANS_MOD_HST    12    /* HST: a fast forward channel, a 450 / 300 bit/s back channel */
+#define ANS_MOD_V23    13    /* V.23: 1200 bit/s forward (tx), 75 bit/s backward (rx) */
 
 /* why a call ended (answer_t.end, answer_end): set where it fails */
 enum {
