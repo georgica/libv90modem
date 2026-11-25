@@ -159,10 +159,17 @@ head -c $((130 * 16000)) /dev/zero | tr '\000' '\377' > long.raw      # 130 s of
 if grep -q '^  second 12[2-9]: ' long.txt && ! grep -Eq '^  second ([0-9]|[1-9][0-9]|1[01][0-9]|120): ' long.txt; then
     echo "  130 s: the differing samples counted in seconds $(sed -n 's/^  second \([0-9]*\):.*/\1/p' long.txt | sed -n '1p;$p' | paste -sd- -)"
 else bad "130 s: second counts not the recording's own"; sed -n '/^  second/p' long.txt | head -3; fi
-head -c $(((24 << 20) + 8 + 160)) /dev/zero | tr '\000' '\377' > huge.raw   # one block past what the tool reads
+# recordings up to 3 hours (of linear receive: 259200008 octets) are read
+# whole, past 24 MiB too; one longer is said, not cut silently
+head -c $(((24 << 20) + 8 + 160)) /dev/zero | tr '\000' '\377' > huge.raw   # past the 24 MiB the tool once read
 "$R" -s $((((24 << 20) + 8) / 160 * 80 - 800)) huge.raw > huge.txt 2> huge.err || bad "-s on a recording past 24 MiB"
-if grep -q 'longer than the [0-9]* octets read' huge.err; then echo "  a recording past 24 MiB: said"
-else bad "a recording past 24 MiB: nothing said"; fi
+n=$((((24 << 20) + 8 + 160) / 160 * 80))
+if ! grep -q 'longer than' huge.err && grep -q "^recording: companded receive, $n samples\$" huge.txt; then echo "  a recording past 24 MiB: read whole ($n samples)"
+else bad "a recording past 24 MiB: not read whole"; cat huge.err; fi
+head -c 259200168 /dev/zero | tr '\000' '\377' > huge.raw             # 160 octets past 3 hours of linear receive
+"$R" -s $((259200008 / 160 * 80 - 800)) huge.raw > huge.txt 2> huge.err || bad "-s on a recording past 3 hours"
+if grep -q 'longer than the 259200008 octets read' huge.err; then echo "  a recording past 3 hours: said"
+else bad "a recording past 3 hours: nothing said"; cat huge.err; fi
 rm -f long.raw huge.raw
 "$R" -W v21a.raw > l.out 2> l.err; rc=$?
 if [ $rc -ne 2 ] || ! grep -q '^-W: the recording.s receive is not linear' l.err; then bad "-W on a companded recording: exit $rc, want 2 and its message"; else echo "  -W: a companded recording is refused"; fi

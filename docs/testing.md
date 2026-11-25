@@ -488,12 +488,13 @@ recorded call into the answering modem and reports what it made of it,
 phase by phase:
 
 ```
-v90m-replay [-a] [-9] [-Q] [-x] [-k] [-B] [-H] [-W] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
+v90m-replay [-a] [-V] [-9] [-Q] [-x] [-k] [-B] [-H] [-W] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
 ```
 
 | | |
 |---|---|
 | `-a` | A-law line (mu-law otherwise) |
+| `-V` | V.90 not offered (V.34 and below) |
 | `-9` | V.92 offered (PCM upstream up to 48000 bit/s unless `-u`) |
 | `-Q` | with `-9`: a caller's V.92 QC1a not taken (`V90M_OPT_NO_QC`), V.8 as 0.7.3 answered; the replay proof's and the fixtures' V.92 runs use it (a U.S. Robotics 5686 sends a QC1a) |
 | `-x` | x2 offered (`V90M_MOD_X2`) |

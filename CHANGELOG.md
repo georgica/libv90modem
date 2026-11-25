@@ -678,6 +678,10 @@ in x2r3 the LAPM error count at the 22 s status line, 4 for 9); their
 decided bits and exit codes are unchanged. Every other run is identical.
 
 Added (tools):
+- `v90m-replay -V` (V.90 not offered) and recordings up to 3 hours (a
+  linear one: 259 MB, read into memory of its own size; the buffer was a
+  static 24 MiB), Will Sowerbutts, from his voip-fixes; here the buffer is
+  malloc'd, not his 256 MiB static.
 - `v90m-replay -W` (Will Sowerbutts, from his voip-fixes; his `-L`, which
   here is K56flex's A-law): a host that is linear both ways
   (`v90m_process_linear`, as audiosocket-modem behind Asterisk's
@@ -947,6 +951,9 @@ Changed, behaviour:
   where 0.7.4 waited longer for a caller that never answered (open-loop
   replays), and one now retrains where a bad B1 in a renegotiation ended
   it. The guard tone watch changed none of the 106.
+
+Added (tools):
+- `v90m-replay -V` (V.90 not offered); recordings up to 3 hours.
 
 ## 0.7.4 (2026-11-27)
 
