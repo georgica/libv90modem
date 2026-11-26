@@ -16,9 +16,10 @@ rule): `v90m_cfg` gains `k56_shift` after `send_ci` (a hole on 64-bit hosts:
 80 octets there unchanged; 32-bit ARM 56 -> 60; `user` moves);
 `v90m_k56` appends four fields (20 -> 36);
 `v90m_diag` appends `sd_phase48` (16 -> 20). `v90m_mem_size()` is
-106368 on x86-64 (0.7.7: 106320; 32 octets for the V.34 data receiver's
+106400 on x86-64 (0.7.7: 106320; 32 octets for the V.34 data receiver's
 timing and carrier state, PR #22, Will Sowerbutts, and 16 for line E's slip
-handling); the 32-bit ARM figure is to be measured (F15 pins it);
+handling, and 32 for the far-echo search of Phase 3, Will Sowerbutts); the
+32-bit ARM figure is to be measured (F15 pins it);
 `V90M_MEM_SIZE` 110592. The V.42 endpoint's state grows for HST through
 the XID: `v90m_ec_mem_size()` is 50536 on x86-64 (0.7.6: 50448) and 50288
 on 32-bit ARM (50200), within `V90M_EC_MEM_SIZE` (51200); a host that
@@ -503,6 +504,17 @@ Fixed, answering K56flex:
   retrain's; 80 played again or 40 dropped 300 ms into a retrain's
   L1 / L2), each ending in K56flex at 3200 baud and 56000 down, no bad bit.
   Simulation and own answerer only.
+
+Changed (V.34, both roles; Will Sowerbutts, from his voip-fixes):
+- When the round trip is past 160 ms (a packet network), the far echo is
+  searched for in Phase 3, the start-up's and every retrain's, rather than
+  taken to be at the round trip Phase 2 measured: a jitter buffer may have
+  moved it since. TRN is longer for the search, by 0.2 to 0.5 s (1.7 s at
+  most). A calling modem without a far echo no longer loses downstream at a
+  long round trip (docs/limits.md: 28800 at 300 ms and 12000 at 400 ms
+  before; now 31200 at both). `v90m_mem_size()` grows by 32 octets. The
+  answering modem's echo cancellers can be read by the library's own tests
+  (`answer_v34_echo`, internal; not in the public API).
 
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets

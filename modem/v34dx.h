@@ -177,6 +177,11 @@ typedef struct {
     int32_t     far_rtd;            /* the far echo's lag past the near one, samples: cfg.rtd,
                                        less our own path's delay when cfg.rtd_has_io (from
                                        Phase 3's TRN on). cfg.rtd stays whole: the time limits */
+    int         far_back;           /* the far canceller's window starts this many samples
+                                       before the near one's (during the far search: the near
+                                       delay, kept while the search uses ecd.delay) */
+    int         far_search;         /* Phase 2's round trip is past the near search's reach:
+                                       Phase 3 also searches for the far echo near it */
     /* ---- receive ---- */
     sdet_t      sdet;
     v34up_t     up;                 /* the receiver; up.rx_ready: data */
@@ -255,5 +260,17 @@ static inline int v34_tx_ceiling(int max_tx_rate, int projected)
     if (p == 0 || (max_tx_rate > 0 && max_tx_rate < p)) return max_tx_rate;
     return p;
 }
+
+/* The echo cancellers now (internal: the library's own tests; not in the
+ * public API). Delays are where a canceller's EC_NTAP window starts, samples
+ * after we sent; a peak is ec_peak() within it. */
+typedef struct {
+    int in_db10, res_db10;      /* received power into them, and left after them:
+                                   0.1 dB below 32767 squared */
+    int near_delay, near_peak, near_loss_db10;  /* loss: of the echo path as modelled,
+                                                   0.1 dB; -1 while the model is empty */
+    int far_delay, far_peak, far_loss_db10;     /* all -1 when there is no far canceller */
+} v34dx_echo_t;
+void    v34dx_echo(const v34dx_t *p, v34dx_echo_t *e);
 
 #endif
