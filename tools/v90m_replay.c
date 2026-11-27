@@ -2,7 +2,7 @@
  * it made of it, phase by phase. The tool to run on a recording that comes
  * with a bug report (README: "Reporting a bug").
  *
- *   v90m-replay [-a] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
+ *   v90m-replay [-a] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-W] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
  *
  *   -a          A-law line (mu-law otherwise)
  *   -9          V.92 offered (PCM upstream up to 48000 bit/s unless -u)
@@ -79,6 +79,10 @@
  *   -r RMS      transmit level as the rms itself, 1..16384: the level a
  *               recording's sidecar gives (nsdiald's tx_level_rms), which no
  *               -l may reach exactly. Of -l and -r the last one given holds
+ *   -W          the host was linear both ways (v90m_process_linear, as
+ *               audiosocket-modem is behind Asterisk's AudioSocket), the line
+ *               G.711 beyond it: a linear receive recording only; its sent
+ *               codewords are what reached the line
  *   -e SAMPLES  the echo delay, as the recording modem was told (default: measured)
  *   -P CODE     INFO0d maximum power code, 1..31 (default 23)
  *   -s SAMPLE   start the modem at this sample of the recording (0-based),
@@ -354,7 +358,7 @@ static void hst_report(const v90m_state *st)
     if (H.det) printf("HST: reversals %u; the end %d\n", H.reversals, (int)st->end);
 }
 
-static int opt_k56_real, opt_k56_alaw;
+static int opt_k56_real, opt_k56_alaw, opt_linhost;
 static int opt_alaw, opt_v92, opt_noqc, opt_x2, opt_x2a, opt_k56, opt_k56_v2, opt_k56_v1, opt_bell, opt_hst, opt_hund = -1200, opt_up, opt_down = 56000, opt_echo = -1, opt_code;
 /* -X with -F: the hst-xid report, gathered as the call goes (u.hst holds
  * the mailbox from the V.22bis connection on, the engine from the commit).
@@ -471,7 +475,8 @@ static void configure(v90m_cfg *c, int lin)
     c->max_down_bps = opt_down;
     c->max_up_bps = opt_up ? opt_up : opt_v92 ? 48000 : 33600;
     c->alaw = opt_alaw;
-    c->codec_linear_rx = lin;
+    c->codec_linear_rx = lin && !opt_linhost;
+    if (opt_linhost) c->alaw = 0;
     c->echo_delay = opt_echo;
     c->max_tx_code = opt_code;
     c->getbit = get;
@@ -504,6 +509,7 @@ int main(int argc, char **argv)
         else if (!strcmp(o, "-B")) opt_bell = 1;
         else if (!strcmp(o, "-H")) opt_hst = 1;
         else if (!strcmp(o, "-X")) opt_xid = 1;
+        else if (!strcmp(o, "-W")) opt_linhost = 1;
         else if (!strcmp(o, "-M")) opt_mark = 1;
         else if (!strcmp(o, "-F")) opt_frames = 1;
         else if (arg + 1 < argc && !strcmp(o, "-b")) bits_path = argv[++arg];
@@ -519,16 +525,18 @@ int main(int argc, char **argv)
         else break;
     }
     if (bad || arg >= argc || (len = rec_read("v90m-replay", argv[arg], file, sizeof file)) < 0) {
-        fprintf(stderr, "usage: v90m-replay [-a] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
+        fprintf(stderr, "usage: v90m-replay [-a] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-W] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
                         "  -l: a number with up to two decimals, e.g. -14.4; -r: the transmit rms, 1..16384;\n"
                         "  -s: a sample index, 0 or more; -B: Bell 103 and 212A offered too;\n"
                         "  -K: K56flex as 0.7.1 offered it (version 2 alone); -1: K56flex version 1 accepted;\n"
                         "  -R: K56flex's real-server training profile; -L: K56flex on an A-law line;\n"
                         "  -H: HST offered, the V.42 endpoint linked (MNP on); -X: with -H, HST through the V.42 XID too;\n"
+                        "  -W: the host linear both ways (v90m_process_linear), a linear recording only;\n"
                         "  -M: mark only in data mode; -F: print the caller's V.42 frames\n");
         return 2;
     }
     rec_open(&r, file, len);
+    if (opt_linhost && !r.lin) { fprintf(stderr, "-W: the recording's receive is not linear\n"); return 2; }
     printf("recording: %s receive, %ld samples\n", r.lin ? "16-bit linear" : "companded", r.n);
     trace_bits_path = bits_path;
     if (getenv("RXBITS")) rxbits = fopen(getenv("RXBITS"), "w");
@@ -579,7 +587,8 @@ int main(int argc, char **argv)
         rec_tx_on = (a->phase == ANS_V34 && a->connected)
                     || (a->phase == ANS_X2 && (a->u.x2.state == X2D_START || a->u.x2.state == X2D_DATA || a->u.x2.state == X2D_RENEG));
         if (rec_tx92 && (a->phase == ANS_V92 || a->phase == ANS_P3X)) { a->u.v92.cfg.getbit = rp_ones; a->u.v92.cfg.putbit = rp_drop; }
-        if (r.lin) { int16_t x = rec_heard_lin(&r, i); v90m_process_lin_rx(m, &x, &tx, 1); }
+        if (opt_linhost) { int16_t x = rec_heard_lin(&r, i), y; v90m_process_linear(m, &x, &y, 1); tx = v90m_g711_encode(0, y); }
+        else if (r.lin) { int16_t x = rec_heard_lin(&r, i); v90m_process_lin_rx(m, &x, &tx, 1); }
         else { uint8_t x = rec_heard_octet(&r, i); v90m_process_g711(m, &x, &tx, 1); }
         if (tx != want) { if (first < 0) first = i; diff++; dsec[i / 8000]++; }
         if (txbits && a->phase == ANS_X2) x2_down(&a->u.x2.tx, txown ? tx : want);

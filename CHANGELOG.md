@@ -678,6 +678,14 @@ in x2r3 the LAPM error count at the 22 s status line, 4 for 9); their
 decided bits and exit codes are unchanged. Every other run is identical.
 
 Added (tools):
+- `v90m-replay -W` (Will Sowerbutts, from his voip-fixes; his `-L`, which
+  here is K56flex's A-law): a host that is linear both ways
+  (`v90m_process_linear`, as audiosocket-modem behind Asterisk's
+  AudioSocket), for a linear receive recording; its sent
+  codewords are what reached the line. Without it the replay ran the modem
+  as a codec host (`v90m_process_lin_rx`), and a recording of a Courier's
+  call through a Grandstream HT802V2 retrained at 19.7 s where the call had
+  not.
 - `make cost-check`: every cost target counted on ARMv5 under qemu and
   compared with `test/golden/costs.txt`; a count more than 1 % over fails.
   No 0.7.x release ran the costs, and the V.42 regression below shipped

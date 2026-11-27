@@ -164,6 +164,8 @@ head -c $(((24 << 20) + 8 + 160)) /dev/zero | tr '\000' '\377' > huge.raw   # on
 if grep -q 'longer than the [0-9]* octets read' huge.err; then echo "  a recording past 24 MiB: said"
 else bad "a recording past 24 MiB: nothing said"; fi
 rm -f long.raw huge.raw
+"$R" -W v21a.raw > l.out 2> l.err; rc=$?
+if [ $rc -ne 2 ] || ! grep -q '^-W: the recording.s receive is not linear' l.err; then bad "-W on a companded recording: exit $rc, want 2 and its message"; else echo "  -W: a companded recording is refused"; fi
 "$R" -Z v21a.raw > l.out 2> l.err; rc=$?
 if [ $rc -ne 2 ] || ! grep -q -- '-B\] \[-H\] \[-M\] \[-F\]' l.err; then bad "the usage message does not list -B, -H, -M, -F"; fi
 
