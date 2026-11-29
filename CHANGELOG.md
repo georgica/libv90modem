@@ -36,8 +36,15 @@ Fixed:
   the caller (V.90 9.6.1.1.1: MP until CP). Behind a 300 ms round trip it
   then took the caller's S, its answer to our Rd, for a second
   renegotiation; with the caller gone and noise or a reorder tone on the
-  line it renegotiated every 1.1 s and never ended the call (it now retrains
-  at 9.6.1's time limit).
+  line it renegotiated every 1.1 s and never ended the call.
+- Answering V.90: a caller that hangs up in data mode and leaves noise or a
+  tone on the line (a reorder tone) ends the call, `V90M_END_LOST`, about
+  7.1 s after it went. The receiver's error starts our renegotiation, and
+  when no S has answered its Rd by V.90 9.6.1's limit the caller is taken
+  as gone (`P34_ERR_CARRIER`, `v90m_data_end`: `signal` in `reneg_mp`) in
+  place of 9.6.1's retrain, which nothing would answer (docs/answering.md,
+  "When the caller hangs up"). A caller that answers with S and then stalls
+  is still retrained.
 
 ## 0.7.5 (2026-11-28)
 

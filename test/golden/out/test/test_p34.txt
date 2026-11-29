@@ -55,4 +55,20 @@
     back in data mode 382 ms after the request; up after: 88656 bits, 0 bad
   we renegotiate, 300 ms round trip: state 11 err 0, data at 4.04 s, down 50666 bit/s (265278 bits, 0 bad), up 31200 bit/s (170508 bits, 4848 bad), up SNR 45.1 dB
     back in data mode 906 ms after the request; the caller's own renegotiations seen 0
-p34: 409 checks, 0 failures
+  the caller gone, noise RMS 600: state 17 err 11, data at 2.95 s, down 50666 bit/s (103246 bits, 0 bad), up 31200 bit/s (252954 bits, 110748 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 59
+    call ended 7.11 s after the caller went, rate lowered 1 time(s)
+  the caller gone, noise RMS 2000: state 17 err 11, data at 2.95 s, down 50666 bit/s (103170 bits, 0 bad), up 31200 bit/s (252954 bits, 110977 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
+    call ended 7.11 s after the caller went, rate lowered 1 time(s)
+  the caller gone, noise RMS 8000: state 17 err 11, data at 2.95 s, down 50666 bit/s (102676 bits, 0 bad), up 31200 bit/s (252642 bits, 110084 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 57
+    call ended 7.10 s after the caller went, rate lowered 1 time(s)
+  the caller gone, a reorder tone: state 17 err 11, data at 2.95 s, down 50666 bit/s (103170 bits, 0 bad), up 31200 bit/s (252954 bits, 110281 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
+    call ended 7.11 s after the caller went, rate lowered 1 time(s)
+p34: 429 checks, 0 failures

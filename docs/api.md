@@ -493,7 +493,7 @@ if (x.check != V90M_STOP_NONE)
 | | |
 |---|---|
 | `V90M_STOP_NONE` (0, `none`) | no report |
-| `V90M_STOP_SIGNAL` (`signal`) | our receiver's signal watch: the far signal 12 dB or more under its nominal for half a second (`P34_ERR_CARRIER`, `DX_ERR_CARRIER`: `V90M_END_LOST`) |
+| `V90M_STOP_SIGNAL` (`signal`) | our receiver's signal watch: the far signal 12 dB or more under its nominal for half a second (`P34_ERR_CARRIER`, `DX_ERR_CARRIER`: `V90M_END_LOST`). Answering V.90, from 0.8.0, also a renegotiation of ours whose Rd no S answered in V.90 9.6.1's time (`P34_ERR_CARRIER` in `V90M_STAGE_RENEG_MP`, `level_db10` not low): the caller has gone and the line brings noise or a tone in its place (docs/answering.md, "When the caller hangs up") |
 | `V90M_STOP_B1` (`b1`) | the far end's B1 more than one bit in eight wrong, in a start-up's Phase 4. In a renegotiation that is a retrain of ours from 0.7.5 on (0.7.4 ended the call there, as lost) |
 | `V90M_STOP_RATE` (`rate`) | no data signalling rate in common, or one that cannot be set up |
 | `V90M_STOP_CLEARDOWN_FAR` (`cleardown_far`) | the far modem cleared down (a renegotiation's MP exchange whose MP carries no rate) |

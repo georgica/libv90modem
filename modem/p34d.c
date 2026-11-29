@@ -541,7 +541,13 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             (void)v90tx_select(&p->tx, V90TX_MP_ACK);
             enter(p, P34_MP_ACK);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
-            retrain(p, 1);                                              /* 9.6.1 */
+            /* 9.6.1 asks for a retrain. But a caller that never answered
+             * our Rd with S (the receiver is still on its data) has gone:
+             * what the line brings is noise or a tone after its hang-up,
+             * and nothing would answer a retrain either. That is a lost
+             * call, as the calling side's renegotiation that runs out */
+            if (p->rxmode == RX_DATA) fail(p, P34_ERR_CARRIER);
+            else retrain(p, 1);
         }
         break;
 

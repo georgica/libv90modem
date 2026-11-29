@@ -713,7 +713,10 @@ typedef enum {
     V90M_STOP_NONE = 0,         /* no report (above) */
     V90M_STOP_SIGNAL,           /* our receiver's signal watch: the far signal out of its
                                    equaliser 12 dB or more under its nominal for half a
-                                   second (P34_ERR_CARRIER, DX_ERR_CARRIER) */
+                                   second (P34_ERR_CARRIER, DX_ERR_CARRIER); answering V.90
+                                   from 0.8.0 also: our renegotiation's Rd answered by no S
+                                   (stage V90M_STAGE_RENEG_MP: the caller gone, noise or a
+                                   tone in its place) */
     V90M_STOP_B1,               /* the far end's B1 more than one bit in eight wrong, in a
                                    start-up's Phase 4 (in a renegotiation that is a retrain
                                    from 0.7.5 on) */

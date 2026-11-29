@@ -453,6 +453,21 @@ exactly as in 0.7.3.
   `v90m_process_*`.
 - **Carrier.** V.92 has no carrier detector of its own in data mode; a
   carrier watch ends the call when the caller is gone.
+- **When the caller hangs up** in V.90 data mode, the line brings silence,
+  or noise or a tone (a reorder tone, a trunk's noise). Silence: our
+  receiver's signal watch ends the call in half a second
+  (`V90M_END_LOST`). Noise or a tone as loud as the caller was: the
+  receiver's error starts a renegotiation of ours within about a second;
+  no S answers its Rd, and when V.90 9.6.1's time for it runs out (6 s)
+  the call ends, `V90M_END_LOST` (`v90m_data_end`: `signal` in
+  `reneg_mp`), about 7.1 s after the caller went (simulation: noise of
+  RMS 700 to 20000, a reorder tone; under 700 the signal watch ends it
+  first). 9.6.1 asks for a retrain there; a caller that never answered our
+  Rd is not there to answer one, as the calling side's renegotiation that
+  runs out. A caller that answers with S and then stalls is retrained, as
+  9.6.1 says. An upstream already at 4800 bit/s has no lower rate to
+  renegotiate: it retrains, and that retrain's Phase 2 ends the call
+  (`V90M_END_RETRAIN_FAILED`). Before 0.8.0 such a call stayed up.
 
 ## Configuration that matters here
 
