@@ -213,7 +213,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 35
+#define NCASES 36
 
 int main(int argc, char **argv)
 {
@@ -508,6 +508,24 @@ int main(int argc, char **argv)
         CHECK(o.d_end_at >= lim && o.d_end_at < lim + 8 * 20);
     }
     s.a_mute_ms = 0; s.seconds = 9;
+
+    /* 20. the caller renegotiates just as the upstream gets worse: our MP's
+     * upstream ceiling is what the renegotiation's own signals show, not
+     * TRN2d's (a caller whose B1 came at a rate nothing could decode any
+     * more lost the call, V.34 the same, 2026-11-28) */
+    s.a_reneg_ms = 1000; s.snr2_ms = 1000; s.snr2_db = 28; s.seconds = 6;
+    if (T_CASE(only, 36)) {
+        run(&s, &o); report("caller renegotiates as the line drops to 28 dB", &s, &o);
+        printf("    back in data mode %.0f ms after the request; up after: %ld bits, %ld bad\n",
+               (o.d_data2_at - o.ev_at) / 8.0, o.up_bits2, o.up_bad2);
+        CHECK_EQ_I(o.req_rc, 0);
+        CHECK_EQ_I(o.state, P34_DATA); CHECK_EQ_I(o.error, 0);
+        CHECK_EQ_I(o.a->renegs, 1); CHECK_EQ_I(o.d->rate_drops, 0);
+        CHECK(o.up_rate <= 21600 && o.up_rate >= 14400); CHECK_EQ_I(o.up_rate, o.a->up_rate);
+        CHECK(o.up_bits2 > 40000); CHECK(o.up_bad2 * 1000 <= o.up_bits2);
+        CHECK_EQ_I(o.down_bad, 0);
+    }
+    s.a_reneg_ms = 0; s.snr2_ms = 0; s.seconds = 6;
 
     T_REPORT("p34");
 }

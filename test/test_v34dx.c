@@ -400,6 +400,41 @@ int main(void)
         CHECK(P.ua.sink.errs * 100000 <= P.ua.sink.n); CHECK_EQ_I(P.uc.sink.errs, 0);
         printf("  noise rises to -27 dB in data mode: %d renegotiation(s) of our own;", P.a.rate_drops); report("");
     }
+    /* ---- the far modem renegotiates (to lower our transmit, as an Agere
+     * caller behind a FRITZ!Box did, 2026-11-28) just as our receiver's line
+     * gets worse: our MP's receive ceiling is what the renegotiation's own
+     * training shows, not what Phase 4 found (the caller sent B1 at our old
+     * 31200, which nothing could decode at 28 dB, and we hung up) ---- */
+    {
+        mkcfg(&a, &c, 4, 1, 0, &CLEAN);
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(8000);
+        CHECK_EQ_I(P.a.rx_rate, 31200); CHECK_EQ_I(P.a.tx_rate, 31200);
+        CHECK_EQ_I(v34dx_renegotiate(&P.c, 26400), 0);
+        P.line.c.noise_a = 1500.0 / pow(10, 28 / 20.0);
+        CHECK_EQ_I(pair_to_data(4000), 1);
+        CHECK_EQ_I(P.a.n_reneg, 1); CHECK_EQ_I(P.c.n_reneg, 1); CHECK_EQ_I(P.a.rate_drops, 0);
+        CHECK_EQ_I(P.a.tx_rate, 26400);
+        CHECK(P.a.rx_rate <= 21600 && P.a.rx_rate >= 14400); CHECK_EQ_I(P.c.tx_rate, P.a.rx_rate);
+        sinks_reset(); pair_run(8000L * 3);
+        CHECK_EQ_I(P.a.state, DX_DATA);
+        CHECK(P.ua.sink.n > 2 * P.a.rx_rate); CHECK(P.ua.sink.errs * 100000 <= P.ua.sink.n);
+        CHECK_EQ_I(P.uc.sink.errs, 0);
+        report("caller's renegotiation, line at 28 dB");
+        /* the line gets worse once the MPs are agreed: B1 comes at a rate
+         * that can no longer be received. That is a retrain, ours (our
+         * receiver's errors), not the end of the call */
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(8000);
+        CHECK_EQ_I(v34dx_renegotiate(&P.c, 26400), 0);
+        while (P.n < 8000L * 30 && !(P.a.state == DX_P4_E && P.a.in_reneg)) pair_run(8);
+        CHECK_EQ_I(P.a.state, DX_P4_E);
+        P.line.c.noise_a = 1500.0 / pow(10, 20 / 20.0);
+        while (P.n < 8000L * 34 && P.a.state == DX_P4_E) pair_run(8);
+        printf("  the line at 20 dB once the renegotiation's MPs are agreed: state %d, error %d, retrain_ours %d\n",
+               (int)P.a.state, P.a.error, P.a.retrain_ours);
+        CHECK_EQ_I(P.a.state, DX_RETRAIN); CHECK_EQ_I(P.a.retrain_ours, WHY_RX_ERRORS);
+    }
 
     /* ---- cleardown (11.7), both ways ---- */
     for (k = 0; k < 2; k++) {

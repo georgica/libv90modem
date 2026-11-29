@@ -260,6 +260,24 @@ static void rate_down(p34d_t *p)
     start_rd(p);
 }
 
+/* A rate renegotiation's MP: our upstream ceiling no higher than what our
+ * receiver makes of the caller's own signal there (4-point, as TRN2d's
+ * measure), when our receiver is on it by the end of our TRN2d (always when
+ * the caller began it, as we answer its S-bar; when we did, on a short round
+ * trip only). Only ever lowered here: as v34dx's (modem/v34dx.c reneg_limits),
+ * a caller whose B1 comes at a rate our receiver can no longer decode
+ * would otherwise lose the call. */
+static void reneg_limit(p34d_t *p)
+{
+    int32_t b10;
+    int drn;
+    if (p->rxmode != RX_SEQ) return;
+    b10 = (probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - 90) * 10 / 30;
+    drn = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+    if (drn < 2) drn = 2;
+    if (drn < p->mp.max_rate) p->mp.max_rate = (uint8_t)drn;
+}
+
 /* S in data mode (9.6.1.2.1): stop delivering data, follow S to its S-bar.
  * What the caller sent before S is data, every whole mapping frame of it:
  * the decoder's decision delay still holds some (V34_VIT_DEPTH 4D symbols,
@@ -326,7 +344,8 @@ static void rx_symbol(p34d_t *p)
     case RX_DATA:
         /* the watches are off during a renegotiation */
         switch (v34up_data(&p->up, !p->in_reneg, !p->in_reneg)) {
-        case V34UP_B1_BAD: fail(p, P34_ERR_B1); break;
+        /* in a renegotiation the call was up: a retrain, not its end */
+        case V34UP_B1_BAD: if (p->in_reneg) retrain(p, WHY_RX_ERRORS); else fail(p, P34_ERR_B1); break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
@@ -567,6 +586,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             (void)v90tx_select(&p->tx, V90TX_RD_BAR);                   /* then TRN2d by itself */
         } else if (sig == V90TX_TRN2D && v90tx_units(&p->tx) >= RENEG_TRN2D) {
             if (p->clearing) p->mp.max_rate = 0;
+            else reneg_limit(p);
             if (v90tx_set_mp(&p->tx, &p->mp) != 0 || v90tx_select(&p->tx, V90TX_MP) != 0) { fail(p, P34_ERR_RATE); break; }
             enter(p, P34_MP);
         } else if (p->t > MS(T_RENEG_MS)) {
