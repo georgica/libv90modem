@@ -28,6 +28,17 @@ transmitted and received signal are as 0.7.5's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Fixed:
+- Answering V.90 and V.92 (and V.34 after a V.90 Phase 2): `v90m_retrain`
+  is refused with `V90M_ESTATE` when its retrain would be past the retrain
+  limit (three begun without a minute of data mode between them), and the
+  call is kept, as on the calling side. 0.7.5 returned `V90M_OK` and ended
+  the call at once with `V90M_END_RETRAIN_FAILED`. Answering V.34 refuses
+  the retrain that would be its fifth in a row without data mode between
+  (it cannot be reached from data mode). The docs now give each
+  modulation's limit as the code has it (V.34's is the fifth in a row, not
+  the fourth).
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms

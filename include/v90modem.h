@@ -376,14 +376,18 @@ int      v90m_process_linear(v90m_t *m, const int16_t *rx, int16_t *tx, size_t n
 /* Ask for a retrain. Answering: in data mode of V.92, V.90, V.34, V.32bis,
  * HST (holding the fast channel our short training; holding the back
  * channel our MNP attention 0x2R at the rate in force, the far modem's
- * training answering it) (x2, K56flex: V90M_ESTATE). Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90,
+ * training answering it) (x2, K56flex: V90M_ESTATE); V.92, V.90 (and
+ * V.34 after a V.90 Phase 2): V90M_ESTATE when three have run without a
+ * minute of data mode between them; V.34: when four have run without data
+ * mode between them. Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90,
  * V.92. V90M_OK, or V90M_ESTATE (none of those, or one under way).
  * Calling V.90 / V.92: 70 ms of silence and Tone A, Phase 2 to data mode
  * again (some 7 to 11 s); also during a rate renegotiation; V90M_ESTATE when
  * one is under way or three have run without a minute of data mode between
- * them. A retrain that fails, or one more due past that limit (the far end's,
- * or one the receiver needs), ends the call with V90M_END_RETRAIN_FAILED
- * (the receiver's after a cleardown, V.90 9.7 / V.92 9.11). */
+ * them. Either role: a retrain that fails, or one more due past that limit
+ * (the far end's, or one the receiver needs; never v90m_retrain's), ends
+ * the call with V90M_END_RETRAIN_FAILED (the receiver's after a cleardown,
+ * V.90 9.7 / V.92 9.11). */
 int      v90m_retrain(v90m_t *m);
 /* Hang up, telling the far modem where the modulation has a way to (V.90
  * 9.7, V.92 9.11, V.34 11.7, either role): V90M_OK when that has begun

@@ -1646,6 +1646,8 @@ static void test_k56_retrain(void)
  * V.8 with nothing in common V90M_END_NO_COMMON, as on the calling side ---- */
 
 #define CUT_NEVER (-2)
+/* the answerer's v90m_retrain in end_pair: accepted, refused (V90M_ESTATE) */
+static int rt_taken, rt_refused;
 /* an API caller and an API answerer back to back, each offering mods; from
  * cut_ms after the answerer's data first moves (-1: from the first sample,
  * CUT_NEVER: never) the answerer hears silence; retrain: the answerer asks for a
@@ -1661,6 +1663,7 @@ static void end_pair(unsigned c_mods, unsigned a_mods, int cut_ms, int retrain, 
     end_init(&cl, V90M_ROLE_ORIGINATE, c_mods);
     end_init(&an, V90M_ROLE_ANSWER, a_mods);
     memset(sa, 0, sizeof *sa); memset(sx, 0, sizeof *sx);
+    rt_taken = rt_refused = 0;
     if (cl.m && an.m) {
         for (k = 0; k < 8000L * secs; k++) {
             int16_t c_tx, a_tx, in = cut >= 0 && k >= cut ? 0 : a_rx;
@@ -1669,7 +1672,11 @@ static void end_pair(unsigned c_mods, unsigned a_mods, int cut_ms, int retrain, 
             a_rx = c_tx; c_rx = a_tx;
             v90m_get_state(an.m, sa);
             if (cut < 0 && cut_ms >= 0 && sa->moving) cut = k + 8L * cut_ms;
-            if (retrain && sa->moving && !was_moving) CHECK_EQ_I(v90m_retrain(an.m), V90M_OK);
+            if (retrain && sa->moving && !was_moving) {
+                int r = v90m_retrain(an.m);
+                CHECK(r == V90M_OK || r == V90M_ESTATE);
+                if (r == V90M_OK) rt_taken++; else rt_refused++;
+            }
             was_moving = sa->moving;
             if (sa->end != V90M_END_NONE) break;
         }
@@ -1815,10 +1822,17 @@ static void test_end_codes(void)
     printf("  silence from the start: answerer end %d\n", (int)st.end);
     CHECK_EQ_I(st.end, V90M_END_FAILED);
 
-    /* V.90: we retrain each time the data moves: the fourth in a row is past the limit */
-    end_pair(V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, CUT_NEVER, 1, 120, &st, &sx);
-    printf("  V.90, a retrain each time the data moves: answerer end %d after %u retrains\n", (int)st.end, sx.retrains);
-    CHECK_EQ_I(st.end, V90M_END_RETRAIN_FAILED);
+    /* V.90 and V.92: we retrain each time the data moves: the fourth in a
+     * row is past the limit, and v90m_retrain refuses it (V90M_ESTATE), as
+     * on the calling side; the call stays in data mode */
+    for (k = 0; k < 2; k++) {
+        unsigned mods = k ? V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34 : V90M_MOD_V90 | V90M_MOD_V34;
+        end_pair(mods, mods, CUT_NEVER, 1, 75, &st, &sx);
+        printf("  %s, a retrain each time the data moves: %d taken, %d refused; answerer end %d, moving %d, %u retrains\n",
+               k ? "V.92" : "V.90", rt_taken, rt_refused, (int)st.end, st.moving, sx.retrains);
+        CHECK_EQ_I(rt_taken, 3); CHECK_EQ_I(rt_refused, 1);
+        CHECK_EQ_I(st.end, V90M_END_NONE); CHECK_EQ_I(st.moving, 1); CHECK_EQ_I(sx.retrains, 3);
+    }
     /* ... and one into a line gone silent as we ask: it never gets back to data mode */
     end_pair(V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, 0, 1, 90, &st, &sx);
     printf("  V.90, our retrain into a silent line: answerer end %d after %u retrains\n", (int)st.end, sx.retrains);

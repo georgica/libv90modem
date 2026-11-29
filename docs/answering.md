@@ -425,10 +425,16 @@ exactly as in 0.7.3.
   (9.4.1; from 0.7.5, where 0.7.4 counted 15 s in each state and then
   failed), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
   call there, as lost). `v90m_get_data_end` says which check ended a V.34 or
-  V.90 call after data mode, and where (`docs/api.md`). A call is let go at the fourth
-  retrain in a row (`DESIGN.md`, 4.2), V.90, V.92 and V.34 with
-  `V90M_END_RETRAIN_FAILED`, as on the calling side; so does a retrain of
-  theirs that does not get back to data mode.
+  V.90 call after data mode, and where (`docs/api.md`). Too many retrains
+  in a row let a call go with `V90M_END_RETRAIN_FAILED` (`DESIGN.md`,
+  4.2): in V.90, V.92, and V.34 after a V.90 Phase 2, the fourth due when
+  three began without a minute of data mode between them (one is
+  forgotten per minute of data mode), as on the calling side; in V.34 the
+  fifth in a row without data mode between. `v90m_retrain` is refused
+  (`V90M_ESTATE`) where its retrain would be that one, and the call is
+  kept, as on the calling side (from 0.8.0; 0.7.5 took it and ended the
+  call). A retrain that does not get back to data mode ends the call the
+  same way.
 - **Rate renegotiation** in V.32bis, V.34, V.90 and V.92 (the standards
   table of the top-level README); `v90m_stats.renegotiations` counts those
   of V.34, V.90 and V.92 (V.32bis's are not seen apart from its retrains),

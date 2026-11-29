@@ -215,7 +215,9 @@ speak).
 - The upstream rate is ours to set (MP). When the receiver's error stays
   above what the rate needs for a second, we renegotiate with a lower
   ceiling; when nothing lower is left, or nothing is received, we retrain.
-  `answer` lets a call go at the fourth retrain in a row.
+  `answer` lets a call go at the fourth retrain in a row (three begun
+  without a minute of data mode between them), and refuses the host's
+  retrain that would be that one.
 - `dce` ends every orderly call with a cleardown after the LAPM release, so
   the caller's modem reports the end at once instead of trying to retrain
   into silence.

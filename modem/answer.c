@@ -52,9 +52,11 @@ int ans_retrain_or(const answer_t *a, int why) { return a->connected && a->retra
 
 void ans_rt_begin(answer_t *a, const rt_policy_t *p, int why)
 {
-    if (a->rt_recent >= p->limit) { ans_fail(a, ANS_END_RETRAIN_FAILED); return; }
+    if (ans_rt_full(a, p)) { ans_fail(a, ANS_END_RETRAIN_FAILED); return; }
     ans_rt_count(a, why); a->rt_recent++; a->retraining = 1;
 }
+
+int ans_rt_full(const answer_t *a, const rt_policy_t *p) { return a->rt_recent >= p->limit; }
 
 void ans_rt_count(answer_t *a, int why) { a->retrains++; callev_retrain(&a->ev, why); }
 

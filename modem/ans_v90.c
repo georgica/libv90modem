@@ -205,7 +205,10 @@ static int16_t tick_v90(answer_t *a, int16_t rx)
 }
 
 static int v90_cleardown(answer_t *a) { return a->phase == ANS_V90 ? p34d_cleardown(&a->p34) : -1; }
-static int v90_retrain(answer_t *a) { return a->phase == ANS_V90 ? p34d_retrain(&a->p34) : -1; }
+static int v90_retrain(answer_t *a)
+{
+    return a->phase == ANS_V90 && !ans_rt_full(a, &ans_rt_v90) ? p34d_retrain(&a->p34) : -1;
+}
 static int v90_moving(const answer_t *a) { return a->phase == ANS_V90 ? a->p34.tx_ready && a->p34.up.rx_ready : 1; }
 static int v90_snr_den(const answer_t *a, int64_t *num, int64_t *den)
 {
@@ -268,7 +271,10 @@ static int16_t tick_v92(answer_t *a, int16_t rx)
 }
 
 static int v92_cleardown(answer_t *a) { return a->phase == ANS_V92 ? v92d_cleardown(&a->u.v92) : -1; }
-static int v92_retrain(answer_t *a) { return a->phase == ANS_V92 ? v92d_retrain(&a->u.v92) : -1; }
+static int v92_retrain(answer_t *a)
+{
+    return a->phase == ANS_V92 && !ans_rt_full(a, &ans_rt_v90) ? v92d_retrain(&a->u.v92) : -1;
+}
 static int v92_moving(const answer_t *a) { return a->phase == ANS_V92 ? a->u.v92.tx_ready && a->u.v92.rx_ready : 1; }
 static int v92_snr_den(const answer_t *a, int64_t *num, int64_t *den)
 {

@@ -95,7 +95,14 @@ static int16_t tick(answer_t *a, int16_t rx)
 }
 
 static int cleardown(answer_t *a) { return v34ans_cleardown(&a->v34); }
-static int retrain(answer_t *a) { return v34ans_retrain(&a->v34); }
+/* refused when the retrain would be past the limit (the call kept, as on
+ * the calling side): V.90's after a V.90 Phase 2, else V.34's own (the 5th
+ * in a row, without data mode between, ends the call: modem/v34ans.c) */
+static int retrain(answer_t *a)
+{
+    if (a->v34.from_v90 ? ans_rt_full(a, &ans_rt_v90) : a->v34.retrains_now >= V34A_MAX_RETRAINS) return -1;
+    return v34ans_retrain(&a->v34);
+}
 static int moving(const answer_t *a) { return a->v34.state == V34A_DATA; }
 static int snr_den(const answer_t *a, int64_t *num, int64_t *den)
 {
