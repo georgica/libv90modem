@@ -28,13 +28,18 @@ transmitted and received signal are as 0.7.5's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
-Fixed (error control):
+Fixed (V.42/MNP and the API):
 - MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
   counts toward `mnp.n400`, as its T401 retransmissions do. A far end that
   kept answering so held the link (and, for a break, the data) for ever.
 - MNP on an HST call: a T401 that runs out while an attention holds our
   LTs (until the reversal or rate change is done, at most 12 s) counts no
   retry. With `mnp.n400` 2 or 3 the link ended inside a reversal.
+- `v90m_ec_tx_idle`, `v90m_ec_tx_busy` and `v90m_ec_get_break` return 0
+  for a NULL endpoint (0.7.5: `V90M_EINVAL`, which reads as yes), and
+  `v90m_ec_get_break` 0 for a NULL `opt` or `len10ms`, the break kept.
+  `v90m_ec_write`, `v90m_ec_read`, `v90m_async_write` and `v90m_async_read`
+  return 0 for a NULL buffer; they read through it before.
 
 ## 0.7.5 (2026-11-28)
 
@@ -1071,7 +1076,7 @@ Changed (API: callbacks, NULL, configuration checks):
   leaves the answering side's state the larger. Rebuild against the new
   header.
 
-Fixed (error control):
+Fixed (V.42/MNP and the API):
 - XID values longer than they need to be: a value padded with leading
   zero octets past 4 (V.44's past 3) was read from its leading octets
   (N401 sent as `00 00 00 08 00` read as 1 bit, V.44 P1T 2048 in 4

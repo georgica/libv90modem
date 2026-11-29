@@ -331,6 +331,11 @@ static void test_errors(void)
     err = 99; CHECK(v90m_async_init(amem.b, v90m_async_mem_size() - 1, &err) == NULL); CHECK_EQ_I(err, V90M_ENOMEM);
     a = v90m_async_init(amem.b, sizeof amem.b, &err);
     CHECK(a != NULL); CHECK_EQ_I(err, V90M_OK);
+    if (a) {
+        /* a NULL buffer with a length: nothing moved */
+        CHECK(v90m_async_write(a, NULL, 4) == 0); CHECK(v90m_async_tx_pending(a) == 0);
+        CHECK(v90m_async_read(a, NULL, 4) == 0);
+    }
     v90m_async_destroy(a);
     v90m_async_destroy(NULL);
 }
@@ -506,6 +511,28 @@ static void test_ec(void)
     CHECK_EQ_I(ng, sizeof buf);
     CHECK(memcmp(got, buf, sizeof buf) == 0);
     CHECK(v90m_ec_tx_idle(o));
+    /* NULL buffers with a length, and get_break's NULL pointers: nothing
+     * moved, the octets and the break kept for the next call */
+    {
+        int opt = -1, len = -1;
+        CHECK(v90m_ec_write(o, NULL, 4) == 0);
+        CHECK(v90m_ec_write(o, buf, 4) == 4);
+        CHECK_EQ_I(v90m_ec_send_break(o, V90M_BRK_NONDESTRUCTIVE_INSEQ, 7), V90M_OK);
+        for (ms = 0; ms < 500; ms++) {
+            int b;
+            for (b = 0; b < 24; b++) { v90m_ec_rx_bit(a, v90m_ec_tx_bit(o)); v90m_ec_rx_bit(o, v90m_ec_tx_bit(a)); }
+            v90m_ec_tick(o, 1); v90m_ec_tick(a, 1);
+        }
+        CHECK(v90m_ec_read_avail(a) == 4);
+        CHECK(v90m_ec_read(a, NULL, 4) == 0);
+        CHECK(v90m_ec_read_avail(a) == 4);
+        CHECK(v90m_ec_read(a, got, 4) == 4 && memcmp(got, buf, 4) == 0);
+        CHECK_EQ_I(v90m_ec_get_break(a, NULL, &len), 0);
+        CHECK_EQ_I(v90m_ec_get_break(a, &opt, NULL), 0);
+        CHECK_EQ_I(v90m_ec_get_break(a, NULL, NULL), 0);
+        CHECK_EQ_I(v90m_ec_get_break(a, &opt, &len), 1);
+        CHECK_EQ_I(opt, V90M_BRK_NONDESTRUCTIVE_INSEQ); CHECK_EQ_I(len, 7);
+    }
     v90m_ec_get_status(a, &st);
     CHECK_EQ_I(st.state, V90M_EC_CONNECTED);
     CHECK(st.rx_i >= 1);
@@ -2100,9 +2127,9 @@ static void test_null(void)
     v90m_ec_release(NULL); v90m_ec_abort(NULL); v90m_ec_get_status(NULL, &es);
     CHECK(v90m_ec_write(NULL, b, 4) == 0); CHECK(v90m_ec_write_space(NULL) == 0);
     CHECK_EQ_I(v90m_ec_read(NULL, b, 4), 0); CHECK(v90m_ec_read_avail(NULL) == 0);
-    CHECK_EQ_I(v90m_ec_tx_idle(NULL), V90M_EINVAL); CHECK_EQ_I(v90m_ec_tx_busy(NULL), V90M_EINVAL);
+    CHECK_EQ_I(v90m_ec_tx_idle(NULL), 0); CHECK_EQ_I(v90m_ec_tx_busy(NULL), 0);   /* yes or no: no */
     CHECK_EQ_I(v90m_ec_send_break(NULL, V90M_BRK_DESTRUCTIVE_EXPEDITED, 1), V90M_EINVAL);
-    CHECK_EQ_I(v90m_ec_get_break(NULL, &opt, &len), V90M_EINVAL);
+    CHECK_EQ_I(v90m_ec_get_break(NULL, &opt, &len), 0);
     CHECK_EQ_I(v90m_ec_state(NULL), V90M_EINVAL);
     CHECK_EQ_I(v90m_ec_reset(NULL, &ec), V90M_EINVAL);    /* last: crashed before */
 }
