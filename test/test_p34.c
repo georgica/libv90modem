@@ -63,6 +63,8 @@ typedef struct {
     int silent_after_end;   /* it sent only silence from then on */
     int req_rc;
     int tone_at;            /* sample at which the caller's Tone A began (a_tone_ms) */
+    int far_renegs;         /* renegotiations the digital modem took for the caller's (its S in data mode)
+                               after the mid-call event */
     p34a_t *a; p34d_t *d;
 } out_t;
 
@@ -155,6 +157,7 @@ static void run(const scen_t *s, out_t *o)
             if (d.up.rx_ready && !d_rx) { dio.sink.s = 23; sink0_n = dio.sink.n; sink0_bad = dio.sink.bad; }
             d_rx = d.up.rx_ready;
             if (first && ms > first && o->d_data2_at == 0 && d_was != P34_DATA && d.state == P34_DATA) o->d_data2_at = i;
+            if (first && ms >= first && d_was != P34_RENEG_S && d.state == P34_RENEG_S) o->far_renegs++;
             d_was = d.state;
         }
         if (d.state == P34_RETRAIN) { o->d_end_at = i; break; }
@@ -213,7 +216,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 36
+#define NCASES 37
 
 int main(int argc, char **argv)
 {
@@ -375,7 +378,7 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.a->renegs, 1);
         CHECK_EQ_I(o.a->rd_units, 64); CHECK_EQ_I(o.a->rdbar_units, 4); CHECK_EQ_I(o.a->rd_bad, 0);
         CHECK(o.ev_at > 0 && o.d_data2_at > o.ev_at && o.d_data2_at < o.ev_at + 8000);
-        CHECK(o.down_bits > 295000); CHECK_EQ_I(o.down_bad, 0);
+        CHECK(o.down_bits > 280000); CHECK_EQ_I(o.down_bad, 0);   /* B1d once the caller's CP is in */
         CHECK_EQ_I(o.up_bad_before, 0);
         CHECK(o.up_bits2 > 80000); CHECK_EQ_I(o.up_bad2, 0);
     }
@@ -526,6 +529,24 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.down_bad, 0);
     }
     s.a_reneg_ms = 0; s.snr2_ms = 0; s.seconds = 6;
+
+    /* 22. we renegotiate behind a 300 ms round trip: MP waits for this
+     * renegotiation's CP (9.6.1.1.1), not Phase 4's. Data mode comes back
+     * no sooner than the caller's answer can, and the caller's S, which
+     * answers our Rd, is not taken for a renegotiation of its own */
+    s.d_down = s.d_up = 1200; s.d_reneg_ms = 1000; s.seconds = 6;
+    if (T_CASE(only, 37)) {
+        run(&s, &o); report("we renegotiate, 300 ms round trip", &s, &o);
+        printf("    back in data mode %.0f ms after the request; the caller's own renegotiations seen %d\n",
+               (o.d_data2_at - o.ev_at) / 8.0, o.far_renegs);
+        CHECK_EQ_I(o.req_rc, 0);
+        CHECK_EQ_I(o.state, P34_DATA); CHECK_EQ_I(o.error, 0);
+        CHECK_EQ_I(o.a->renegs, 1); CHECK_EQ_I(o.far_renegs, 0);
+        CHECK(o.ev_at > 0 && o.d_data2_at > o.ev_at + s.d_down + s.d_up && o.d_data2_at < o.ev_at + 8000);
+        CHECK_EQ_I(o.down_bad, 0); CHECK_EQ_I(o.up_bad_before, 0);
+        CHECK(o.up_bits2 > 60000); CHECK_EQ_I(o.up_bad2, 0);
+    }
+    s.d_down = 20; s.d_up = 24; s.d_reneg_ms = 0;
 
     T_REPORT("p34");
 }

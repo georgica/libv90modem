@@ -242,12 +242,22 @@ static void retrain(p34d_t *p, int ours)
 
 /* ---- rate renegotiation ---- */
 
+/* A renegotiation begins (ours, or the caller's S): what Phase 4 or the last
+ * one heard of CP, CP' and E is not this one's answer (9.6.1.1.1: MP until
+ * CP). They are heard again only after the caller's S-bar. */
+static void reneg_begin(p34d_t *p, int far)
+{
+    p->stop_note = (int16_t)(far ? p->stop_note | P34_NOTE_FAR : p->stop_note & ~P34_NOTE_FAR);
+    p->got_cp = p->got_cp_ack = p->got_e = 0;
+    p->got_cps = p->got_cps_ack = 0;
+    p->in_reneg = 1;
+}
+
 /* Rd begins on the next data frame boundary; Rd-bar and TRN2d follow by themselves */
 static void start_rd(p34d_t *p)
 {
-    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note & ~P34_NOTE_FAR);     /* ours */
+    if (!p->in_reneg) reneg_begin(p, 0);                            /* ours */
     p->tx_ready = 0;
-    p->in_reneg = 1;
     p->t_mark = p->now;
     (void)v90tx_select(&p->tx, V90TX_RD);
     enter(p, P34_RD);
@@ -301,8 +311,7 @@ static void s_heard(p34d_t *p)
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 S heard in data mode (state %d), mse %d\n", (int)p->state, (int)p->up.rx.mse);
 #endif
-    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note | P34_NOTE_FAR);
-    p->in_reneg = 1;
+    if (!p->in_reneg) reneg_begin(p, 1);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
     if (p->state == P34_DATA) enter(p, P34_RENEG_S);

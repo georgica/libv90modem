@@ -28,6 +28,17 @@ transmitted and received signal are as 0.7.5's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Fixed:
+- Answering V.90: a rate renegotiation we begin (when the upstream gets
+  worse) waits for the caller's answer. 0.7.5
+  took the CP, CP' and E of the start-up's Phase 4 for this one's, sent one
+  MP and B1d and went back to data mode 0.13 s after its Rd without hearing
+  the caller (V.90 9.6.1.1.1: MP until CP). Behind a 300 ms round trip it
+  then took the caller's S, its answer to our Rd, for a second
+  renegotiation; with the caller gone and noise or a reorder tone on the
+  line it renegotiated every 1.1 s and never ended the call (it now retrains
+  at 9.6.1's time limit).
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms
