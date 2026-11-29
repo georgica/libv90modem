@@ -213,7 +213,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 34
+#define NCASES 35
 
 int main(int argc, char **argv)
 {
@@ -495,6 +495,19 @@ int main(int argc, char **argv)
         CHECK_EQ_I(p34d_cleardown(&d0), -1);
         CHECK_EQ_I(p34d_retrain(&d0), -1);
     }
+
+    /* 21. the caller falls silent in our MP, and no CP ever comes: V.90
+     * 9.4.1 has us retrain if B1 has not come within 15 s plus 5 round
+     * trips of INFO1a (where this engine starts), whatever the state */
+    s.a_mute_ms = 1; s.seconds = 30;
+    if (T_CASE(only, 35)) {
+        long lim = 15000L * 8 + 5L * (s.d_down + s.d_up);
+        run(&s, &o); report("the caller silent in our MP", &s, &o);
+        printf("    retrain of ours %.3f s after INFO1a (limit %.3f s)\n", o.d_end_at / 8000.0, lim / 8000.0);
+        CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK_EQ_I(o.d->retrain_ours, WHY_OURS);
+        CHECK(o.d_end_at >= lim && o.d_end_at < lim + 8 * 20);
+    }
+    s.a_mute_ms = 0; s.seconds = 9;
 
     T_REPORT("p34");
 }

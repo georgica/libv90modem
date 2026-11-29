@@ -66,7 +66,8 @@ typedef enum {
     P34_RD,         /* Rd, Rd-bar, TRN2d of a rate renegotiation; then P34_MP as above */
     P34_SIL,        /* the caller asked for silence (CPs): Ed, silence until CP */
     P34_RT,         /* Rt, Rt-bar; then P34_MP */
-    P34_RETRAIN,    /* over: a retrain is due (the caller's Tone A, or our own wish) */
+    P34_RETRAIN,    /* over: a retrain is due (the caller's Tone A, or our own wish; also
+                       Phase 4 not done 15 s plus 5 round trips after INFO1a, 9.4.1) */
     P34_FAILED
 } p34d_state;
 
@@ -77,10 +78,10 @@ enum {
     P34_ERR_UINFO,      /* UINFO outside what Sd can carry */
     P34_ERR_NO_S2,      /* no S after Jd (9.3.1.5) */
     P34_ERR_DIL_END,    /* the DIL was never ended */
-    P34_ERR_CPT,        /* no usable CPt */
-    P34_ERR_CP,         /* no usable CP */
+    P34_ERR_CPT,        /* a CPt we cannot use */
+    P34_ERR_CP,         /* a CP we cannot use */
     P34_ERR_RATE,       /* no common upstream rate */
-    P34_ERR_B1,         /* B1 not received in time, or wrong */
+    P34_ERR_B1,         /* the start-up's B1 wrong (no B1 in time: a retrain of ours, 9.4.1) */
     P34_ERR_CLEARDOWN,  /* the caller asked to clear down */
     P34_ERR_CARRIER,    /* upstream signal lost in data mode */
     P34_ERR_HANGUP      /* we cleared down (p34d_cleardown) */

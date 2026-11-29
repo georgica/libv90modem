@@ -28,7 +28,9 @@
 #define T_JA_MS        6000     /* S-bar to a valid DIL descriptor */
 #define T_S_AFTER_JD   5100     /* 9.3.1.5, from the start of TRN1d, plus a round trip */
 #define T_DIL_MS       6000     /* 9.3.2.10: 5000 ms from the first S-bar */
-#define T_PHASE4_MS    15000    /* 9.4.1: B1 within 15 s (+ 5 round trips) */
+#define T_PHASE4_MS    15000    /* 9.4.1: B1 within 15 s plus 5 round trips of INFO1a, which is
+                                   where this engine starts (its sample clock, now): one limit
+                                   for the whole of Phase 4, a retrain of ours when it runs out */
 
 /* rate renegotiation (9.6) */
 #define RD_UNITS       64       /* Rd for 384 T (units completed when Rd-bar is asked for) */
@@ -404,6 +406,16 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         retrain(p, 0); return octet;
     }
 
+    /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
+     * INFO1a, not from the start of each state of Phase 4: a caller that
+     * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
+     * before limits of each state would have run out at 36 s; 9.4.1 has
+     * about 24.7 s there (2026-11-28) */
+    if (!p->in_reneg && p->state >= P34_RI && p->state <= P34_ED
+        && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
+        retrain(p, WHY_OURS); return octet;
+    }
+
     /* transmitter sequencing and time limits */
     switch (p->state) {
     case P34_TRAIN:
@@ -457,8 +469,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         if (p->got_cpt && sig == V90TX_RI && v90tx_units(&p->tx) >= RI_MIN_UNITS) {
             (void)v90tx_select(&p->tx, V90TX_RI_BAR);                   /* then TRN2d by itself */
             enter(p, P34_TRN2D);
-        } else if (p->t > MS(T_PHASE4_MS)) {
-            fail(p, P34_ERR_CPT);
         }
         break;
 
@@ -492,8 +502,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             enter(p, P34_MP_ACK);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
             retrain(p, 1);                                              /* 9.6.1 */
-        } else if (p->t > MS(T_PHASE4_MS)) {
-            fail(p, P34_ERR_CP);
         }
         break;
 
@@ -508,8 +516,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             enter(p, P34_ED);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
             retrain(p, 1);                                              /* 9.6.1 */
-        } else if (p->t > MS(T_PHASE4_MS)) {
-            fail(p, P34_ERR_CP);
         }
         break;
 
@@ -521,7 +527,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 #endif
             p->in_reneg = 0; enter(p, P34_DATA); }
         else if (p->in_reneg && p->t > MS(T_RENEG_MS)) retrain(p, 1);
-        else if (p->t > MS(T_PHASE4_MS)) fail(p, P34_ERR_B1);
         break;
 
     case P34_SIL:

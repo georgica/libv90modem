@@ -47,4 +47,8 @@
   renegotiation stalls: state 16 err 0, data at 2.95 s, down 50666 bit/s (29184 bits, 0 bad), up 31200 bit/s (16458 bits, 0 bad), up SNR 45.1 dB
     peer: up state 13, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 2, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 1
-p34: 382 checks, 0 failures
+  the caller silent in our MP: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
+    peer: up state 16, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 0
+    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 64843
+    retrain of ours 15.027 s after INFO1a (limit 15.027 s)
+p34: 387 checks, 0 failures
