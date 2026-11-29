@@ -906,6 +906,30 @@ static void t_lna_match(void)
     printf("lna_match: an older LNA, then the match: no frame after it\n");
 }
 
+/* every LN answered at once by an LNA with the wrong N(RA): the LN goes
+ * again each time (A.7.4.7), N400 times, then the link ends as at T401 */
+static void t_lna_wrong(void)
+{
+    static mnp_t m;
+    mnp_cfg_t c;
+    uint8_t f[MNP_MAX_BODY], lna[5] = { 4, 7, 1, 1, 0 };
+    int n, i, lns = 0;
+    mnp_cfg_default(&c);
+    c.n400 = 3;
+    fl_connect(&m, &c);
+    CHECK_EQ_I(mnp_send_ln(&m, 2), 0);
+    for (i = 0; i < 1000 && m.state == MNP_S_CONNECTED; i++) {
+        while ((n = mnp_tx_frame(&m, f)) > 0) if (n == 8 && f[1] == 6) lns++;
+        mnp_tick(&m, 100);
+        lna[4] = (uint8_t)(m.vsa + 5);
+        mnp_rx_frame(&m, lna, 5);
+    }
+    CHECK_EQ_I(m.state, MNP_S_DISCONNECTED);
+    CHECK_EQ_I(m.reason, MNP_R_N400);
+    CHECK_EQ_I(lns, 4);
+    printf("lna_wrong: n400 3, every LN answered by a wrong LNA: %d LNs, then N400\n", lns);
+}
+
 /* LN 1 resets the link, frame by frame, each way */
 static void t_destructive(void)
 {
@@ -1138,6 +1162,69 @@ static void t_stall(void)
     printf("stall: alternating credit ends in N400; credit 0 with LAs stays up 180 s; silent at credit 0: %d T401s\n", i);
 }
 
+/* HST: an LT out, the far end's reversal request granted: our LTs are held
+ * until the pump's epoch changes (here never: MNP_HST_HOLD_MAX_MS). T401
+ * runs on but its expiries in the hold count no retry, so n400 2 does not
+ * end the link inside it; after the hold they count again */
+static void t_hst_hold_n400(void)
+{
+    static mnp_t m;
+    mnp_cfg_t c;
+    mnp_lr_t lr;
+    hst_link_t L;
+    mnp_hdr_t h;
+    uint8_t f[MNP_MAX_BODY];
+    int n, t, held_up;
+    memset(&L, 0, sizeof L);
+    L.offer_rates = 0x7C; L.cap_up_code = 6; L.role = HST_ROLE_FWD;
+    L.tx_bps = 9600; L.rx_bps = 450; L.fwd_code = 4;
+    mnp_cfg_default(&c);
+    c.n400 = 2;
+    mnp_init(&m, &c);
+    mnp_hst_offer(&m, &L);
+    memset(&lr, 0, sizeof lr);
+    lr.const1 = 2; lr.framing = 3; lr.k = 8; lr.n401 = 64; lr.have_opt = 1; lr.opt = 2;
+    lr.have_c0 = 1; lr.c0_flags = 1; lr.c0_rates = 0x7C;
+    n = mnp_lr_build(f, MNP_MAX_BODY, &lr);
+    CHECK_EQ_I(mnp_accept_lr(&m, f, n, 3), 0);
+    while (mnp_tx_frame(&m, f) > 0) {}
+    memset(&h, 0, sizeof h);
+    h.type = MNP_LA; h.nr = 0; h.nk = 8;
+    n = mnp_hdr_build(f, MNP_MAX_BODY, MNP_LAYOUT_OPT, &h);
+    mnp_rx_frame(&m, f, n);
+    CHECK_EQ_I(m.state, MNP_S_CONNECTED);
+    CHECK_EQ_I(m.hst, 1);
+    mnp_set_rates(&m, 9600, 450);
+    mnp_hst_poll(&m, &L, 0, 0);
+    CHECK_EQ_I(mnp_send(&m, (const uint8_t *)"0123456789", 10), 0);
+    while (mnp_tx_frame(&m, f) > 0) {}
+    CHECK_EQ_I(mnp_unacked(&m), 1);
+    memset(&h, 0, sizeof h);
+    h.type = MNP_LN; h.ns = 1; h.code = 0x14;            /* reverse at 9600: granted */
+    n = mnp_hdr_build(f, MNP_MAX_BODY, MNP_LAYOUT_STREAM, &h);
+    mnp_rx_frame(&m, f, n);
+    while (mnp_tx_frame(&m, f) > 0) {}
+    CHECK_EQ_I(m.attn_hold, 1);
+    for (t = 0; t < MNP_HST_HOLD_MAX_MS - 100 && m.state == MNP_S_CONNECTED; t += 100) {
+        mnp_tick(&m, 100);
+        mnp_hst_poll(&m, &L, 100, 0);
+        while (mnp_tx_frame(&m, f) > 0) {}
+    }
+    held_up = m.state == MNP_S_CONNECTED;
+    CHECK(held_up);
+    CHECK_EQ_I(m.attn_hold, 1);
+    CHECK(m.t401_expiries >= 3);
+    for (t = 0; t < 60000 && m.state == MNP_S_CONNECTED; t += 100) {
+        mnp_tick(&m, 100);
+        mnp_hst_poll(&m, &L, 100, 0);
+        while (mnp_tx_frame(&m, f) > 0) {}
+    }
+    CHECK_EQ_I(m.state, MNP_S_DISCONNECTED);
+    CHECK_EQ_I(m.reason, MNP_R_N400);
+    printf("hst_hold_n400: n400 2, an LT out through a %d ms hold: %s, then N400 %d ms after it\n",
+           MNP_HST_HOLD_MAX_MS, held_up ? "up" : "ENDED", t);
+}
+
 static void t_size(void)
 {
     CHECK(sizeof(mnp_t) <= 4096);
@@ -1159,10 +1246,12 @@ int main(void)
     t_break();
     t_repeated_lr();
     t_lna_match();
+    t_lna_wrong();
     t_destructive();
     t_destructive_peer();
     t_ln_order();
     t_stall();
+    t_hst_hold_n400();
     t_size();
     T_REPORT("test_mnp");
 }

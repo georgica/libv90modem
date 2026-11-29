@@ -28,6 +28,14 @@ transmitted and received signal are as 0.7.5's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Fixed (error control):
+- MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
+  counts toward `mnp.n400`, as its T401 retransmissions do. A far end that
+  kept answering so held the link (and, for a break, the data) for ever.
+- MNP on an HST call: a T401 that runs out while an attention holds our
+  LTs (until the reversal or rate change is done, at most 12 s) counts no
+  retry. With `mnp.n400` 2 or 3 the link ended inside a reversal.
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms
