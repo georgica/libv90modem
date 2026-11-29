@@ -183,6 +183,15 @@ Each item names where it is recorded.
   arrived, as that softmodem does for servers that wait for S without a
   round trip: V.90 9.3.2.7 has S follow the reception of Jd.
 
+- **MNP's start-stop FCS** (framing mode 2, V.42 Annex A) is unverified:
+  no public text gives its initial value or octet order. The code takes
+  CRC-16/ARC (initial 0, low octet first), and the test peer was written
+  from the same reading. Until a recording of an MNP-only caller settles
+  it, a wrong reading would drop every mode 2 LR, and such a call would end
+  in start-stop with no error control (a clean fallback). HST calls use
+  HDLC framing and are not affected
+  ([error-control.md](error-control.md), MNP).
+
 ## Data across a rate renegotiation or cleardown (no error control)
 
 With V.42 the frames below are sent again; without it they are lost. The
@@ -1039,6 +1048,11 @@ Every wait of a call is bounded, and every end of a call has an end code
   unacknowledged release the link (`V90M_EC_R_N400`, some 11 s with the
   defaults); a busy peer (RNR) is not bounded, by V.42 8.4.7
   ([error-control.md](error-control.md)).
+- **MNP** (`v90m_ec`, `mnp.enable`): `mnp.n400` go-backs or T401
+  recoveries with N(R) not moving, or `mnp.n400` retransmissions of our LN
+  (on T401 or on a wrong LNA), end the link (`V90M_EC_R_N400`). A far end
+  answering with credit N(k) 0 is not counted (as LAPM's RNR), nor, on an
+  HST call, a T401 inside an attention's hold of our LTs (at most 12 s).
 - **Long calls:** the sample clocks and counters wrap as unsigned values or
   stop at their limit; the receivers bring their sample and symbol numbers
   back every 2^30 in data mode. No call length has a limit of its own; up
@@ -1048,7 +1062,11 @@ Every wait of a call is bounded, and every end of a call has an end code
 - **What is not bounded, by ruling:** an x2 call whose upstream decodes
   badly but holds its carrier stays up (no watchdog on x2's error rate,
   above); V.42 with T403 off (the default) does not notice a silent peer
-  while nothing is unacknowledged: the modem's loss of carrier does.
+  while nothing is unacknowledged: the modem's loss of carrier does. MNP
+  has no inactivity timer at all: with nothing outstanding it sends an LA
+  every 3 s (T404) to a silent far end for ever, and with LTs outstanding
+  a far end that answers each T401 with N(k) 0 holds them for ever; the
+  loss of carrier ends both.
 
 ## CPU
 

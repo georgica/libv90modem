@@ -1162,6 +1162,26 @@ static void t_stall(void)
     printf("stall: alternating credit ends in N400; credit 0 with LAs stays up 180 s; silent at credit 0: %d T401s\n", i);
 }
 
+/* unbounded by ruling (docs/limits.md, "Bounds and clocks"): a far end gone
+ * silent while nothing of ours is unacknowledged is not noticed by MNP; T404
+ * sends an LA every 3 s and the modem's loss of carrier ends the call */
+static void t_idle_silent(void)
+{
+    static mnp_t m;
+    mnp_cfg_t c;
+    uint8_t f[MNP_MAX_BODY];
+    int i, las = 0;
+    mnp_cfg_default(&c);
+    fl_connect(&m, &c);
+    for (i = 0; i < 3600; i++) {
+        mnp_tick(&m, 1000);
+        while (mnp_tx_frame(&m, f) > 0) las++;
+    }
+    CHECK_EQ_I(m.state, MNP_S_CONNECTED);
+    CHECK_EQ_I(las, 1200);
+    printf("idle_silent: nothing outstanding, the far end silent for an hour: still up, %d LAs (T404)\n", las);
+}
+
 /* HST: an LT out, the far end's reversal request granted: our LTs are held
  * until the pump's epoch changes (here never: MNP_HST_HOLD_MAX_MS). T401
  * runs on but its expiries in the hold count no retry, so n400 2 does not
@@ -1251,6 +1271,7 @@ int main(void)
     t_destructive_peer();
     t_ln_order();
     t_stall();
+    t_idle_silent();
     t_hst_hold_n400();
     t_size();
     T_REPORT("test_mnp");

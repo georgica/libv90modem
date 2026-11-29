@@ -16,6 +16,13 @@
  * that fits an HDLC frame of v42_hdlc.h with the standard header */
 #define LR_MAX_BODY    255
 #define HDLC_MAX_LT    (V42HDLC_MAX_PAYLOAD - MNP_LT_STD_HDR)
+/* MNP in framing 3: an LT of MNP_MAX_N401 octets (mnp.n401 256 is accepted
+ * whatever the build) with the standard header and FCS-16 fits the HDLC
+ * receiver's longest frame; a smaller V42_MAX_N401 would drop the far end's
+ * long LTs as too long */
+#if V42HDLC_MAX_FRAME < MNP_MAX_BODY + 2
+#error "V42_MAX_N401 must be at least 256 (MNP_MAX_N401) for MNP in HDLC"
+#endif
 /* MNP: busy below k x N401 octets free (mnp.h): never all the time */
 typedef char v42ec_rxbuf_mnp[V42EC_RXBUF > MNP_MAX_K * MNP_MAX_N401 ? 1 : -1];
 

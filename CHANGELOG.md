@@ -40,6 +40,8 @@ Fixed (V.42/MNP and the API):
   `v90m_ec_get_break` 0 for a NULL `opt` or `len10ms`, the break kept.
   `v90m_ec_write`, `v90m_ec_read`, `v90m_async_write` and `v90m_async_read`
   return 0 for a NULL buffer; they read through it before.
+- A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
+  256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
 
 ## 0.7.5 (2026-11-28)
 
