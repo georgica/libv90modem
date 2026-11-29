@@ -49,15 +49,22 @@ static void stop(v34dx_t *p)
     p->txsig = DXS_SIL; p->txn = 0;
 }
 
+/* the state and the directions that moved, as the engine stops (DX_STOPPED) */
+static void note_stop(v34dx_t *p)
+{
+    p->stop_note = (int16_t)((p->stop_note & DX_NOTE_FAR) | DX_STOPPED | (int)p->state
+                             | (p->tx_ready ? DX_STOPPED_TX : 0) | (p->up.rx_ready ? DX_STOPPED_RX : 0));
+}
+
 static void fail(v34dx_t *p, int err)
 {
 #ifdef P34D_TRACE
     printf("          V.34 engine fails: error %d in state %d; B1 %d errors in %d bits\n", err, (int)p->state, (int)p->up.vrx.b1_errors, (int)p->up.vrx.b1_bits);
 #endif
-    stop(p); p->error = err; enter(p, DX_FAILED);
+    note_stop(p); stop(p); p->error = err; enter(p, DX_FAILED);
 }
 
-static void retrain(v34dx_t *p, int ours) { stop(p); p->retrain_ours = ours; enter(p, DX_RETRAIN); }
+static void retrain(v34dx_t *p, int ours) { note_stop(p); stop(p); p->retrain_ours = (int16_t)ours; enter(p, DX_RETRAIN); }
 
 static int far_poly(const v34dx_t *p) { return p->cfg.answer ? V34_GPC : V34_GPA; }
 static int own_poly(const v34dx_t *p) { return p->cfg.answer ? V34_GPA : V34_GPC; }
@@ -383,6 +390,7 @@ static void reneg_begin(v34dx_t *p)
  * from the end of the mapping frame being sent */
 static void start_reneg_tx(v34dx_t *p)
 {
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note & ~DX_NOTE_FAR);     /* ours */
     reneg_begin(p);
     p->tx_ready = 0;
     p->phase4 = 1; p->tx_pts = 4; p->tx_g = 16384;
@@ -392,6 +400,25 @@ static void start_reneg_tx(v34dx_t *p)
     p->tx_next = p->txsig == DXS_DATA;
     if (!p->tx_next) tx_go(p, DXS_S);
     p->t_neg = p->now; enter(p, DX_P4_TRN);
+}
+
+/* A rate renegotiation's MP: our receive ceiling no higher than what our
+ * receiver makes of the far end's own TRN and MP there (4-point, as Phase
+ * 4's measure), when our receiver is on them by the end of our TRN (always
+ * when the far end began it, as we answer its S-bar; when we did, on a short
+ * round trip only). Only ever lowered here. A far end may renegotiate because its
+ * receiver had trouble, and ours with it: a caller asked us down to 26400
+ * while our receiver was at 28 dB, and sent B1 at the 28800 our MP still
+ * offered from Phase 4, which nothing could decode (2026-11-28). */
+static void reneg_limits(v34dx_t *p)
+{
+    if (p->rxmode == RX_SEQ) {
+        int32_t snr = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
+        int32_t b10 = (snr - V34UP_SNR0_DB10) * 10 / 30;
+        int n = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+        if (n < p->line_n) p->line_n = n;
+    }
+    set_mp_limits(p, 0);
 }
 
 /* the receiver's error has been above what the rate needs for a second */
@@ -416,6 +443,7 @@ static void rate_down(v34dx_t *p)
 static void s_heard(v34dx_t *p)
 {
     if (!v34up_s_flush(&p->up, &p->sdet)) return;
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note | DX_NOTE_FAR);
     reneg_begin(p);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
@@ -511,7 +539,10 @@ static void rx_symbol(v34dx_t *p)
             printf("          V.34 B1 good: %d errors in %d bits, mse %d\n", (int)p->up.vrx.b1_errors, (int)p->up.vrx.b1_bits, (int)r->mse);
 #endif
         switch (ev) {
-        case V34UP_B1_BAD: fail(p, DX_ERR_B1); break;
+        /* B1 that cannot be decoded: in a renegotiation the call was up, and
+         * a retrain may save it (the far end goes on in data mode, and hung
+         * up only once our carrier stopped) */
+        case V34UP_B1_BAD: if (p->in_reneg) retrain(p, WHY_RX_ERRORS); else fail(p, DX_ERR_B1); break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, DX_ERR_CARRIER); break;
@@ -645,7 +676,7 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
         }
         if (p->state == DX_P4_TRN) {
             if (p->txsig == DXS_TRN4 && p->txn >= p->trn4_syms && !p->tx_next) {
-                set_mp_limits(p, !p->in_reneg);
+                if (p->in_reneg) reneg_limits(p); else set_mp_limits(p, 1);
                 p->tx_next = 1;
                 enter(p, DX_P4_MP);
             }

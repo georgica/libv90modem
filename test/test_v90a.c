@@ -214,7 +214,7 @@ int main(void)
             vl_init(l, &c);
             while (l->k < MS(30000) && l->va.state != V90A_DATA && l->va.state != V90A_ENDED) {
                 vl_tick(l);
-                if (jd_at < 0 && l->p34.state == P34_JD) jd_at = (int32_t)(l->p34.now - l->p34.t_trn1d);
+                if (jd_at < 0 && l->p34.state == P34_JD) jd_at = (int32_t)(l->p34.now - l->p34.t_mark);
             }
             printf("  TRN1d %d ms: Jd %d ms into it; ours %d (error %d), Jd read %d ms after the end of Ja, Jd' %d ms after that; digital %d\n",
                    TJ[i], jd_at < 0 ? -1 : (int)ms(jd_at), l->va.state, l->va.error,

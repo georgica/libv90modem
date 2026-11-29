@@ -85,7 +85,7 @@ static void w_put(void *u, int bit) { wctr_put(&((wend_t *)u)->in, bit); }
  * samples before the round trip (keep the two equal) */
 #define V34DX_FAR_LEAD 16
 
-static const dxline_cfg CLEAN = { 20, 24, 0.5, 0.5, 0.3, 0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static const dxline_cfg CLEAN = { 20, 24, 0.5, 0.5, 0.3, 0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static void report(const char *what)
 {
@@ -400,6 +400,45 @@ int main(void)
         CHECK(P.ua.sink.errs * 100000 <= P.ua.sink.n); CHECK_EQ_I(P.uc.sink.errs, 0);
         printf("  noise rises to -27 dB in data mode: %d renegotiation(s) of our own;", P.a.rate_drops); report("");
     }
+    /* ---- the far modem renegotiates (to lower our transmit, as an Agere
+     * caller behind a FRITZ!Box did, 2026-11-28) just as our receiver's line
+     * gets worse: our MP's receive ceiling is what the renegotiation's own
+     * training shows, not what Phase 4 found (the caller sent B1 at our old
+     * 31200, which nothing could decode at 28 dB, and we hung up) ---- */
+    {
+        mkcfg(&a, &c, 4, 1, 0, &CLEAN);
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(8000);
+        CHECK_EQ_I(P.a.rx_rate, 31200); CHECK_EQ_I(P.a.tx_rate, 31200);
+        CHECK_EQ_I(v34dx_renegotiate(&P.c, 26400), 0);
+        P.line.c.noise_a = 1500.0 / pow(10, 28 / 20.0);
+        CHECK_EQ_I(pair_to_data(4000), 1);
+        CHECK_EQ_I(P.a.n_reneg, 1); CHECK_EQ_I(P.c.n_reneg, 1); CHECK_EQ_I(P.a.rate_drops, 0);
+        CHECK_EQ_I(P.a.tx_rate, 26400);
+        CHECK(P.a.rx_rate <= 21600 && P.a.rx_rate >= 14400); CHECK_EQ_I(P.c.tx_rate, P.a.rx_rate);
+        sinks_reset(); pair_run(8000L * 3);
+        CHECK_EQ_I(P.a.state, DX_DATA);
+        CHECK(P.ua.sink.n > 2 * P.a.rx_rate); CHECK(P.ua.sink.errs * 100000 <= P.ua.sink.n);
+        CHECK_EQ_I(P.uc.sink.errs, 0);
+        report("caller's renegotiation, line at 28 dB");
+        /* the line gets worse once the MPs are agreed: B1 comes at a rate
+         * that can no longer be received. That is a retrain, ours (our
+         * receiver's errors), not the end of the call */
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(8000);
+        CHECK_EQ_I(v34dx_renegotiate(&P.c, 26400), 0);
+        while (P.n < 8000L * 30 && !(P.a.state == DX_P4_E && P.a.in_reneg)) pair_run(8);
+        CHECK_EQ_I(P.a.state, DX_P4_E);
+        P.line.c.noise_a = 1500.0 / pow(10, 20 / 20.0);
+        while (P.n < 8000L * 34 && P.a.state == DX_P4_E) pair_run(8);
+        printf("  the line at 20 dB once the renegotiation's MPs are agreed: state %d, error %d, retrain_ours %d\n",
+               (int)P.a.state, P.a.error, P.a.retrain_ours);
+        CHECK_EQ_I(P.a.state, DX_RETRAIN); CHECK_EQ_I(P.a.retrain_ours, WHY_RX_ERRORS);
+        /* where it stopped (v90m_get_data_end): E and B1 of the far end's renegotiation */
+        CHECK(P.a.stop_note & DX_STOPPED); CHECK_EQ_I(P.a.stop_note & 0xFF, DX_P4_E);
+        CHECK(P.a.stop_note & DX_NOTE_FAR); CHECK(!(P.a.stop_note & DX_STOPPED_RX));
+        CHECK_EQ_I(P.c.stop_note & DX_NOTE_FAR, 0);    /* the caller's own, at the caller */
+    }
 
     /* ---- cleardown (11.7), both ways ---- */
     for (k = 0; k < 2; k++) {
@@ -460,6 +499,27 @@ int main(void)
         CHECK_EQ_I(pair_to_data(8000), 1); pair_run(4000);
         P.line.c.mute_ac = 1; P.line.c.tone_c_hz = 2400; P.line.c.tone_amp = 1500;
         t = P.n; while (P.n < t + 4000 && P.c.state == DX_DATA) pair_run(8);
+        CHECK_EQ_I(P.c.state, DX_RETRAIN); CHECK_EQ_I(P.c.retrain_ours, 0);
+        CHECK(P.n - t > 8 * 50 && P.n - t < 8 * 110);
+        /* Tone A as V.34 10.1.2.1 sends it: its 1800 Hz guard tone at the
+         * nominal power, 1 dB above it (the call role is the one a V.90
+         * digital modem takes when the caller's INFO1a selects V.34) */
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(4000);
+        P.line.c.mute_ac = 1; P.line.c.tone_c_hz = 2400; P.line.c.tone_amp = 1340; P.line.c.guard_c = 1.122;
+        t = P.n; while (P.n < t + 4000 && P.c.state != DX_RETRAIN && P.c.state != DX_FAILED) pair_run(8);
+        CHECK_EQ_I(P.c.state, DX_RETRAIN); CHECK_EQ_I(P.c.retrain_ours, 0);
+        CHECK(P.n - t > 8 * 50 && P.n - t < 8 * 110);
+        printf("  Tone A 1 dB under its guard tone in data mode: retrain after %ld ms\n", (P.n - t) / 8);
+        /* ... and in a rate renegotiation, after the far end's S */
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(4000);
+        CHECK_EQ_I(v34dx_renegotiate(&P.a, 0), 0);
+        while (P.n < 8000L * 30 && P.c.state == DX_DATA) pair_run(8);
+        pair_run(8 * 60);
+        CHECK_EQ_I(P.c.in_reneg, 1);
+        P.line.c.mute_ac = 1; P.line.c.tone_c_hz = 2400; P.line.c.tone_amp = 1340; P.line.c.guard_c = 1.122;
+        t = P.n; while (P.n < t + 4000 && P.c.state != DX_RETRAIN && P.c.state != DX_FAILED) pair_run(8);
         CHECK_EQ_I(P.c.state, DX_RETRAIN); CHECK_EQ_I(P.c.retrain_ours, 0);
         CHECK(P.n - t > 8 * 50 && P.n - t < 8 * 110);
         /* the data signal itself must not look like the tone: covered by every run above */

@@ -6,6 +6,9 @@
 #include "../include/v90modem.h"
 #pragma GCC visibility pop
 #include "v90modem_diag.h"
+#include <string.h>
+#include "../modem/probe.h"
+#include "../modem/clock.h"
 
 #define C(fam, n) V90M_DIAG_CODE(fam, n)
 
@@ -118,6 +121,22 @@ const char *v90m_phase_name(v90m_phase p)
 const char *v90m_conn_name(v90m_conn c)
 {
     return (unsigned)c < sizeof conn_names / sizeof conn_names[0] ? conn_names[c] : "?";
+}
+
+static const char *const stop_names[] = { "none", "signal", "b1", "rate", "cleardown_far", "cleardown_ours", "retrains",
+                                          "retrain_failed", "other" };
+static const char *const stage_names[] = { "none", "data", "reneg_s", "reneg_train", "reneg_mp", "reneg_b1", "retrain" };
+typedef char dg_stop_rows[sizeof stop_names / sizeof stop_names[0] == (unsigned)DG_LAST_STOP + 1 ? 1 : -1];
+typedef char dg_stage_rows[sizeof stage_names / sizeof stage_names[0] == (unsigned)DG_LAST_STAGE + 1 ? 1 : -1];
+
+const char *v90m_stop_name(v90m_stop s)
+{
+    return (unsigned)s < sizeof stop_names / sizeof stop_names[0] ? stop_names[s] : "?";
+}
+
+const char *v90m_stage_name(v90m_stage s)
+{
+    return (unsigned)s < sizeof stage_names / sizeof stage_names[0] ? stage_names[s] : "?";
 }
 
 /* ------------------------------------------- the phase and the choice */
@@ -387,4 +406,119 @@ int diag_err_orig(const orig_t *o, const diag_track_t *t)
     /* the start-up ran past the calling modem's own limit for its phase
      * (ANS heard and no modulation, Bell, V.32bis, V.34, V.90) */
     return C(DG_ORIG, ORIG_ERR_TIMEOUT);
+}
+
+/* ------------------------------------- how a call ended after data mode */
+void diag_data_end_none(v90m_data_end *e)
+{
+    memset(e, 0, sizeof *e);
+    e->check = V90M_STOP_NONE; e->stage = V90M_STAGE_NONE; e->retrain_phase = V90M_PHASE_NONE;
+    e->reneg_far = e->reneg_ms = e->snr_db10 = -1;
+}
+
+/* the check, from the end and the engines' cause (v90m_get_diag's) */
+static v90m_stop stop_of(v90m_end end, int code)
+{
+    if (end == V90M_END_CLEARDOWN_FAR) return V90M_STOP_CLEARDOWN_FAR;
+    if (end == V90M_END_CLEARDOWN_OURS) return V90M_STOP_CLEARDOWN_OURS;
+    if (end == V90M_END_RETRAIN_FAILED)
+        return code == C(DG_ANS, ANS_ERR_RETRAINS) || code == C(DG_V34A, V34A_ERR_RETRAINS) || code == C(DG_V34O, V34O_ERR_RETRAINS)
+               ? V90M_STOP_RETRAINS : V90M_STOP_RETRAIN_FAILED;
+    if (code == C(DG_DX, DX_ERR_CARRIER) || code == C(DG_P34, P34_ERR_CARRIER) || code == C(DG_V34A, V34A_ERR_CARRIER)
+        || code == C(DG_V34O, V34O_ERR_CARRIER))
+        return V90M_STOP_SIGNAL;
+    if (code == C(DG_DX, DX_ERR_B1) || code == C(DG_P34, P34_ERR_B1)) return V90M_STOP_B1;
+    if (code == C(DG_DX, DX_ERR_RATE) || code == C(DG_P34, P34_ERR_RATE)) return V90M_STOP_RATE;
+    return V90M_STOP_OTHER;
+}
+
+/* the receiver as the engine stopped: its error, the level out of its
+ * equaliser against a 4-point symbol's (v34up.h: the signal watch counts
+ * under an eighth of QRX_REF^2, -12 dB), how long that watch had counted */
+static void rx_figures(const v34up_t *u, int sym_rate, v90m_data_end *e)
+{
+    int v = probe_db10(65536, u->rx.mse > 0 ? u->rx.mse : 1);
+    e->snr_db10 = v < 0 ? 0 : v > 600 ? 600 : v;
+    e->level_db10 = probe_db10(u->zpw > 0 ? u->zpw : 1, 2 * (int64_t)QRX_REF * QRX_REF);
+    e->quiet_ms = sym_rate > 0 ? (int)((int64_t)u->quiet * 1000 / sym_rate) : 0;
+}
+
+static void in_retrain(v90m_data_end *e, v90m_phase ph)
+{
+    e->stage = V90M_STAGE_RETRAIN; e->retrain_phase = ph;
+}
+
+/* V.34's engine (either role): where it stopped. A retrain's Phases 3 and
+ * 4 run in a new engine (not in a renegotiation, before data mode) */
+static void dx_stage(const v34dx_t *d, v90m_data_end *e)
+{
+    int note = d->stop_note, st = note & DX_STOPPED ? note & 0xFF : (int)d->state;
+    uint32_t at = d->now - d->t;            /* where it stopped (t counts from there) */
+    if (!d->in_reneg && st < DX_DATA) { in_retrain(e, st <= DX_P3_RX ? V90M_PHASE_PHASE3 : V90M_PHASE_PHASE4); return; }
+    rx_figures(&d->up, d->cfg.sym_rate, e);
+    if (!d->in_reneg) { e->stage = V90M_STAGE_DATA; return; }
+    switch (st) {
+    case DX_RN_S:   e->stage = V90M_STAGE_RENEG_S; break;
+    case DX_P4_TRN: e->stage = V90M_STAGE_RENEG_TRAIN; break;
+    case DX_P4_MP:  e->stage = V90M_STAGE_RENEG_MP; break;
+    default:        e->stage = V90M_STAGE_RENEG_B1; break;     /* DX_P4_E */
+    }
+    e->reneg_far = (note & DX_NOTE_FAR) != 0;
+    e->reneg_ms = st == DX_RN_S ? 0 : (int)(clk_diff(at, d->t_neg) / 8);
+    if (e->stage == V90M_STAGE_RENEG_B1) { e->tx_again = (note & DX_STOPPED_TX) != 0; e->rx_again = (note & DX_STOPPED_RX) != 0; }
+    if (d->got_far_mp) e->far_ask_bps = 2400 * (d->cfg.answer ? d->far_mp.max_ac : d->far_mp.max_ca);
+    /* what went out: a cleardown's MP carries no rate (load_mp) */
+    if ((st == DX_P4_MP || st == DX_P4_E) && !d->clearing && !d->far_clear)
+        e->our_rx_bps = 2400 * (d->cfg.answer ? d->mp.max_ca : d->mp.max_ac);
+}
+
+/* V.90's engine: where it stopped */
+static void p34_stage(const p34d_t *p, v90m_data_end *e)
+{
+    int note = p->stop_note, st = note & P34_STOPPED ? note & 0xFF : (int)p->state;
+    uint32_t at = p->now - p->t;
+    if (!p->in_reneg && st < P34_DATA) { in_retrain(e, st < P34_RI ? V90M_PHASE_PHASE3 : V90M_PHASE_PHASE4); return; }
+    rx_figures(&p->up, p->cfg.sym_rate, e);
+    if (!p->in_reneg) { e->stage = V90M_STAGE_DATA; return; }
+    switch (st) {
+    case P34_RENEG_S: e->stage = V90M_STAGE_RENEG_S; break;
+    case P34_RD:      e->stage = V90M_STAGE_RENEG_TRAIN; break;
+    case P34_ED:      e->stage = V90M_STAGE_RENEG_B1; break;
+    default:          e->stage = V90M_STAGE_RENEG_MP; break;      /* MP, MP', SIL, RT */
+    }
+    e->reneg_far = (note & P34_NOTE_FAR) != 0;
+    e->reneg_ms = st == P34_RENEG_S ? 0 : (int)(clk_diff(at, p->t_mark) / 8);
+    if (e->stage == V90M_STAGE_RENEG_B1) { e->tx_again = (note & P34_STOPPED_TX) != 0; e->rx_again = (note & P34_STOPPED_RX) != 0; }
+    if (p->got_cp) e->far_ask_bps = p->down_rate;
+    if (st != P34_RENEG_S && st != P34_RD) e->our_rx_bps = 2400 * p->mp.max_rate;
+}
+
+void diag_data_end_answer(const answer_t *a, const diag_track_t *t, int code, v90m_end end, v90m_data_end *e)
+{
+    const v34ans_t *v = &a->v34;
+    switch (t->iphase) {
+    case ANS_P2: case ANS_RETRAIN:      /* a retrain's Phase 2: V.90's (also after V.34 from INFO1a) */
+        in_retrain(e, V90M_PHASE_PHASE2);
+        break;
+    case ANS_P3: case ANS_V90:          /* V.90: a retrain's Phases 3 and 4, data mode */
+        p34_stage(&a->p34, e);
+        break;
+    case ANS_V34:
+        if (v->state == V34A_X2 || v->state == V34A_K56) return;
+        if (v->state == V34A_PHASE2 || (v->state == V34A_ENDED && v->error == V34A_ERR_PHASE2)) in_retrain(e, V90M_PHASE_PHASE2);
+        else dx_stage(&v->dx, e);
+        break;
+    default:
+        return;     /* not V.34 or V.90 */
+    }
+    e->check = stop_of(end, code);
+}
+
+void diag_data_end_orig(const orig_t *o, const diag_track_t *t, int code, v90m_end end, v90m_data_end *e)
+{
+    const v34orig_t *v = &o->e.v34;
+    if (t->iphase != ORIG_V34) return;  /* V.34 alone of the calling modem's */
+    if (v->state == V34O_PHASE2 || (v->state == V34O_ENDED && v->error == V34O_ERR_PHASE2)) in_retrain(e, V90M_PHASE_PHASE2);
+    else dx_stage(&v->dx, e);
+    e->check = stop_of(end, code);
 }

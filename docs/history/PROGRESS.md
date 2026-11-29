@@ -7250,3 +7250,71 @@ the clang matrix are GitHub CI's).
   README, docs/api.md, getting-started.md (`.so.0.7.4`, SONAME unchanged
   `.so.0.7`), testing.md and call_loop's golden.
 - CHANGELOG 0.7.4 (2026-11-27): content as written under unreleased.
+
+## 0.7.5: a FRITZ!Box caller's retrain and renegotiation (2026-11-28)
+
+From the analysis of eight calls of one Agere modem behind a FRITZ!Box 7590
+(A-law, 261 ms round trip; private notes, not in the repository).
+
+- **Tone A with its guard tone.** V.34 10.1.2.1, which V.90 and V.92 use:
+  the guard tone at the nominal power, Tone A 1 dB below it (44 % of the
+  power; the INFO sequences have the guard 7 dB under the nominal power).
+  The caller's retrain 1 s into our MP measured 44-45 % at 2406 Hz and 55 %
+  at 1796 Hz per 10 ms block; tonedet wanted more than 50 %. Now, for
+  TONEDET_2400, Tone A over 30 % and Tone A plus the guard over 80 % (one
+  more pair of 32-bit sums in the 40 bytes tonedet_t had). Tests with the
+  guard where the text puts it: test_ecdly, test_p34 30-32 (case 30 had the
+  guard 6 dB under Tone A), test_v34dx (the call role, data mode and a
+  renegotiation), test_v92call 19b, test_answer_x2; each failed first.
+  Users checked: p34d (Phase 4 and data), v92_p34d, x2d, v34dx in the call
+  role take Tone A; v90a, k56d and v34dx answering take Tone B, which has
+  no guard tone. Phase 2's own Tone A detection (p2d, the DPSK receiver)
+  already took this caller's Tone A. In the call role Tone A with its guard
+  also sets off the S detector for a few blocks (the retrain still comes,
+  70 ms).
+- The three V.90 calls in replay (`-a -9 -x -B -r 3000 -s 13440`): 0.7.4
+  matches the live transmit exactly and sends MP until the end; now
+  P34_RETRAIN at 22.073, 22.027 and 22.130 s, 70 ms of silence, then Tone B
+  (100 % of the transmit at 1200 Hz, -9.3 dBm0) from 22.1-22.2 s to the end
+  of each recording; the recorded caller, open-loop, never reverses, and
+  the retrain's Phase 2 runs out at about 32.1 s.
+- **V.90 Phase 4 time limit** (9.4.1): 15 s plus five round trips from
+  INFO1a for the whole of Phase 4, then our retrain; 0.7.4 counted 15 s in
+  each state and failed the call (about 36 s for these calls). test_p34 35.
+- **Rate renegotiation.** Simulated (a scratch harness on test/dxline.h
+  with A-law into our receiver, 261 ms, far echo at 26.5 dB ERL, the peer's
+  renegotiation TRN made up to 2.2 s long): the caller's renegotiation
+  asking us down to 26400 completes after 10 s and after 60 s of data. With
+  the line into our receiver worse at that moment (26-28 dB), our MP
+  offered Phase 4's receive ceiling, the caller sent B1 at it, B1 failed
+  (203 to 499 of 1056 bits wrong) and v34dx ended with DX_ERR_B1, reported
+  as lost; with a 1.8 s TRN at 2.404 s after the caller's S, the caller in
+  data mode and hanging up 0.65 s later, as in the live calls. A guard tone
+  added during the renegotiation fails the same way, by the noise it adds.
+  Fix: the receive ceiling of a renegotiation the far end began comes from
+  its own 4-point signal there (only lowered), and a bad B1 in a
+  renegotiation is our retrain. V.90's p34d had both too. test_v34dx (two
+  cases), test_p34 36; each failed first.
+- **v90m_get_data_end**: which check ended a V.34 / V.90 call, in which
+  stage. p34d's and v34dx's `int retrain_ours` became two int16_t
+  (retrain_ours, stop_note); `v90m_mem_size` unchanged (106320 x86-64;
+  106016 armv5 uClibc and armv7hf musl under qemu). test/api/test_data_end,
+  the same output on armv5.
+- Replay proof: the guard watch changed none of the 742 runs; the Phase 4
+  limit changed six recordings in all seven sets (c4, lin1, pw_19_v90,
+  pw_25_v90, pw_29_v90, v90chk: waiting for a CPt that never comes, our
+  retrain 15.115-15.165 s after INFO1a); the renegotiation change one
+  (x2r2: a bad B1 in the recorded caller's renegotiation, our retrain where
+  0.7.4 ended the call). Re-recorded with each change. Bench hashes: 19
+  identical.
+
+## release 0.7.5
+
+- Version 0.7.5 in the Makefile, the header (0, 7, 5), test_api (705),
+  README, docs/api.md, getting-started.md (`.so.0.7.5`, SONAME unchanged
+  `.so.0.7`), testing.md and call_loop's golden.
+- CHANGELOG 0.7.5 (2026-11-28): content as written under unreleased.
+- Final review of the branch (tone watch, the Phase 4 limit, the
+  renegotiation ceiling and B1 retrain, v90m_get_data_end): no changes.
+  Gates (x86-64): make check, golden 174 identical, replay proof 742
+  identical, bench hashes 19 identical, check-ubsan.

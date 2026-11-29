@@ -60,6 +60,8 @@ typedef struct {
     double noise_a, noise_c;    /* RMS at each receiver */
     int mute_ca, mute_ac;       /* a direction dead */
     double tone_a_hz, tone_c_hz, tone_amp;  /* a tone into the answer / call side's receiver */
+    double guard_c;             /* with tone_c_hz: an 1800 Hz guard tone beside it, this many times
+                                   its amplitude (Tone A's: 1.122, V.34 10.1.2.1) */
 } dxline_cfg;
 typedef struct {
     dxline_cfg c; rng_t rng;
@@ -87,7 +89,8 @@ static inline void dxline_step(dxline_t *l, int16_t atx, int16_t ctx, int16_t *a
       + c->echo_c * (0.6 * dxl_at(l->lc, l->pos, 1) + 0.5 * dxl_at(l->lc, l->pos, 4))
       + c->noise_c * rng_gauss(&l->rng);
     if (c->tone_a_hz > 0) a += c->tone_amp * sin(6.283185307179586 * c->tone_a_hz * l->n / 8000.0);
-    if (c->tone_c_hz > 0) k += c->tone_amp * sin(6.283185307179586 * c->tone_c_hz * l->n / 8000.0);
+    if (c->tone_c_hz > 0) k += c->tone_amp * (sin(6.283185307179586 * c->tone_c_hz * l->n / 8000.0)
+                                              + c->guard_c * sin(6.283185307179586 * 1800.0 * l->n / 8000.0 + 0.4));
     l->n++;
     l->pos = (l->pos + 1) & (DXL_MAXD - 1);
     *arx = dxl_clip(a); *crx = dxl_clip(k);

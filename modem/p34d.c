@@ -28,7 +28,9 @@
 #define T_JA_MS        6000     /* S-bar to a valid DIL descriptor */
 #define T_S_AFTER_JD   5100     /* 9.3.1.5, from the start of TRN1d, plus a round trip */
 #define T_DIL_MS       6000     /* 9.3.2.10: 5000 ms from the first S-bar */
-#define T_PHASE4_MS    15000    /* 9.4.1: B1 within 15 s (+ 5 round trips) */
+#define T_PHASE4_MS    15000    /* 9.4.1: B1 within 15 s plus 5 round trips of INFO1a, which is
+                                   where this engine starts (its sample clock, now): one limit
+                                   for the whole of Phase 4, a retrain of ours when it runs out */
 
 /* rate renegotiation (9.6) */
 #define RD_UNITS       64       /* Rd for 384 T (units completed when Rd-bar is asked for) */
@@ -48,8 +50,16 @@ void p34d_trace_bit(const p34d_t *p, int bit);
 
 enum { RX_IDLE, RX_KNOWN, RX_SEQ, RX_HOLD, RX_SRES, RX_DATA };
 
+/* the state and the directions that moved, as the engine stops (P34_STOPPED) */
+static void note_stop(p34d_t *p)
+{
+    p->stop_note = (int16_t)((p->stop_note & P34_NOTE_FAR) | P34_STOPPED | (int)p->state
+                             | (p->tx_ready ? P34_STOPPED_TX : 0) | (p->up.rx_ready ? P34_STOPPED_RX : 0));
+}
+
 static void fail(p34d_t *p, int err)
 {
+    note_stop(p);
     p->state = P34_FAILED; p->error = err; p->t = 0;
     p->tx_ready = p->up.rx_ready = 0;
     (void)v90tx_select(&p->tx, V90TX_SILENCE);
@@ -223,8 +233,9 @@ static void upstream_start(p34d_t *p)
 
 static void retrain(p34d_t *p, int ours)
 {
+    note_stop(p);
     p->tx_ready = p->up.rx_ready = 0;
-    p->retrain_ours = ours;
+    p->retrain_ours = (int16_t)ours;
     (void)v90tx_select(&p->tx, V90TX_SILENCE);
     enter(p, P34_RETRAIN);
 }
@@ -234,8 +245,10 @@ static void retrain(p34d_t *p, int ours)
 /* Rd begins on the next data frame boundary; Rd-bar and TRN2d follow by themselves */
 static void start_rd(p34d_t *p)
 {
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note & ~P34_NOTE_FAR);     /* ours */
     p->tx_ready = 0;
     p->in_reneg = 1;
+    p->t_mark = p->now;
     (void)v90tx_select(&p->tx, V90TX_RD);
     enter(p, P34_RD);
 }
@@ -258,6 +271,24 @@ static void rate_down(p34d_t *p)
     start_rd(p);
 }
 
+/* A rate renegotiation's MP: our upstream ceiling no higher than what our
+ * receiver makes of the caller's own signal there (4-point, as TRN2d's
+ * measure), when our receiver is on it by the end of our TRN2d (always when
+ * the caller began it, as we answer its S-bar; when we did, on a short round
+ * trip only). Only ever lowered here: as v34dx's (modem/v34dx.c reneg_limits),
+ * a caller whose B1 comes at a rate our receiver can no longer decode
+ * would otherwise lose the call. */
+static void reneg_limit(p34d_t *p)
+{
+    int32_t b10;
+    int drn;
+    if (p->rxmode != RX_SEQ) return;
+    b10 = (probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - 90) * 10 / 30;
+    drn = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+    if (drn < 2) drn = 2;
+    if (drn < p->mp.max_rate) p->mp.max_rate = (uint8_t)drn;
+}
+
 /* S in data mode (9.6.1.2.1): stop delivering data, follow S to its S-bar.
  * What the caller sent before S is data, every whole mapping frame of it:
  * the decoder's decision delay still holds some (V34_VIT_DEPTH 4D symbols,
@@ -270,6 +301,7 @@ static void s_heard(p34d_t *p)
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 S heard in data mode (state %d), mse %d\n", (int)p->state, (int)p->up.rx.mse);
 #endif
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note | P34_NOTE_FAR);
     p->in_reneg = 1;
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
@@ -324,7 +356,8 @@ static void rx_symbol(p34d_t *p)
     case RX_DATA:
         /* the watches are off during a renegotiation */
         switch (v34up_data(&p->up, !p->in_reneg, !p->in_reneg)) {
-        case V34UP_B1_BAD: fail(p, P34_ERR_B1); break;
+        /* in a renegotiation the call was up: a retrain, not its end */
+        case V34UP_B1_BAD: if (p->in_reneg) retrain(p, WHY_RX_ERRORS); else fail(p, P34_ERR_B1); break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
@@ -404,6 +437,16 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         retrain(p, 0); return octet;
     }
 
+    /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
+     * INFO1a, not from the start of each state of Phase 4: a caller that
+     * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
+     * before limits of each state would have run out at 36 s; 9.4.1 has
+     * about 24.7 s there (2026-11-28) */
+    if (!p->in_reneg && p->state >= P34_RI && p->state <= P34_ED
+        && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
+        retrain(p, WHY_OURS); return octet;
+    }
+
     /* transmitter sequencing and time limits */
     switch (p->state) {
     case P34_TRAIN:
@@ -415,7 +458,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             uint32_t n = v90tx_symbols(&p->tx);
             int32_t from = p->cfg.rtd + MS(EC_GUARD_MS);
             int32_t len = TRN1D_SYMS;
-            if (n == 1) p->t_trn1d = p->now;
+            if (n == 1) p->t_mark = p->now;
             /* the caller is silent now: learn the echo of TRN1d; first find
              * out how late it is (ecdly.h) when not known, on the change from
              * sample to sample */
@@ -438,7 +481,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
              * none was asked for) follows by itself */
             (void)v90tx_select(&p->tx, V90TX_JD_PRIME);
             enter(p, P34_DIL);
-        } else if (clk_diff(p->now, p->t_trn1d) > MS(T_S_AFTER_JD) + p->cfg.rtd) {
+        } else if (clk_diff(p->now, p->t_mark) > MS(T_S_AFTER_JD) + p->cfg.rtd) {
             fail(p, P34_ERR_NO_S2);
         }
         break;
@@ -457,8 +500,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         if (p->got_cpt && sig == V90TX_RI && v90tx_units(&p->tx) >= RI_MIN_UNITS) {
             (void)v90tx_select(&p->tx, V90TX_RI_BAR);                   /* then TRN2d by itself */
             enter(p, P34_TRN2D);
-        } else if (p->t > MS(T_PHASE4_MS)) {
-            fail(p, P34_ERR_CPT);
         }
         break;
 
@@ -492,8 +533,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             enter(p, P34_MP_ACK);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
             retrain(p, 1);                                              /* 9.6.1 */
-        } else if (p->t > MS(T_PHASE4_MS)) {
-            fail(p, P34_ERR_CP);
         }
         break;
 
@@ -508,8 +547,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             enter(p, P34_ED);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
             retrain(p, 1);                                              /* 9.6.1 */
-        } else if (p->t > MS(T_PHASE4_MS)) {
-            fail(p, P34_ERR_CP);
         }
         break;
 
@@ -521,7 +558,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 #endif
             p->in_reneg = 0; enter(p, P34_DATA); }
         else if (p->in_reneg && p->t > MS(T_RENEG_MS)) retrain(p, 1);
-        else if (p->t > MS(T_PHASE4_MS)) fail(p, P34_ERR_B1);
         break;
 
     case P34_SIL:
@@ -562,6 +598,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             (void)v90tx_select(&p->tx, V90TX_RD_BAR);                   /* then TRN2d by itself */
         } else if (sig == V90TX_TRN2D && v90tx_units(&p->tx) >= RENEG_TRN2D) {
             if (p->clearing) p->mp.max_rate = 0;
+            else reneg_limit(p);
             if (v90tx_set_mp(&p->tx, &p->mp) != 0 || v90tx_select(&p->tx, V90TX_MP) != 0) { fail(p, P34_ERR_RATE); break; }
             enter(p, P34_MP);
         } else if (p->t > MS(T_RENEG_MS)) {

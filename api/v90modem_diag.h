@@ -73,6 +73,8 @@ enum {
  * changed (tools/check-diag-names.sh checks that it is the enum's last) */
 #define DG_LAST_PHASE V90M_PHASE_DATA
 #define DG_LAST_CONN  V90M_CONN_HST
+#define DG_LAST_STOP  V90M_STOP_OTHER
+#define DG_LAST_STAGE V90M_STAGE_RETRAIN
 
 /* the number of codes in family f (1 .. that); 0 for none */
 #define DG_COUNT_V8   V8_ERR_NO_CM
@@ -115,5 +117,13 @@ void diag_track_orig(diag_track_t *t, const orig_t *o);
  * ORIG_FAILED; t as the last sample before left it) */
 int  diag_err_answer(const answer_t *a, const diag_track_t *t);
 int  diag_err_orig(const orig_t *o, const diag_track_t *t);
+
+/* v90m_get_data_end: the report with nothing in it, and the report of a
+ * call that ended after data mode, from the engine that ran last (t as
+ * above; code: v90m_get_diag's error; end: v90m_state.end). Reads the
+ * modem, never changes it */
+void diag_data_end_none(v90m_data_end *e);
+void diag_data_end_answer(const answer_t *a, const diag_track_t *t, int code, v90m_end end, v90m_data_end *e);
+void diag_data_end_orig(const orig_t *o, const diag_track_t *t, int code, v90m_end end, v90m_data_end *e);
 
 #endif

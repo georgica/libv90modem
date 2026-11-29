@@ -96,6 +96,12 @@ enum {
     DX_ERR_HANGUP       /* we cleared down (v34dx_cleardown) */
 };
 
+/* v34dx_t.stop_note: the state (v34dx_state) in bits 0:7 */
+#define DX_STOPPED     0x4000
+#define DX_STOPPED_TX  0x0100       /* our transmitter was sending data (B1 out) */
+#define DX_STOPPED_RX  0x0200       /* our receiver was delivering data (the far B1 passed) */
+#define DX_NOTE_FAR    0x0400       /* the far end's S began the renegotiation under way */
+
 /* transmit signals, for tx_count[] / tx_first[] */
 enum { DXS_SIL, DXS_S, DXS_SBAR, DXS_PP, DXS_TRN, DXS_J, DXS_JP, DXS_TRN4, DXS_MP, DXS_E, DXS_DATA, DXS_N };
 
@@ -107,7 +113,13 @@ typedef struct {
     v34dx_state state;
     int         error;
     uint32_t    now, t;             /* sample clock; samples in this state (modem/clock.h) */
-    int         retrain_ours;       /* DX_RETRAIN: we asked for it, why (WHY_* of callev.h; 0 the far end's) */
+    int16_t     retrain_ours;       /* DX_RETRAIN: we asked for it, why (WHY_* of callev.h; 0 the far end's) */
+    int16_t     stop_note;          /* for v90m_get_data_end: DX_NOTE_FAR while the renegotiation under
+                                       way is the far end's; once the engine stops (DX_FAILED,
+                                       DX_RETRAIN) also DX_STOPPED, the state it was in, and
+                                       DX_STOPPED_TX / _RX if data moved again by then in that
+                                       direction. (With retrain_ours, the int that was retrain_ours
+                                       in 0.7.4: the size is 0.7's) */
     uint32_t    t_neg;              /* when Phase 4 or the rate renegotiation began */
     /* ---- transmit ---- */
     v34mod_t    mod;

@@ -139,6 +139,33 @@ Each item names where it is recorded.
   PCM has no such projection. Real answerers' INFO1a against their MP:
   not measured (no recordings of the calling side).
 
+- **Tone A with its guard tone (0.7.5): three real retrain requests, in
+  replay.** V.34 10.1.2.1 sends the guard at the nominal power and Tone A
+  1 dB below it, 44 % of the power, which 0.7.4's watch (over 50 %) never
+  took. The watch now also takes a block with Tone A over 30 % and Tone A
+  and the guard over 80 %; the two figures are ours. In the replays of the
+  three calls of an Agere modem behind a FRITZ!Box (2026-11-28) it answers
+  with Tone B about 60 ms after the caller's Tone A begins, where 0.7.4 sent
+  MP until the caller hung up; open-loop, the replays cannot show what the
+  caller does with our Tone B, nor whether its second start-up reaches
+  V.90 on A-law. It changed no replay of the 106 private recordings. Tone
+  B, which has no guard tone, keeps the over-50 % rule. In the call role a
+  Tone A with its guard also looks like S to the renegotiation watch for
+  a few blocks; the retrain is taken all the same (70 ms in simulation).
+  (`test/test_ecdly.c`, `test/test_p34.c` 30-32, `test/test_v34dx.c`.)
+- **A rate renegotiation's receive ceiling (0.7.5): simulation only.** In
+  a renegotiation the far end began, our MP offers our receive no more
+  than its own 4-point TRN and MP give by Phase 4's rule (V.90: the
+  upstream ceiling in our MP, from the caller's signal after its S-bar),
+  and a B1 that cannot be decoded in a renegotiation is a retrain of ours
+  rather than the end of the call. The ceiling is only lowered. Measured
+  on our own simulated pair, with a 261 ms round trip, far echo at 26.5 dB
+  ERL, A-law and a caller's TRN of up to 2.2 s; the live call it stands for
+  (a caller asking us down to 26400 and then lost 2.4 s later) is
+  reproduced there, not confirmed on a line. A renegotiation we begin with a
+  long round trip is not re-measured (our TRN ends before the far signal
+  comes), as before. (`test/test_v34dx.c`, `test/test_p34.c` 36.)
+
 ## Not checked against a specification
 
 - **The Bell 212A calling handshake** follows V.22 and what this library's
