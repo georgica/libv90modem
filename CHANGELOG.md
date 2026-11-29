@@ -8,6 +8,55 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## 0.7.5 (unreleased)
+
+Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms
+round trip; 2026-11-28), and a report of how a V.34 or V.90 call ended.
+The ABI of 0.7.4 kept: no struct changes size, `v90m_mem_size()`
+unchanged (x86-64 106320, 32-bit ARM 106016), the SONAME stays
+`libv90modem.so.0.7`. The retrain fix is shown on the replays of three
+real calls; the renegotiation fix in simulation only (docs/limits.md).
+
+Fixed:
+- A caller's retrain request in V.90 Phase 4 is answered. The caller sends
+  Tone A with its 1800 Hz guard tone, the guard 1 dB louder than Tone A as
+  V.34 10.1.2.1 says, so Tone A is only 44 % of the power; we listened for
+  more than half and never heard it, kept sending MP, and the caller hung up
+  after 32 s. Tone A now counts with its guard tone beside it (Tone A over
+  30 % and the two over 80 % of the power, for more than 50 ms). This is
+  the same watch for V.92, for x2's client retrain and for V.34 when we are
+  the calling side (also when a V.90 caller picks V.34); Tone B, which has
+  no guard tone, is listened for as before.
+- V.90 Phase 4 has one time limit, counted from the caller's INFO1a: B1
+  within 15 s plus five round trips, as V.90 9.4.1 says, and our retrain
+  when it runs out. 0.7.4 allowed 15 s in each state of Phase 4 and then
+  ended the call; with a caller that gave up early that came to about 36 s.
+- A rate renegotiation no longer loses the call when our receiver has got
+  worse. In a renegotiation the far end begins, our MP offers our receive
+  direction no more than the far end's own training there supports (V.34;
+  for V.90 the upstream), never more than before; and a B1 that cannot be
+  decoded in a renegotiation starts a retrain of ours instead of ending the
+  call. 0.7.4 offered the rate measured at the start-up, the far end sent
+  B1 at it, and we hung up as "lost" while it was still sending.
+
+Added:
+- `v90m_get_data_end` and `v90m_data_end`: how a call that reached data
+  mode ended, for the log. Which check fired (`v90m_stop`: our receiver's
+  signal watch, a bad B1, no rate, a cleardown either way, too many
+  retrains, a failed retrain, other), where (`v90m_stage`: data mode, the
+  parts of a renegotiation, a retrain and its phase), and in a
+  renegotiation who began it, how far in, which directions had data again,
+  the rates asked and offered; the receiver's SNR and level and how long
+  the signal had been missing. `v90m_stop_name`, `v90m_stage_name`.
+  Answering V.34 and V.90, calling V.34 (docs/api.md, "How a call ended
+  after data mode").
+
+Changed, behaviour:
+- Replays: six private recordings now retrain at V.90's Phase 4 limit
+  where 0.7.4 waited longer for a caller that never answered (open-loop
+  replays), and one now retrains where a bad B1 in a renegotiation ended
+  it. The guard tone watch changed none of the 106.
+
 ## 0.7.4 (2026-11-27)
 
 V.92 Quick Connect for the answering side, and an ACK(1) fix in V.8bis.

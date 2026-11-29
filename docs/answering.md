@@ -418,8 +418,14 @@ exactly as in 0.7.3.
 - **Retrains** in V.92, V.90, V.34 and V.32bis, begun by either end.
   `v90m_retrain` asks for one in data mode of those (`V90M_ESTATE`
   otherwise, or while one is under way). In V.90 the far end's Tone A is
-  listened for through Phase 4 and data mode; our own retrain is 70 ms of
-  silence and Phase 2 again from Tone B. A call is let go at the fourth
+  listened for through Phase 4 and data mode, with its 1800 Hz guard tone
+  as V.34 10.1.2.1 sends it (1 dB above Tone A; from 0.7.5); our own retrain
+  is 70 ms of silence and Phase 2 again from Tone B. Ours also comes when
+  V.90's Phase 4 has not reached B1 15 s plus five round trips after INFO1a
+  (9.4.1; from 0.7.5, where 0.7.4 counted 15 s in each state and then
+  failed), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
+  call there, as lost). `v90m_get_data_end` says which check ended a V.34 or
+  V.90 call after data mode, and where (`docs/api.md`). A call is let go at the fourth
   retrain in a row (`DESIGN.md`, 4.2), V.90, V.92 and V.34 with
   `V90M_END_RETRAIN_FAILED`, as on the calling side; so does a retrain of
   theirs that does not get back to data mode.
