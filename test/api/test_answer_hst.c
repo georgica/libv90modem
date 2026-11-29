@@ -613,6 +613,9 @@ static double xn_rms, xn_pw; static long xn_n; static int xn_meas;
 static uint32_t xn_r = 1;
 static double xn_uniform(void) { xn_r = xn_r * 1664525u + 1013904223u; return ((xn_r >> 8) + 0.5) / 16777216.0; }
 static double xn_gauss(void) { return sqrt(-2 * log(xn_uniform())) * cos(2 * PI * xn_uniform()); }
+/* a reorder tone added at our input (back_silent): 480 + 620 Hz, each of
+ * peak tone_amp, 0 none */
+static double tone_amp;
 
 /* one block of b samples, the line taking our samples d late (d >= b) */
 static void block(int b, int d)
@@ -626,6 +629,7 @@ static void block(int b, int d)
         rx[i] = v32line_tick(&L, atx, peer, &C);
         if (xn_meas) { xn_pw += (double)rx[i] * rx[i]; xn_n++; }
         if (xn_rms > 0) rx[i] = sat16(rx[i] + xn_rms * xn_gauss());
+        if (tone_amp > 0) rx[i] = sat16(rx[i] + tone_amp * (sin(2 * PI * 480 * s / 8000.0) + sin(2 * PI * 620 * s / 8000.0)));
         if (rx_tap) rx_tap(rx[i]);
         if (C.kind == K_HST && C.lr_start < 0 && HC.mnp.est_tries > 0) C.lr_start = s;
         if (C.kind == K_HST && C.lr_start >= 0 && C.lr_end < 0 && HC.mnp.line_framing == 0) C.lr_end = s;
@@ -646,7 +650,7 @@ static void block(int b, int d)
 static void rc_watch(void);
 static void run_start(void)
 {
-    xn_rms = 0; xn_meas = 0; xn_pw = 0; xn_n = 0; xn_r = 1;
+    xn_rms = 0; xn_meas = 0; xn_pw = 0; xn_n = 0; xn_r = 1; tone_amp = 0;
     memset(txq, 0, sizeof txq);
     nsamp = 0; now_ms = 0; txhash = 2166136261u;
 }
@@ -2125,26 +2129,37 @@ static void retrain_ignored(void)
  * the caller's off: our 0x26 1 s on, the forward channel taken back 5 s
  * on (a retrain), V90M_END_LOST 5 s after that (ANS_ERR_HST_CARRIER); and
  * the caller gone at our switch to the back channel (its training never
- * comes): the forward channel taken back within 3 s, then LOST. Neither
- * stays connected more than 12 s without a far signal */
+ * comes): the forward channel taken back within 3 s, then LOST. Holding
+ * the back channel, the caller gone, then a reorder tone (480 + 620 Hz,
+ * -24 dBm0 each) from 3 s on, or white noise at -40 dBm0 from the drop:
+ * power is not the far modem's signal, the same watchdogs, the same end
+ * (audit 2 HST-B1: 61 s and V90M_END_RETRAIN_FAILED before). None stays
+ * connected more than 12 s without a far signal */
+static const char *const back_silent_what[4] = {
+    "holding the back channel, the caller gone", "the caller gone at our switch to the back channel",
+    "holding the back channel, the caller gone, a reorder tone 3 s on", "holding the back channel, the caller gone, white noise -40 dBm0"
+};
 static void back_silent(void)
 {
     int k;
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < 4; k++) {
         hstcall_cfg hc;
         our_cfg oc = hst_ours();
         long t_drop, d_ln = -1, d_back = -1, d_end;
         int i26, nsw;
         hc_defaults(&hc);
         hc.rev_backlog = 64;
-        printf("back_silent: %s\n", k ? "the caller gone at our switch to the back channel" : "holding the back channel, the caller gone");
-        rc_call(&hc, &oc, 100000000L, 2048, 2302u + (uint32_t)k);
+        printf("back_silent: %s\n", back_silent_what[k]);
+        rc_call(&hc, &oc, 100000000L, 2048, 2302u + (uint32_t)(k & 1));
         C.after_fwd = 1;
-        if (k == 0) { run_ms(60000L, holding_back_data); run_ms(now_ms + 2000, ended); }
+        if (k != 1) { run_ms(60000L, holding_back_data); run_ms(now_ms + 2000, ended); }
         else while (now_ms < 60000L && RV.n == 0 && O.end_ms < 0) run_ms(now_ms + 1, NULL);
         t_drop = now_ms; nsw = RV.n;
         HC.cfg.drop_at_ms = (int)HC.ms + 1;
-        run_ms(now_ms + 20000, ended);
+        if (k == 2) { run_ms(now_ms + 3000, ended); tone_amp = v32line_rms(-24) * sqrt(2.0); }
+        if (k == 3) xn_rms = v32line_rms(-40);
+        run_ms(t_drop + 20000, ended);
+        xn_rms = 0; tone_amp = 0;
         i26 = rc_ln_index(0x26, 0);
         if (i26 >= 0) d_ln = RC.ln_ms[i26] - t_drop;
         if (RV.n > nsw) d_back = RV.sw[nsw] - t_drop;
@@ -2154,8 +2169,8 @@ static void back_silent(void)
         if (verbose) printf("  (the caller gone at %ld ms; our 0x26 %ld ms on, taken back %ld, ended %ld)\n", t_drop, d_ln, d_back, d_end);
         CHECK_EQ_I(O.end, V90M_END_LOST);
         CHECK(strcmp(v90m_err_name(diag_err()), "ANS_ERR_HST_CARRIER") == 0);
-        if (k == 0) {
-            bound("our 0x26 1 s after the forward carrier went (+ its detection, < 100 ms)", d_ln >= 1000 && d_ln < 1100);
+        if (k != 1) {
+            if (k != 3) bound("our 0x26 1 s after the forward carrier went (+ its detection, < 100 ms)", d_ln >= 1000 && d_ln < 1100);
             bound("the forward channel taken back 5 s after it went", RV.n == nsw + 1 && RV.took_back[nsw] && d_back >= 5000 && d_back < 5100);
             bound("V90M_END_LOST 5 s after that (+ the back receivers' release, < 300 ms)", d_end >= 10000 && d_end < 10300);
         } else {

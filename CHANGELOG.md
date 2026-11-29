@@ -28,6 +28,17 @@ transmitted and received signal are as 0.7.5's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Fixed:
+- HST, holding the back channel: a caller that hangs up ends the call
+  `V90M_END_LOST` about 10 s on, as documented, also when a reorder tone
+  or line noise (over -45 dBm0) follows it. The watchdog took any power on
+  the line for the far modem's carrier, and the forward receiver could
+  start a training on noise from the tones of the last real one it heard;
+  the call went on for a minute of our 0x2R requests and ended
+  `V90M_END_RETRAIN_FAILED`. Now only the far modem's signal (its AB, a
+  training or data) holds the watchdog off. Simulation and own answerer
+  only.
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms

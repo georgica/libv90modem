@@ -666,9 +666,13 @@ int  hst_frx_state(const hst_frx_t *r);
  * add-compare-select written out; rates 1..4 */
 int  hst_vit_step(v32_vit_t *v, int32_t zr, int32_t zi, int *hard);
 /* the forward carrier (the guard's output): in training and data, not low
- * (NOCARRIER's measure) for HST_FRX_CLAMP_MS; else over -45 dBm0 (the
- * pump's watchdogs, Task 23) */
+ * (NOCARRIER's measure) for HST_FRX_CLAMP_MS; else over -45 dBm0, any
+ * power (the pump's "carrier back" after a loss, Task 23) */
 int  hst_frx_carrier(const hst_frx_t *r);
+/* the far modem's forward signal: hst_frx_carrier in training and data,
+ * AB heard, else 0. Line noise or a tone is power, never this (the pump's
+ * watchdogs; audit 2 HST-B1) */
+int  hst_frx_alive(const hst_frx_t *r);
 /* the equaliser (taps, carrier frequency) as it is now */
 void hst_frx_store(const hst_frx_t *r, hst_eqstore_t *s);
 /* back to listening for AB (IDLE); the next training starts from s's
@@ -742,8 +746,10 @@ void hst_frx_arm_train(hst_frx_t *r, int code);
 /* The watchdogs (spec "Retrain, watchdogs, cleardown and end codes",
  * [OURS]; Task 23). Holding forward: no back carrier (neither back receiver
  * locked: our own echo holds their carrier detect on) for HST_LOST_MS ends
- * the call ANS_END_LOST. Holding back, no forward carrier (hst_frx_carrier)
- * for HST_SILENT_ASK_MS: our 0x2R at the rate in force; for
+ * the call ANS_END_LOST. Holding back, no forward signal (hst_frx_alive:
+ * AB, training or data; power alone, a reorder tone or line noise after
+ * the far end went, is not one) for HST_SILENT_ASK_MS: our 0x2R at the
+ * rate in force; for
  * HST_SILENT_BACK_MS: the forward channel taken back (a retrain, as a
  * reversal's unheard training is), and the first rule from there. So no
  * call stays connected without a far signal for more than 10 s and the

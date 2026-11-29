@@ -18,6 +18,17 @@ back_silent: the caller gone at our switch to the back channel
   the forward channel taken back 3 s after the switch: pass
   V90M_END_LOST 5 s after that: pass
   connected without a far signal at most 12 s: pass
+back_silent: holding the back channel, the caller gone, a reorder tone 3 s on
+  the forward channel taken back yes; end 2 (ANS_ERR_HST_CARRIER)
+  our 0x26 1 s after the forward carrier went (+ its detection, < 100 ms): pass
+  the forward channel taken back 5 s after it went: pass
+  V90M_END_LOST 5 s after that (+ the back receivers' release, < 300 ms): pass
+  connected without a far signal at most 12 s: pass
+back_silent: holding the back channel, the caller gone, white noise -40 dBm0
+  the forward channel taken back yes; end 2 (ANS_ERR_HST_CARRIER)
+  the forward channel taken back 5 s after it went: pass
+  V90M_END_LOST 5 s after that (+ the back receivers' release, < 300 ms): pass
+  connected without a far signal at most 12 s: pass
 retrain_failed: holding the back channel at 9600, the one rate agreed; the line at 3 dB SNR
   our LNs 0x24 only 1; the caller's trainings 3, at 9600 3; end 8 (ANS_ERR_RETRAINS)
   our 0x24 alone; the caller's trainings at 9600, three: pass
@@ -115,4 +126,4 @@ courier: N(SA) 1 on every LN: its 0x34, 0x35, 0x36 by marks; then its reversal, 
   our receiver in data on it at 14400 (RATES rx 14400): pass
   retrains 1, reversals 1; LNs ours 0, last 0x00, the caller's last 0x16, violations 0; data 12288 to the caller, 2048 to us, 0 wrong
   the data both ways intact: pass
-test_answer_hst: 588 checks, 0 failures
+test_answer_hst: 615 checks, 0 failures

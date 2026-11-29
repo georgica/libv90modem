@@ -406,6 +406,11 @@ static void listen(hst_frx_t *r, int why)
     r->state = r->listen = why;
     r->abrun = 0;
     r->tr = r->ti = r->fr = r->fi = 0;
+    /* an end the receiver came to by itself: the tones from nothing, as at
+     * the start. Held through training and data, the last AB's would be
+     * heard again at once on any power left on the line (noise after the
+     * far carrier went: a training started on it; audit 2 HST-B1) */
+    if (why != HST_FRX_IDLE) r->lr = r->li = r->ur = r->ui = 0;
 }
 
 /* what a training starts from */
@@ -465,6 +470,12 @@ int hst_frx_carrier(const hst_frx_t *r)
 {
     if (r->state == HST_FRX_TRAIN || r->state == HST_FRX_DATA) return r->off < FCD_CLAMP;
     return r->pw > FCD_ON;
+}
+
+int hst_frx_alive(const hst_frx_t *r)
+{
+    if (r->state == HST_FRX_TRAIN || r->state == HST_FRX_DATA) return r->off < FCD_CLAMP;
+    return r->state == HST_FRX_AB;
 }
 
 void hst_frx_store(const hst_frx_t *r, hst_eqstore_t *s)

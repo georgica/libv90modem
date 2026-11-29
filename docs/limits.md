@@ -767,14 +767,21 @@ Measured against `sim/hstcall` only; no real HST modem has called it yet.
   watchdogs, cleardown and end codes", [OURS] each). Holding forward, 5 s
   without either back receiver locked ends the call `V90M_END_LOST` (5.0
   to 5.3 s after the caller's carriers stop). Holding back, 1 s without
-  the forward carrier (the guard's output under -48 dBm0 or 10 dB under
-  its level for 20 ms, `hst_frx_carrier`) asks 0x2R at the rate in force;
+  the far modem's forward signal (`hst_frx_alive`: the receiver hearing
+  AB, or in training or data with the guard's output not under -48 dBm0
+  nor 10 dB under its level for 20 ms) asks 0x2R at the rate in force;
   5 s takes the forward channel back with a short training (a retrain),
   and the first rule follows: LOST 10.0-10.3 s after the caller went
-  (`back_silent`); a caller gone at our switch to the back channel: taken
-  back after 3 s, LOST at 8 s. No call stays up without a far signal for
-  more than 12 s. A dropout over 200 ms in data ends the forward receiver
-  in NOCARRIER (Task 16's hold); the carrier back without a training, our
+  (`back_silent`), also with a reorder tone (480 + 620 Hz, -24 dBm0 each)
+  or white noise at -40 dBm0 on the line after it; a caller gone at our
+  switch to the back channel: taken back after 3 s, LOST at 8 s. No call
+  stays up without a far signal for more than 12 s. Until audit 2
+  (HST-B1) the watchdog took any power over -45 dBm0 outside training
+  and data for the far carrier, and the forward receiver's AB detector
+  started from the last AB's tones, so it could start a training on
+  noise: with the tone or the noise the call went on 61 s and ended
+  `V90M_END_RETRAIN_FAILED`. A dropout over 200 ms in data ends the
+  forward receiver in NOCARRIER (Task 16's hold); the carrier back without a training, our
   0x2R at once. The far end's LD (`far_ld`) ends the call
   `V90M_END_CLEARDOWN_FAR` when its carrier goes (the back receivers' lock
   lost within 300 ms; the forward carrier within 100 ms) or 2 s after our

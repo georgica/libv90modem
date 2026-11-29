@@ -691,19 +691,22 @@ static void fwd_rx(answer_t *a, int16_t rx)
 }
 
 /* the far end's carrier: holding forward a back receiver locked (our own
- * echo holds their carrier detect on), holding back the forward carrier */
+ * echo holds their carrier detect on), holding back the forward receiver
+ * hearing AB, training or in data (hst_frx_alive: not the line's power,
+ * which a reorder tone or noise after the far end went keeps up) */
 static int far_carrier(const hst_t *h)
 {
     if (h->link.role == HST_ROLE_FWD) return hst_brx_locked(&h->det.rx[0]) || hst_brx_locked(&h->det.rx[1]);
-    return hst_frx_carrier(&h->frx);
+    return hst_frx_alive(&h->frx);
 }
 
 /* holding back, no reversal in progress: the forward carrier's watchdog
- * (hst.h HST_SILENT_ASK_MS, HST_SILENT_BACK_MS) */
+ * (hst.h HST_SILENT_ASK_MS, HST_SILENT_BACK_MS), on hst_frx_alive (audit 2
+ * HST-B1) */
 static void back_watch(answer_t *a)
 {
     hst_t *h = &a->u.hst;
-    if (hst_frx_carrier(&h->frx)) { h->fq = 0; return; }
+    if (hst_frx_alive(&h->frx)) { h->fq = 0; return; }
     if (++h->fq >= MS(HST_SILENT_BACK_MS)) {
         /* the forward channel taken back, as a retrain (the far end never
          * switched); the watchdog of holding forward from here */
