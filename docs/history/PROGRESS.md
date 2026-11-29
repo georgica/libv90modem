@@ -7307,3 +7307,14 @@ From the analysis of eight calls of one Agere modem behind a FRITZ!Box 7590
   (x2r2: a bad B1 in the recorded caller's renegotiation, our retrain where
   0.7.4 ended the call). Re-recorded with each change. Bench hashes: 19
   identical.
+
+## release 0.7.5
+
+- Version 0.7.5 in the Makefile, the header (0, 7, 5), test_api (705),
+  README, docs/api.md, getting-started.md (`.so.0.7.5`, SONAME unchanged
+  `.so.0.7`), testing.md and call_loop's golden.
+- CHANGELOG 0.7.5 (2026-11-28): content as written under unreleased.
+- Final review of the branch (tone watch, the Phase 4 limit, the
+  renegotiation ceiling and B1 retrain, v90m_get_data_end): no changes.
+  Gates (x86-64): make check, golden 174 identical, replay proof 742
+  identical, bench hashes 19 identical, check-ubsan.

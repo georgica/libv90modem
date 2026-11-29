@@ -8,7 +8,7 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## 0.7.5 (unreleased)
+## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms
 round trip; 2026-11-28), and a report of how a V.34 or V.90 call ended.
