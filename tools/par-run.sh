@@ -20,6 +20,10 @@
 # tools/ports-slow.txt lists them: those entries are left out, and a line
 # says how many.
 #
+# PAR_SHARD=K/N runs only the K-th of N shares of the entries, balanced by
+# the seconds in PAR_TIMES, so that N jobs (CI's ARMv5 matrix) run every
+# entry once between them.
+#
 # Afterwards, for each ENTRY in the given order: "PREFIX <key>" (when PREFIX
 # is not empty; arm_ taken off the name) and its log. Exit status 1 when any
 # ENTRY failed.
@@ -71,6 +75,27 @@ BEGIN { n = split(subs, s, " "); for (i = 1; i <= n; i++) sub_[s[i]] = 1
 }' > "$map" || exit 1
 nrun=$(wc -l < "$map" | tr -d ' ')
 [ "$nrun" -eq "$nall" ] || echo "par-run: $((nall - nrun)) of $nall runs skipped (${skipf#"$root"/})"
+
+# PAR_SHARD=K/N: only the K-th of N shares, balanced by the seconds in
+# PAR_TIMES (longest first, each to the share with the least so far; a key
+# it does not list counts 60 s), so that N jobs together run every entry once
+if [ -n "${PAR_SHARD:-}" ]; then
+	sk=${PAR_SHARD%/*}; sn=${PAR_SHARD#*/}
+	case $sk$sn in *[!0-9]*|'') echo "par-run: PAR_SHARD $PAR_SHARD is not K/N" >&2; exit 1 ;; esac
+	[ "$sk" -ge 1 ] && [ "$sk" -le "$sn" ] || { echo "par-run: PAR_SHARD $PAR_SHARD out of range" >&2; exit 1; }
+	{ [ -f "$times" ] && cat "$times"; echo "--"; cat "$map"; } | awk -v sk="$sk" -v sn="$sn" '
+	$0 == "--" { entries = 1; next }
+	!entries { if ($1 !~ /^#/ && NF >= 2) t[$2] = $1; next }
+	{ i++; k = $2; b = k; sub(/:[^\/:]*$/, "", b)
+	  s = (k in t) ? t[k] : (b in t) ? t[b] : 60; print s, i, $1, $2 }' \
+		| sort -k1,1nr -k2,2n | awk -v sk="$sk" -v sn="$sn" '
+	{ m = 1; for (j = 2; j <= sn; j++) if (load[j] < load[m]) m = j
+	  load[m] += $1; if (m == sk) print $2, $3, $4 }' \
+		| sort -k1,1n | awk '{ print $2, $3 }' > "$map.shard" || exit 1
+	mv "$map.shard" "$map" || exit 1
+	echo "par-run: share $sk of $sn, $(wc -l < "$map" | tr -d ' ') of $nrun runs"
+	nrun=$(wc -l < "$map" | tr -d ' ')
+fi
 
 while read -r e k; do
 	mkdir -p "$(dirname "$logdir/$k")"
