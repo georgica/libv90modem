@@ -71,7 +71,8 @@ static int16_t tick(answer_t *a, int16_t rx)
     if (a->v34.state == V34A_ENDED) {
         ans_fail(a, a->v34.error == V34A_ERR_CLEARDOWN ? ANS_END_CLEARDOWN_FAR
                     : a->v34.error == V34A_ERR_HANGUP ? ANS_END_CLEARDOWN_OURS
-                    : a->v34.error == V34A_ERR_RETRAINS ? ANS_END_RETRAIN_FAILED : ans_retrain_or(a, ANS_END_FAILED));
+                    : a->v34.error == V34A_ERR_RETRAINS && a->connected ? ANS_END_RETRAIN_FAILED
+                    : ans_retrain_or(a, ANS_END_FAILED));
         tx = 0;
     } else if (a->v34.state == V34A_DATA) {
         /* also after a rate renegotiation or a retrain */

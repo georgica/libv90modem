@@ -38,6 +38,11 @@ Fixed:
   (it cannot be reached from data mode). The docs now give each
   modulation's limit as the code has it (V.34's is the fifth in a row, not
   the fourth).
+- Answering V.90, V.92 and V.34: a start-up that never reached data mode
+  ends `V90M_END_FAILED` ("no connection was made") also when the retrain
+  limit ended it. Since 0.7.5 V.90's Phase 4 retrains (on its 9.4.1 limit,
+  and on Tone A), and the fourth such retrain before any data mode ended the
+  call `V90M_END_RETRAIN_FAILED`.
 
 ## 0.7.5 (2026-11-28)
 

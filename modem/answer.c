@@ -52,7 +52,9 @@ int ans_retrain_or(const answer_t *a, int why) { return a->connected && a->retra
 
 void ans_rt_begin(answer_t *a, const rt_policy_t *p, int why)
 {
-    if (ans_rt_full(a, p)) { ans_fail(a, ANS_END_RETRAIN_FAILED); return; }
+    /* a start-up that never reached data mode made no connection, however
+     * many retrains it took (V90M_END_FAILED) */
+    if (ans_rt_full(a, p)) { ans_fail(a, a->connected ? ANS_END_RETRAIN_FAILED : ANS_END_FAILED); return; }
     ans_rt_count(a, why); a->rt_recent++; a->retraining = 1;
 }
 
