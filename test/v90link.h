@@ -235,7 +235,7 @@ static uint8_t vl_src(void *ctx)
                 /* p34d moves on to Jd when its count of TRN1d symbols is
                  * up: held short of that (past its canceller's training)
                  * until trn1d_ms, then run out */
-                if ((int32_t)(l->p34.now - l->p34.t_trn1d) < l->cfg.trn1d_ms * 8) {
+                if ((int32_t)(l->p34.now - l->p34.t_mark) < l->cfg.trn1d_ms * 8) {
                     if (l->p34.tx.nsym >= 6000) l->p34.tx.nsym = 5999;
                 } else l->p34.tx.nsym = 1u << 24;
             }

@@ -49,15 +49,22 @@ static void stop(v34dx_t *p)
     p->txsig = DXS_SIL; p->txn = 0;
 }
 
+/* the state and the directions that moved, as the engine stops (DX_STOPPED) */
+static void note_stop(v34dx_t *p)
+{
+    p->stop_note = (int16_t)((p->stop_note & DX_NOTE_FAR) | DX_STOPPED | (int)p->state
+                             | (p->tx_ready ? DX_STOPPED_TX : 0) | (p->up.rx_ready ? DX_STOPPED_RX : 0));
+}
+
 static void fail(v34dx_t *p, int err)
 {
 #ifdef P34D_TRACE
     printf("          V.34 engine fails: error %d in state %d; B1 %d errors in %d bits\n", err, (int)p->state, (int)p->up.vrx.b1_errors, (int)p->up.vrx.b1_bits);
 #endif
-    stop(p); p->error = err; enter(p, DX_FAILED);
+    note_stop(p); stop(p); p->error = err; enter(p, DX_FAILED);
 }
 
-static void retrain(v34dx_t *p, int ours) { stop(p); p->retrain_ours = ours; enter(p, DX_RETRAIN); }
+static void retrain(v34dx_t *p, int ours) { note_stop(p); stop(p); p->retrain_ours = (int16_t)ours; enter(p, DX_RETRAIN); }
 
 static int far_poly(const v34dx_t *p) { return p->cfg.answer ? V34_GPC : V34_GPA; }
 static int own_poly(const v34dx_t *p) { return p->cfg.answer ? V34_GPA : V34_GPC; }
@@ -383,6 +390,7 @@ static void reneg_begin(v34dx_t *p)
  * from the end of the mapping frame being sent */
 static void start_reneg_tx(v34dx_t *p)
 {
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note & ~DX_NOTE_FAR);     /* ours */
     reneg_begin(p);
     p->tx_ready = 0;
     p->phase4 = 1; p->tx_pts = 4; p->tx_g = 16384;
@@ -435,6 +443,7 @@ static void rate_down(v34dx_t *p)
 static void s_heard(v34dx_t *p)
 {
     if (!v34up_s_flush(&p->up, &p->sdet)) return;
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note | DX_NOTE_FAR);
     reneg_begin(p);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;

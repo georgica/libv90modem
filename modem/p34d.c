@@ -50,8 +50,16 @@ void p34d_trace_bit(const p34d_t *p, int bit);
 
 enum { RX_IDLE, RX_KNOWN, RX_SEQ, RX_HOLD, RX_SRES, RX_DATA };
 
+/* the state and the directions that moved, as the engine stops (P34_STOPPED) */
+static void note_stop(p34d_t *p)
+{
+    p->stop_note = (int16_t)((p->stop_note & P34_NOTE_FAR) | P34_STOPPED | (int)p->state
+                             | (p->tx_ready ? P34_STOPPED_TX : 0) | (p->up.rx_ready ? P34_STOPPED_RX : 0));
+}
+
 static void fail(p34d_t *p, int err)
 {
+    note_stop(p);
     p->state = P34_FAILED; p->error = err; p->t = 0;
     p->tx_ready = p->up.rx_ready = 0;
     (void)v90tx_select(&p->tx, V90TX_SILENCE);
@@ -225,8 +233,9 @@ static void upstream_start(p34d_t *p)
 
 static void retrain(p34d_t *p, int ours)
 {
+    note_stop(p);
     p->tx_ready = p->up.rx_ready = 0;
-    p->retrain_ours = ours;
+    p->retrain_ours = (int16_t)ours;
     (void)v90tx_select(&p->tx, V90TX_SILENCE);
     enter(p, P34_RETRAIN);
 }
@@ -236,8 +245,10 @@ static void retrain(p34d_t *p, int ours)
 /* Rd begins on the next data frame boundary; Rd-bar and TRN2d follow by themselves */
 static void start_rd(p34d_t *p)
 {
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note & ~P34_NOTE_FAR);     /* ours */
     p->tx_ready = 0;
     p->in_reneg = 1;
+    p->t_mark = p->now;
     (void)v90tx_select(&p->tx, V90TX_RD);
     enter(p, P34_RD);
 }
@@ -290,6 +301,7 @@ static void s_heard(p34d_t *p)
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 S heard in data mode (state %d), mse %d\n", (int)p->state, (int)p->up.rx.mse);
 #endif
+    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note | P34_NOTE_FAR);
     p->in_reneg = 1;
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
@@ -446,7 +458,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             uint32_t n = v90tx_symbols(&p->tx);
             int32_t from = p->cfg.rtd + MS(EC_GUARD_MS);
             int32_t len = TRN1D_SYMS;
-            if (n == 1) p->t_trn1d = p->now;
+            if (n == 1) p->t_mark = p->now;
             /* the caller is silent now: learn the echo of TRN1d; first find
              * out how late it is (ecdly.h) when not known, on the change from
              * sample to sample */
@@ -469,7 +481,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
              * none was asked for) follows by itself */
             (void)v90tx_select(&p->tx, V90TX_JD_PRIME);
             enter(p, P34_DIL);
-        } else if (clk_diff(p->now, p->t_trn1d) > MS(T_S_AFTER_JD) + p->cfg.rtd) {
+        } else if (clk_diff(p->now, p->t_mark) > MS(T_S_AFTER_JD) + p->cfg.rtd) {
             fail(p, P34_ERR_NO_S2);
         }
         break;

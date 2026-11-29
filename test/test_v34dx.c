@@ -434,6 +434,10 @@ int main(void)
         printf("  the line at 20 dB once the renegotiation's MPs are agreed: state %d, error %d, retrain_ours %d\n",
                (int)P.a.state, P.a.error, P.a.retrain_ours);
         CHECK_EQ_I(P.a.state, DX_RETRAIN); CHECK_EQ_I(P.a.retrain_ours, WHY_RX_ERRORS);
+        /* where it stopped (v90m_get_data_end): E and B1 of the far end's renegotiation */
+        CHECK(P.a.stop_note & DX_STOPPED); CHECK_EQ_I(P.a.stop_note & 0xFF, DX_P4_E);
+        CHECK(P.a.stop_note & DX_NOTE_FAR); CHECK(!(P.a.stop_note & DX_STOPPED_RX));
+        CHECK_EQ_I(P.c.stop_note & DX_NOTE_FAR, 0);    /* the caller's own, at the caller */
     }
 
     /* ---- cleardown (11.7), both ways ---- */

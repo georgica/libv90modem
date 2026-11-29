@@ -539,6 +539,20 @@ void v90m_get_diag(const v90m_t *m, v90m_diag *d)
     else d->error = ORIGINATING(m) ? diag_err_orig(&m->u.o, &m->diag) : diag_err_answer(&m->u.a, &m->diag);
 }
 
+void v90m_get_data_end(const v90m_t *m, v90m_data_end *e)
+{
+    v90m_diag d;
+    v90m_end end;
+    if (!m || !e) return;
+    diag_data_end_none(e);
+    end = end_of(m);
+    /* a call that ended after data mode; the engines as the end left them */
+    if (end == V90M_END_NONE || !m->data_reached) return;
+    v90m_get_diag(m, &d);
+    if (ORIGINATING(m)) diag_data_end_orig(&m->u.o, &m->diag, d.error, end, e);
+    else diag_data_end_answer(&m->u.a, &m->diag, d.error, end, e);
+}
+
 void v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c)
 {
     if (!m || !c) return;

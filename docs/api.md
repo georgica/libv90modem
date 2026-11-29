@@ -15,7 +15,7 @@ inside `v90m_process_*()` on the calling thread.
 
 What a callback may do to the modem that calls it: `v90m_retrain`,
 `v90m_cleardown`, `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
-`v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
+`v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`, `v90m_get_data_end` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
 `v90m_reset` returns `V90M_ESTATE` and changes nothing. `v90m_destroy`
 takes effect at the end of the sample under way: no event after it, the
 rest of the block is silence (linear 0, mu-law 0xFF, A-law 0xD5), the
@@ -28,7 +28,7 @@ that goes on. `v90m_init` on the modem's own memory is not allowed.
 
 NULL: every function checks the object it is given (and the struct that
 `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`, `v90m_get_v34_cap`,
-`v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc` and `v90m_ec_get_status` fill): with
+`v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`, `v90m_get_data_end` and `v90m_ec_get_status` fill): with
 NULL a function returning `int` returns `V90M_EINVAL`, one returning
 `size_t` or `unsigned long` 0, a `void` one does nothing. Except the four
 called for every bit, `v90m_ec_tx_bit`, `v90m_ec_rx_bit`,
@@ -436,6 +436,82 @@ A typical Quick Connect call reads `heard 1, uqts 70, lapm 1, accepted 1,
 level_db10 -120, toneq_ms` between 1 and 2000, `fallback 0, bypass 1, short_p2
 1`; one whose caller never sent TONEq, `heard 1, accepted 1, fallback 1,
 toneq_ms 0, short_p2 0`.
+
+## How a call ended after data mode
+
+Added in 0.7.5. `void v90m_get_data_end(const v90m_t *m, v90m_data_end
+*e)`: which of the modem's checks ended a call that had reached data mode,
+and where it fired: in data mode, in a rate renegotiation (and which part of
+it, who began it, how far it had come) or in a retrain. Answering V.34
+(also when a V.90 caller's INFO1a selected it) and V.90; calling V.34.
+Settled when the call ends (`v90m_state.end`), kept until `v90m_reset`;
+cheap, fine after every sample, also from a callback. Nothing in it (`check`
+`V90M_STOP_NONE`, `stage` `V90M_STAGE_NONE`, `reneg_far`, `reneg_ms` and
+`snr_db10` -1, the rest 0) while the call goes on, after a start-up that
+failed (`v90m_diag` says why), and for every other modulation (V.92, x2,
+K56flex, HST, the calling V.90 modem and the older ones). A struct and a
+function of their own, as `v90m_get_qc`: `v90m_stats` keeps its size within
+0.7, and so does `v90m_data_end` from 0.7.5 on.
+
+For the line a host logs when the call is over, "lost" can now say which
+check and where:
+
+```c
+v90m_data_end x;
+v90m_get_data_end(m, &x);
+if (x.check != V90M_STOP_NONE)
+    log("ended: %s in %s%s (renegotiation %s, %d ms in; asked %d, offered %d;"
+        " SNR %.1f dB, level %.1f dB, quiet %d ms)",
+        v90m_stop_name(x.check), v90m_stage_name(x.stage),
+        x.stage == V90M_STAGE_RETRAIN ? v90m_phase_name(x.retrain_phase) : "",
+        x.reneg_far < 0 ? "-" : x.reneg_far ? "far" : "ours", x.reneg_ms,
+        x.far_ask_bps, x.our_rx_bps, x.snr_db10 / 10.0, x.level_db10 / 10.0,
+        x.quiet_ms);
+```
+
+| `v90m_data_end` | |
+|---|---|
+| `check` | `v90m_stop`: which check ended the call (below) |
+| `stage` | `v90m_stage`: where it fired (below) |
+| `retrain_phase` | `V90M_STAGE_RETRAIN`: the retrain's phase, `V90M_PHASE_PHASE2`, `_PHASE3` or `_PHASE4`; otherwise `V90M_PHASE_NONE` |
+| `reneg_far` | a renegotiation's stage: 1 the far end began it (its S), 0 we did (our rate drop, `v90m_cleardown`); otherwise -1 |
+| `reneg_ms` | ... milliseconds from our first signal of it (V.34: our S; V.90: our Rd) to the end; 0 in `V90M_STAGE_RENEG_S`, before it; otherwise -1 |
+| `tx_again`, `rx_again` | `V90M_STAGE_RENEG_B1`: 1 our transmitter was sending data again (our B1 out), 1 our receiver was (the far end's B1 had passed); otherwise 0 |
+| `far_ask_bps` | a renegotiation's stage: the most the far end's MP (V.34) or CP (V.90) of it asked for our transmit, bit/s; 0 before one came (and in a cleardown's) |
+| `our_rx_bps` | ... the most our MP of it offered for our receive (V.90: the upstream), bit/s; 0 before it went out (`_RENEG_S`, `_RENEG_TRAIN`) and in a cleardown's |
+| `snr_db10` | our receiver's signal to error as the check fired, 0.1 dB, 0 to 600; -1 in `V90M_STAGE_RETRAIN` |
+| `level_db10` | the far signal out of our receiver's equaliser against a 4-point symbol's, 0.1 dB, as the check fired; the signal watch counts below -120; 0 in `V90M_STAGE_RETRAIN` |
+| `quiet_ms` | how long the signal watch had found the level below that, ms (it fires at about 500) |
+
+`v90m_stop` (its `v90m_stop_name` in brackets):
+
+| | |
+|---|---|
+| `V90M_STOP_NONE` (0, `none`) | no report |
+| `V90M_STOP_SIGNAL` (`signal`) | our receiver's signal watch: the far signal 12 dB or more under its nominal for half a second (`P34_ERR_CARRIER`, `DX_ERR_CARRIER`: `V90M_END_LOST`) |
+| `V90M_STOP_B1` (`b1`) | the far end's B1 more than one bit in eight wrong, in a start-up's Phase 4. In a renegotiation that is a retrain of ours from 0.7.5 on (0.7.4 ended the call there, as lost) |
+| `V90M_STOP_RATE` (`rate`) | no data signalling rate in common, or one that cannot be set up |
+| `V90M_STOP_CLEARDOWN_FAR` (`cleardown_far`) | the far modem cleared down (a renegotiation's MP exchange whose MP carries no rate) |
+| `V90M_STOP_CLEARDOWN_OURS` (`cleardown_ours`) | `v90m_cleardown` (the same, ours) |
+| `V90M_STOP_RETRAINS` (`retrains`) | one more retrain was due past the limit (`V90M_END_RETRAIN_FAILED`); why it was due: `v90m_restarts.last` |
+| `V90M_STOP_RETRAIN_FAILED` (`retrain_failed`) | a retrain's start-up failed (`V90M_END_RETRAIN_FAILED`); how: `v90m_diag.error` |
+| `V90M_STOP_OTHER` (`other`) | another cause: `v90m_diag.error` |
+
+`v90m_stage` (its `v90m_stage_name` in brackets):
+
+| | |
+|---|---|
+| `V90M_STAGE_NONE` (0, `none`) | no report |
+| `V90M_STAGE_DATA` (`data`) | data mode, no renegotiation under way |
+| `V90M_STAGE_RENEG_S` (`reneg_s`) | a rate renegotiation: the far end's S heard, its S-bar not yet, nothing of ours sent |
+| `V90M_STAGE_RENEG_TRAIN` (`reneg_train`) | ... our S, S-bar and TRN (V.34) or Rd, Rd-bar and TRN2d (V.90): before our MP |
+| `V90M_STAGE_RENEG_MP` (`reneg_mp`) | ... the exchange of MP and MP' (V.90: of MP and CP, and the silence and Rt that a CPs asks for) |
+| `V90M_STAGE_RENEG_B1` (`reneg_b1`) | ... E and B1: data had begun again in one direction or in none (`tx_again`, `rx_again`) |
+| `V90M_STAGE_RETRAIN` (`retrain`) | a retrain (`retrain_phase`). A retrain due past the limit reads the stage it was due in instead |
+
+`const char *v90m_stop_name(v90m_stop s)`, `const char
+*v90m_stage_name(v90m_stage s)`: never NULL, `"?"` outside the enum, the
+same within 0.7.x.
 
 ## Control calls
 
