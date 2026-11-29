@@ -85,7 +85,7 @@ static void w_put(void *u, int bit) { wctr_put(&((wend_t *)u)->in, bit); }
  * samples before the round trip (keep the two equal) */
 #define V34DX_FAR_LEAD 16
 
-static const dxline_cfg CLEAN = { 20, 24, 0.5, 0.5, 0.3, 0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static const dxline_cfg CLEAN = { 20, 24, 0.5, 0.5, 0.3, 0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static void report(const char *what)
 {
@@ -460,6 +460,27 @@ int main(void)
         CHECK_EQ_I(pair_to_data(8000), 1); pair_run(4000);
         P.line.c.mute_ac = 1; P.line.c.tone_c_hz = 2400; P.line.c.tone_amp = 1500;
         t = P.n; while (P.n < t + 4000 && P.c.state == DX_DATA) pair_run(8);
+        CHECK_EQ_I(P.c.state, DX_RETRAIN); CHECK_EQ_I(P.c.retrain_ours, 0);
+        CHECK(P.n - t > 8 * 50 && P.n - t < 8 * 110);
+        /* Tone A as V.34 10.1.2.1 sends it: its 1800 Hz guard tone at the
+         * nominal power, 1 dB above it (the call role is the one a V.90
+         * digital modem takes when the caller's INFO1a selects V.34) */
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(4000);
+        P.line.c.mute_ac = 1; P.line.c.tone_c_hz = 2400; P.line.c.tone_amp = 1340; P.line.c.guard_c = 1.122;
+        t = P.n; while (P.n < t + 4000 && P.c.state != DX_RETRAIN && P.c.state != DX_FAILED) pair_run(8);
+        CHECK_EQ_I(P.c.state, DX_RETRAIN); CHECK_EQ_I(P.c.retrain_ours, 0);
+        CHECK(P.n - t > 8 * 50 && P.n - t < 8 * 110);
+        printf("  Tone A 1 dB under its guard tone in data mode: retrain after %ld ms\n", (P.n - t) / 8);
+        /* ... and in a rate renegotiation, after the far end's S */
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(4000);
+        CHECK_EQ_I(v34dx_renegotiate(&P.a, 0), 0);
+        while (P.n < 8000L * 30 && P.c.state == DX_DATA) pair_run(8);
+        pair_run(8 * 60);
+        CHECK_EQ_I(P.c.in_reneg, 1);
+        P.line.c.mute_ac = 1; P.line.c.tone_c_hz = 2400; P.line.c.tone_amp = 1340; P.line.c.guard_c = 1.122;
+        t = P.n; while (P.n < t + 4000 && P.c.state != DX_RETRAIN && P.c.state != DX_FAILED) pair_run(8);
         CHECK_EQ_I(P.c.state, DX_RETRAIN); CHECK_EQ_I(P.c.retrain_ours, 0);
         CHECK(P.n - t > 8 * 50 && P.n - t < 8 * 110);
         /* the data signal itself must not look like the tone: covered by every run above */

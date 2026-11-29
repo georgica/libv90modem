@@ -1,13 +1,19 @@
 /* Is one tone most of what is on the line? The requests for a retrain are
- * such tones: Tone A, 2400 Hz, from the calling modem and Tone B, 1200 Hz,
- * from the answering one, for more than 50 ms (V.90 9.5.1.2, V.92 9.7.1.2,
- * and V.34 the same way).
+ * such tones: Tone A, 2400 Hz, and Tone B, 1200 Hz, for more than 50 ms
+ * (V.90 9.5.1.2, V.92 9.7.1.2, and V.34 the same way; in V.34 the answer
+ * modem sends Tone A, in V.90 and V.92 the analogue modem does).
  *
  * Each 10 ms block: the share of the block's power that sits at the tone's
- * frequency. A data signal leaves a few per cent there; Tone A with its
- * guard tone about 80 %. A tone of power P gives |sum|^2 = N^2 P / 2, and
- * the tone is "on" in a block that is not silent and has more than half of
- * its power there. Fixed-point, 8000 samples/s. */
+ * frequency. A data signal leaves a few per cent there. A tone of power P
+ * gives |sum|^2 = N^2 P / 2, and the tone is "on" in a block that is not
+ * silent and has more than half of its power there.
+ *
+ * Tone A comes with an 1800 Hz guard tone (V.34 10.1.2.1): the guard at the
+ * nominal power and Tone A 1 dB below it, so Tone A is only 44 % of the
+ * power (a FRITZ!Box caller's retrain, 2026-11-28: 44-45 % per block,
+ * the guard 55 %). For TONEDET_2400 a block is also "on" when Tone A has
+ * more than 30 % and Tone A and the guard tone together more than 80 %.
+ * Tone B has no guard tone (10.1.2.2). Fixed-point, 8000 samples/s. */
 #ifndef V90D_MODEM_TONEDET_H
 #define V90D_MODEM_TONEDET_H
 #include <stdint.h>
@@ -17,12 +23,18 @@
 #define TONEDET_1200    0x26666666u /* 1200 / 8000 of a turn */
 #define TONEDET_2400    0x4CCCCCCDu
 #define TONEDET_980     0x1F5C28F6u /* 980 / 8000: TONEq (V.92 8.2.5), V.21(L) mark */
+#define TONEDET_GUARD   0x3999999Au /* 1800 / 8000: Tone A's guard tone */
 
+/* (40 bytes on every target, as before the guard tone was watched: the
+ * block's sums fit 32 bits) */
 typedef struct {
     uint32_t ph, dph;
-    int64_t  re, im, pw;
+    int32_t  re, im;            /* the tone's sum over the block */
+    int32_t  gre, gim;          /* TONEDET_2400: the guard tone's */
+    int64_t  pw;
     int      n, blocks;
 } tonedet_t;
+typedef char tonedet_size_check[sizeof(tonedet_t) == 40 ? 1 : -1];
 
 void tonedet_init(tonedet_t *t, uint32_t dph);
 /* one sample in; 1 while the tone has been on for TONEDET_BLOCKS blocks */

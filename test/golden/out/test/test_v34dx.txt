@@ -44,6 +44,7 @@
   answerer's cleardown, the far tone during it: state 11, error 7 after 228 ms
   caller's cleardown, the far tone during it: state 11, error 7 after 230 ms
   Tone B in data mode: retrain after 61 ms
+  Tone A 1 dB under its guard tone in data mode: retrain after 70 ms
   caller's signal lost in data mode: carrier lost after 522 ms
   as call modem after V.90 Phase 2   3200 sym/s  A->C 31200 bit/s   93600 bits 0 errors   C->A 28800 bit/s   86400 bits 0 errors
-v34dx: 787 checks, 0 failures
+v34dx: 801 checks, 0 failures

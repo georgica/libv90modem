@@ -40,6 +40,10 @@ typedef struct {
     int d_reneg_ms, d_clear_ms;                 /* we do */
     int a_tone_ms;                              /* the caller gives the start-up up this long after we began MP:
                                                    70 ms of silence, then Tone A with its guard tone (0 = never) */
+    int a_guard;                                /* that guard tone: 0 at the nominal power and Tone A 1 dB under
+                                                   it (V.34 10.1.2.1), 1 at 7 dB under the nominal power (the
+                                                   INFO sequences' ratio), 2 none */
+    int a_mute_ms;                              /* the caller falls silent this long after we began MP, for good */
     int a_trn2d_ms;                             /* the caller trains on TRN2d as a known sequence and needs this
                                                    much of it: an MP that comes sooner makes it give up the same way */
 } scen_t;
@@ -115,17 +119,25 @@ static void run(const scen_t *s, out_t *o)
         oct = p34d_tick(&d, (int16_t)floor(rx + 0.5));
         dl_o[i % MAXD] = oct; dl_e[i % MAXD] = (int16_t)v90_octet_linear(s->alaw, oct);
         dl_u[i % MAXD] = p34a_tick(&a, dl_o[(i - s->d_down + MAXD) % MAXD]);
-        if (s->a_tone_ms || s->a_trn2d_ms) {
+        if (s->a_tone_ms || s->a_trn2d_ms || s->a_mute_ms) {
             static int mp_at, trn_at; int since;
             if (i == 0) mp_at = trn_at = -1;
             if (trn_at < 0 && d.state == P34_TRN2D) trn_at = i;
             if (mp_at < 0 && d.state == P34_MP) mp_at = i;
             since = mp_at < 0 ? -1 : i - mp_at - s->a_tone_ms * 8;
             if (s->a_trn2d_ms && (mp_at < 0 || mp_at - trn_at >= s->a_trn2d_ms * 8)) since = -1;
+            if (s->a_mute_ms) {
+                if (mp_at >= 0 && i >= mp_at + s->a_mute_ms * 8) dl_u[i % MAXD] = 0.0;
+                since = -1;
+            }
             if (since >= 0 && o->tone_at == 0) o->tone_at = i + 560;
-            if (since >= 0)
+            if (since >= 0) {
+                /* the guard at the nominal power (amplitude 2 gain), Tone A 1 dB under it */
+                static const double guard[3] = { 1.0, 0.44668359, 0.0 };     /* 0, -7 dB, none */
                 dl_u[i % MAXD] = since < 560 ? 0.0
-                               : s->gain * 2.0 * (sin(6.283185307179586 * 2400.0 * i / 8000.0) + 0.5 * sin(6.283185307179586 * 1800.0 * i / 8000.0));
+                               : s->gain * 2.0 * (0.89125094 * sin(6.283185307179586 * 2400.0 * i / 8000.0)
+                                                  + guard[s->a_guard] * sin(6.283185307179586 * 1800.0 * i / 8000.0));
+            }
         }
         if (o->d_data_at < 0 && d.state == P34_DATA) o->d_data_at = i;
         if (o->d_data_at >= 0 && i > o->d_data_at + 8000 && d.up.rx.mse > o->worst_mse) o->worst_mse = d.up.rx.mse;
@@ -201,7 +213,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 32
+#define NCASES 34
 
 int main(int argc, char **argv)
 {
@@ -433,21 +445,30 @@ int main(int argc, char **argv)
     s.snr2_ms = 0; s.seconds = 6;
 
     /* 17. the caller gives the start-up up in Phase 4 and asks for a retrain
-     * (as a U.S. Robotics 56K did, 0.7 s into our MP): we hear its Tone A
-     * there too, not only in data mode */
-    s.a_tone_ms = 1; s.seconds = 30;
-    if (T_CASE(only, 30)) {
-        run(&s, &o); report("Tone A during our MP", &s, &o);
-        printf("    retrain taken up %.0f ms after the tone began\n", (o.d_end_at - o.tone_at) / 8.0);
-        CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK(!o.d->retrain_ours);
-        CHECK(o.tone_at > 0 && o.d_end_at > o.tone_at + 50 * 8 && o.d_end_at < o.tone_at + 200 * 8);
+     * (as a U.S. Robotics 56K did, 0.7 s into our MP, and an Agere modem
+     * behind a FRITZ!Box 1 s into it, 2026-11-28): we hear its Tone A there
+     * too, not only in data mode. Its guard tone as V.34 10.1.2.1 has it, at
+     * the nominal power and 1 dB above Tone A (case 30); at the INFO
+     * sequences' ratio, 7 dB under the nominal power (31); none (32) */
+    {
+        static const char *const what[3] = { "Tone A during our MP, guard 1 dB above",
+                                             "Tone A during our MP, guard 7 dB down", "Tone A during our MP, no guard" };
+        int g;
+        for (g = 0; g < 3; g++) {
+            s.a_tone_ms = 1; s.a_guard = g; s.seconds = 30;
+            if (!T_CASE(only, 30 + g)) continue;
+            run(&s, &o); report(what[g], &s, &o);
+            printf("    retrain taken up %.0f ms after the tone began\n", (o.d_end_at - o.tone_at) / 8.0);
+            CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK(!o.d->retrain_ours);
+            CHECK(o.tone_at > 0 && o.d_end_at > o.tone_at + 50 * 8 && o.d_end_at < o.tone_at + 200 * 8);
+        }
     }
-    s.a_tone_ms = 0; s.seconds = 9;        /* no mid-call event here: the whole run */
+    s.a_tone_ms = 0; s.a_guard = 0; s.seconds = 9;        /* no mid-call event here: the whole run */
 
     /* 18. a caller that needs 0.8 s of TRN2d before the MP (a U.S. Robotics
      * 56K of 1998 gave up with 0.3 s and connected with 0.9 s) */
     s.a_trn2d_ms = 800;
-    if (T_CASE(only, 31)) {
+    if (T_CASE(only, 33)) {
         run(&s, &o); report("a caller that needs 0.8 s of TRN2d", &s, &o);
         CHECK_EQ_I(o.state, P34_DATA); CHECK_EQ_I(o.error, 0);
         CHECK(o.up_bits > 10000); CHECK_EQ_I(o.up_bad, 0); CHECK_EQ_I(o.down_bad, 0);
@@ -457,15 +478,15 @@ int main(int argc, char **argv)
     /* 13. a renegotiation that never gets anywhere (the caller sends S,
      * S-bar and then SCR for ever): 9.6.1 asks for a retrain */
     s.a_reneg_ms = 500; s.a_reneg_scr = 1000000; s.seconds = 7;
-    if (T_CASE(only, 32)) {
+    if (T_CASE(only, 34)) {
         run(&s, &o); report("renegotiation stalls", &s, &o);
         CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0);
         CHECK(o.d->retrain_ours);
     }
     s.a_reneg_ms = 0; s.a_reneg_scr = 0; s.seconds = 6;
 
-    /* not in data mode: both requests are refused (with the last case) */
-    if (T_CASE(only, 32)) {
+    /* not in data mode: both requests are refused (with case 34) */
+    if (T_CASE(only, 34)) {
         static p34d_t d0; p34d_cfg c0;
         memset(&c0, 0, sizeof c0);
         c0.sym_rate = 3200; c0.car_num = 3; c0.car_den = 5; c0.uinfo = 91;

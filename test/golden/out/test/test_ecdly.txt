@@ -2,4 +2,5 @@
   echo at 1200: found 1192
   echo at 270 under a slow tail: found 262 (differences)
   2400 Hz: on after 479 samples
-ecdly: 1019 checks, 0 failures
+  Tone A 1 dB under its guard tone: on after 479 samples
+ecdly: 1028 checks, 0 failures

@@ -33,6 +33,7 @@ typedef struct {
     int max_up;
     uint32_t up_rates;
     int a_reneg_ms, d_reneg_ms, a_clear_ms, d_clear_ms, tone_a_ms, d_retrain_ms;
+    double tone_guard;          /* with tone_a_ms: its 1800 Hz guard tone, this many times its amplitude */
     int uinfo, ltot, lmax;      /* from Phase 2, 0 = defaults */
     int mute_ms;                /* the caller's signal stops for good */
     int deaf_ms;                /* from then on the caller no longer hears us (it gets the idle code) */
@@ -120,7 +121,8 @@ static void run(const scen_t *s, out_t *o)
         double amp, frac;
         int valid, ms = i / 8, ev = (i % 8) == 0;
         if (s->tone_a_ms && ms >= s->tone_a_ms && ms < s->tone_a_ms + 120)      /* the caller's Tone A */
-            rx = (int16_t)(3000.0 * sin(2 * 3.14159265358979 * 2400.0 * i / 8000.0));
+            rx = (int16_t)(3000.0 * (sin(2 * 3.14159265358979 * 2400.0 * i / 8000.0)
+                                     + s->tone_guard * sin(2 * 3.14159265358979 * 1800.0 * i / 8000.0 + 0.4)));
         oct = v92d_tick(&d, rx);
         {
             /* what we send: a CPd begins (a new signal, or another copy of
@@ -482,6 +484,13 @@ int main(int argc, char **argv)
         CHECK(o.d_end_at < 5500 * 8 + 4 * 8000);
         base(&s, "19 the caller's Tone A", 0, 0, 3, 0);
         s.tone_a_ms = 5500;
+        run(&s, &o); report(&s, &o);
+        CHECK_EQ_I(o.state, V92D_RETRAIN); CHECK_EQ_I(d.retrain_ours, 0);
+        CHECK(o.d_end_at > 5500 * 8 + 400 && o.d_end_at < 5500 * 8 + 1000);
+        /* Tone A as V.34 10.1.2.1 has it (V.92 9.7 and 9.8 use it): its guard
+         * tone at the nominal power, 1 dB above Tone A */
+        base(&s, "19b the caller's Tone A, guard 1 dB above", 0, 0, 3, 0);
+        s.tone_a_ms = 5500; s.tone_guard = 1.122;
         run(&s, &o); report(&s, &o);
         CHECK_EQ_I(o.state, V92D_RETRAIN); CHECK_EQ_I(d.retrain_ours, 0);
         CHECK(o.d_end_at > 5500 * 8 + 400 && o.d_end_at < 5500 * 8 + 1000);

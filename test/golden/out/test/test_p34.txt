@@ -31,12 +31,20 @@
     peer: up state 16, down state 8; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 1
     digital: rxmode 4, s_events 2, cpt 1 cp 1 cp' 0 e 1, tx signal 18, mse 0
     retrain asked for 7.1 s after the line went bad
-  Tone A during our MP: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
+  Tone A during our MP, guard 1 dB above: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
     peer: up state 16, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 0
-    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 16055
+    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 19324
+    retrain taken up 66 ms after the tone began
+  Tone A during our MP, guard 7 dB down: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
+    peer: up state 16, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 0
+    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 15994
+    retrain taken up 66 ms after the tone began
+  Tone A during our MP, no guard: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
+    peer: up state 16, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 0
+    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 19029
     retrain taken up 66 ms after the tone began
   a caller that needs 0.8 s of TRN2d: state 11 err 0, data at 2.95 s, down 50666 bit/s (307306 bits, 0 bad), up 31200 bit/s (188838 bits, 0 bad), up SNR 45.1 dB
   renegotiation stalls: state 16 err 0, data at 2.95 s, down 50666 bit/s (29184 bits, 0 bad), up 31200 bit/s (16458 bits, 0 bad), up SNR 45.1 dB
     peer: up state 13, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 2, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 1
-p34: 372 checks, 0 failures
+p34: 382 checks, 0 failures

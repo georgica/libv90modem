@@ -259,7 +259,7 @@ static struct { int armed, done; uint32_t st; long at, lost, extra; } UG;
  * it): ms into data mode it falls silent, and 70 ms later sends Tone A with
  * its 1800 Hz guard tone (80 % / 20 % of the power, as the U.S. Robotics
  * 56K did on 2026-11-21) until the call ends; at (sample) when the tone began */
-static struct { int ms; long at; double amp, df; } TA;
+static struct { int ms; long at; double amp, df, guard; } TA;
 /* a click on the line to us (Task 20), for the next x2_call (which clears
  * it): from sample at, six samples replaced by full-scale mu-law (0x80 and
  * 0x00 alternated, 0.75 ms); the upstream errors and bits counted once
@@ -368,8 +368,9 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
             if (k >= 0) {
                 if (TA.at < 0) TA.at = n;
                 double g = TA.amp > 0 ? TA.amp : 1.0;
+                double gd = TA.guard > 0 ? TA.guard : 0.5;      /* the guard tone against Tone A */
                 up[i] = (int16_t)lround(g * (5000.0 * sin(6.283185307179586 * (2400.0 + TA.df) * k / 8000)
-                                             + 2500.0 * sin(6.283185307179586 * (1800.0 + TA.df) * k / 8000)));
+                                             + 5000.0 * gd * sin(6.283185307179586 * (1800.0 + TA.df) * k / 8000)));
             }
         }
         /* what reaches us: the client, our own echo off the line's hybrid, noise */
@@ -406,7 +407,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
             if (o->renegs == (RN.index2 ? 2 : 1) && UG.done && DN.n - o->dn0 >= data_bits && UP.n - o->up0 >= data_bits) break;
         }
     }
-    memset(&RN, 0, sizeof RN); TA.ms = 0; TA.amp = TA.df = 0; CK.at = 0; NZ = 0; FAR.d = 0;
+    memset(&RN, 0, sizeof RN); TA.ms = 0; TA.amp = TA.df = TA.guard = 0; CK.at = 0; NZ = 0; FAR.d = 0;
     o->ok = A.connected && A.phase == ANS_X2 && x2call_state(&X) == X2C_DATA;
     o->down = A.bitrate; o->up = A.rx_bitrate; o->mod = A.modulation;
     o->error = A.u.x2.error; o->x2_failed = x2_failed_of(&A);
@@ -664,6 +665,17 @@ static void x2_tests(void)
             CHECK_EQ_I(o.x2_failed, 2);
             CHECK(o.end_at > TA.at && o.end_at - TA.at <= 8000L / 5);
         }
+        /* the guard tone as V.34 10.1.2.1 has it: at the nominal power, 1 dB
+         * above Tone A (44 % of the power Tone A's) */
+        TA.ms = 1500; TA.amp = 0.6; TA.guard = 1.122;
+        x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 20, 0, &o);
+        printf("  x2 client's Tone A in data mode, guard 1 dB above: ended %.3f s after the tone began, error %d, x2_failed %d\n",
+               TA.at < 0 || o.end_at < 0 ? -1.0 : (o.end_at - TA.at) / 8000.0, o.error, o.x2_failed);
+        CHECK_EQ_I(o.connected_once, 1); CHECK(TA.at > 0);
+        CHECK_EQ_I(A.phase, ANS_FAILED);
+        CHECK_EQ_I(o.error, X2D_ERR_RETRAIN);
+        CHECK_EQ_I(o.x2_failed, 2);
+        CHECK(o.end_at > TA.at && o.end_at - TA.at <= 8000L / 5);
     }
     /* 7. a click in data mode (Task 20): 0.75 ms of full scale on the line
      *    to us, 15.000 s into the call of tools/rec_x2 (40 s, no pad, the

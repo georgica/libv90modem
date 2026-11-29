@@ -47,6 +47,23 @@ static int tone_blocks(uint32_t dph, double hz, double amp, double noise, int sa
     return first;
 }
 
+/* Two tones: hz at amp, hz2 at amp2 (guard tones at 1796 Hz and Tone A at
+ * 2406 Hz, as a real caller sent them, when off != 0) */
+static int tone_pair(uint32_t dph, double hz, double amp, double hz2, double amp2, double noise, int samples)
+{
+    tonedet_t t; rng_t rng; int i, first = -1;
+    tonedet_init(&t, dph);
+    rng_seed(&rng, 9);
+    for (i = 0; i < samples; i++) {
+        double v = amp * sin(2 * 3.14159265358979 * hz * i / 8000.0) + amp2 * sin(2 * 3.14159265358979 * hz2 * i / 8000.0 + 0.4)
+                 + noise * (rng_uniform(&rng) - 0.5) * 3.46;
+        if (tonedet_tick(&t, (int16_t)floor(v + 0.5)) && first < 0) first = i;
+    }
+    return first;
+}
+/* an amplitude dB above (below, negative) a */
+static double db_rel(double a, double db) { return a * pow(10.0, db / 20.0); }
+
 int main(void)
 {
     int at, r;
@@ -101,6 +118,31 @@ int main(void)
     CHECK_EQ_I(tone_blocks(TONEDET_2400, 2400, 2000, 3000, 4000), -1);     /* less than half of the power */
     /* and 40 ms of it are not enough */
     CHECK_EQ_I(tone_blocks(TONEDET_2400, 2400, 2000, 0, 320), -1);
+
+    /* Tone A with its guard tone: V.34 10.1.2.1 (V.90 and V.92 use it)
+     * sends the 1800 Hz guard at the nominal power and Tone A 1 dB below
+     * it, so Tone A is 44 % of the power. A FRITZ!Box caller's retrain
+     * (2026-11-28) was that: 2406 Hz and 1796 Hz. */
+    r = tone_pair(TONEDET_2400, 2400, db_rel(2000, -1), 1800, 2000, 0, 1600);
+    printf("  Tone A 1 dB under its guard tone: on after %d samples\n", r);
+    CHECK(r >= 400 && r < 560);
+    r = tone_pair(TONEDET_2400, 2406, db_rel(2000, -1), 1796, 2000, 0, 1600);
+    CHECK(r >= 400 && r < 560);
+    /* ... with noise 20 dB below */
+    CHECK(tone_pair(TONEDET_2400, 2400, db_rel(2000, -1), 1800, 2000, 200, 1600) >= 400);
+    /* the INFO sequences' ratio (10.1.2.3.1: the guard 6 dB under the
+     * 2400 Hz carrier, at 7 dB under the nominal power) */
+    r = tone_pair(TONEDET_2400, 2400, db_rel(2000, -1), 1800, db_rel(2000, -7), 0, 1600);
+    CHECK(r >= 400 && r < 560);
+    /* the U.S. Robotics 56K's x2 retrain (2026-11-21): 80 % / 20 % */
+    CHECK(tone_pair(TONEDET_2400, 2400, 5000, 1800, 2500, 0, 1600) >= 400);
+    /* not: the guard tone with too little of Tone A beside it, a guard
+     * tone and Tone A that leave too much else, the guard tone alone */
+    CHECK_EQ_I(tone_pair(TONEDET_2400, 2400, db_rel(2000, -5), 1800, 2000, 0, 4000), -1);
+    CHECK_EQ_I(tone_pair(TONEDET_2400, 2400, db_rel(2000, -1), 1800, 2000, 1300, 4000), -1);
+    CHECK_EQ_I(tone_pair(TONEDET_2400, 2400, 0, 1800, 2000, 0, 4000), -1);
+    /* Tone B has no guard tone (10.1.2.2): 1200 Hz under 1800 Hz is not it */
+    CHECK_EQ_I(tone_pair(TONEDET_1200, 1200, db_rel(2000, -1), 1800, 2000, 0, 4000), -1);
 
     T_REPORT("ecdly");
 }
