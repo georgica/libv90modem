@@ -43,6 +43,13 @@ Fixed:
   limit ended it. Since 0.7.5 V.90's Phase 4 retrains (on its 9.4.1 limit,
   and on Tone A), and the fourth such retrain before any data mode ended the
   call `V90M_END_RETRAIN_FAILED`.
+- Answering, a V.92 Quick Connect that falls back to V.8 (no TONEq) and
+  then gets no CM: `v90m_state.used_v8` reads 0 (0.7.5 kept the 1 the QC1a
+  set), `v90m_get_negotiation` says `V90M_BASIS_TRYING` for the fallbacks,
+  and the Bell 212A tone and V.21 are tried after V.22bis as for any caller
+  without V.8 (0.7.5 skipped them). With HST offered, such a caller no
+  longer meets the HST wait: the QC1a decided against HST, and the endpoint
+  linked before the call may be gone by then.
 
 ## 0.7.5 (2026-11-28)
 

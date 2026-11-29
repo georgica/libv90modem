@@ -555,7 +555,9 @@ A V.92 Quick Connect that is taken ("Quick Connect" above) stands in V.8's
 place with no CM or JM: `far_menu` stays 0 although `v90m_state.used_v8` is
 1, and `trying` reads `V.90`, and `V.92` once a Phase 3 with PCM upstream
 has begun (without PCM upstream it stays `V.90`), with `V90M_BASIS_QC`. One
-that falls back goes on to V.8, whose menus are told as for any caller.
+that falls back goes on to V.8, whose menus are told as for any caller;
+`used_v8` reads 0 again until its CM, so a caller that then sends none is
+told as one without V.8 (`V90M_BASIS_TRYING`).
 
 ## Control calls
 

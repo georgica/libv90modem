@@ -39,6 +39,9 @@ static int16_t tick_qc(answer_t *a, int16_t rx)
         /* 9.2.4.3: ANSam from the next sample, V.8 as for any caller; a V.8
          * start-up has no grid of QTS's */
         r->flags &= (uint8_t)~V8A_QC_GRID;
+        /* no V.8 spoken yet: its CM sets it again; a caller that sends
+         * none gets the fallbacks of any caller without V.8 */
+        a->used_v8 = 0;
         v8ans_restart_ansam(&a->v8);
         ans_enter(a, ANS_V8); a->t = 0;
     }

@@ -351,7 +351,10 @@ exactly as in 0.7.3.
 - **The 2 s fallback** (V.92 9.2.4.3). With no TONEq within 2 s of the end
   of QCA1d, ANSam begins again exactly 16000 samples after it, and V.8
   goes on as for any caller: the caller's CM, our JM. The QC1a is not
-  taken a second time. `v90m_get_qc` says `fallback`. A TONEq run that
+  taken a second time. `v90m_get_qc` says `fallback`, and
+  `v90m_state.used_v8` reads 0 until the caller's CM: one that sends none
+  gets what any caller without V.8 gets (V.22bis, the Bell tone, V.21),
+  but never the HST wait, which the QC1a ruled out (from 0.8.0). A TONEq run that
   began before the 2 s are over is followed to its end: it can be taken
   up to about 2.1 s after QCA1d; one that begins in the last 10 to 20 ms
   before the deadline has not yet shown a full detector block and is

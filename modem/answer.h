@@ -369,7 +369,8 @@ hst_link_t *answer_hst_link(answer_t *a, int *state);
 unsigned answer_hst_reversals(const answer_t *a);
 /* 1 once the modem has decided whether to offer HST (it has left ANS_V8
  * and ANS_V8BIS, or took a QC1a: still 1 after a fall-back to V.8): an
- * endpoint can no longer be linked for this call. */
+ * endpoint can no longer be linked for this call. A QC1a taken decides
+ * against HST: no HST wait after the fall-back, CM or not. */
 int     answer_hst_decided(const answer_t *a);
 /* The echo delay in samples the running engine measured or was given (V.90,
  * V.92, x2, K56flex): the engine of the phase; between engines (a retrain,

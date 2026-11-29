@@ -215,8 +215,11 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     if (v8ans_tick(&a->v8, rx, &tx) != V8A_DONE) return tx;
     if (a->v8.result == V8A_RES_NO_CM) {           /* pre-V.8 caller */
         /* HST offered, and an endpoint linked now (decision 18): listen
-         * for its back channel first */
-        if ((a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED)) ans_start_hst_wait(a);
+         * for its back channel first; not after a QC1a was taken, which
+         * decided HST (answer_hst_decided) and may have outlived the
+         * endpoint */
+        if ((a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED)
+            && !(a->v8.qc.flags & V8A_QC_ACCEPTED)) ans_start_hst_wait(a);
         else ans_start_no_cm(a);
         return tx;
     }
