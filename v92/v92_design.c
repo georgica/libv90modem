@@ -4,17 +4,30 @@
 #include "v92_mod.h"
 #include "v90_pcm.h"
 #include "fixmath.h"
+#include "compiler.h"
 
 uint32_t v92_dsn_qvar(int alaw, int32_t a)
 {
-    int u = 1, hi = 127;
     int32_t st;
+    uint32_t x, t;
+    unsigned u;
+    int c;
     if (a < 0) a = -a;
-    while (u < hi) {                        /* the smallest Ucode not below a */
-        int mid = (u + hi) / 2;
-        if (v90_ucode_linear(alaw, (unsigned)mid) < a) u = mid + 1; else hi = mid;
+    /* the smallest Ucode (1..127) not below a: a first guess from a's
+     * segment, as pcm_encode makes it (audit 2, CPU-P5; it was a binary
+     * search), put right by the levels themselves */
+    x = (uint32_t)a + (alaw ? 0u : 132u);
+    if (alaw && x < 256) u = x >= 8 ? ((x >> 3) - 1) >> 1 : 0;
+    else {
+        c = 31 - V90M_CLZ32(x) - 7;                 /* x in [2^(c + 7), 2^(c + 8)), c >= 0 */
+        if (c > 7) c = 7;
+        t = x >> (c + 2);
+        u = 16u * (unsigned)c + (t <= 33 ? 0u : t >= 63 ? 15u : (t - 33) >> 1);
     }
-    st = v90_ucode_linear(alaw, (unsigned)u) - v90_ucode_linear(alaw, (unsigned)u - 1);
+    if (u < 1) u = 1;
+    while (u > 1 && v90_ucode_linear(alaw, u - 1) >= a) u--;
+    while (u < 127 && v90_ucode_linear(alaw, u) < a) u++;
+    st = v90_ucode_linear(alaw, u) - v90_ucode_linear(alaw, u - 1);
     return (uint32_t)(st * st / 12);
 }
 

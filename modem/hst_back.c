@@ -135,8 +135,7 @@ int16_t hst_btx_tick(hst_btx_t *t)
                 int32_t c, s;
                 for (j = 0; j < HST_BL; j++) { bi += (int64_t)L->si[j] * h[j]; bq += (int64_t)L->sq[j] * h[j]; }
                 bi >>= 14; bq >>= 14;                    /* Q14 pulse */
-                c = sin_q15(L->cph + (1u << 30));
-                s = sin_q15(L->cph);
+                sincos_q15(L->cph, &c, &s);
                 v += (int32_t)((bi * c - bq * s) >> 15);
             }
             L->acc += lanes[l].step;
@@ -918,27 +917,31 @@ static int det_band(hst_det_t *d)
     return 1;
 }
 
-/* the input into xh (moved down when full); no bits yet this sample */
-static void det_input(hst_det_t *d, int16_t x)
+/* the input into xh (moved down when full, keeping the n - 1 samples the
+ * longest filter read from it needs); no bits yet this sample */
+static void det_input(hst_det_t *d, int16_t x, int32_t n)
 {
     if (d->xn == HST_DET_XL) {
-        memmove(d->xh, d->xh + HST_DET_XL - (HST_HBPF_N - 1), (HST_HBPF_N - 1) * sizeof d->xh[0]);
-        d->xn = HST_HBPF_N - 1;
+        memmove(d->xh, d->xh + HST_DET_XL - (n - 1), (size_t)(n - 1) * sizeof d->xh[0]);
+        d->xn = n - 1;
     }
     d->xh[d->xn++] = x;
     d->nb[0] = d->nb[1] = 0;
 }
 
+/* (the receivers' band-pass alone reads xh: the moves keep its length, not
+ * the high band's, and come every HST_DET_XL - HST_BBPF_N + 1 samples;
+ * audit 2, HST-P2) */
 void hst_det_rx(hst_det_t *d, int16_t x)
 {
-    det_input(d, x);
+    det_input(d, x, HST_BBPF_N);
     (void)det_band(d);
 }
 
 int hst_det_tick(hst_det_t *d, int16_t x)
 {
     int32_t y;
-    det_input(d, x);
+    det_input(d, x, HST_HBPF_N);
 
     /* the high band, at every 3rd and 5th sample in turn */
     if (--d->hcnt == 0) {

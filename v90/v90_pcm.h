@@ -19,8 +19,20 @@
 /* PCM octet to put on the digital interface for a Ucode and sign. */
 uint8_t v90_pcm_octet(int alaw, unsigned ucode, int positive);
 
-/* Table 1 linear value of a Ucode magnitude (always >= 0). */
-int32_t v90_ucode_linear(int alaw, unsigned ucode);
+/* Table 1 linear value of a Ucode magnitude (always >= 0): the closed form
+ * of v90_pcm.c's comment, inline (it runs per sample in pcm_encode and the
+ * receivers; audit 2, CPU-E7). */
+static inline int32_t v90_ucode_linear(int alaw, unsigned ucode)
+{
+    unsigned c, s;
+    ucode &= 0x7F;
+    c = ucode >> 4;
+    s = ucode & 15;
+    if (alaw)
+        return c == 0 ? (int32_t)((2 * s + 1) << 3)
+                      : (int32_t)((2 * s + 33) << (c + 2));
+    return (int32_t)((2 * s + 33) << (c + 2)) - 132;
+}
 
 /* Signed linear value of a Ucode with sign (negative of the above when
  * positive == 0; mu-law Ucode 0 is 0 for both signs). */

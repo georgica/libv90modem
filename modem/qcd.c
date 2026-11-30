@@ -6,6 +6,7 @@
 #include "../v90/v90_pcm.h"
 
 #define MS(ms) ((int32_t)(ms) * 8)
+typedef char qcd_anspcm_check[QC_ANSPCM_REV == 12 * QC_ANSPCM_PERIOD ? 1 : -1];
 
 void qcd_init(qcd_t *q, int alaw, int16_t amp, uint8_t qc1a_oct, int lm)
 {
@@ -40,13 +41,17 @@ uint8_t qcd_tick(qcd_t *q, int16_t rx)
     case QCD_QTS:                                   /* 8.3.6: QTS's first symbol is data frame interval 0 */
         q->qts_first = q->n == 0;
         o = qc_qts_octet(q->alaw, q->ucode, (int)q->n);
-        if (++q->n >= QCD_QTS_SYMS) { q->state = QCD_ANSPCM; q->n = 0; tonedet_init(&q->tq, TONEDET_980); q->hold = 0; }
+        if (++q->n >= QCD_QTS_SYMS) { q->state = QCD_ANSPCM; q->n = q->ak = q->ab = 0; tonedet_init(&q->tq, TONEDET_980); q->hold = 0; }
         break;
     case QCD_ANSPCM:
         /* 9.2.4.3: no TONEq during the 2 s after QCA1d; a run of 980 Hz
          * under way then is followed to its end (Readings 5) */
         if (q->since_qca >= MS(QCD_TONEQ_WAIT_MS) && q->tq.blocks == 0) { q->state = QCD_NO_TONEQ; break; }
-        o = qc_anspcm_octet(q->alaw, q->lm, q->n);
+        /* qc_anspcm_octet(q->alaw, q->lm, q->n), its divisions counted:
+         * the sign changes every 12 periods */
+        o = qc_anspcm[q->alaw != 0][q->lm & 3][q->ak];
+        if (q->ab >= 12) o ^= 0x80;
+        if (++q->ak == QC_ANSPCM_PERIOD) { q->ak = 0; if (++q->ab == 24) q->ab = 0; }
         q->n++;
         /* tonedet says so on the last sample of each block: the run is
          * its count of blocks */

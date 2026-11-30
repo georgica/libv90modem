@@ -18,6 +18,7 @@
 #include "ec.h"
 #include "ecdly.h"
 #include "v34train.h"
+#include "fixdiv.h"
 #include "../v34/v34.h"
 
 /* is the line still good enough for the rate? (rx.mse in data mode is the
@@ -83,12 +84,14 @@ static inline int v34up_b1_in(const v34up_t *u)
 }
 
 /* Data mode's scaling: the equaliser's output (QRX_REF units) to the
- * constellation's (v34_pt_t), and a decision back */
+ * constellation's (v34_pt_t), and a decision back. The gain is above 0 and
+ * below 2^19 (v34_gain_q14), so the divisions in are div_s64_u32's (C's
+ * quotient, cheaper on a 32-bit target) */
 static inline v34_pt_t v34up_scale_in(const v34up_t *u)
 {
     v34_pt_t in;
-    int64_t g = u->gain;
-    in.re = clip16((int32_t)(((int64_t)u->rx.zr * 512) / g)); in.im = clip16((int32_t)(((int64_t)u->rx.zi * 512) / g));
+    uint32_t g = (uint32_t)u->gain;
+    in.re = clip16((int32_t)div_s64_u32((int64_t)u->rx.zr * 512, g)); in.im = clip16((int32_t)div_s64_u32((int64_t)u->rx.zi * 512, g));
     return in;
 }
 static inline void v34up_scale_out(const v34up_t *u, v34_pt_t pt, int32_t *dr, int32_t *di)

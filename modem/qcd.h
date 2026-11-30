@@ -38,7 +38,9 @@ typedef enum {
  * ucode: QTS's UQTS; bits/nbits/pos: QCA1d's frame; tq: TONEq's detector
  * (from QCD_ANSPCM on), hold: samples of its run past TONEDET_BLOCKS;
  * qts_first: 1 on the sample of QTS's first symbol only; tq_ms: ms from
- * QCA1d's end to the start of the latest TONEq run (-1 none) */
+ * QCA1d's end to the start of the latest TONEq run (-1 none); ak, ab:
+ * ANSpcm's place, counted (qc_anspcm_octet's n % and n / without the
+ * divisions; audit 2, ANS-P2) */
 typedef struct {
     qcd_state state;
     int32_t   t, since_qca, n;
@@ -51,6 +53,7 @@ typedef struct {
     int32_t   hold;
     int       qts_first;
     int32_t   tq_ms;
+    int32_t   ak, ab;       /* ANSpcm: n % QC_ANSPCM_PERIOD, (n / QC_ANSPCM_PERIOD) % 24 */
 } qcd_t;
 
 /* alaw: the law; amp: QCA1d's amplitude (as our JM's); qc1a_oct: the
