@@ -32,7 +32,7 @@ int tonedet_tick(tonedet_t *t, int16_t x)
         int on = t->pw > (int64_t)TONEDET_BLOCK * 400
                  && (m * 4 > npw                                    /* more than half */
                      || (m * 20 > npw * 3 && (m + mg) * 5 > npw * 2));  /* over 30 %, with the guard over 80 % */
-        t->blocks = on ? t->blocks + 1 : 0;
+        t->blocks = on ? (t->blocks < INT32_MAX ? t->blocks + 1 : t->blocks) : 0;
         t->n = 0; t->re = t->im = t->gre = t->gim = 0; t->pw = 0;
     }
     return t->blocks >= TONEDET_BLOCKS;

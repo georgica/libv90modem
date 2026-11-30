@@ -421,8 +421,8 @@ exactly as in 0.7.3.
   listened for through Phase 4 and data mode, with its 1800 Hz guard tone
   as V.34 10.1.2.1 sends it (1 dB above Tone A; from 0.7.5); our own retrain
   is 70 ms of silence and Phase 2 again from Tone B. Ours also comes when
-  V.90's Phase 4 has not reached B1 15 s plus five round trips after INFO1a
-  (9.4.1; from 0.7.5, where 0.7.4 counted 15 s in each state and then
+  V.90 has not reached B1 15 s plus five round trips after INFO1a
+  (9.4.1; from 0.7.5, and from 0.8.0 before Ri too, where 0.7.4 counted 15 s in each state and then
   failed), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
   call there, as lost). `v90m_get_data_end` says which check ended a V.34 or
   V.90 call after data mode, and where (`docs/api.md`). A call is let go at the fourth

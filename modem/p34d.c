@@ -400,6 +400,16 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 #endif
     sig = v90tx_signal(&p->tx);
 
+    /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
+     * INFO1a, not from the start of each state of Phase 4: a caller that
+     * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
+     * before limits of each state would have run out at 36 s; 9.4.1 has
+     * about 24.7 s there (2026-11-28) */
+    if (!p->in_reneg && p->state < P34_DATA
+        && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
+        retrain(p, WHY_OURS); return octet;
+    }
+
     /* receiver */
     if (p->state == P34_WAIT_S) {
         (void)qamrx_tick(&p->up.rx, x);         /* input level for the AGC */
@@ -444,16 +454,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         if (tonedet_tick(&p->tone_a, x)) { retrain(p, 0); return octet; }
     } else if (p->in_reneg && tonedet_tick(&p->tone_a, x)) {
         retrain(p, 0); return octet;
-    }
-
-    /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
-     * INFO1a, not from the start of each state of Phase 4: a caller that
-     * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
-     * before limits of each state would have run out at 36 s; 9.4.1 has
-     * about 24.7 s there (2026-11-28) */
-    if (!p->in_reneg && p->state >= P34_RI && p->state <= P34_ED
-        && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
-        retrain(p, WHY_OURS); return octet;
     }
 
     /* transmitter sequencing and time limits */

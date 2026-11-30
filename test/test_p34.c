@@ -228,7 +228,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 41
+#define NCASES 42
 
 int main(int argc, char **argv)
 {
@@ -523,6 +523,20 @@ int main(int argc, char **argv)
         CHECK(o.d_end_at >= lim && o.d_end_at < lim + 8 * 20);
     }
     s.a_mute_ms = 0; s.seconds = 9;
+
+    /* 9.4.1's limit is from INFO1a, before Ri too: directly at the
+     * engine, waiting for the first S with its clock past the limit.
+     * Before audit 2 the watch began at Ri and this was no retrain */
+    if (T_CASE(only, 42)) {
+        static p34d_t d0; p34d_cfg c0;
+        memset(&c0, 0, sizeof c0);
+        c0.sym_rate = 3200; c0.car_num = 3; c0.car_den = 5; c0.uinfo = 91;
+        CHECK_EQ_I(p34d_init(&d0, &c0), 0);
+        d0.state = P34_WAIT_S; d0.now = 15001L * 8 + 5 * c0.rtd;
+        (void)p34d_tick(&d0, 0);
+        printf("  waiting for S past 9.4.1's limit: state %d, retrain ours %d\n", (int)d0.state, (int)d0.retrain_ours);
+        CHECK_EQ_I(d0.state, P34_RETRAIN); CHECK_EQ_I(d0.retrain_ours, WHY_OURS);
+    }
 
     /* 20. the caller renegotiates just as the upstream gets worse: our MP's
      * upstream ceiling is what the renegotiation's own signals show, not

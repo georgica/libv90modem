@@ -56,6 +56,14 @@ Fixed:
   noisy line where the decoder's flagged frames did not (the 0.6 audit's
   T21.10, in part; docs/limits.md).
 
+- V.90's 9.4.1 limit is now checked from INFO1a in every pre-data state,
+  not only from Ri on; a Phase 3 whose own limits have not fired cannot
+  carry the start-up past 15 s plus five round trips without a retrain.
+- Diagnostics: a V.90 start-up stopped in P34_SIL or P34_RT outside a
+  renegotiation is reported as a retrain's Phase 4, not data mode. The
+  tone detector's block counter saturates instead of overflowing after
+  about 248 days of a continuous tone.
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms
