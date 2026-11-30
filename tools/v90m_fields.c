@@ -474,6 +474,8 @@ int main(int argc, char **argv)
         return 2;
     }
     len = (long)fread(file, 1, sizeof file, f);
+    if (len == (long)sizeof file && fgetc(f) != EOF)
+        fprintf(stderr, "v90m-fields: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
     fclose(f);
     memset(&r, 0, sizeof r);
     r.d = file; r.bs = 160; r.txo = 80;

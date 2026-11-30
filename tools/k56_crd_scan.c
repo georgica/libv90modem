@@ -32,6 +32,8 @@ int main(int argc, char **argv)
         v8bis_crd_t c;
         if (!f) { fprintf(stderr, "k56-crd-scan: cannot open %s\n", argv[arg]); return 2; }
         len = (long)fread(file, 1, sizeof file, f);
+        if (len == (long)sizeof file && fgetc(f) != EOF)
+            fprintf(stderr, "k56-crd-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
         fclose(f);
         if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
         n = len / bs * 80;
