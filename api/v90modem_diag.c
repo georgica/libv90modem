@@ -139,6 +139,14 @@ const char *v90m_stage_name(v90m_stage s)
     return (unsigned)s < sizeof stage_names / sizeof stage_names[0] ? stage_names[s] : "?";
 }
 
+const char *v90m_basis_name(v90m_basis b)
+{
+    static const char *const names[] = { "none", "trying", "heard", "v8", "qc" };
+    typedef char rows[sizeof names / sizeof names[0] == (unsigned)V90M_BASIS_QC + 1 ? 1 : -1];
+    (void)sizeof(rows);
+    return (unsigned)b < sizeof names / sizeof names[0] ? names[b] : "?";
+}
+
 /* ------------------------------------------- the phase and the choice */
 /* V.8's choice (JM), as the modems go on with it (answer.c tick_v8,
  * orig.c ORIG_V8): V90M_CONN_NONE where nothing follows. The V.22 item is

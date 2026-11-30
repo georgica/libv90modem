@@ -216,9 +216,9 @@ check-soname: $(SHARED)
 	 echo "soname: $$got"
 # one version: the Makefile's VERSION (the .so, the .pc) is the header's
 # V90M_VERSION_MAJOR.MINOR.PATCH, which v90m_version() is made from; and
-# the two places of the documentation that name the version in force:
-# README.md's "This is X" and docs/getting-started.md's libv90modem.so.X
-# (with its .so.MAJOR.MINOR SONAME). Other mentions are history.
+# the documentation places that name the version in force:
+# README.md's "This is X", docs/api.md's header tuple and
+# docs/getting-started.md's libv90modem.so.X (with its SONAME).
 .PHONY: check-version
 check-version:
 	@h=; for p in MAJOR MINOR PATCH; do \
@@ -231,6 +231,8 @@ check-version:
 	 if [ "$$r" != "$(VERSION)" ]; then echo "version: Makefile $(VERSION), README.md \"This is $$r\""; exit 1; fi; \
 	 g=$$(sed -n 's/.*`$(NAME)\.so\.\([0-9][0-9.]*[0-9]\)`.*/\1/p' docs/getting-started.md | sort -u | paste -sd ' ' -); \
 	 if [ "$$g" != "$(SOVER) $(VERSION)" ]; then echo "version: Makefile $(VERSION) (.so.$(SOVER)), docs/getting-started.md .so.$$g"; exit 1; fi; \
+	 a=$$(sed -n "s/.*the header's version: \([0-9]*\), \([0-9]*\), \([0-9]*\).*/\1.\2.\3/p" docs/api.md); \
+	 if [ "$$a" != "$(VERSION)" ]; then echo "version: Makefile $(VERSION), docs/api.md header tuple $$a"; exit 1; fi; \
 	 echo "version: $(VERSION) everywhere"
 # every header of the library (api/ included), its subdirectories' tests
 # and include/ compiled alone with only -I. -Iinclude: each includes what it uses, by a

@@ -33,7 +33,7 @@ The host suite:
   (each includes what it uses, by a path relative to itself);
 - `check-diag-names`: every error an engine's header defines has its name
   in `v90m_err_name` (`tools/check-diag-names.sh`, with `test_diag
-  --names`; `diag names: 117, each engine error named`);
+  --names`; `diag names: 119, each engine error named`);
 - `check-deps`: the Makefile's own dependencies. A changed public or V.42
   header rebuilds the tools `make check` runs (`rec_orig`, `rec_hst`,
   `bench_hst`), and a changed `sim/` or `test/` header the development
@@ -72,7 +72,7 @@ FAILED` and the end of each failed stage's log (`build/verify/log/`):
 under `../toolchains`), `RECS` the recordings.
 
 **Golden files.** `test/golden/out/<dir>/<program>.txt` holds what each
-test program printed (140 programs), filtered by `tools/out-filter.sh` (no
+test program printed (175 programs), filtered by `tools/out-filter.sh` (no
 CPU or wall time, no structure sizes). `make golden` runs `make check` and
 compares; `make golden-record` writes them. The rule: a golden file is
 re-recorded only when a change explains it, and the commit lists each
@@ -118,10 +118,12 @@ benches' hashes on the host against qemu, the CRd scan of the recordings
 ## The CI
 
 `.github/workflows/ci.yml`, on every push and pull request: host gcc and
-clang (`make check`, the golden files, the bench hashes, an install and the
-example built with pkg-config), `check-ubsan`, armv7hf under qemu against
-the host's short set, s390x (big-endian) under qemu the same way, and a
-win32 (mingw) build. Nightly, on tags and by hand: the ARMv5 suite under
+clang (`make check`, the golden files, the bench hashes, the split-case
+check, an install and the example built with pkg-config), `check-ubsan`
+and the HST link's ASan lifetimes, armv7hf under qemu against the host's
+short set, s390x (big-endian) under qemu the same way, and a win32 (mingw)
+build. The first ARMv5 share also runs `check-fixed`. Nightly, on tags and
+by hand: the ARMv5 suite under
 qemu, as three jobs that each run a third of the programs, balanced by
 `tools/test-times.txt` (`PAR_SHARD=K/3`, tools/par-run.sh). The replay proof is skipped there (`V90M_NO_RECS=1`): the recordings
 are private, so `make verify` on a machine that has them is the gate.

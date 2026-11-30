@@ -286,7 +286,7 @@ typedef void (*v90m_event_fn)(void *user, v90m_event ev);
 
 typedef struct {
     v90m_role      role;
-    unsigned       modulations;     /* V90M_MOD_*; default all but V.92 and Bell. Either role:
+    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex and HST. Either role:
                                        at least one (0 gives V90M_EINVAL), and V.92 only with
                                        V.90 (else V90M_ENOTSUP) */
     int            alaw;            /* the codec's law: 0 mu-law, 1 A-law */
@@ -825,6 +825,8 @@ typedef struct {
     v90m_basis basis;       /* why */
 } v90m_negotiation;
 void     v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n);
+/* "none", "trying", "heard", "v8", "qc"; never NULL, "?" outside the enum */
+const char *v90m_basis_name(v90m_basis b);
 
 /* ------------------------------------- start-stop characters (V.14 basic)
  * Characters (1 start, 8 data LSB first, 1 stop, mark idle) on the bit pump

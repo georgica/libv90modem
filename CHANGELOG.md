@@ -11,8 +11,9 @@ this library's own answering modem, never against a real modem or server.
 ## Unreleased (0.8.0)
 
 The ABI of 0.7.5 kept: no struct changes size, `v90m_mem_size()` unchanged
-(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592, the SONAME stays
-`libv90modem.so.0.7`.
+(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
+are ABI-additive over 0.7.5; the 0.8.0 release sets its own SONAME
+(`libv90modem.so.0.8` by the Makefile rule), not 0.7.5's `.so.0.7`.
 
 Added, either role; nothing changes for a program that does not use it (the
 transmitted and received signal are as 0.7.5's):
@@ -21,6 +22,8 @@ transmitted and received signal are as 0.7.5's):
   CM and JM, and the modulation the start-up is on with its reason: chosen
   by V.8, by V.92 Quick Connect, heard, or a fallback tried on a caller
   without V.8 with nothing heard yet.
+- `v90m_basis_name`, the short name of a `v90m_basis` for a log line, as
+  the other public enums' name helpers.
 - `V90M_EV_NEGOTIATION`, appended to `v90m_event` and sent only with the new
   option `V90M_OPT_NEG_EVENTS`: it, or the start-up diagnostics' phase or
   modulation, changed before data mode.

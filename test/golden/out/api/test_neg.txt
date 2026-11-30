@@ -50,4 +50,4 @@
     answerer   8.13 s: far menu 1, CM 1012 pcm 1, JM 0002 pcm 2, V.92 (V.8)
     answerer  10.06 s: far menu 1, CM 1012 pcm 1, JM 0002 pcm 2, V.92 (V.8)
     answerer  12.31 s: far menu 1, CM 1012 pcm 1, JM 0002 pcm 2, V.92 (V.8)
-test_neg: 161 checks, 0 failures
+test_neg: 171 checks, 0 failures

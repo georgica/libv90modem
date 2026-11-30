@@ -224,6 +224,19 @@ static void test_cfg(void)
         CHECK(v90m_mem_size() == expect);
         CHECK(v90m_mem_size() <= was - 12000);
     }
+    /* the public structs whose size the header promises to keep (API-T1):
+     * all the same on 32-bit ARM except v90m_cfg (56 there, 80 here) */
+    CHECK_EQ_I(sizeof(v90m_state), 36); CHECK_EQ_I(sizeof(v90m_stats), 36);
+    CHECK_EQ_I(sizeof(v90m_diag), 16); CHECK_EQ_I(sizeof(v90m_v34_cap), 12);
+    CHECK_EQ_I(sizeof(v90m_restarts), 32); CHECK_EQ_I(sizeof(v90m_k56), 20);
+    CHECK_EQ_I(sizeof(v90m_data_end), 48); CHECK_EQ_I(sizeof(v90m_negotiation), 28);
+    CHECK_EQ_I(sizeof(v90m_qc), 40);
+#if defined(__arm__)
+    CHECK_EQ_I(sizeof(v90m_cfg), 56);
+#else
+    CHECK_EQ_I(sizeof(v90m_cfg), 80);
+#endif
+    CHECK_EQ_I(sizeof(v90m_ec_cfg), 136); CHECK_EQ_I(sizeof(v90m_ec_status), 296);
     CHECK(v90m_ec_mem_size() <= V90M_EC_MEM_SIZE);
     CHECK(v90m_async_mem_size() <= V90M_ASYNC_MEM_SIZE);
     {
