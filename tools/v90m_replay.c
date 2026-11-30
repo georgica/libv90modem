@@ -324,11 +324,13 @@ static void hst_watch(const answer_t *a, const v90m_state *st, long i)
         hst_ev(i, "rates: %d bit/s sent, %d received", H.tx, H.rx);
     }
 }
+/* modem/answer.h's phases, each named */
+static const char *const ph[] = { "V8", "V22", "V21", "FAILED", "P2", "P3", "V90", "RETRAIN", "V34", "V32", "V32_SIL", "P3X",
+                                  "V92", "X2", "V8BIS", "K56", "K56RT", "HST_WAIT", "HST", "QC" };
+typedef char ph_names_every_phase[sizeof ph / sizeof ph[0] == ANS_NPHASES ? 1 : -1];
 static void hst_report(const v90m_state *st)
 {
     int k;
-    static const char *ph[] = { "V8", "V22", "V21", "FAILED", "P2", "P3", "V90", "RETRAIN", "V34", "V32", "V32_SIL", "P3X",
-                                "V92", "X2", "V8BIS", "K56", "K56RT", "HST_WAIT", "HST" };
     if (!H.on) return;
     printf("HST: the wait began at %ld.%03ld s", (H.wait_at + 4) / 8 / 1000, (H.wait_at + 4) / 8 % 1000);
     if (H.end_at < 0) printf(" and had not ended\n");
@@ -367,7 +369,7 @@ static void configure(v90m_cfg *c, int lin)
 int main(int argc, char **argv)
 {
     static uint8_t file[(24 << 20) + 8];
-    static long dsec[120];
+    static long dsec[(sizeof file / 160 * 80 + 7999) / 8000];     /* every second the buffer holds */
     rec_t r; v90m_cfg c; v90m_ec_cfg ecc; v90m_t *m; answer_t *a;
     long len, ans, k0, i, diff = 0, first = -1;
     int arg, err, lv = -1, lr = -1;
@@ -411,6 +413,8 @@ int main(int argc, char **argv)
         return 2;
     }
     len = (long)fread(file, 1, sizeof file, f);
+    if (len == (long)sizeof file && fgetc(f) != EOF)
+        fprintf(stderr, "v90m-replay: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
     fclose(f);
     memset(&r, 0, sizeof r);
     r.d = file; r.bs = 160; r.txo = 80;
@@ -467,7 +471,7 @@ int main(int argc, char **argv)
         if (rec_tx92 && (a->phase == ANS_V92 || a->phase == ANS_P3X)) { a->u.v92.cfg.getbit = rp_ones; a->u.v92.cfg.putbit = rp_drop; }
         if (r.lin) { int16_t x = rec_heard_lin(&r, i); v90m_process_lin_rx(m, &x, &tx, 1); }
         else { uint8_t x = rec_heard(&r, i); v90m_process_g711(m, &x, &tx, 1); }
-        if (tx != want) { if (first < 0) first = i; diff++; dsec[(i / 8000) % 120]++; }
+        if (tx != want) { if (first < 0) first = i; diff++; dsec[i / 8000]++; }
         if (txbits && a->phase == ANS_X2) x2_down(&a->u.x2.tx, txown ? tx : want);
 
         trace_a(a, i);
@@ -535,7 +539,7 @@ int main(int argc, char **argv)
                    q.heard, q.uqts, q.lapm, q.accepted, q.level_db10, q.toneq_ms, q.fallback, q.short_p2);
     }
     if (opt_hst) { v90m_state st; v90m_get_state(m, &st); hst_report(&st); }
-    for (i = 0; i < 120; i++) if (dsec[i]) printf("  second %ld: %ld samples differ\n", i, dsec[i]);
+    for (i = 0; i < (long)(sizeof dsec / sizeof dsec[0]); i++) if (dsec[i]) printf("  second %ld: %ld samples differ\n", i, dsec[i]);
     printf("%ld samples; after the answer our transmit differs from the recording in %ld (first at %.3f s)\n", r.n, diff, first / 8000.0);
     if (txbits) printf("downstream frames decoded %ld, not levels %ld\n", tx_frames, tx_bad);
     if (opt_frames) printf("V.42 frames in: %lu with a good FCS, %lu bad\n", fr_good, fr_bad);

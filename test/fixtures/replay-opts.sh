@@ -152,6 +152,18 @@ grep -q '^ *[0-9.]* s    V.42 frame in: [0-9]* octets, address 0x03 (C/R 1), con
 grep -q '^ *[0-9.]* s    V.42 frame in: 2 octets, address 0x03 (C/R 1), control 0x7F, SABME P/F, FCS-16 ok$' e.fr || bad "-F: no SABME"
 grep -q '^V.42 frames in: [1-9][0-9]* with a good FCS, 0 bad$' e.fr || bad "-F: no count"
 echo "  -F: $(grep -c 'V.42 frame in:' e.fr) frames of the caller, nothing else changed"
+# long recordings: the per-second counts name the recording's own second
+# past 120 s; a recording longer than the tool reads is said, not cut silently
+head -c $((130 * 16000)) /dev/zero | tr '\000' '\377' > long.raw      # 130 s of mu-law silence
+"$R" -s $((121 * 8000)) long.raw > long.txt 2>&1 || bad "-s on a 130 s recording"
+if grep -q '^  second 12[2-9]: ' long.txt && ! grep -Eq '^  second ([0-9]|[1-9][0-9]|1[01][0-9]|120): ' long.txt; then
+    echo "  130 s: the differing samples counted in seconds $(sed -n 's/^  second \([0-9]*\):.*/\1/p' long.txt | sed -n '1p;$p' | paste -sd- -)"
+else bad "130 s: second counts not the recording's own"; sed -n '/^  second/p' long.txt | head -3; fi
+head -c $(((24 << 20) + 8 + 160)) /dev/zero | tr '\000' '\377' > huge.raw   # one block past what the tool reads
+"$R" -s $((((24 << 20) + 8) / 160 * 80 - 800)) huge.raw > huge.txt 2> huge.err || bad "-s on a recording past 24 MiB"
+if grep -q 'longer than the [0-9]* octets read' huge.err; then echo "  a recording past 24 MiB: said"
+else bad "a recording past 24 MiB: nothing said"; fi
+rm -f long.raw huge.raw
 "$R" -Z v21a.raw > l.out 2> l.err; rc=$?
 if [ $rc -ne 2 ] || ! grep -q -- '-B\] \[-H\] \[-M\] \[-F\]' l.err; then bad "the usage message does not list -B, -H, -M, -F"; fi
 

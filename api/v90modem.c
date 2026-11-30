@@ -689,6 +689,8 @@ void v90m_get_qc(const v90m_t *m, v90m_qc *q)
 const char *v90m_cause_name(v90m_cause c)
 {
     static const char *const names[] = { "none", "far", "ours", "rx_errors", "rx_lost", "host" };
+    typedef char rows[sizeof names / sizeof names[0] == (unsigned)V90M_CAUSE_HOST + 1 ? 1 : -1];
+    (void)sizeof(rows);
     return (unsigned)c < sizeof names / sizeof names[0] ? names[c] : "?";
 }
 
@@ -720,12 +722,12 @@ int  v90m_async_getbit(void *a) { return v14_getbit(&((v90m_async_t *)a)->v); }
 void v90m_async_putbit(void *a, int bit) { v14_putbit(&((v90m_async_t *)a)->v, bit); }
 size_t v90m_async_write(v90m_async_t *a, const uint8_t *buf, size_t n)
 {
-    if (!a) return 0;
+    if (!a || !buf) return 0;
     return (size_t)v14_write(&a->v, buf, n > 0x7FFFFFFF ? 0x7FFFFFFF : (int)n);
 }
 size_t v90m_async_read(v90m_async_t *a, uint8_t *buf, size_t max)
 {
-    if (!a) return 0;
+    if (!a || !buf) return 0;
     return (size_t)v14_read(&a->v, buf, max > 0x7FFFFFFF ? 0x7FFFFFFF : (int)max);
 }
 size_t v90m_async_tx_pending(const v90m_async_t *a) { return a ? (size_t)v14_tx_pending(&a->v) : 0; }
@@ -862,12 +864,13 @@ int    v90m_ec_set_rates(v90m_ec_t *e, int tx_bps, int rx_bps)
     if (!e || v42ec_set_rates(&e->e, tx_bps, rx_bps) != 0) return V90M_EINVAL;
     return V90M_OK;
 }
-size_t v90m_ec_write(v90m_ec_t *e, const uint8_t *d, size_t n) { return e ? v42ec_write(&e->e, d, n) : 0; }
+size_t v90m_ec_write(v90m_ec_t *e, const uint8_t *d, size_t n) { return e && d ? v42ec_write(&e->e, d, n) : 0; }
 size_t v90m_ec_write_space(const v90m_ec_t *e) { return e ? v42ec_write_space(&e->e) : 0; }
-size_t v90m_ec_read(v90m_ec_t *e, uint8_t *d, size_t max) { return e ? v42ec_read(&e->e, d, max) : 0; }
+size_t v90m_ec_read(v90m_ec_t *e, uint8_t *d, size_t max) { return e && d ? v42ec_read(&e->e, d, max) : 0; }
 size_t v90m_ec_read_avail(const v90m_ec_t *e) { return e ? v42ec_read_avail(&e->e) : 0; }
-int    v90m_ec_tx_idle(const v90m_ec_t *e) { return e ? v42ec_tx_idle(&e->e) : V90M_EINVAL; }
-int    v90m_ec_tx_busy(const v90m_ec_t *e) { return e ? v42ec_tx_busy(&e->e) : V90M_EINVAL; }
+/* the yes-or-no ones (tx_idle, tx_busy, get_break) say no for NULL */
+int    v90m_ec_tx_idle(const v90m_ec_t *e) { return e ? v42ec_tx_idle(&e->e) : 0; }
+int    v90m_ec_tx_busy(const v90m_ec_t *e) { return e ? v42ec_tx_busy(&e->e) : 0; }
 void   v90m_ec_release(v90m_ec_t *e) { if (e) v42ec_release(&e->e); }
 void   v90m_ec_abort(v90m_ec_t *e) { if (e) v42ec_abort(&e->e); }
 int    v90m_ec_send_break(v90m_ec_t *e, int opt, int len10ms)
@@ -876,7 +879,7 @@ int    v90m_ec_send_break(v90m_ec_t *e, int opt, int len10ms)
                && opt != V90M_BRK_DESTRUCTIVE_EXPEDITED)) return V90M_EINVAL;
     return v42ec_send_break(&e->e, opt, len10ms) == 0 ? V90M_OK : V90M_ESTATE;
 }
-int    v90m_ec_get_break(v90m_ec_t *e, int *opt, int *len10ms) { return e ? v42ec_get_break(&e->e, opt, len10ms) : V90M_EINVAL; }
+int    v90m_ec_get_break(v90m_ec_t *e, int *opt, int *len10ms) { return e && opt && len10ms ? v42ec_get_break(&e->e, opt, len10ms) : 0; }
 int    v90m_ec_state(const v90m_ec_t *e) { return e ? v42ec_state(&e->e) : V90M_EINVAL; }
 
 void v90m_ec_get_status(const v90m_ec_t *e, v90m_ec_status *st)

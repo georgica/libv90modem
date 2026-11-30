@@ -70,7 +70,10 @@ static int load_rec(long len, int alaw)
     int lin = 0;
     if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
     nb = len / bs;
-    if (nb * 80 > (long)(sizeof ch[0] / sizeof ch[0][0])) nb = (long)(sizeof ch[0] / sizeof ch[0][0]) / 80;
+    if (nb * 80 > (long)(sizeof ch[0] / sizeof ch[0][0])) {
+        nb = (long)(sizeof ch[0] / sizeof ch[0][0]) / 80;
+        fprintf(stderr, "hst-scan: only the first %ld s scanned\n", nb * 80 / FS);
+    }
     for (i = 0; i < nb; i++) {
         const uint8_t *b = d + i * bs;
         for (j = 0; j < 80; j++) {
@@ -111,7 +114,7 @@ static int load_wav(long len, const char *name)
     n = dlen / (2 * chans);
     nchan = (int)chans;
     if (rate == 8000) {
-        if (n > cap) n = cap;
+        if (n > cap) { n = cap; fprintf(stderr, "hst-scan: only the first %ld s scanned\n", n / FS); }
         for (i = 0; i < n; i++) {
             ch[0][i] = (int16_t)le16(data + 2 * chans * i);
             if (chans == 2) ch[1][i] = (int16_t)le16(data + 2 * chans * i + 2);
@@ -126,7 +129,7 @@ static int load_wav(long len, const char *name)
             double v = t == 0 ? 2 * 3600.0 / 16000 : sin(2 * PI * 3600.0 * t / 16000) / (PI * t);
             h[k] = v * (0.42 - 0.5 * cos(2 * PI * k / 62) + 0.08 * cos(4 * PI * k / 62));
         }
-        if (n / 2 > cap) n = 2 * cap;
+        if (n / 2 > cap) { n = 2 * cap; fprintf(stderr, "hst-scan: only the first %ld s scanned\n", cap / FS); }
         for (c = 0; c < chans; c++) {
             for (i = 0; 2 * i < n; i++) {
                 double acc = 0, v;
@@ -422,6 +425,8 @@ int main(int argc, char **argv)
         long len;
         if (!f) { fprintf(stderr, "hst-scan: cannot open %s\n", argv[arg]); return 2; }
         len = (long)fread(file, 1, sizeof file, f);
+        if (len == (long)sizeof file && fgetc(f) != EOF)
+            fprintf(stderr, "hst-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
         fclose(f);
         if (wav ? load_wav(len, argv[arg]) : load_rec(len, alaw)) return 2;
         if (back) hits += scan_b(argv[arg]) > 0;

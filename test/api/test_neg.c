@@ -24,7 +24,7 @@ typedef struct {
     v90m_cfg cfg;
     long    k;                  /* the sample being processed */
     step_t  step[MAXSTEP];
-    int     n_steps, n_ended, after_end;
+    int     n_steps, n_ended, after_end, destroy_on_neg, retrain_rc;
 } end_t;
 static int end_get(void *u) { return v90m_async_getbit(((end_t *)u)->a); }
 static void end_put(void *u, int b) { v90m_async_putbit(((end_t *)u)->a, b); }
@@ -39,6 +39,8 @@ static void end_event(void *u, v90m_event ev)
         v90m_get_negotiation(e->m, &e->step[e->n_steps].n);
     }
     e->n_steps++;
+    if (e->destroy_on_neg) v90m_destroy(e->m);
+    if (e->retrain_rc == -99) e->retrain_rc = v90m_retrain(e->m);
 }
 
 static void end_init_opt(end_t *e, v90m_role role, unsigned mods, unsigned opt)
@@ -525,6 +527,24 @@ static void test_x2_k56(int k56)
     end_free(&e);
 }
 
+/* API-T4: the callback-safe list includes retrain and destroy, also for
+ * this new event. Destroy is deferred to the end of the sample */
+static void test_callbacks(void)
+{
+    static end_t e;
+    int16_t rx = 0, tx;
+    end_init(&e, V90M_ROLE_ANSWER, V90M_MOD_V22);
+    e.retrain_rc = -99;                     /* ask retrain only once */
+    CHECK_EQ_I(v90m_process_linear(e.m, &rx, &tx, 1), V90M_OK);
+    CHECK_EQ_I(e.retrain_rc, V90M_ESTATE);
+    end_free(&e);
+    end_init(&e, V90M_ROLE_ANSWER, V90M_MOD_V22);
+    e.destroy_on_neg = 1;
+    CHECK_EQ_I(v90m_process_linear(e.m, &rx, &tx, 1), V90M_OK);
+    CHECK_EQ_I(e.n_steps, 1);
+    v90m_async_destroy(e.a);                /* the modem was owned and freed */
+}
+
 int main(void)
 {
     test_silent_caller();
@@ -542,5 +562,9 @@ int main(void)
     test_hst_wait();
     test_x2_k56(0);
     test_x2_k56(1);
+    test_callbacks();
+    CHECK(!strcmp(v90m_basis_name(V90M_BASIS_NONE), "none"));
+    CHECK(!strcmp(v90m_basis_name(V90M_BASIS_QC), "qc"));
+    CHECK(!strcmp(v90m_basis_name((v90m_basis)99), "?"));
     T_REPORT("test_neg");
 }

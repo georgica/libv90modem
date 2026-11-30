@@ -43,9 +43,14 @@
  * v90m_get_state, v90m_get_stats, v90m_get_diag, v90m_get_v34_cap,
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
  * v90m_get_negotiation and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
- * returning size_t or unsigned long 0, a void one does nothing. Except the four called for
- * every bit, v90m_ec_tx_bit, v90m_ec_rx_bit, v90m_async_getbit and
- * v90m_async_putbit: their object must not be NULL. */
+ * returning size_t or unsigned long 0, a void one does nothing; the three that
+ * read as yes or no, v90m_ec_tx_idle, v90m_ec_tx_busy and v90m_ec_get_break,
+ * return 0. A NULL buffer with a length above 0 is refused the same way:
+ * v90m_process_* return V90M_EINVAL, the write and read functions 0 (nothing
+ * moved), and v90m_ec_get_break with opt or len10ms NULL returns 0 and keeps
+ * the break. Except the four called for every bit, v90m_ec_tx_bit,
+ * v90m_ec_rx_bit, v90m_async_getbit and v90m_async_putbit: their object must
+ * not be NULL. */
 #ifndef V90MODEM_H
 #define V90MODEM_H
 
@@ -281,7 +286,7 @@ typedef void (*v90m_event_fn)(void *user, v90m_event ev);
 
 typedef struct {
     v90m_role      role;
-    unsigned       modulations;     /* V90M_MOD_*; default all but V.92 and Bell. Either role:
+    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex and HST. Either role:
                                        at least one (0 gives V90M_EINVAL), and V.92 only with
                                        V.90 (else V90M_ENOTSUP) */
     int            alaw;            /* the codec's law: 0 mu-law, 1 A-law */
@@ -830,6 +835,8 @@ typedef struct {
     v90m_basis basis;       /* why */
 } v90m_negotiation;
 void     v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n);
+/* "none", "trying", "heard", "v8", "qc"; never NULL, "?" outside the enum */
+const char *v90m_basis_name(v90m_basis b);
 
 /* ------------------------------------- start-stop characters (V.14 basic)
  * Characters (1 start, 8 data LSB first, 1 stop, mark idle) on the bit pump

@@ -419,6 +419,11 @@ static void on_lna(mnp_t *m, int nr)
         m->ln_send = 0;
         m->ln_t = 0;
         if (m->brk_wait) { m->brk_wait = 0; brk_reset(m); }   /* Table 4 note a */
+    } else if (m->ln_tries - 1 >= m->cfg.n400) {
+        /* sent again on each wrong LNA (A.7.4.7), counted with T401's
+         * retransmissions (A.7.4.8): a far end that keeps answering so
+         * does not hold the link for ever */
+        finish(m, LD_RETRY, MNP_R_N400);
     } else {
         m->ln_send = 1;                                   /* A.7.4.7 */
     }
@@ -720,7 +725,11 @@ void mnp_tick(mnp_t *m, unsigned ms)
         m->t401_expiries++;
         m->gb_nr = -1;                                    /* a repeated N(R) may go back again */
         if (stored(m) > 0) {
-            if (m->credit > 0) {
+            /* HST: while an attention holds our LTs (bounded,
+             * MNP_HST_HOLD_MAX_MS) none can go, so an expiry counts no retry */
+            if (m->attn_hold) {
+                if (m->credit > 0) m->nxt = (uint8_t)(m->ack + 1);
+            } else if (m->credit > 0) {
                 /* again from the first unacknowledged LT; N400 of them (A.7.3.6) */
                 if (m->retries >= m->cfg.n400) { finish(m, LD_RETRY, MNP_R_N400); return; }
                 m->retries++;

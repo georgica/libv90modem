@@ -39,7 +39,10 @@ static void load_rec(long len, int alaw)
     int lin = 0;
     if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
     nb = len / bs;
-    if (nb * 80 > MAXS) nb = MAXS / 80;
+    if (nb * 80 > MAXS) {
+        fprintf(stderr, "v8bis-scan: only the first %ld s scanned\n", MAXS / 80 * 80 / FS);
+        nb = MAXS / 80;
+    }
     for (i = 0; i < nb; i++) {
         const uint8_t *b = d + i * bs;
         for (j = 0; j < 80; j++)
@@ -97,6 +100,8 @@ int main(int argc, char **argv)
         int h;
         if (!f) { fprintf(stderr, "v8bis-scan: cannot open %s\n", argv[arg]); return 2; }
         len = (long)fread(file, 1, sizeof file, f);
+        if (len == (long)sizeof file && fgetc(f) != EOF)
+            fprintf(stderr, "v8bis-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
         fclose(f);
         load_rec(len, alaw);
         h = scan(argv[arg], 1, &frames);

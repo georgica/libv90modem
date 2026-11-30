@@ -546,6 +546,9 @@ static void rx_xid_resp(v42lapm_t *l, const uint8_t *info, int len)
         if (x.p0 & ~want_p0) { terminate(l, V42LAPM_R_NEGOTIATION); return; }
         l->comp_tx = (x.p0 & 1) != 0;
         l->comp_rx = (x.p0 & 2) != 0;
+        /* "the lower value shall be selected ... in both DCEs" (V.42 bis
+         * 5.1; V.44 7.4 the same, v44_take): a value answered above ours
+         * is not an error, ours is taken */
         l->comp_n2 = mini(x.p1 >= 0 ? x.p1 : 512, l->cfg.comp_p1);
         l->comp_n7 = mini(x.p2 >= 0 ? x.p2 : 6, l->cfg.comp_p2);
     }
@@ -810,6 +813,8 @@ static void rx_u(v42lapm_t *l, const uint8_t *f, int len, int is_cmd, int fcs32)
                 l->pend &= ~(P_RESP_F1 | P_POLL | P_REJ);
                 t401_stop(l);
             } else {
+                /* 8.4.9.1: "the receipt, while in the connected state,
+                 * of an SABME" terminates; no link reset as in LAPD */
                 terminate(l, V42LAPM_R_PROTOCOL);
             }
             break;
