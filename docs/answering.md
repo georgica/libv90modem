@@ -149,7 +149,8 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
 - **No way back to V.34.** Once the marker has come, a start-up or rate
   change that does not complete, or a request we cannot serve, ends the
   call with `V90M_END_X2_FAILED`; the client's Tone A (a retrain it asks
-  for) ends it with `V90M_END_RETRAIN_FAILED`. `v90m_retrain` gives
+  for) ends it with `V90M_END_RETRAIN_FAILED`, counted in
+  `v90m_stats.retrains` as the far end's retrain. `v90m_retrain` gives
   `V90M_ESTATE`; `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`).
 - **What has been shown.** The owner's U.S. Robotics 56K FAX EXT (flash
   5.1.4) called the box (v90d with this library, 2026-11-21): x2 at 56000 /

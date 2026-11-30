@@ -350,7 +350,7 @@ after the end until `v90m_reset`. A struct and a function of their own, as
 | `v90m_restarts` | |
 |---|---|
 | `reneg_ours`, `reneg_far` | rate renegotiations, counted as `v90m_stats.renegotiations` is (they add up to it): the far end's when its signal stopped the data (its S, its Rd or Ru; x2's and K56flex's clients and a V.32bis answerer, which alone begin them, always), else ours |
-| `retrain_ours`, `retrain_far` | retrains begun (they add up to `v90m_stats.retrains`; calling, after a V.22bis or V.32bis call has ended, where that reads 0, these still read the call's): the far end's when its signal began it (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's tone B; HST: its 0x2R or 0x3R carried out with a training, our grant of its request or the training it holds forward for ours), else ours |
+| `retrain_ours`, `retrain_far` | retrains begun (they add up to `v90m_stats.retrains`; calling, after a V.22bis or V.32bis call has ended, where that reads 0, these still read the call's): the far end's when its signal began it (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's tone B, an x2 client's Tone A, which ends the call (from 0.8.0); HST: its 0x2R or 0x3R carried out with a training, our grant of its request or the training it holds forward for ours), else ours |
 | `retrain_host` | of `retrain_ours`, those `v90m_retrain` asked for |
 | `last` | `v90m_cause` of the one begun last (a renegotiation once it counts); `V90M_CAUSE_NONE` before the first |
 | `last_retrain` | 1: that one is a retrain; 0: a renegotiation |

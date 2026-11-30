@@ -589,7 +589,7 @@ void     v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c);
  * its Rd or Ru; x2's and K56flex's clients, a V.32bis answerer's preamble:
  * always), else ours. A retrain is the far end's when its signal began it
  * (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's
- * tone B, HST: the far end's 0x2R or 0x3R carried out with training, ours
+ * tone B, an x2 client's Tone A, which ends the call, HST: the far end's 0x2R or 0x3R carried out with training, ours
  * granted or its own), else ours. V.22bis: calling only (answering, its
  * retrains are in neither count). The far end's and the host's counts stop
  * at 65535 (where the far end's would, the ours read too high). A

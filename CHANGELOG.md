@@ -50,6 +50,10 @@ Fixed:
   without V.8 (0.7.5 skipped them). With HST offered, such a caller no
   longer meets the HST wait: the QC1a decided against HST, and the endpoint
   linked before the call may be gone by then.
+- Answering x2: the client's retrain request (its Tone A), which ends the
+  call with `V90M_END_RETRAIN_FAILED`, is counted in `v90m_stats.retrains`
+  and as the far end's in `v90m_get_restarts`, as K56flex's is (0.7.5 left
+  it out of both).
 
 ## 0.7.5 (2026-11-28)
 
