@@ -101,7 +101,8 @@ enum {
     V92D_ERR_B1,        /* B1u not received in time, or wrong */
     V92D_ERR_CLEARDOWN, /* the caller asked to clear down */
     V92D_ERR_HANGUP,    /* we cleared down (v92d_cleardown) */
-    V92D_ERR_CARRIER    /* upstream signal lost in data mode */
+    V92D_ERR_CARRIER    /* upstream signal lost in data mode; or our renegotiation's Rd
+                           answered by no Ru in its time: the caller gone */
 };
 
 #define V92D_MAX_ECHO_DELAY 1919 /* the longest echo delay that can be given */
@@ -184,7 +185,11 @@ typedef struct {
                                        even the lowest PCM rate in data mode */
     tonedet_t  tone_a;              /* Tone A (2400 Hz) watch */
     /* line quality in data mode */
-    uint32_t   q_limit; int32_t q_bad; uint32_t bad_seen;
+    uint32_t   on_win;              /* the decisions' watch (v92_p34d.c, on_watch): in bits 0:9
+                                       the symbols of this window within a quarter of the
+                                       spacing of their point, 10:25 one bit per window of the
+                                       last 16, 1 = off the points, 26 a window has begun */
+    int32_t    q_bad; uint32_t bad_seen;
     int        rate_drops;          /* our rate drops so far (a count) */
     /* loss of the upstream signal in data mode, 10 ms blocks */
     uint32_t   sig_ms;              /* mean square of the samples that carried B1u */

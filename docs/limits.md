@@ -80,15 +80,19 @@ Each item names where it is recorded.
   that cannot run away, or spectral shaping, V.90 Appendix I) is a design
   item after the audit. (`docs/history/audit-0.6.md`, T21.9.)
 
-- **The V.92 answering side's own rate drop in data mode seldom comes, and
-  may not hold.** It needs the upstream decoder to flag 4 or more frames
-  in each of two seconds, and the modulus decoder flags few of the frames
-  noise spoils (11 to 33 in 10 s with a third of the bits wrong, on the
-  simulator); when a drop comes, the new design still takes the noise
-  floor measured at the start-up, so on a line that stays noisy the lower
-  rate can fail B1u and the call retrains without PCM upstream. A rate
-  renegotiation the caller starts is not affected.
-  (`docs/history/audit-0.6.md`, T21.10; deferred.)
+- **The V.92 answering side's own rate drop in data mode comes late, and
+  may not hold.** Two watches ask for it. The modulus decoder's flagged
+  frames (4 or more in each of two seconds) seldom do: it flags few of the
+  frames noise spoils (11 to 33 in 10 s with a third of the bits wrong, on
+  the simulator). From 0.8.0 the decisions' watch also does: fewer than
+  9/16 of the decisions within a quarter of the spacing of their point, in
+  5 of 16 windows of 64 ms (a caller on the simulator: 98 %, the recorded
+  calls' data mode no window under 69 %; noise alone: half). A line that
+  spoils fewer decisions than that still gets no drop. When a drop comes,
+  the new design still takes the noise floor measured at the start-up, so
+  on a line that stays noisy the lower rate can fail B1u and the call
+  retrains without PCM upstream. A rate renegotiation the caller starts
+  is not affected. (`docs/history/audit-0.6.md`, T21.10; in part.)
 
 - **Clicks on the line in data mode** (the upstream QAM receiver: V.34,
   V.90 answering, x2, K56flex). The receiver's AGC gain is set once, when

@@ -45,6 +45,16 @@ Fixed:
   place of 9.6.1's retrain, which nothing would answer (docs/answering.md,
   "When the caller hangs up"). A caller that answers with S and then stalls
   is still retrained.
+- Answering V.92: the same, about 8.3 s after the caller went (8.7 s with
+  a reorder tone); the call stayed up before, its carrier watch hearing a
+  signal and the decoder flagging nothing. A new watch on the upstream
+  decisions (fewer than 9/16 within a quarter of the spacing of their
+  point, in 5 of 16 windows of 64 ms; noise or a tone sits there half the
+  time, a caller 98 % on the simulator) asks for a rate drop; a drop of
+  ours whose Rd no Ru answers by its time limit ends the call as lost
+  (`V92D_ERR_CARRIER`). The same watch makes the rate drop come on a
+  noisy line where the decoder's flagged frames did not (the 0.6 audit's
+  T21.10, in part; docs/limits.md).
 
 ## 0.7.5 (2026-11-28)
 
