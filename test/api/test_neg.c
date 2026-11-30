@@ -269,6 +269,71 @@ static void quick_connect(int no_toneq)
     end_free(&e);
 }
 
+/* a V.92 caller whose QC1a is taken, which sends no TONEq and then nothing
+ * at all: after the fallback to V.8 no CM comes, so no V.8 was spoken
+ * (used_v8 0) and the answerer tries what it tries on any caller without
+ * V.8: V.22bis, the Bell tone at 4 s, V.21 at 8 s. With HST offered and an
+ * endpoint linked before the call, then destroyed once the QC1a is taken:
+ * the QC1a decided HST (v90m_ec_link_hst's "decided"), so no HST wait */
+static void qc_silent(int hst)
+{
+    static end_t e;
+    static v92call_t p;
+    v92call_cfg cc;
+    v90m_ec_t *ec = NULL;
+    v90m_qc q;
+    v90m_state s;
+    const step_t *a, *b, *c;
+    uint8_t rx, tx = 0xFF;
+    int silent = 0, err, used_v8_after = -1;
+    end_init(&e, V90M_ROLE_ANSWER, V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_BELL212A | V90M_MOD_V34
+             | V90M_MOD_V90 | V90M_MOD_V92 | (hst ? V90M_MOD_HST : 0));
+    if (!e.m) return;
+    if (hst) {
+        v90m_ec_cfg ec_cfg;
+        v90m_ec_cfg_default(&ec_cfg, 0);
+        ec_cfg.mnp.enable = 1;
+        ec = v90m_ec_create(&ec_cfg, &err);
+        CHECK(ec != NULL);
+        if (ec) CHECK_EQ_I(v90m_ec_link_hst(ec, e.m), V90M_OK);
+    }
+    memset(&cc, 0, sizeof cc);
+    cc.v92 = 1; cc.pcm_up = 1; cc.qc = 1; cc.qc_wxyz = 5; cc.qc_no_toneq = 1;
+    cc.echo_gain = 0.1; cc.echo_delay = 21;
+    cc.getbit = end_get; cc.putbit = end_put; cc.user = &e;
+    v92call_init(&p, &cc);
+    for (e.k = 0; e.k < 8000L * 60; e.k++) {
+        uint8_t from = v92call_tick(&p, tx);
+        rx = silent ? 0xFF : from;
+        v90m_process_g711(e.m, &rx, &tx, 1);
+        v90m_get_qc(e.m, &q);
+        if (q.accepted && ec) { v90m_ec_destroy(ec); ec = NULL; }
+        if (q.fallback && !silent) silent = 1;
+        if (silent && used_v8_after < 0 && find(&e, V90M_CONN_V22BIS, V90M_BASIS_TRYING)) {
+            v90m_get_state(e.m, &s); used_v8_after = s.used_v8;
+        }
+        if (e.n_ended) break;
+    }
+    printf("  V.92 Quick Connect not completed, then a silent caller%s:\n", hst ? " (HST offered, endpoint gone)" : "");
+    show("answerer", &e);
+    v90m_get_state(e.m, &s);
+    CHECK(silent);
+    CHECK_EQ_I(s.end, V90M_END_FAILED);
+    CHECK_EQ_I(used_v8_after, 0); CHECK_EQ_I(s.used_v8, 0);
+    CHECK(find(&e, V90M_CONN_HST, V90M_BASIS_TRYING) == NULL);
+    CHECK(find(&e, V90M_CONN_V22BIS, V90M_BASIS_V8) == NULL);
+    a = find(&e, V90M_CONN_V22BIS, V90M_BASIS_TRYING);
+    b = find(&e, V90M_CONN_BELL212A, V90M_BASIS_TRYING);
+    c = find(&e, V90M_CONN_V21, V90M_BASIS_TRYING);
+    CHECK(a && b && c && a < b && b < c);
+    if (a && b && c) {
+        CHECK_NEAR((b->at - a->at) / 8000.0, 4.0, 0.1);
+        CHECK_NEAR((c->at - a->at) / 8000.0, 8.0, 0.1);
+    }
+    end_free(&e);
+    v90m_ec_destroy(ec);
+}
+
 /* the option changes nothing on the line: the same pair with it and without,
  * every sample sent both ways hashed */
 static uint32_t pair_hash(unsigned c_mods, unsigned a_mods, unsigned opt, int *events)
@@ -468,6 +533,8 @@ int main(void)
     test_option_off();
     quick_connect(0);
     quick_connect(1);
+    qc_silent(0);
+    qc_silent(1);
     test_same_signal();
     test_quiet_after_data();
     test_calling_no_v8();

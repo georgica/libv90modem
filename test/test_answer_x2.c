@@ -664,6 +664,8 @@ static void x2_tests(void)
             CHECK_EQ_I(o.error, X2D_ERR_RETRAIN);
             CHECK_EQ_I(o.x2_failed, 2);
             CHECK(o.end_at > TA.at && o.end_at - TA.at <= 8000L / 5);
+            /* counted as the client's (v90m_get_restarts, v90m_stats.retrains) */
+            CHECK_EQ_I(A.retrains, 1); CHECK_EQ_I(A.ev.rt_far, 1); CHECK_EQ_I(A.ev.last, CEV_FAR);
         }
         /* the guard tone as V.34 10.1.2.1 has it: at the nominal power, 1 dB
          * above Tone A (44 % of the power Tone A's) */

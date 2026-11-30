@@ -376,14 +376,18 @@ int      v90m_process_linear(v90m_t *m, const int16_t *rx, int16_t *tx, size_t n
 /* Ask for a retrain. Answering: in data mode of V.92, V.90, V.34, V.32bis,
  * HST (holding the fast channel our short training; holding the back
  * channel our MNP attention 0x2R at the rate in force, the far modem's
- * training answering it) (x2, K56flex: V90M_ESTATE). Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90,
+ * training answering it) (x2, K56flex: V90M_ESTATE); V.92, V.90 (and
+ * V.34 after a V.90 Phase 2): V90M_ESTATE when three have run without a
+ * minute of data mode between them; V.34: when four have run without data
+ * mode between them. Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90,
  * V.92. V90M_OK, or V90M_ESTATE (none of those, or one under way).
  * Calling V.90 / V.92: 70 ms of silence and Tone A, Phase 2 to data mode
  * again (some 7 to 11 s); also during a rate renegotiation; V90M_ESTATE when
  * one is under way or three have run without a minute of data mode between
- * them. A retrain that fails, or one more due past that limit (the far end's,
- * or one the receiver needs), ends the call with V90M_END_RETRAIN_FAILED
- * (the receiver's after a cleardown, V.90 9.7 / V.92 9.11). */
+ * them. Either role: a retrain that fails, or one more due past that limit
+ * (the far end's, or one the receiver needs; never v90m_retrain's), ends
+ * the call with V90M_END_RETRAIN_FAILED (the receiver's after a cleardown,
+ * V.90 9.7 / V.92 9.11). */
 int      v90m_retrain(v90m_t *m);
 /* Hang up, telling the far modem where the modulation has a way to (V.90
  * 9.7, V.92 9.11, V.34 11.7, either role): V90M_OK when that has begun
@@ -413,7 +417,10 @@ typedef enum {
     V90M_END_RETRAIN_FAILED,    /* (appended) V.90 / V.92, V.34 (either role):
                                    a retrain failed (in its Phase 2, 3 or 4), or one
                                    more was due past the limit
-                                   (see v90m_retrain); answering x2: the client asked for
+                                   (see v90m_retrain; answering V.90 / V.92
+                                   / V.34: after data mode only, a start-up
+                                   that never reached it ends
+                                   V90M_END_FAILED); answering x2: the client asked for
                                    a retrain in data mode or in its rate change (its
                                    Tone A), which x2 cannot serve; answering HST,
                                    holding the back channel at the lowest agreed rate:
@@ -582,7 +589,7 @@ void     v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c);
  * its Rd or Ru; x2's and K56flex's clients, a V.32bis answerer's preamble:
  * always), else ours. A retrain is the far end's when its signal began it
  * (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's
- * tone B, HST: the far end's 0x2R or 0x3R carried out with training, ours
+ * tone B, an x2 client's Tone A, which ends the call, HST: the far end's 0x2R or 0x3R carried out with training, ours
  * granted or its own), else ours. V.22bis: calling only (answering, its
  * retrains are in neither count). The far end's and the host's counts stop
  * at 65535 (where the far end's would, the ours read too high). A

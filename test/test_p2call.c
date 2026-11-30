@@ -44,6 +44,7 @@ typedef struct {
     int l1_samples, l2_samples;
     double l1_pw, l2_pw;
     int a_restarts;         /* times the harness played the answerer's side of a retrain */
+    int c_far;              /* of c.retrains, the answerer's Tone A answered */
     int tone_at;            /* when the caller ended its reading of L2 (Tone B: 11.2.1.1.5) */
 } run_t;
 
@@ -146,6 +147,8 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
         if (r->a.state == P2N_DONE && r->c.state == P2L_DONE) break;
     }
     r->n = i;
+    r->c_far = P2CALL_RETRAINS_FAR(&r->c);
+    r->c.retrains = P2CALL_RETRAINS(&r->c);   /* keep the log's count unpacked */
 }
 
 static void ans_cfg(p2ans_cfg *ac) { memset(ac, 0, sizeof *ac); ac->level = 3000; }
@@ -479,6 +482,7 @@ int main(void)
         run(&s2, &r, &ac, &cc);
         CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
         CHECK_EQ_I(r.c.retrains, 1); CHECK_EQ_I(r.a_restarts, 1);
+        CHECK_EQ_I(r.c_far, 1);             /* its Tone A, not our retrain (CALL-B5) */
         /* ... or stays away: we begin the retrain, and it answers our Tone B */
         s2.ans_back_ms = 0; s2.ans_answers = 1;
         run(&s2, &r, &ac, &cc);

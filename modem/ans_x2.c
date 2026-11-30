@@ -34,7 +34,10 @@ static int16_t tick(answer_t *a, int16_t rx)
          * complete, is said as x2's; in data mode the line's loss,
          * our cleardown and the client's retrain (its Tone A, said as
          * a retrain that failed) end the call */
-        if (d->error == X2D_ERR_RETRAIN) ans_fail(a, ANS_END_RETRAIN_FAILED);    /* the client's retrain */
+        if (d->error == X2D_ERR_RETRAIN) {          /* the client's retrain: counted, as K56flex's */
+            ans_rt_count(a, WHY_FAR);
+            ans_fail(a, ANS_END_RETRAIN_FAILED);
+        }
         else if (!a->connected || (d->error != X2D_ERR_CARRIER && d->error != X2D_ERR_HANGUP)) ans_fail(a, ANS_END_X2_FAILED);
         else ans_fail(a, d->error == X2D_ERR_HANGUP ? ANS_END_CLEARDOWN_OURS : ANS_END_LOST);
         tx = 0;

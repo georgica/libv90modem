@@ -48,7 +48,8 @@
   V.92, the line silent 2 s into data mode: answerer end 2
   x2, the line silent 2 s into data mode: end 2
   silence from the start: answerer end 1
-  V.90, a retrain each time the data moves: answerer end 8 after 3 retrains
+  V.90, a retrain each time the data moves: 3 taken, 1 refused; answerer end 0, moving 1, 3 retrains
+  V.92, a retrain each time the data moves: 3 taken, 1 refused; answerer end 0, moving 1, 3 retrains
   V.90, our retrain into a silent line: answerer end 8 after 1 retrains
   V.8, nothing in common: answerer end 7
   x2, the client's rate change: retraining while stopped 0, renegotiations 1, end 0
@@ -65,4 +66,4 @@
   tx_level 16384 (the caller 16384), V.90 A-law back to back: data mode (56000 / 21600 bit/s)
   tx_level 16384, V.22 (a caller without 2400): V.22 1200 bit/s
   tx_level 16384 both, V.90 back to back: data mode, answerer end 0
-api: 1234 checks, 0 failures
+api: 1249 checks, 0 failures

@@ -63,6 +63,40 @@ Fixed:
   renegotiation is reported as a retrain's Phase 4, not data mode. The
   tone detector's block counter saturates instead of overflowing after
   about 248 days of a continuous tone.
+- Answering V.90 and V.92 (and V.34 after a V.90 Phase 2): `v90m_retrain`
+  is refused with `V90M_ESTATE` when its retrain would be past the retrain
+  limit (three begun without a minute of data mode between them), and the
+  call is kept, as on the calling side. 0.7.5 returned `V90M_OK` and ended
+  the call at once with `V90M_END_RETRAIN_FAILED`. Answering V.34 refuses
+  the retrain that would be its fifth in a row without data mode between
+  (it cannot be reached from data mode). The docs now give each
+  modulation's limit as the code has it (V.34's is the fifth in a row, not
+  the fourth).
+- Answering V.90, V.92 and V.34: a start-up that never reached data mode
+  ends `V90M_END_FAILED` ("no connection was made") also when the retrain
+  limit ended it. Since 0.7.5 V.90's Phase 4 retrains (on its 9.4.1 limit,
+  and on Tone A), and the fourth such retrain before any data mode ended the
+  call `V90M_END_RETRAIN_FAILED`.
+- Answering, a V.92 Quick Connect that falls back to V.8 (no TONEq) and
+  then gets no CM: `v90m_state.used_v8` reads 0 (0.7.5 kept the 1 the QC1a
+  set), `v90m_get_negotiation` says `V90M_BASIS_TRYING` for the fallbacks,
+  and the Bell 212A tone and V.21 are tried after V.22bis as for any caller
+  without V.8 (0.7.5 skipped them). With HST offered, such a caller no
+  longer meets the HST wait: the QC1a decided against HST, and the endpoint
+  linked before the call may be gone by then.
+- Answering x2: the client's retrain request (its Tone A), which ends the
+  call with `V90M_END_RETRAIN_FAILED`, is counted in `v90m_stats.retrains`
+  and as the far end's in `v90m_get_restarts`, as K56flex's is (0.7.5 left
+  it out of both).
+
+- Calling V.90: `v90m_cleardown` with the downstream already gone ends as
+  `V90M_END_CLEARDOWN_OURS` (0.7.5's carrier and renegotiation limits fired
+  first and ended it as lost), and our cleardown is no longer counted as a
+  renegotiation of the far end's in `v90m_get_restarts`. Calling V.34: a
+  Phase 2 retrain the answerer began with Tone A is counted as the far
+  end's, and Phase 2 retrains are no longer lost from the counts when that
+  Phase 2 fails. `answer_v90_cfg` clamps `max_tx_code` as `answer_init`
+  does.
 
 ## 0.7.5 (2026-11-28)
 

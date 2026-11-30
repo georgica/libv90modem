@@ -87,6 +87,8 @@ enum { P2L_OK = 0,
        P2L_ERR_NO_RATE };   /* INFO1a asks for what we do not do (or INFO1c had nothing to offer) */
 
 #define P2L_MAX_RETRAINS 2      /* retrains p2call begins or answers by itself before giving up */
+#define P2CALL_RETRAINS(p)     ((int)((p)->retrains & 0xFFFF))
+#define P2CALL_RETRAINS_FAR(p) ((int)((uint32_t)(p)->retrains >> 16))
 
 typedef struct {
     p2call_cfg   cfg;
@@ -102,7 +104,10 @@ typedef struct {
     int32_t      act_at, b_rev_line, rev2_at, probe_from, l2_at, info1c_end;
     int32_t      rtd;               /* round-trip delay estimate RTDEc, samples */
     int          tone_blocks;
-    int          retrains;          /* begun or answered by p2call itself (11.2.2.1.5, .6) */
+    int          retrains;          /* low 16 bits: begun or answered by p2call itself
+                                       (11.2.2.1.5, .6); high 16: of those, the answerer's
+                                       Tone A we answered (11.2.2.1.6). Packed so p2call_t
+                                       keeps its size (v90m_mem_size is pinned) */
     int          restarts;          /* returns to 11.2.1.1.3 (11.2.2.1.3) */
     int          rev3_timeouts;     /* 11.2.2.1.4: reversal sent without the answerer's */
     /* ---- the probe analysis (p2call_decide works on these) ---- */
