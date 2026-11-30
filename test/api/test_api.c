@@ -236,7 +236,12 @@ static void test_cfg(void)
 #else
     CHECK_EQ_I(sizeof(v90m_cfg), 80);
 #endif
-    CHECK_EQ_I(sizeof(v90m_ec_cfg), 136); CHECK_EQ_I(sizeof(v90m_ec_status), 296);
+    CHECK_EQ_I(sizeof(v90m_ec_cfg), 136);
+#if defined(__arm__)
+    CHECK_EQ_I(sizeof(v90m_ec_status), 208);
+#else
+    CHECK_EQ_I(sizeof(v90m_ec_status), 296);
+#endif
     CHECK(v90m_ec_mem_size() <= V90M_EC_MEM_SIZE);
     CHECK(v90m_async_mem_size() <= V90M_ASYNC_MEM_SIZE);
     {
