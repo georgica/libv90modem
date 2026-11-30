@@ -497,7 +497,8 @@ void hst_frx_restore(hst_frx_t *r, const hst_eqstore_t *s)
 
 int hst_frx_snr(const hst_frx_t *r, int64_t *num, int64_t *den)
 {
-    if (r->sig <= 0) return 0;
+    /* the last training/data figure is stale while listening or ended */
+    if ((r->state != HST_FRX_TRAIN && r->state != HST_FRX_DATA) || r->sig <= 0) return 0;
     *num = r->sig;
     *den = r->err;
     return 1;

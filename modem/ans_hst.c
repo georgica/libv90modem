@@ -47,11 +47,12 @@
  *    anew), getbit's bits on the back channel. Not heard within
  *    HST_REV_BOUND_MS (or not in data 2 s later): the forward channel
  *    taken back with a short training, as a retrain;
- *  - holding back, our 0x1R's LNA (rev_lna_rx): our back transmitter
- *    stops at once, the forward equaliser kept, 8 ones to putbit, both back
- *    receivers afresh; GAP, HST_REV_GAP_MS; then TRAIN, our short training
- *    at R (the far receiver kept its equaliser) and its HST_ONES_N ones
- *    (getbit not called), then epoch.
+ *  - holding back, our 0x1R's LNA (rev_lna_rx; a rate change pending,
+ *    ours or the holder's, withdrawn: the far end has switched): our back
+ *    transmitter stops at once, the forward equaliser kept, 8 ones to
+ *    putbit, both back receivers afresh; GAP, HST_REV_GAP_MS; then TRAIN,
+ *    our short training at R (the far receiver kept its equaliser) and its
+ *    HST_ONES_N ones (getbit not called), then epoch.
  * At each switch tx and rx exchange (RATES) and data does not stop
  * (moving stays 1); `reversals` counts the agreed ones. The taking back is
  * a retrain only (data stops; the far end never switched).
@@ -448,7 +449,7 @@ static void rate_back(answer_t *a)
          * No carrier: the watchdogs (tick_hst) */
         if (st == HST_FRX_UNLOCKED || st == HST_FRX_TRAINFAIL || (st == HST_FRX_NOCARRIER && hst_frx_carrier(&h->frx))) {
             if (h->hold_t > 0) failed(a, h->code);
-            else if (!(h->fl_t >= 0 && h->fl_n >= HST_RC_FAILS)) unlock_cycle(a);
+            else unlock_cycle(a);       /* failed() has bounded fl_n and fl_t already (audit 2 HST-B5) */
         }
         return;
     }
@@ -641,8 +642,16 @@ static void reversal(answer_t *a)
         if (h->link.role == HST_ROLE_FWD && h->link.rev_lna_sent && !a->retraining && h->rc == HST_RC_NONE) {
             h->link.rev_lna_sent = 0;
             h->rev = HST_REV_GRANT; h->rt = 0;
-        } else if (h->link.role == HST_ROLE_BACK && h->link.rev_lna_rx && h->rc == HST_RC_NONE) {
+        } else if (h->link.role == HST_ROLE_BACK && h->link.rev_lna_rx) {
+            /* our 0x1R granted: the far end has stopped its forward
+             * carrier for our training, so a change of ours or the
+             * holder's still pending is moot; withdrawn (to_fwd's
+             * rc_clear), data no longer stopped for it (audit 2 HST-B2:
+             * it blocked the switch until the 5 s watchdog took the
+             * forward channel back) */
             h->link.rev_lna_rx = 0;
+            if (h->rc != HST_RC_NONE && hst_frx_armed(&h->frx)) hst_frx_set_code(&h->frx, h->frx.code);
+            a->retraining = 0;
             h->code = h->link.rev_code;
             to_fwd(a, HST_REV_GAP);
         }

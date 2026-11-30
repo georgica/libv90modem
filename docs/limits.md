@@ -451,9 +451,9 @@ From 0.7.4.
 
 ## HST (answering)
 
-0.7.0 work in progress: the answering branch to data (Task 18); channel
-reversals, rate changes and the other watchdogs come later in the plan.
-Measured against `sim/hstcall` only; no real HST modem has called it yet.
+The answering branch, channel reversals, rate changes and the watchdogs
+shipped in 0.7.0. Measured against `sim/hstcall` only; no real HST modem
+has called it yet.
 
 - **W, the wait after ANSam, is 650 ms, and up to 2000 ms while the back
   channel's band holds energy** (`HST_W_MS`, `HST_W_MAX_MS` in
@@ -882,7 +882,18 @@ Measured against `sim/hstcall` only; no real HST modem has called it yet.
   x T401, some 2 min at 450 bit/s. The cost: a far end that delays its LNA
   to our 0x1R by 3 s or more (an LNA lost, resent at T401) while our
   receiver asks for a retrain steps the rate down for nothing; never
-  seen in simulation.
+  seen in simulation. When the LNA does come, our reversal wins (audit 2
+  HST-B2): the far end has stopped its forward carrier for our training,
+  so the request pending (or a holder's change being followed) is
+  withdrawn and we switch at once (`test_answer_hst` `rev_ours_pending`:
+  the host's `v90m_retrain` while our 0x1R waits; the switch at the LNA,
+  2 reversals counted at both ends). Before, the request blocked the
+  switch until the 5 s watchdog took the forward channel back (a retrain,
+  5 s without data, the reversal counts apart). Still open, on the MNP
+  side: the endpoint takes the request into an LN in the same poll that
+  hands the LNA over, so that LN (our 0x26 there) still goes to the far
+  end after its switch; `sim/hstcall` ignores an LN while it holds the
+  back channel, and what a Courier does with one is unknown.
 - **Receive throughput while the caller holds the fast channel** (Task 24
   run 4: some 700 B/s from BinModem at 14400 after its reversals, no
   frame lost or sent again). MNP's window, not a fault: the far sender

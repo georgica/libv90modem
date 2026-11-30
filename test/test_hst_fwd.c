@@ -82,7 +82,7 @@
  *   marks_missed  the marks missed (a cut over them), the caller training 1 s
  *                 on; a training instead of the marks; armed and nothing
  *                 sent: back in data mode at the new code within 2 s, or
- *                 the acquisition at 2 s, then no error
+ *                 the acquisition at 5 s (past the pump's 4 s bound), then no error
  *   long_drift    code 3 at 19 dB and code 4 at 17.5 dB, 60 s of data
  *                 each (TEST_SHORT: code 4, 30 s): data mode kept, the
  *                 data mode's gain within 1 dB of its value at 10 s, no
@@ -1494,15 +1494,15 @@ static void marks_missed(void)
             if (verbose) printf("  (data mode %.1f ms after the marks or the training; the first good data bit %ld)\n", at / 8.0, o.last);
             bound("in data mode at the new code within 2 s", at >= 0 && at <= 2 * FS && R.code == to[c] && hst_frx_armed(&R) == 0);
         } else {
-            for (; n < 3 * FS; n++) {
+            for (; n < 6 * FS; n++) {
                 ftick();
                 if (lost < 0 && hst_frx_state(&R) != HST_FRX_DATA) lost = n;
             }
             printf("marks_missed %d -> %d, %s: the acquisition %s, state %d, code %d, armed %d\n", from[c], to[c], name[how[c]],
-                   lost >= 2 * FS - FS / 10 && lost <= 2 * FS + FS / 10 ? "at 2 s" : "NOT AT 2 s",
+                   lost >= 5 * FS - FS / 10 && lost <= 5 * FS + FS / 10 ? "at 5 s" : "NOT AT 5 s",
                    hst_frx_state(&R), R.code, hst_frx_armed(&R));
             if (verbose) printf("  (out of data mode %.1f ms after arming)\n", lost / 8.0);
-            bound("the acquisition at 2 s, at the new code", lost >= 2 * FS - FS / 10 && lost <= 2 * FS + FS / 10
+            bound("the acquisition at 5 s, at the new code", lost >= 5 * FS - FS / 10 && lost <= 5 * FS + FS / 10
                   && hst_frx_state(&R) == HST_FRX_UNLOCKED && R.code == to[c] && hst_frx_armed(&R) == 0);
             ftrain(&o, to[c], 0, fsecs(to[c], 0));
             compare(&o, 40L * to[c]);

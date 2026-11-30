@@ -238,8 +238,9 @@ int  hst_brx_band(hst_brx_t *r, int32_t y);
 int  hst_brx_flush(hst_brx_t *r, uint8_t *bits);
 /* carrier, with hysteresis */
 int  hst_brx_cd(const hst_brx_t *r);
-/* the differential decisions on the grid: 11 of the last 12, after the
- * acquisition; lost when 8 of the last 16 are off it, or with the carrier */
+/* the differential decisions on the grid: locked after the acquisition
+ * while 15 of the last 16 agree (with the window and alias rules above);
+ * lost when 8 of the last 16 are off it, or with the carrier */
 int  hst_brx_locked(const hst_brx_t *r);
 /* the SNR (Es/N0, from the decisions' phase error) as num/den; 0 when not
  * locked */
@@ -559,7 +560,9 @@ enum {
 #define HST_SW_RUN           24  /* ... and the switch on this many symbols of ones at the new */
 #define HST_SW_HOLD           8  /* symbols of ones decoded: nothing adapted from here ... */
 #define HST_SW_IDLE          48  /* ... to here, where ones going on are an idle line */
-#define HST_SW_SYMS        4800  /* armed this long (2 s) without a switch: acquisition */
+#define HST_SW_SYMS        12000 /* armed this long (5 s) without a switch: acquisition; past
+                                    HST_RC_BOUND_MS, so the pump can first drop an 0x3R that
+                                    was never carried out with nothing failed (audit 2 HST-B3) */
 #define HST_SW_ALT           16  /* symbols of S or S-bar, armed: a training instead */
 #define HST_SW_RING          32  /* points kept, armed: at least V32_VDEPTH */
 typedef char hst_sw_ring_fits[(HST_SW_RING >= V32_VDEPTH && (HST_SW_RING & (HST_SW_RING - 1)) == 0) ? 1 : -1];
@@ -706,9 +709,10 @@ extern const int32_t hst_good_mse[7];
  * is stored and the receiver listens for AB (IDLE, or UNLOCKED at the
  * time-out): the generic acquisition takes over, at new_code. So does any
  * end the receiver comes to by itself while armed. With code 2 on either
- * side (no switch by marks: hst_ftx_marks_switch trains) armed for the
- * training alone. Outside data mode: hst_frx_set_code(new_code), the next
- * training's data at it */
+ * side (no switch by marks: hst_ftx_marks_switch trains), use
+ * hst_frx_arm_train for a training alone; this entry still watches marks
+ * and applies the HST_SW_SYMS time-out. Outside data mode:
+ * hst_frx_set_code(new_code), the next training's data at it */
 void hst_frx_arm_switch(hst_frx_t *r, int new_code);
 /* armed: the code a switch goes to; 0 none (switched, or acquisition took
  * over: then hst_frx_t.code is new_code) */

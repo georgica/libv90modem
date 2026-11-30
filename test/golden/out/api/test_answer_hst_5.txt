@@ -70,6 +70,12 @@ rev_ours_la: rev_ours, the caller sending an LA first after each switch
   reversals 2 (the caller's 2), retrains 1, renegotiations 0; data 4096 of 4096 to the caller, 2048 of 2048 to us, 0 wrong
   data never stopped after the post-agreement retrain: pass
   the data both ways, intact: pass
+rev_ours_pending: our 0x1R out, then v90m_retrain before its LNA
+  switches 2, v90m_retrain 0; reversals 2 (the caller's 2); data 4096 of 4096 to the caller, 2048 of 2048 to us, 0 wrong
+  v90m_retrain taken while our 0x1R waits for its LNA: pass
+  our reversal at its LNA, within 300 ms, not a take-back: pass
+  the reversals counted alike at both ends: pass
+  the data both ways, intact; the call up: pass
 up: our switch by marks to 9600 as holder; then holding back, 10 s good: our 0x35, then 0x36
   our switches by marks 1: 6 to 4; our trainings 2; switches 1
   holding forward, the caller's 0x34: our switch by marks, 14400 to 9600, RATES tx 9600: pass
@@ -124,4 +130,4 @@ fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and stayin
   no loop: at most 8 retrains, none and no LN in the last 15 s: pass
   retrains 9, reversals 1; LNs ours 3, last 0x23, the caller's last 0x15, violations 0; data 2048 to the caller, 11904 to us, 0 wrong
   the data intact: pass
-test_answer_hst: 244 checks, 0 failures
+test_answer_hst: 256 checks, 0 failures
