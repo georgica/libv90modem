@@ -1143,3 +1143,27 @@ $(BUILD)/bench_v42.arm: rig/bench_v42.c $(V42_SRC) $(wildcard v42/*.h)
 $(BUILD)/rec_orig: tools/rec_orig.c $(SIM_SRC) $(MODEM_SRC) $(API_SRC) api/v90modem_diag.h $(HDRS) test/v90link.h test/line34.h
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -Iinclude -Iapi -o $@ tools/rec_orig.c $(API_SRC) $(SIM_SRC) $(MODEM_SRC) $(V42_SRC) $(LDLIBS)
+# ---- the answerer in V.92 (PCM upstream) on the target: tools/rec_orig v92
+# records the library's caller (2 km, +100 ppm, the answerer's own V.92
+# upstream line), rig/bench_v92a replays it into an answerer set up as
+# rec_orig's, through the public API (our transmit must be the recording's,
+# and the host's output the target's); cost-v92a counts the ARM
+# instructions of a second of its data mode, 0.5 to 1.5 s after it
+# connected (two stops, the difference) ----
+.PHONY: cost-v92a
+cost-v92a: $(BUILD)/rec_orig $(BUILD)/bench_v92a $(BUILD)/bench_v92a.arm
+	@r=$(BUILD)/v92a.rec; $(abspath $(BUILD))/rec_orig v92 $$r > $(BUILD)/v92a.log || { cat $(BUILD)/v92a.log; exit 1; }; \
+	 c=$$($(abspath $(BUILD))/bench_v92a $$r | sed -n 's/.*connected at block \([0-9]*\),.*/\1/p'); \
+	 [ -n "$$c" ] && [ "$$c" -gt 0 ] || { echo "bench_v92a: the answerer did not connect"; exit 1; }; \
+	 h=$$($(abspath $(BUILD))/bench_v92a $$r $$((c + 150))); a=$$($(QEMU) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 150))); \
+	 [ "$$h" = "$$a" ] || { echo "bench_v92a: host '$$h', target '$$a'"; exit 1; }; \
+	 echo "$$h" | grep -q 'differs from the recording in 0$$' || { echo "bench_v92a: not the recording's transmit ($$h)"; exit 1; }; \
+	 x=$$($(CNT) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 50)) 2>&1 | grep -c '^Trace'); \
+	 y=$$($(CNT) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 150)) 2>&1 | grep -c '^Trace'); \
+	 echo "$$h"; \
+	 echo "V.92 answering, PCM upstream: data mode $$((y - x)) ARM instructions per second of line (0.5 to 1.5 s after it connected)"
+$(BUILD)/bench_v92a: rig/bench_v92a.c $(STATIC)
+	$(CC) $(CFLAGS) -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
+$(BUILD)/bench_v92a.arm: rig/bench_v92a.c include/v90modem.h $(LIB_SRC) $(LIB_HDR)
+	$(MAKE) -s BUILD=$(BUILD)/arm CC=$(ARM_CC) $(BUILD)/arm/$(NAME).a
+	$(ARM_CC) $(CFLAGS) -Iinclude -static -o $@ $< $(BUILD)/arm/$(NAME).a $(LDLIBS)
