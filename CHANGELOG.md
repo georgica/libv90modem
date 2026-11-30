@@ -28,6 +28,42 @@ transmitted and received signal are as 0.7.5's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Fixed:
+- Answering V.90: a rate renegotiation we begin (when the upstream gets
+  worse) waits for the caller's answer. 0.7.5
+  took the CP, CP' and E of the start-up's Phase 4 for this one's, sent one
+  MP and B1d and went back to data mode 0.13 s after its Rd without hearing
+  the caller (V.90 9.6.1.1.1: MP until CP). Behind a 300 ms round trip it
+  then took the caller's S, its answer to our Rd, for a second
+  renegotiation; with the caller gone and noise or a reorder tone on the
+  line it renegotiated every 1.1 s and never ended the call.
+- Answering V.90: a caller that hangs up in data mode and leaves noise or a
+  tone on the line (a reorder tone) ends the call, `V90M_END_LOST`, about
+  7.1 s after it went. The receiver's error starts our renegotiation, and
+  when no S has answered its Rd by V.90 9.6.1's limit the caller is taken
+  as gone (`P34_ERR_CARRIER`, `v90m_data_end`: `signal` in `reneg_mp`) in
+  place of 9.6.1's retrain, which nothing would answer (docs/answering.md,
+  "When the caller hangs up"). A caller that answers with S and then stalls
+  is still retrained.
+- Answering V.92: the same, about 8.3 s after the caller went (8.7 s with
+  a reorder tone); the call stayed up before, its carrier watch hearing a
+  signal and the decoder flagging nothing. A new watch on the upstream
+  decisions (fewer than 9/16 within a quarter of the spacing of their
+  point, in 5 of 16 windows of 64 ms; noise or a tone sits there half the
+  time, a caller 98 % on the simulator) asks for a rate drop; a drop of
+  ours whose Rd no Ru answers by its time limit ends the call as lost
+  (`V92D_ERR_CARRIER`). The same watch makes the rate drop come on a
+  noisy line where the decoder's flagged frames did not (the 0.6 audit's
+  T21.10, in part; docs/limits.md).
+
+- V.90's 9.4.1 limit is now checked from INFO1a in every pre-data state,
+  not only from Ri on; a Phase 3 whose own limits have not fired cannot
+  carry the start-up past 15 s plus five round trips without a retrain.
+- Diagnostics: a V.90 start-up stopped in P34_SIL or P34_RT outside a
+  renegotiation is reported as a retrain's Phase 4, not data mode. The
+  tone detector's block counter saturates instead of overflowing after
+  about 248 days of a continuous tone.
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms

@@ -539,7 +539,9 @@ static void p34_stage(const p34d_t *p, v90m_data_end *e)
 {
     int note = p->stop_note, st = note & P34_STOPPED ? note & 0xFF : (int)p->state;
     uint32_t at = p->now - p->t;
-    if (!p->in_reneg && st < P34_DATA) { in_retrain(e, st < P34_RI ? V90M_PHASE_PHASE3 : V90M_PHASE_PHASE4); return; }
+    /* SIL and RT are Phase 4 states too when a protocol-error caller got
+     * there outside a renegotiation; they are not data mode (ANS-B8) */
+    if (!p->in_reneg && st != P34_DATA) { in_retrain(e, st < P34_RI ? V90M_PHASE_PHASE3 : V90M_PHASE_PHASE4); return; }
     rx_figures(&p->up, p->cfg.sym_rate, e);
     if (!p->in_reneg) { e->stage = V90M_STAGE_DATA; return; }
     switch (st) {

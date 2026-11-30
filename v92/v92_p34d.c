@@ -43,6 +43,12 @@
 
 #define UP_UNITY       16384    /* up_scale of a caller at the level designed for */
 
+#define ON_WIN         512      /* the decisions' watch: symbols a window (64 ms), a power of 2 */
+#define ON_HIST        16       /* windows it remembers (1 s) */
+#define ON_BAD         5        /* ... off the points, of those, for "no caller" */
+/* v92d_t.on_win: the count in bits 0:9, the windows in 10:25, a window begun in 26 */
+typedef char on_win_fits[ON_WIN < 1024 && ON_HIST <= 16 && (CLK_REBASE & (ON_WIN - 1)) == 0 ? 1 : -1];
+
 #define CD_BLOCK       80       /* carrier watch: 10 ms */
 #define CD_BLOCKS      50       /* about half a second without signal in data mode */
 #define CD_SHIFT       6        /* "without": 18 dB under the power of B1u */
@@ -140,7 +146,7 @@ static void upstream_start(v92d_t *p, int32_t m)
     p->b1_left = (int32_t)V92_B1U_FRAMES * p->cpd.map.K; p->b1_bad = 0;
     p->b1_sym = 0; p->b1_leads = 0; p->b1_zero = 0;
     p->up_rate = V92_UP_BPS(p->cpd.drn);
-    p->bad_seen = 0; p->q_bad = 0;
+    p->bad_seen = 0; p->q_bad = 0; p->on_win = 0;
     p->rx_on = 1;
     p->trn_on = 2;
     p->sig_ms = 0; p->cd_acc = 0; p->cd_line = 0; p->cd_n = 0; p->cd_quiet = 0; p->cd_idle = 0;
@@ -497,7 +503,8 @@ static uint32_t qvar(const v92d_t *p, int32_t a)
 
 /* The baseline follower's step for one decision (Q4; see the data mode
  * loop in v92d_tick): an eighth of the error e = y - tent, less where the
- * error says little about the baseline.
+ * error says little about the baseline. i: the data frame interval of
+ * tent, eta its index there.
  *   - The codec's quantising error at the point: at a large point its step
  *     is far more than the noise (+-128 at 4220 on mu-law), and an eighth
  *     of it moved the baseline by a third of the smallest spacing at once.
@@ -514,16 +521,15 @@ static uint32_t qvar(const v92d_t *p, int32_t a)
  * v90d's HT802) the second rule moved the modulus decoder's flagged frames
  * both ways (8 recordings x configurations one more, 15 one fewer) and
  * changed no decoded bit: it is not taken where it was not shown to help. */
-static int32_t base_step(const v92d_t *p, int32_t e, int32_t tent)
+static int32_t base_step(const v92d_t *p, int32_t e, int32_t tent, int i, int eta)
 {
     const v92_map_t *m = p->dec.map;
-    int i, eta, lc;
+    int lc;
     int32_t h, a = e < 0 ? -e : e;
     uint32_t q, nz = p->noise > 0 ? p->noise : 1;
     int64_t st = (int64_t)e * 2;
     if (p->cfg.rx_linear) return (int32_t)st;
-    i = p->dec.i_in == 0 ? V92_DFRAME - 1 : p->dec.i_in - 1;            /* the interval of tent */
-    eta = v92_slice(m, i, tent); lc = v92_lc(m, i);
+    lc = v92_lc(m, i);
     /* (the quantiser works on the received amplitude) */
     q = qvar(p, p->up_scale == 0 || p->up_scale == UP_UNITY ? tent : tent * UP_UNITY / p->up_scale);
     if (e > 0) h = eta < lc - 1 ? (v92_point(m, i, eta + 1) - tent) / 2 : INT32_MAX;
@@ -533,6 +539,41 @@ static int32_t base_step(const v92d_t *p, int32_t e, int32_t tent)
     if (a >= h) return 0;
     if (a > h / 2) st = st * 2 * (h - a) / h;
     return (int32_t)st;
+}
+
+/* The decisions' watch, once a data mode symbol (e = y - tent, as for
+ * base_step, with i and eta). The caller's symbols sit on the points: within a quarter of
+ * the spacing on their side (up_fit's rule) are 98 % of them in simulation,
+ * and 110 to 126 of 144 of the recorded calls' B1u that connect (76 to 87
+ * %). What the line brings once the caller has hung up (noise, a reorder
+ * tone, speech) is no PCM signal and falls anywhere between two points:
+ * half of it within that quarter, at any level (46 to 52 %, noise of RMS
+ * 50 to 10000 and a tone's bursts, simulation). A window of ON_WIN symbols
+ * with fewer than 9/16 there is off the points. Windows start where data_k
+ * is a multiple of ON_WIN; the first, partial one is not judged. */
+static void on_watch(v92d_t *p, int32_t e, int32_t tent, int i, int eta)
+{
+    const v92_map_t *m = p->dec.map;
+    int lc = v92_lc(m, i);
+    uint32_t on = p->on_win & 0x3FF, hist = (p->on_win >> 10) & 0xFFFF, begun = p->on_win >> 26;
+    int32_t h;
+    if ((e > 0 && eta < lc - 1) || eta == -lc) h = v92_point(m, i, eta + 1) - tent;
+    else h = tent - v92_point(m, i, eta - 1);
+    if (4 * (int64_t)(e < 0 ? -e : e) < h) on++;
+    if ((p->data_k & (ON_WIN - 1)) == 0) {
+        if (begun) hist = ((hist << 1) | (16 * on < 9 * ON_WIN)) & ((1u << ON_HIST) - 1);
+        on = 0; begun = 1;
+    }
+    p->on_win = on | hist << 10 | begun << 26;
+}
+
+/* windows off the points among the last ON_HIST */
+static int on_bad(const v92d_t *p)
+{
+    uint32_t h = (p->on_win >> 10) & 0xFFFF;
+    int c = 0;
+    for (; h; h &= h - 1) c++;
+    return c;
 }
 
 static void design_start(v92d_t *p)
@@ -634,6 +675,15 @@ static void reneg_begin(v92d_t *p, int ours)
     p->dsn_state = 0;
     if (ours) (void)v90tx_select(&p->tx, V90TX_RD);     /* on the next data frame boundary */
     enter(p, V92D_RENEG);
+}
+
+/* the upstream does not hold its rate: one step down, or a retrain from
+ * the lowest */
+static void rate_drop(v92d_t *p)
+{
+    p->rate_drops++;
+    if (p->up_rate - 4000 < 24000) { retrain(p, WHY_RX_ERRORS); p->up_floor = 1; }
+    else reneg_begin(p, RENEG_DROP);
 }
 
 /* the caller's Ru has just turned into Ru-bar: TRN2u is 24 symbols away */
@@ -793,13 +843,17 @@ uint8_t v92d_tick(v92d_t *p, int16_t rxs)
                  * against the wander; less where the error is the codec's
                  * quantiser or may be a wrong decision (base_step). */
                 int32_t y, tent;
+                int i, eta;
                 /* the baseline this sample is taken against, kept for ru_heard
                  * (trn.sb is free in data mode: v92_trn_resume fills it
                  * again before the training receiver reads it) */
                 p->trn.sb[p->data_k & 255] = (int16_t)(p->base_q4 >> 4);
                 y = up_in(p, v92_trn_sample(&p->trn, p->data_k++)) - (p->base_q4 >> 4);
                 v92_dec_put(&p->dec, y, &tent);
-                p->base_q4 += base_step(p, y - tent, tent);
+                i = p->dec.i_in == 0 ? V92_DFRAME - 1 : p->dec.i_in - 1;    /* the interval of tent */
+                eta = v92_slice(p->dec.map, i, tent);
+                p->base_q4 += base_step(p, y - tent, tent, i, eta);
+                if (p->state == V92D_DATA && p->rx_ready) on_watch(p, y - tent, tent, i, eta);
                 if (p->base_q4 > BASE_MAX_Q4) p->base_q4 = BASE_MAX_Q4;
                 if (p->base_q4 < -BASE_MAX_Q4) p->base_q4 = -BASE_MAX_Q4;
                 if (p->b1_sym >= 0) b1u_lead(p, (int16_t)(y > 32767 ? 32767 : y < -32767 ? -32767 : y));
@@ -1015,16 +1069,18 @@ uint8_t v92d_tick(v92d_t *p, int16_t rxs)
         if (line_idle(p, rxs)) r = 0;           /* our own echo on a dead line */
         if (r & V92_P6_ON) { ru_heard(p); reneg_begin(p, 0); break; }
         if (carrier_lost(p, rxs, x)) { fail(p, V92D_ERR_CARRIER); break; }
+        /* decisions off the points (on_watch): a lower rate, whose
+         * renegotiation also asks whether the caller is still there. Not
+         * while the line is quiet: a dead line leaves the canceller's own
+         * estimate of our echo, off the points too, and the carrier watch
+         * ends that call as it is */
+        if (on_bad(p) >= ON_BAD && !p->cd_quiet) { rate_drop(p); break; }
         /* is the line still good enough for the rate? */
         if ((p->t & 8191) == 0) {
             uint32_t nb = p->dec.bad_frames - p->bad_seen;
             p->bad_seen = p->dec.bad_frames;
             p->q_bad = nb >= 4 ? p->q_bad + 1 : 0;
-            if (p->q_bad >= 2) {
-                p->rate_drops++;
-                if (p->up_rate - 4000 < 24000) { retrain(p, WHY_RX_ERRORS); p->up_floor = 1; }
-                else reneg_begin(p, RENEG_DROP);
-            }
+            if (p->q_bad >= 2) rate_drop(p);
         }
         break;
 
@@ -1055,7 +1111,14 @@ uint8_t v92d_tick(v92d_t *p, int16_t rxs)
             if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D || sig == V90TX_SUVD)) enter(p, V92D_PH4);
             else if (clk_diff(p->now, p->t_clear) > MS(T_CLEAR_MS)) fail(p, V92D_ERR_HANGUP);
         } else if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D)) enter(p, V92D_PH4);
-        else if (p->t > MS(T_RENEG_MS)) retrain(p, 1);
+        else if (p->t > MS(T_RENEG_MS)) {
+            /* a renegotiation of ours that no Ru answered (the decoder is
+             * still on the caller's data): the caller has gone, and the
+             * line brings noise or a tone in its place. Nothing would
+             * answer the retrain of 9.8 either: a lost call, as p34d's */
+            if (p->reneg_ours && p->rx_ready) fail(p, V92D_ERR_CARRIER);
+            else retrain(p, 1);
+        }
         break;
 
     default:

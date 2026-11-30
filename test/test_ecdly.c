@@ -144,5 +144,13 @@ int main(void)
     /* Tone B has no guard tone (10.1.2.2): 1200 Hz under 1800 Hz is not it */
     CHECK_EQ_I(tone_pair(TONEDET_1200, 1200, db_rel(2000, -1), 1800, 2000, 0, 4000), -1);
 
+    /* every counter saturates, even after 248 days of a tone (ANS-B7) */
+    {
+        tonedet_t t; int i;
+        tonedet_init(&t, TONEDET_1200); t.blocks = INT32_MAX;
+        for (i = 0; i < 80; i++) (void)tonedet_tick(&t, (int16_t)(2000 * sin(2 * 3.14159265358979 * 1200 * i / 8000.0)));
+        CHECK_EQ_I(t.blocks, INT32_MAX);
+    }
+
     T_REPORT("ecdly");
 }
