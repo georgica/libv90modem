@@ -345,7 +345,8 @@ void hst_det_init(hst_det_t *d);
 int  hst_det_tick(hst_det_t *d, int16_t x);
 /* after it has fired (ANS_HST): the two receivers alone, on the one
  * band-pass, carrying on (their bits in nb[]); the energy stage and the
- * lock window are no longer kept */
+ * lock window are no longer kept, nor the input the high band reads:
+ * hst_det_tick may not follow it until hst_det_init */
 void hst_det_rx(hst_det_t *d, int16_t x);
 /* the energy stage alone, over the last 100 ms (stage 1 above): 1 while it
  * holds. ANS_HST_WAIT listens past HST_W_MS only while it does */
