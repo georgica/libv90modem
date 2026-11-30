@@ -1,0 +1,11 @@
+test_dsp_exact: audit 2 Track D's forms against the code they replaced
+  div_s64_u32: 10268454 cases, 0 differences
+  v34up_scale_in: 2523632 cases, 0 differences
+  divrcp_rcp: 16291649 cases, 0 differences
+  v90_ucode_linear: 2048 cases, 0 differences
+  pcm_encode: 131072 cases, 0 differences
+  v92_dsn_qvar: 2800016 cases, 0 differences
+  v92_mod_encode: 106068 frames, 0 differences
+  hst_btx_tick's carrier: 33554432 phases, 0 differences
+  qcd's ANSpcm: 116664 octets, 0 differences
+dsp_exact: 11 checks, 0 failures
