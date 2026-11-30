@@ -55,6 +55,15 @@ Fixed:
   and as the far end's in `v90m_get_restarts`, as K56flex's is (0.7.5 left
   it out of both).
 
+- Calling V.90: `v90m_cleardown` with the downstream already gone ends as
+  `V90M_END_CLEARDOWN_OURS` (0.7.5's carrier and renegotiation limits fired
+  first and ended it as lost), and our cleardown is no longer counted as a
+  renegotiation of the far end's in `v90m_get_restarts`. Calling V.34: a
+  Phase 2 retrain the answerer began with Tone A is counted as the far
+  end's, and Phase 2 retrains are no longer lost from the counts when that
+  Phase 2 fails. `answer_v90_cfg` clamps `max_tx_code` as `answer_init`
+  does.
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms

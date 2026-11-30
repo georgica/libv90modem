@@ -583,10 +583,14 @@ int orig_snr_db10(const orig_t *o)
 
 int orig_reneg_cev(const orig_t *o)
 {
-    if (o->phase == ORIG_V34)       /* the answerer's S heard (DX_RN_S), else ours: rate_down's */
+    if (o->phase == ORIG_V34) {     /* the answerer's S heard (DX_RN_S), else ours: rate_down's */
+        if (o->e.v34.dx.clearing) return CEV_NONE;   /* our cleardown is not a renegotiation */
         return o->e.v34.dx.state == DX_RN_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
-    if (o->phase == ORIG_V90)       /* its Rd, ours asked for, ours for the line: down, or up again */
+    }
+    if (o->phase == ORIG_V90) {     /* its Rd, ours asked for, ours for the line: down, or up again */
+        if (o->e.v90.clearing) return CEV_NONE;
         return o->e.v90.reneg_ours == 0 ? CEV_FAR : o->e.v90.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);   /* 3: up */
+    }
     if (o->phase == ORIG_V32) return CEV_FAR;      /* only the answerer begins one (8.2) */
     return CEV_OF(WHY_OURS);
 }

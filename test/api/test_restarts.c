@@ -127,6 +127,36 @@ static void call(const char *name, unsigned mods, int conn, int what, int nrms, 
     done(&cl, &an);
 }
 
+/* CALL-B3/B4: our V.90 cleardown with the downstream already gone still
+ * ends CLEARDOWN_OURS, and is not a renegotiation of the far end's */
+static void cleardown_deaf(void)
+{
+    static end_t cl, an;
+    int16_t c_rx = 0, a_rx = 0;
+    long k, k_ev = -1;
+    v90m_state s1, s2;
+    v90m_restarts r;
+    end_init(&cl, V90M_ROLE_ORIGINATE, V90M_MOD_V90 | V90M_MOD_V34);
+    end_init(&an, V90M_ROLE_ANSWER, V90M_MOD_V90 | V90M_MOD_V34);
+    for (k = 0; k < 8000L * 60; k++) {
+        int16_t c_tx, a_tx;
+        v90m_process_linear(cl.m, &c_rx, &c_tx, 1);
+        v90m_process_linear(an.m, &a_rx, &a_tx, 1);
+        a_rx = c_tx; c_rx = k_ev >= 0 && k >= k_ev ? 0 : a_tx;
+        v90m_get_state(cl.m, &s1); v90m_get_state(an.m, &s2);
+        if (k_ev < 0 && s1.moving && s2.moving && s1.modulation == V90M_CONN_V90) k_ev = k + 8000;
+        if (k == k_ev) CHECK_EQ_I(v90m_cleardown(cl.m), V90M_OK);
+        if (s1.end != V90M_END_NONE) break;
+    }
+    printf("  our V.90 cleardown, the downstream gone: end %d at %ld ms (v90a error %d, state %d, ds %d, clearing %d)\n",
+           (int)s1.end, k / 8, v90m__orig(cl.m)->e.v90.error, v90m__orig(cl.m)->e.v90.state, v90m__orig(cl.m)->e.v90.ds,
+           v90m__orig(cl.m)->e.v90.clearing);
+    CHECK_EQ_I(s1.end, V90M_END_CLEARDOWN_OURS);
+    v90m_get_restarts(cl.m, &r);
+    CHECK_EQ_I(r.reneg_ours + r.reneg_far, 0);
+    done(&cl, &an);
+}
+
 int main(void)
 {
     v90m_restarts c, a;
@@ -172,6 +202,8 @@ int main(void)
     call("V.32bis", V90M_MOD_V32BIS, V90M_CONN_V32BIS, RETRAIN_CALLER, 0, &c, &a);
     CHECK_EQ_I(c.retrain_ours, 1); CHECK_EQ_I(c.retrain_host, 1); CHECK_EQ_I(c.retrain_far, 0); CHECK_EQ_I(c.last, V90M_CAUSE_HOST);
     CHECK_EQ_I(a.retrain_ours, 0); CHECK_EQ_I(a.retrain_far, 1); CHECK_EQ_I(a.last, V90M_CAUSE_FAR);
+
+    cleardown_deaf();
 
     /* the names, and none before a call */
     CHECK(!strcmp(v90m_cause_name(V90M_CAUSE_RX_ERRORS), "rx_errors")); CHECK(!strcmp(v90m_cause_name((v90m_cause)99), "?"));

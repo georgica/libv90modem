@@ -192,7 +192,10 @@ static int before_first_tick(const answer_t *a)
 void answer_v90_cfg(answer_t *a, const p2d_cfg *cfg)
 {
     if (!before_first_tick(a)) return;
-    a->p2cfg = *cfg; x2_offer(a); k56_offer(a);
+    a->p2cfg = *cfg;
+    /* as answer_init: this internal route gets no range check of its own */
+    a->p2cfg.max_tx_code = cfg->max_tx_code >= 1 && cfg->max_tx_code <= 31 ? cfg->max_tx_code : V90_MAX_TX_CODE;
+    x2_offer(a); k56_offer(a);
 }
 
 void ans_start_no_cm(answer_t *a)

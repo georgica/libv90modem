@@ -409,10 +409,12 @@ static void frame_dec(v90a_t *a, const v90arx_dec_t *d)
     k = (d->m - mref) % 6;
     a->fu[k] = d->ucode; a->fp[k] = d->sign;
     if (a->ds == D_TRAIN && ++a->trn2d_syms == TRN2D_MEAS && !a->cp_ready) design_cp(a);
-    if (a->ds == D_DATA) {
+    if (a->ds == D_DATA && !a->clearing) {
         /* the downstream gone: the equaliser's input 12 dB under what it was
          * for 0.5 s (its error says nothing: with nothing coming in, the
-         * decision feedback goes on deciding its own echo) */
+         * decision feedback goes on deciding its own echo). Our cleardown
+         * takes about 0.65 s and still ends CLEARDOWN_OURS when the far
+         * signal is already gone (CALL-B3) */
         if ((uint64_t)a->rx.pq < a->mse_ref / 16) { if (++a->bad_syms > LOSS_SYMS) { v90a__end(a, V90A_ERR_CARRIER); return; } }
         else a->bad_syms = 0;
     }
