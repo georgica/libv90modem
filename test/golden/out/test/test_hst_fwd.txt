@@ -215,8 +215,8 @@ marks_missed 4 -> 6, the marks missed, a training 1 s on: data mode again within
 marks_missed 6 -> 5, a training instead: data mode again within 2 s, code 5, armed 0; from the 41st data symbol 0 errors in 100000 bits
   in data mode at the new code within 2 s: pass
   then no error from the 41st data symbol: pass
-marks_missed 6 -> 5, no marks: the acquisition at 2 s, state 5, code 5, armed 0
-  the acquisition at 2 s, at the new code: pass
+marks_missed 6 -> 5, no marks: the acquisition at 5 s, state 5, code 5, armed 0
+  the acquisition at 5 s, at the new code: pass
 marks_missed 6 -> 5, then a short training: data mode reached; from the 41st data symbol 0 errors in 100000 bits
   then no error from the 41st data symbol: pass
 long_drift code 3, 19.0 dB, 60 s: data mode kept; the gain 17041 at 10 s, 16099 .. 17566 after (Q14); 0 errors in 144000 bits in the first 20 s, 0 in 144000 in the last

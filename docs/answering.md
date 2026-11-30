@@ -26,6 +26,7 @@ V.92 and Bell:
 | `V90M_MOD_BELL212A` | Bell 212A, with `V90M_MOD_V22`, for a caller without V.8 | off |
 | `V90M_MOD_X2` | x2, U.S. Robotics' 56k of 1997, as its server; only with `V90M_MOD_V34` (without: `V90M_ENOTSUP`) | off |
 | `V90M_MOD_K56` | K56flex, Rockwell's and Lucent's 56k of 1997, as its server, experimental; only with `V90M_MOD_V34` (without: `V90M_ENOTSUP`) | off |
+| `V90M_MOD_HST` | U.S. Robotics HST, answering, with an HST error-control endpoint linked (`v90m_ec_cfg.hst`); experimental | off |
 
 At least one is required (0 gives `V90M_EINVAL`). Bits 16 and up are
 options, not modulations: `V90M_OPT_V34_TX_CAP` (off by default) caps our
@@ -54,6 +55,10 @@ first: below, "K56flex".) The menu decides:
   ([error-control.md](error-control.md)).
 - **V.34**, **V.32bis**, **V.22bis / V.22** or **V.21**, as V.8 selects.
   For V.34 see also "The V.34 transmit cap" below.
+- **HST** (`V90M_MOD_HST` with an HST endpoint linked): a caller that sends
+  no V.8 is first listened to for HST's back channel for 650 ms, and for up
+  to 2 s while its band holds energy. Other pre-V.8 callers therefore meet
+  this wait first; without an HST signal the legacy offers below follow.
 - **No V.8 at all**: the V.22bis answer sequence after ANSam, V.32bis AA,
   V.21 after 8 s.
 - **Bell 103** (`V90M_MOD_BELL103`): a caller without V.8 that sends 1270 Hz
@@ -497,6 +502,19 @@ exactly as in 0.7.3.
   upstream (up to 48000; 33600 holds it at 33333). `max_down_bps` caps the
   PCM downstream.
 - `echo_delay` -1 measures the driver's delay in every start-up.
+
+## HST
+
+With `V90M_MOD_HST` and an HST error-control endpoint linked, the answerer
+can hold either channel: 7200 to 16800 bit/s forward, and the 450 or
+300 bit/s back channel. Channel reversals, rate changes by marks or
+training, retrains and the bounded loss watchdogs are implemented. MNP
+carries the data, including USR's link-request parameters and attention
+frames; see [error-control.md](error-control.md), [api.md](api.md)'s HST
+configuration and [limits.md](limits.md), "HST (answering)" for the
+watchdogs, evidence and remaining limits. It is experimental: tested in
+simulation and against the library's own HST peer, not yet against the
+owner's real Courier, whose start-up through V.42 XID is 0.8.0 work.
 
 ## Limits
 

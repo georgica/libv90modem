@@ -97,6 +97,30 @@ Fixed:
   end's, and Phase 2 retrains are no longer lost from the counts when that
   Phase 2 fails. `answer_v90_cfg` clamps `max_tx_code` as `answer_init`
   does.
+- HST, holding the back channel: a caller that hangs up ends the call
+  `V90M_END_LOST` about 10 s on, as documented, also when a reorder tone
+  or line noise (over -45 dBm0) follows it. The watchdog took any power on
+  the line for the far modem's carrier, and the forward receiver could
+  start a training on noise from the tones of the last real one it heard;
+  the call went on for a minute of our 0x2R requests and ended
+  `V90M_END_RETRAIN_FAILED`. Now only the far modem's signal (its AB, a
+  training or data) holds the watchdog off. Simulation and own answerer
+  only.
+- HST, holding the back channel: when the far end grants our reversal
+  (the LNA to our 0x1R) while a rate change is pending (the host's
+  `v90m_retrain`, our upshift or downshift, a watchdog's request), we now
+  switch at once and withdraw the change. The change used to block the
+  switch until the 5 s watchdog took the forward channel back: 5 s with no
+  data either way, a retrain counted, and `v90m_stats.reversals` one short
+  of the far end's. Simulation and own answerer only.
+
+- HST: an 0x3R announced but never carried out no longer unlocks the
+  receiver at 2 s and turns into a retrain one rate down. The receiver
+  stays armed past the pump's 4 s bound, which drops the change with no
+  failure and no interruption of data (`test_answer_hst` `rev_stale_3r`,
+  now in the default profile too). Its reported SNR is 0 outside training
+  and data instead of the last stale figure. Simulation and own answerer
+  only.
 
 ## 0.7.5 (2026-11-28)
 

@@ -455,9 +455,9 @@ From 0.7.4.
 
 ## HST (answering)
 
-0.7.0 work in progress: the answering branch to data (Task 18); channel
-reversals, rate changes and the other watchdogs come later in the plan.
-Measured against `sim/hstcall` only; no real HST modem has called it yet.
+The answering branch, channel reversals, rate changes and the watchdogs
+shipped in 0.7.0. Measured against `sim/hstcall` only; no real HST modem
+has called it yet.
 
 - **W, the wait after ANSam, is 650 ms, and up to 2000 ms while the back
   channel's band holds energy** (`HST_W_MS`, `HST_W_MAX_MS` in
@@ -771,14 +771,21 @@ Measured against `sim/hstcall` only; no real HST modem has called it yet.
   watchdogs, cleardown and end codes", [OURS] each). Holding forward, 5 s
   without either back receiver locked ends the call `V90M_END_LOST` (5.0
   to 5.3 s after the caller's carriers stop). Holding back, 1 s without
-  the forward carrier (the guard's output under -48 dBm0 or 10 dB under
-  its level for 20 ms, `hst_frx_carrier`) asks 0x2R at the rate in force;
+  the far modem's forward signal (`hst_frx_alive`: the receiver hearing
+  AB, or in training or data with the guard's output not under -48 dBm0
+  nor 10 dB under its level for 20 ms) asks 0x2R at the rate in force;
   5 s takes the forward channel back with a short training (a retrain),
   and the first rule follows: LOST 10.0-10.3 s after the caller went
-  (`back_silent`); a caller gone at our switch to the back channel: taken
-  back after 3 s, LOST at 8 s. No call stays up without a far signal for
-  more than 12 s. A dropout over 200 ms in data ends the forward receiver
-  in NOCARRIER (Task 16's hold); the carrier back without a training, our
+  (`back_silent`), also with a reorder tone (480 + 620 Hz, -24 dBm0 each)
+  or white noise at -40 dBm0 on the line after it; a caller gone at our
+  switch to the back channel: taken back after 3 s, LOST at 8 s. No call
+  stays up without a far signal for more than 12 s. Until audit 2
+  (HST-B1) the watchdog took any power over -45 dBm0 outside training
+  and data for the far carrier, and the forward receiver's AB detector
+  started from the last AB's tones, so it could start a training on
+  noise: with the tone or the noise the call went on 61 s and ended
+  `V90M_END_RETRAIN_FAILED`. A dropout over 200 ms in data ends the
+  forward receiver in NOCARRIER (Task 16's hold); the carrier back without a training, our
   0x2R at once. The far end's LD (`far_ld`) ends the call
   `V90M_END_CLEARDOWN_FAR` when its carrier goes (the back receivers' lock
   lost within 300 ms; the forward carrier within 100 ms) or 2 s after our
@@ -879,7 +886,18 @@ Measured against `sim/hstcall` only; no real HST modem has called it yet.
   x T401, some 2 min at 450 bit/s. The cost: a far end that delays its LNA
   to our 0x1R by 3 s or more (an LNA lost, resent at T401) while our
   receiver asks for a retrain steps the rate down for nothing; never
-  seen in simulation.
+  seen in simulation. When the LNA does come, our reversal wins (audit 2
+  HST-B2): the far end has stopped its forward carrier for our training,
+  so the request pending (or a holder's change being followed) is
+  withdrawn and we switch at once (`test_answer_hst` `rev_ours_pending`:
+  the host's `v90m_retrain` while our 0x1R waits; the switch at the LNA,
+  2 reversals counted at both ends). Before, the request blocked the
+  switch until the 5 s watchdog took the forward channel back (a retrain,
+  5 s without data, the reversal counts apart). Still open, on the MNP
+  side: the endpoint takes the request into an LN in the same poll that
+  hands the LNA over, so that LN (our 0x26 there) still goes to the far
+  end after its switch; `sim/hstcall` ignores an LN while it holds the
+  back channel, and what a Courier does with one is unknown.
 - **Receive throughput while the caller holds the fast channel** (Task 24
   run 4: some 700 B/s from BinModem at 14400 after its reversals, no
   frame lost or sent again). MNP's window, not a fault: the far sender
