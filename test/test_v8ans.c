@@ -1,6 +1,7 @@
 /* End-to-end V.8: our answer side against a calling-modem peer, through the
  * PSTN channel simulator (mu-law both ways, hybrid echo, noise). */
 #include <string.h>
+#include <math.h>
 #include "test.h"
 #include "../modem/v8ans.h"
 #include "../sim/v8call.h"
@@ -20,6 +21,7 @@ typedef struct {
     int njm_tx;             /* JM samples sent (in jm_tx) */
     int neg_first, neg_last;    /* JM samples (from the JM's start) sent with jm_sign -1 */
     int wrap[64], nwrap;    /* indices into jm_tx where a JM begins again */
+    int cj_end;             /* the caller's carrier ended (CJ, or g_cm_stop): sample, -1 */
 } outcome;
 
 /* x2 (modem/v8ans, docs/history/x2-facts.md "Phase 1"): 0 not offered,
@@ -31,6 +33,9 @@ static int g_strict;
 #define JM_MAX (5 * FS)
 static int16_t jm_tx[2][JM_MAX];
 static int g_slot;          /* which jm_tx the run fills */
+/* the caller's v8call cj_cut and cm_stop (sim/v8call.h), 0 off */
+static int g_cj_cut, g_cm_stop;
+static unsigned g_seed = 4242;  /* the channel's noise */
 
 static void run(const v8_menu_t *caller_cm, const v8_menu_t *local,
                 double noise_dbfs, double echo, int max_s, outcome *o)
@@ -45,13 +50,17 @@ static void run(const v8_menu_t *caller_cm, const v8_menu_t *local,
     memset(&cfg, 0, sizeof cfg);
     cfg.ds_pad_db = 0; cfg.ds_noise_dbfs = noise_dbfs; cfg.us_noise_dbfs = noise_dbfs;
     cfg.ds_taps = one; cfg.ds_ntaps = 1; cfg.us_taps = one; cfg.us_ntaps = 1;
-    cfg.echo_gain = echo; cfg.echo_delay = 37; cfg.full_scale = 32124.0; cfg.seed = 4242;
+    cfg.echo_gain = echo; cfg.echo_delay = 37; cfg.full_scale = 32124.0; cfg.seed = g_seed;
     channel_init(&ch, &cfg);
     v8ans_init(&ans, FS, AMP, local);
     if (g_x2) v8ans_offer_x2(&ans, g_x2 == 2);
-    if (caller_cm) { v8call_init(&call, FS, AMP, caller_cm); if (g_strict) call.rx.jm_flip = 0; }
+    if (caller_cm) {
+        v8call_init(&call, FS, AMP, caller_cm); if (g_strict) call.rx.jm_flip = 0;
+        call.cj_cut = g_cj_cut; call.cm_stop = g_cm_stop;
+    }
     memset(o, 0, sizeof *o);
     o->first_tx = o->ansam_start = o->jm_start = o->post_start = o->done_at = o->jm_end = -1;
+    o->cj_end = -1;
     o->neg_first = o->neg_last = -1;
     o->quiet_ok = 1; o->post_quiet = 1;
 
@@ -60,7 +69,11 @@ static void run(const v8_menu_t *caller_cm, const v8_menu_t *local,
         channel_tick(&ch, linear_to_ulaw(atx), (double)ctx, &client_rx, &srv);
         arx = (int16_t)ulaw_to_linear(srv);
         crx = (int16_t)lround(client_rx);
-        if (caller_cm) v8call_tick(&call, crx, &ctx);
+        if (caller_cm) {
+            v8c_state cs = call.state;
+            v8call_tick(&call, crx, &ctx);
+            if (cs != V8C_POST && call.state == V8C_POST) o->cj_end = n;
+        }
         { int was_post = (ans.state == V8A_POST), was_jm = (ans.state == V8A_JM), pos = ans.jmpos;
           st = v8ans_tick(&ans, arx, &atx);
           if (was_post && atx != 0) o->post_quiet = 0;
@@ -88,6 +101,35 @@ static void run(const v8_menu_t *caller_cm, const v8_menu_t *local,
         o->caller_done = (call.state == V8C_DONE);
         o->caller_got_jm = call.got_jm; o->jm_seen = call.jm;
     }
+}
+
+/* Our JM under way and only noise heard (no caller, or one gone): white
+ * noise at rms `rms`, linear, straight into v8ans (no channel). 1 if V.8
+ * ended with CJ taken (a false CJ), else 0 (JM ran its V8A_JM_MS). */
+static int jm_noise(const v8_menu_t *local, double rms, uint32_t seed)
+{
+    static v8ans_t ans;
+    uint8_t oct[V8_MAX_OCTETS];
+    v8_menu_t cm;
+    int16_t tx;
+    long n;
+    int no;
+    memset(&cm, 0, sizeof cm);
+    cm.call_function = V8_CALLF_DATA; cm.modes = V8_MOD_V34 | V8_MOD_V22; cm.n_mod_octets = 3;
+    v8ans_init(&ans, FS, AMP, local);
+    v8_build_jm(&cm, local, &ans.jm);
+    no = v8_encode(&ans.jm, oct, V8_MAX_OCTETS);
+    v8ans_send_jm(&ans, oct, no);
+    for (n = 0; n < 6L * FS && ans.state == V8A_JM; n++) {
+        double u1, u2, g;
+        seed = seed * 1664525u + 1013904223u; u1 = ((seed >> 8) + 1.0) / 16777217.0;
+        seed = seed * 1664525u + 1013904223u; u2 = (seed >> 8) / 16777216.0;
+        g = sqrt(-2.0 * log(u1)) * cos(6.283185307179586 * u2) * rms;
+        if (g > 32767) g = 32767;
+        if (g < -32768) g = -32768;
+        v8ans_tick(&ans, (int16_t)lround(g), &tx);
+    }
+    return ans.state != V8A_JM && ans.result == V8A_RES_OK;
 }
 
 int main(void)
@@ -240,6 +282,112 @@ int main(void)
         CHECK(o.neg_first >= 0);
         CHECK(o.neg_last >= 0 && o.neg_last < V8A_X2_FLIP_MS * FS / 1000 + (o.wrap[1] - o.wrap[0]));
         g_strict = 0; g_x2 = 0;
+    }
+
+    /* 7. A CJ cut short by the caller's carrier (V.8 8.2.3: "In the case
+     *    that CJ is not correctly received, other criteria may be used ...
+     *    the absence of CM"). conexant-hsfi-31200 (Gough Lui's 2017 V.34
+     *    set, left channel): CM, our JM, then two zero octets of CJ, its
+     *    V.21(L) carrier gone about a bit before the third octet's stop bit
+     *    (that octet read 80), 75 ms of nothing and its INFO0c. We sent JM
+     *    on for its full 5 s while it waited in Phase 2. Two zero octets and
+     *    then no carrier are a CJ: JM stops there. CJ is 30 bits, 800
+     *    samples; the third octet's start bit begins at 533. */
+    {
+        int cut, bad = 0, runs = 0, worst = 0;
+        memset(&cm, 0, sizeof cm);
+        cm.call_function = V8_CALLF_DATA;
+        cm.modes = V8_MOD_V34 | V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21; cm.n_mod_octets = 3;
+        cm.has_pcm = 1; cm.pcm = V8_PCM_ANALOG; cm.has_access = 1;
+        cm.has_prot = 1; cm.prot = V8_PROT_LAPM;
+        /* the recording's: the carrier gone in the third octet's bit 7 */
+        g_cj_cut = 28 * 8000 / 300 + 8;
+        run(&cm, &local, -55.0, 0.2, 15, &o);
+        CHECK_EQ_I(o.ans_result, V8A_RES_OK);
+        CHECK_EQ_I(o.selected, V8_SEL_V90);
+        CHECK(o.cj_end > 0 && o.jm_end >= o.cj_end && o.jm_end - o.cj_end < FS / 50);   /* 20 ms */
+        CHECK(o.post_quiet);
+        CHECK_NEAR((o.done_at - o.post_start) * 1000.0 / FS, 75.0, 5.0);
+        printf("  CJ cut at bit 28: JM ended %.1f ms after the caller's carrier\n",
+               o.jm_end >= 0 && o.cj_end >= 0 ? (o.jm_end - o.cj_end) * 1000.0 / FS : -1.0);
+        /* anywhere from the third octet's start bit to its end, and on a
+         * noisier line */
+        for (cut = 533; cut <= 800; cut += 11) {
+            int k;
+            for (k = 0; k < 2; k++) {
+                g_cj_cut = cut;
+                run(&cm, &local, k ? -45.0 : -55.0, 0.2, 15, &o);
+                runs++;
+                if (o.ans_result != V8A_RES_OK || o.cj_end < 0 || o.jm_end < o.cj_end
+                    || o.jm_end - o.cj_end >= FS / 50) {
+                    bad++;
+                    printf("  CJ cut at sample %d (noise %d): result %d, JM end - carrier end %d\n",
+                           cut, k ? -45 : -55, o.ans_result, o.jm_end - o.cj_end);
+                } else if (o.jm_end - o.cj_end > worst) worst = o.jm_end - o.cj_end;
+            }
+        }
+        printf("  CJ cut inside its third octet: %d of %d runs taken, JM at most %.1f ms longer\n",
+               runs - bad, runs, worst * 1000.0 / FS);
+        CHECK_EQ_I(bad, 0);
+        /* one zero octet, then the carrier gone: not a CJ (JM runs out) */
+        for (cut = 0; cut < 500; cut += 61) {
+            g_cj_cut = cut + 1;
+            run(&cm, &local, -55.0, 0.2, 15, &o);
+            CHECK_EQ_I(o.ans_result, V8A_RES_NO_CJ);
+        }
+        g_cj_cut = 0;
+
+        /* 8. the caller's carrier ends in the middle of its CM, no CJ: not a
+         *    CJ, wherever in the CM it stops (one CM of this caller is
+         *    20 + 10 x 5 bits, 1867 samples; every 23 samples, two CMs) */
+        bad = runs = 0;
+        for (cut = 1; cut < 2 * 1867; cut += 23) {
+            g_cm_stop = cut;
+            run(&cm, &local, -55.0, 0.2, 15, &o);
+            runs++;
+            if (o.ans_result != V8A_RES_NO_CJ) { bad++; printf("  CM stopped at %d: result %d\n", cut, o.ans_result); }
+        }
+        printf("  CM stopped without CJ: %d of %d runs with JM to its end\n", runs - bad, runs);
+        CHECK_EQ_I(bad, 0);
+        g_cm_stop = 0;
+    }
+
+    /* 9. no false CJ from noise while our JM is sent: white noise from
+     *    below our V.21 squelch (SQUELCH_AMP 110 peak, about 78 rms in
+     *    band) to well above it, 5 s each */
+    {
+        static const double lev[] = { 40, 60, 80, 100, 130, 170, 250, 400, 800, 2000 };
+        int i, s2, fal = 0, runs = 0;
+        for (i = 0; i < (int)(sizeof lev / sizeof lev[0]); i++)
+            for (s2 = 0; s2 < 6; s2++) { fal += jm_noise(&local, lev[i], 1234u + 7919u * (uint32_t)(s2 + 10 * i)); runs++; }
+        printf("  JM against noise: %d false CJ in %d runs of 5 s\n", fal, runs);
+        CHECK_EQ_I(fal, 0);
+    }
+
+    /* 10. a caller that goes on with CM through our whole JM (it never takes
+     *     it, never sends CJ), on noisy lines down to about 8 dB SNR and
+     *     with strong echo: never a CJ (a bit error in CM is no zero octet
+     *     pair, and its carrier stays) */
+    {
+        static const double nz[] = { -40.0, -33.0, -29.0, -26.0, -24.0 };
+        int i, s2, fal = 0, runs = 0, jm = 0;
+        memset(&cm, 0, sizeof cm);
+        cm.call_function = V8_CALLF_DATA;
+        cm.modes = V8_MOD_V34 | V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21; cm.n_mod_octets = 3;
+        cm.has_pcm = 1; cm.pcm = V8_PCM_ANALOG; cm.has_access = 1;
+        g_cm_stop = 10 * FS;
+        for (i = 0; i < (int)(sizeof nz / sizeof nz[0]); i++)
+            for (s2 = 0; s2 < 3; s2++) {
+                g_seed = 977u + 131u * (unsigned)(s2 + 3 * i);
+                run(&cm, &local, nz[i], 0.35, 15, &o);
+                runs++;
+                if (o.jm_start >= 0) jm++;
+                if (o.ans_result == V8A_RES_OK) { fal++; printf("  CM in noise %.0f dBFS, seed %u: CJ taken\n", nz[i], g_seed); }
+            }
+        printf("  CM on through JM in noise: %d false CJ in %d runs (%d reached JM)\n", fal, runs, jm);
+        CHECK_EQ_I(fal, 0);
+        CHECK(jm >= runs / 2);
+        g_cm_stop = 0; g_seed = 4242;
     }
 
     T_REPORT("v8ans");

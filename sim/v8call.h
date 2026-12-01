@@ -21,6 +21,12 @@ typedef struct {
     int        cm_sent;                       /* full CM sequences transmitted */
     uint8_t    pre[64]; int npre, ppos;       /* v8call_prefix: bits sent once before the first CM */
     int        te;                            /* samples of Te after the 2100 Hz detector holds */
+    /* set after v8call_init (0: off). cj_cut: the carrier ends this many
+     * samples into CJ (a CJ of 30 bits takes 800), as conexant-hsfi-31200's
+     * (Gough Lui's V.34 set: CJ 00 00 then its carrier gone inside the third
+     * octet). cm_stop: no CJ at all; the carrier ends this many samples
+     * after the JM was taken, wherever the CM then is */
+    int        cj_cut, cm_stop;
 } v8call_t;
 
 void v8call_init(v8call_t *c, int fs, int16_t amp, const v8_menu_t *cm);

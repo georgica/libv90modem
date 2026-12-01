@@ -19,7 +19,7 @@ void v8ans_init(v8ans_t *v, int fs, int16_t amp, const v8_menu_t *local)
     v->local = *local;
     v->njm = v->jmpos = 0;
     v->result = V8A_RES_NONE; v->selected = 0;
-    v->x2_offer = 0; v->x2 = 0; v->jm_sign = 1;
+    v->x2_offer = 0; v->x2 = 0; v->jm_sign = 1; v->cj_wait = 0;
     memset(&v->qc, 0, sizeof v->qc);
 }
 
@@ -52,7 +52,7 @@ void v8ans_restart_ansam(v8ans_t *v)
     v8rx_init(&v->rx, v->fs);
     v->njm = v->jmpos = 0;
     v->result = V8A_RES_NONE; v->selected = 0;
-    v->x2 = 0; v->jm_sign = 1;
+    v->x2 = 0; v->jm_sign = 1; v->cj_wait = 0;
     v->qc.aux = (uint8_t)(v->qc.aux & ~(V8A_QCX_OFFER | V8A_QCX_TRACK));
     v->qc.flags |= V8A_QC_FALLBACK;
     go(v, V8A_ANSAM);
@@ -61,7 +61,7 @@ void v8ans_restart_ansam(v8ans_t *v)
 int v8ans_send_jm(v8ans_t *v, const uint8_t *oct, int n)
 {
     v->njm = v8_frame(V8_SYNC_CM_JM, oct, n, v->jmbits, V8A_MAXBITS);
-    v->jmpos = 0;
+    v->jmpos = 0; v->cj_wait = 0;
     if (v->njm == 0) {                          /* never an empty JM (F8) */
         v->result = V8A_RES_NO_CM;
         go(v, V8A_POST);
@@ -86,7 +86,7 @@ static int qc1a_heard(v8ans_t *v)
 
 v8a_state v8ans_tick(v8ans_t *v, int16_t rx, int16_t *tx)
 {
-    int level, ev = 0, done;
+    int level, ev = 0, done, quiet;
     uint8_t oct[V8_MAX_OCTETS];
 
     *tx = 0;
@@ -137,7 +137,20 @@ v8a_state v8ans_tick(v8ans_t *v, int16_t rx, int16_t *tx)
             if (v->x2) v->jm_sign = v->t < MS(v, V8A_X2_FLIP_MS) ? (int16_t)-v->jm_sign : 1;
         }
         v->t++;
-        if (ev & V8RX_CJ) {                      /* JM stops at once (8.2.3) */
+        /* JM stops at once on CJ (8.2.3). Or on CJ cut short: "In the case
+         * that CJ is not correctly received, other criteria may be used
+         * ..., or the absence of CM" (8.2.3). Two of its zero octets and
+         * then no CM carrier, before a third octet or within V8A_CJ_CUT_MS
+         * of one that was zero up to where the carrier went (V8RX_CJ_CUT).
+         * conexant-hsfi-31200 (Gough Lui's V.34 set): CJ 00 00 80, its
+         * carrier gone inside the last octet; it then waited in Phase 2
+         * while we sent JM. CM has no zero octet (V.8 Table 2: no category
+         * tag is 0; 5.2: an extension octet has b4 = 1), and a carrier
+         * that stays is no CJ */
+        quiet = v->dem.energy < v->squelch;
+        if (ev & V8RX_CJ_CUT) v->cj_wait = (int16_t)MS(v, V8A_CJ_CUT_MS);
+        else if (v->cj_wait > 0) v->cj_wait--;
+        if ((ev & V8RX_CJ) || (quiet && (v->rx.zeros == 2 || v->cj_wait > 0))) {
             v->result = V8A_RES_OK;
             go(v, V8A_POST);
         } else if (v->t >= MS(v, V8A_JM_MS)) {
