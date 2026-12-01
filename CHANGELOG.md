@@ -10,13 +10,13 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-The ABI of 0.7.5 kept: no struct changes size, `v90m_mem_size()` unchanged
+The ABI of 0.7.6 kept: no struct changes size, `v90m_mem_size()` unchanged
 (x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
-are ABI-additive over 0.7.5; the 0.8.0 release sets its own SONAME
-(`libv90modem.so.0.8` by the Makefile rule), not 0.7.5's `.so.0.7`.
+are ABI-additive over 0.7.6; the 0.8.0 release sets its own SONAME
+(`libv90modem.so.0.8` by the Makefile rule), not 0.7.6's `.so.0.7`.
 
 Added, either role; nothing changes for a program that does not use it (the
-transmitted and received signal are as 0.7.5's):
+transmitted and received signal are as 0.7.6's):
 - `v90m_get_negotiation` (`v90m_negotiation`, `v90m_basis`, `V90M_V8_*`):
   whether the far modem's V.8 menu was received, the modes and PCM bits of
   CM and JM, and the modulation the start-up is on with its reason: chosen
@@ -138,6 +138,43 @@ Fixed (V.42/MNP and the API):
   return 0 for a NULL buffer; they read through it before.
 - A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
   256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
+
+## 0.7.6 (2026-11-30)
+
+Two fixes found by replaying Gough Lui's public modem recordings (used with
+his permission). The ABI of 0.7.5 kept: no struct changes size,
+`v90m_mem_size()` unchanged (x86-64 106320).
+
+Fixed:
+- K56flex: a client whose MP is of V.34's type 1 (the longer MP with
+  precoding coefficients) now gets to data mode. Our receiver kept room for
+  192 bits and tried an MP only at the next frame's sync, by which time a
+  type-1 MP (188 bits, which a Rockwell client sends every 192 bits) had
+  been thrown away, so the call always ended in Phase 4 with no MP heard.
+  A type-1 MP is now tried as soon as its last word is in. The precoding
+  coefficients it carries are not used: K56flex has no V.34 downstream to
+  precode. The Rockwell client in Gough's K56flex call sends type 1 whatever
+  our MP asks.
+- V.8: a caller whose carrier stops a little before the end of its CJ (the
+  three zero octets that end V.8) is now heard. We sent JM for our full 5 s
+  while such a caller was already waiting in Phase 2, so the call failed.
+  V.8 8.2.3 says: "In the case that CJ is not correctly received, other
+  criteria may be used to terminate transmission of JM, such as detection
+  of sigC corresponding to the selected modulation mode, or the absence of
+  CM for a suitably long period of time." Two zero octets are a CJ that was
+  not received correctly: the CM is already over there, and the caller is
+  silent for 75 ms before its next signal, so we act within about 12 ms. Two
+  zero octets followed by the caller's carrier going away now count as CJ:
+  either before a third octet, or within 10 ms of a third octet that was
+  spoiled in the way a carrier ending inside it spoils it. A caller still
+  sending CM, in noise and echo, is not taken for a CJ (tests). After a
+  caller has stopped without any CJ, echo and noise near our squelch can
+  end our JM early; that is harmless, as a JM that runs out also goes on to
+  Phase 2. One of Gough's 47 callers cut its CJ short (a Conexant HSFi soft
+  modem); with the fix V.8 ends 3.7 s sooner in its replay and Phase 2
+  completes.
+
+Changed, behaviour: none (742 replays identical).
 
 ## 0.7.5 (2026-11-28)
 

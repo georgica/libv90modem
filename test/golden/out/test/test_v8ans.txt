@@ -1,3 +1,9 @@
   x2 JM: 2 JMs sent, 4853 samples compared, the sign flips after each
   strict caller, x2 offered: result 1, selected 1, x2 1, JM 2739 ms, 13 JMs
-v8ans: 60 checks, 0 failures
+  CJ cut at bit 28: JM ended 7.2 ms after the caller's carrier
+  CJ cut inside its third octet: 50 of 50 runs taken, JM at most 11.8 ms longer
+  CM stopped without CJ: 163 of 163 runs with JM to its end
+  CM stopped without CJ, echo 0.35-0.5, -45 dBFS: 12 of 303 runs ended JM early, 0 of them while CM was still sent
+  JM against noise: 0 false CJ in 60 runs of 5 s
+  CM on through JM in noise: 0 false CJ in 15 runs (15 reached JM)
+v8ans: 80 checks, 0 failures

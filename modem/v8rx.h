@@ -1,5 +1,6 @@
 /* V.8 sequence receiver: assembles CM/JM sequences from a line-level stream and
- * reports (a) two identical consecutive sequences, (b) CJ (three zero octets). */
+ * reports (a) two identical consecutive sequences, (b) CJ (three zero octets),
+ * (c) a CJ whose third octet may have been cut short (V8RX_CJ_CUT). */
 #ifndef V90D_MODEM_V8RX_H
 #define V90D_MODEM_V8RX_H
 #include "async.h"
@@ -8,6 +9,13 @@
 #define V8RX_MENU 1   /* >= 2 identical sequences received; see msg/nmsg */
 #define V8RX_CJ   2
 #define V8RX_QC1A 4   /* v8rx_tick_qc: V.92's QC1a (Table 2) heard, twice the same */
+/* two zero octets and then one that is zero up to some bit and mark from
+ * there (80, C0, ... FF), or one without its stop bit (a framing error):
+ * CJ's third octet, if the caller's carrier ended inside it (a squelched
+ * line reads mark; a carrier dying late in it can read space at the stop
+ * bit). Only the carrier's absence just after it makes it a CJ; that is
+ * the answerer's to see (v8ans) */
+#define V8RX_CJ_CUT 8
 
 typedef struct {
     arx_t   u;

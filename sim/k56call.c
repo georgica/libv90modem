@@ -592,7 +592,18 @@ static void build_mp(k56call_t *c, int ack)
     m.rates = c->cfg.mp_bad == K56C_MP_MASK0 ? 0 : c->cfg.mp_bad == K56C_MP_UP_NONE ? 0x2000 : c->cfg.up_mask;
     m.asym = 1;
     m.ack = (uint8_t)ack;
-    if (v34_mp_build(&m, c->mpbits) != V34_MP0_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
+    c->mp_len = V34_MP0_BITS;
+    if (c->cfg.mp_type1) {
+        static const int16_t h[3] = { 1638, -1385, 3953 };
+        int k;
+        m.type = 1;
+        if (!(c->rn && c->cfg.reneg_rate0)) m.max_ca = 14;
+        m.trellis = V34_TRELLIS_16; m.nonlinear = 1; m.shaping = 1;
+        for (k = 0; k < 3; k++) { m.h[k][0] = h[k]; m.h[k][1] = 0; }
+        c->mp_len = K56C_MP1_FRAME;
+        memset(c->mpbits, 0, sizeof c->mpbits);         /* the fill */
+        if (v34_mp_build(&m, c->mpbits) != V34_MP1_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
+    } else if (v34_mp_build(&m, c->mpbits) != V34_MP0_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
     c->mp_ack = ack; c->mpn = 0;
 }
 
@@ -681,7 +692,7 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         pt = v34_tmod_put(&c->tmod, b);
         if (!c->rn) g = c->g16;
         c->mpn += bps;
-        if (c->mpn >= V34_MP0_BITS) {
+        if (c->mpn >= c->mp_len) {
             c->mps_sent++;
             if ((c->mp_ack && c->got_our_mpa) || (c->cfg.early_e && c->mps_sent >= c->cfg.early_e)) {
                 v34_cfg_t vc;
