@@ -7417,3 +7417,18 @@ texts and the recordings only.
   969 ms (sample 7752), or 42 ms after our AB began.
 - Gates (x86-64): make check, golden 179 (test_hstxid.txt new), replay
   proof 742 identical, bench hashes 19 identical.
+
+## 0.8 2: LAPM reads the caller's USR HST set and answers with ours (2026-11-30)
+
+- v42lapm_hst_allow; parse_user tracks the current set (0x40 "V44", 0xFF
+  "HST", another 0xFF closes both); ours FF FF 03 "HST" C0 02 f r [F1 01
+  x] with flags theirs & 0x0F, rates theirs & offer, no compression set;
+  hst_sent, hst_dm (a DM response in IDLE), hst_sabme.
+- test_lapm_hst: 59 checks. test_lapm, test_v42, test_v42_golden unchanged.
+- v42lapm_t 8976 -> 9024 (x86-64), 8924 -> 8972 (ARMv7, compile-only probe);
+  v90m_ec_mem_size() 50448 -> 50496 (x86-64), 50200 -> 50248 (ARMv7), within
+  V90M_EC_MEM_SIZE 51200. Not re-pinned (the central re-pin follows the
+  lines): test_api's pin check fails on that figure alone.
+- Gates (x86-64): make check (-k) with the one pin check failing, golden
+  180 but api/test_api (that line), replay proof 742 identical, bench hashes
+  19 identical.
