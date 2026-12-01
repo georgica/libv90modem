@@ -143,10 +143,15 @@ uses. `COUNTER=qemu` (the targets' default) is the official count:
 run, hours for the whole set. `COUNTER=qprof` logs each translated block
 once and each run of it (`-d in_asm,exec,nochain`) and `tools/qprof`
 adds up the blocks' sizes, about 15 times faster; a block cut short by
-an exception counts whole, so the two may differ by a few instructions.
-(Most counts are the difference of two runs, which cancels the program's
-own start; Bell's start-up counts include it, and move by some tens of
-instructions with the size of the environment.)
+an exception counts whole, so the two could differ by a few
+instructions. Measured at Phase 3 of audit 2 they agree to the
+instruction on every count of the benches that do not read the clock
+(V.42, HST, V.92 answering, Bell's first seconds); Bell's start-up counts
+include the program's start and differ by 13 (they move with the size of
+the environment). bench_v90, bench_v34, bench_v90a and bench_v90c time
+their ticks with the host's clock, under either counter: their counts
+move from run to run by up to a few tens of ppm, which the 1 % tolerance
+absorbs.
 `cost-check` uses qprof only when it agrees: it first counts `cost-v42`
 and `cost-bell` both ways (whole runs, and runs split where they enter a
 mark function) and takes qprof if every difference is within 10 ppm of

@@ -15,9 +15,8 @@
 #   qprof  qemu -d in_asm,exec,nochain logs each block once as translated and
 #          every run of it; tools/qprof (QPROF, the built program) adds up
 #          block sizes. About 15 times faster; a block cut short by an
-#          exception counts whole (156 instructions in x2's 56.7 M, the CPU
-#          audit of 2026-11-29; tools/cost-check.sh measures the agreement
-#          again: cost-check-agree)
+#          exception counts whole. Equal to the official count on every
+#          clock-free bench (audit 2, Phase 3; tools/cost-check.sh agree)
 # QEMU the emulator (default qemu-arm-static). The program's own output is
 # dropped.
 set -u

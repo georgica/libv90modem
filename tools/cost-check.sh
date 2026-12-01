@@ -14,8 +14,9 @@
 # when its agreement with the official count holds: first cost-v42 and
 # cost-bell (whole runs and runs split at a mark) are counted both ways,
 # and qprof is used if every difference is within 10 ppm of the official
-# count (the CPU audit of 2026-11-29 found 156 instructions in x2's 56.7 M,
-# 3 ppm); otherwise everything is counted with COUNTER=qemu, the official
+# count (both benches are clock-free: their counts agree to the
+# instruction, but Bell's start-up ones, which differ by some tens with the
+# environment's size); otherwise everything is counted with COUNTER=qemu, the official
 # count (slow: hours). Each target builds in build/cost-check/<target>;
 # the counts go to build/cost-check/costs.txt, the comparison to stdout.
 #
