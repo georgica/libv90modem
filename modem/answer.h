@@ -155,6 +155,9 @@ typedef enum {
 /* with ANS_MODE_X2: our upstream lost in x2 data mode starts our retrain
  * (spec X1, V90M_OPT_X2_SERVER_RETRAIN), in place of the end */
 #define ANS_MODE_X2_SERVER_RT 0x10000000u
+/* with ANS_MODE_X2: x2 offered on an A-law line too (spec X4,
+ * V90M_OPT_X2_ALAW): INFO0a bit 21, Phase 2 in A-law, x2d's octets XOR 0x2A */
+#define ANS_MODE_X2_ALAW 0x20000000u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1
@@ -266,7 +269,8 @@ typedef struct {
     uint8_t    pcm;          /* the codeword of this sample while V.90 runs */
     /* x2 and K56flex: flags of one octet each, so that the API's modem can
      * hold its HST endpoint's address without growing (v90m_mem_size) */
-    uint8_t    x2_offered;   /* ANS_X2_OFFERED: ANS_MODE_X2 with V.34, on a mu-law line;
+    uint8_t    x2_offered;   /* ANS_X2_OFFERED: ANS_MODE_X2 with V.34, on a mu-law line (or
+                                on an A-law line with ANS_MODE_X2_ALAW);
                                 ANS_X2_STARTED: the marker came, u.x2 is x2d's */
     uint8_t    k56_offered;  /* ANS_MODE_K56 with V.34, on a mu-law line: ANS_V8BIS first */
     uint8_t    k56;          /* K56flex's V.8bis, ANS_K56_* below: ANS_K56_AGREED when the

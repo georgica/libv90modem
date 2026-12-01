@@ -44,6 +44,9 @@
  * (x2tx); its E, B1 and data at its new upstream rate -> X2D_DATA. Never a
  * marker of ours before its MP.
  *
+ * On an A-law line (cfg.alaw, spec X4) every octet the script sends is the
+ * mu-law-domain octet XOR 0x2A; a retrain's exchange is true A-law.
+ *
  * Fixed-point, no allocation. */
 #ifndef V90D_MODEM_X2D_H
 #define V90D_MODEM_X2D_H
@@ -80,6 +83,9 @@ typedef struct {
     int max_down_rate;      /* the host's downstream ceiling in bit/s, 0 none: advisory, an
                                MP asking above it is served and counted (cap_ignored) */
     int level;              /* our Phase 2 level (a retrain's Tone B and L1), as p2ans_cfg */
+    int alaw;               /* 1: an A-law line (spec X4): every octet of ours XOR 0x2A (the
+                               mu-law-domain octet in A-law's level field), a retrain's
+                               exchange in true A-law */
     int server_rt;          /* 1: our upstream lost in data mode starts our retrain
                                (V90M_OPT_X2_SERVER_RETRAIN); 0: it ends the call */
     x2d_getbit_fn getbit;   /* data to send */

@@ -138,6 +138,9 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   `tx_bps` is the downstream payload (32000 to 56000), `rx_bps` the
   client's V.34 upstream (up to 31200 from 0.8.0: our record's word 0
   `F37C`; up to 28800 under `max_up_bps` below 31200, `F33C`).
+  On an A-law line x2 is offered only with `V90M_OPT_X2_ALAW` (0.8.0,
+  spec X4: INFO0a bit 21; Phase 2 in A-law, then every octet the
+  mu-law-domain one XOR 0x2A; no real client known).
   `max_down_bps` is advisory for x2: a client that asks for more is served
   (its levels are the only ones it takes) and counted in
   `v90m_x2.cap_ignored`; our record's word 1 names every index, since the

@@ -282,6 +282,11 @@ static struct { int ms, n, in_reneg, marker, no_rev, b1_flags, again, mute_at, m
 /* the host's ceilings (answer_v90_line's max_down, max_up), for the next
  * x2_call (which clears them) */
 static struct { int down, up; } CAP;
+/* the line's law for the next x2_call (which clears it): alaw (A-law, the
+ * client in A-law), opt (V90M_OPT_X2_ALAW: ANS_MODE_X2_ALAW), transcode
+ * (our downstream A to mu to A on its way, Review Focus 4); trn/trn_ok:
+ * our octets sent in x2tx's TRN, and those 9b or 1b */
+static struct { int alaw, opt, transcode; long trn, trn_ok, sent, changed; } XL;
 static wctr_t WD;
 /* what came of them in the last x2_call: per retrain begun (the client's
  * seen.retrains), the sample it began and the sample x2d was in data again */
@@ -363,9 +368,12 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     memset(&ac, 0, sizeof ac);
     ac.level = 3000; ac.modes = ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21 | ANS_MODE_X2;
     if (RT.server_rt) ac.modes |= ANS_MODE_X2_SERVER_RT;
+    if (XL.opt) ac.modes |= ANS_MODE_X2_ALAW;
     ac.getbit = s_get; ac.putbit = s_put; ac.user = NULL;
     answer_init(&A, &ac);
+    if (XL.alaw) { p2d_cfg p = A.p2cfg; p.alaw = 1; answer_v90_cfg(&A, &p); }
     answer_v90_line(&A, echo_delay, CAP.down, CAP.up);
+    XL.trn = XL.trn_ok = XL.sent = XL.changed = 0;
     memset(&xc, 0, sizeof xc);
     xc.level = 3000; xc.pad_mode = pad; xc.max_index = index; xc.up_mask = up_mask; xc.silent = silent;
     xc.getbit = c_get; xc.putbit = c_put; xc.user = NULL;
@@ -376,6 +384,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     xc.retrain_ms = RT.ms; xc.retrains = RT.n; xc.rt_in_reneg = RT.in_reneg; xc.rt_marker = RT.marker;
     xc.rt_no_rev = RT.no_rev; xc.reneg_b1_flags = RT.b1_flags; xc.reneg_again = RT.again;
     xc.mute_at_ms = RT.mute_at; xc.mute_ms = RT.mute_ms;
+    xc.alaw = XL.alaw;
     memset(&RO, 0, sizeof RO); memset(&SS, 0, sizeof SS);
     memset(&WU, 0, sizeof WU); WU.gen = 0x2c00;
     memset(&WD, 0, sizeof WD); WD.gen = 0x9100;
@@ -386,9 +395,15 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
         uint8_t atx;
         if (CK.at && n >= CK.at && n < CK.at + 6) arx = (n - CK.at) & 1 ? 0x00 : 0x80;
         if (CK.at && n == CK.at + CK.from2) { CK.bad = UP.bad; CK.n = UP.n; }
-        atx = answer_tick_pcm(&A, arx);
-        down[i] = atx;
-        dl[i] = (double)ulaw_to_linear(atx);
+        {
+            /* (x2tx's segment as this octet is made: the one before the tick) */
+            int in_trn = XL.alaw && A.phase == ANS_X2 && A.u.x2.state == X2D_TRAIN && A.u.x2.tx.seg == X2TX_TRN;
+            atx = answer_tick_pcm(&A, arx);
+            if (in_trn) { XL.trn++; if (atx == 0x9b || atx == 0x1b) XL.trn_ok++; }
+        }
+        down[i] = XL.transcode ? linear_to_alaw(ulaw_to_linear(linear_to_ulaw(alaw_to_linear(atx)))) : atx;
+        if (XL.transcode && A.phase == ANS_X2) { XL.sent++; XL.changed += down[i] != atx; }
+        dl[i] = (double)(XL.alaw ? alaw_to_linear(atx) : ulaw_to_linear(atx));
         up[i] = x2call_tick(&X, down[(n - d_ac) & (XD - 1)]);
         if (TA.ms && o->connected_once && ++ta_n > (long)TA.ms * 8) {
             long k = ta_n - (long)TA.ms * 8 - 560;          /* 70 ms of silence first */
@@ -405,7 +420,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
         v = 0.5 * up[(n - d_ca) & (XD - 1)]
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
             + (NZ > 0 ? NZ : 2.0) * rng_gauss(&rng);
-        arx = linear_to_ulaw((int32_t)lround(v));
+        arx = XL.alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
         if (A.phase == ANS_X2 && o->x2_at < 0) o->x2_at = n;
         if (X.quiet && o->quiet_at < 0) o->quiet_at = n;
         if (A.connected && A.modulation == ANS_MOD_X2) o->connected_once = 1;
@@ -443,7 +458,8 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
             if (o->renegs == (RN.index2 ? 2 : 1) && UG.done && DN.n - o->dn0 >= data_bits && UP.n - o->up0 >= data_bits) break;
         }
     }
-    memset(&RN, 0, sizeof RN); memset(&RT, 0, sizeof RT); memset(&CAP, 0, sizeof CAP); TA.ms = 0; TA.amp = TA.df = TA.guard = 0; CK.at = 0; NZ = 0; FAR.d = 0;
+    memset(&RN, 0, sizeof RN); memset(&RT, 0, sizeof RT); memset(&CAP, 0, sizeof CAP);
+    XL.alaw = XL.opt = XL.transcode = 0; TA.ms = 0; TA.amp = TA.df = TA.guard = 0; CK.at = 0; NZ = 0; FAR.d = 0;
     o->ok = A.connected && A.phase == ANS_X2 && x2call_state(&X) == X2C_DATA;
     o->down = A.bitrate; o->up = A.rx_bitrate; o->mod = A.modulation;
     o->error = A.u.x2.error; o->x2_failed = x2_failed_of(&A);
@@ -634,6 +650,49 @@ static void start_segment_tests(void)
     CHECK(SS.start_bits[1] > 0); CHECK(SS.first_at[1] < (X2TX_START_FRAMES + 1) * 6);
     CHECK_EQ_I(WU.again, 0); CHECK_EQ_I(WU.lead, 0); CHECK_EQ_I(WU.locked, 1);
     CHECK(WU.breaks <= 1);         /* (its S: the margin frame, case 4b) */
+}
+
+/* Task 16 (spec X4): A-law x2, opt-in */
+static void alaw_tests(void)
+{
+    x2_outcome o;
+    /* alaw: an A-law client, the option: data at index 1, then 14 after
+     * its rate change; INFO0a bit 21; our TRN all 9b / 1b; the bits clean */
+    XL.alaw = 1; XL.opt = 1; RN.ms = 2000; RN.index = 14; RN.mask = 0x1FFE;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 A-law (the option): %s %d / %d bit/s; INFO0a max_sr_diff %d cme %d; TRN %ld octets, %ld 9b/1b;"
+           " down %ld bits %ld bad, up %ld bits %ld bad\n", o.ok ? "data" : "NO DATA", o.down, o.up,
+           X.p2.info0a.max_sr_diff, X.p2.info0a.cme, XL.trn, XL.trn_ok, DN.n, DN.bad, UP.n, UP.bad);
+    CHECK(o.ok); CHECK_EQ_I(o.renegs, 1); CHECK_EQ_I(o.downs[0], 54666); CHECK_EQ_I(o.down, 54666);
+    CHECK_EQ_I(X.p2.info0a.max_sr_diff, 5); CHECK_EQ_I(X.p2.info0a.cme, 1);     /* bit 21 with 23, 24 */
+    CHECK_EQ_I(A.u.x2.cfg.alaw, 1);
+    CHECK_EQ_I(XL.trn, X2TX_TRN_N); CHECK_EQ_I(XL.trn_ok, XL.trn);
+    x2_seen_clean();
+    CHECK_EQ_I(DN.bad, 0); CHECK(DN.n - o.dn0 > 50000); CHECK(o.up0 > 0);
+    /* alaw_off: the same line without the option: x2 not offered; the
+     * client sees no x2 server */
+    XL.alaw = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 15, 0, &o);
+    printf("  x2 A-law without the option: x2 offered %d, the client saw an x2 server %d\n", A.x2_offered, !X.seen.not_x2);
+    CHECK_EQ_I(A.x2_offered, 0); CHECK_EQ_I(X.seen.not_x2, 1); CHECK_EQ_I(o.x2_at, -1);
+    /* alaw_transcoded (Review Focus 4): our downstream A to mu to A on its
+     * way: never data with an undecodable downstream past the bounds; the
+     * call ends as x2's or lost, or (as this simulated G.711 pair does) the
+     * octets x2 uses come through, and the data is clean */
+    XL.alaw = 1; XL.opt = 1; XL.transcode = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 40, 0, &o);
+    printf("  x2 A-law through a transcoder: %s, end %d (error %d) %.2f s after the marker; %ld of %ld octets changed on"
+           " the way; the client saw TRN %ld bad, records %d good %d bad, data frames %ld lost of %ld; down %ld bits %ld bad\n",
+           o.ok ? "data" : "no data", answer_end(&A), o.error, o.end_at < 0 ? -1.0 : (o.end_at - o.x2_at) / 8000.0,
+           XL.changed, XL.sent, X.seen.trn_bad, X.seen.rec_good, X.seen.rec_bad, X.seen.data_lost, X.seen.data_frames, DN.n, DN.bad);
+    CHECK(o.x2_at > 0);
+    if (o.ok) {
+        CHECK_EQ_I(X.seen.data_lost, 0); CHECK_EQ_I(DN.bad, 0); CHECK(DN.n > 100000);
+    } else {
+        CHECK_EQ_I(A.phase, ANS_FAILED);
+        CHECK(answer_end(&A) == ANS_END_X2_FAILED || answer_end(&A) == ANS_END_LOST);
+        CHECK(o.end_at > o.x2_at && o.end_at - o.x2_at <= 8000L * 25);
+    }
 }
 
 static void x2_tests(void)
@@ -885,6 +944,7 @@ static void x2_tests(void)
     rt_tests();
     cap_tests();
     start_segment_tests();
+    alaw_tests();
     /* 7. a click in data mode (Task 20): 0.75 ms of full scale on the line
      *    to us, 15.000 s into the call of tools/rec_x2 (40 s, no pad, the
      *    echo delay measured). From 2 s after it the upstream is clean

@@ -81,6 +81,9 @@
   x2 up_cap (max_up 28800): data 46666 / 28800 bit/s, record word 0 F33C, the client's N 12; up 486948 bits 0 bad after
   x2 cap_ignored (max_down 44000, it asks 14): data 54666 / 31200 bit/s, cap_ignored 1, record word 1 7FFF; down 965994 bits 0 bad
   x2 start_segment_up: upstream bits during our start segment 10980 (first at octet 433 of 4086), after the rate change 15990 (first at octet 2); words 33958, lost 5, again 0, breaks 1, lead 0
+  x2 A-law (the option): data 54666 / 31200 bit/s; INFO0a max_sr_diff 5 cme 1; TRN 20004 octets, 20004 9b/1b; down 953284 bits 0 bad, up 579240 bits 0 bad
+  x2 A-law without the option: x2 offered 0, the client saw an x2 server 0
+  x2 A-law through a transcoder: data, end 0 (error 0) -1.00 s after the marker; 0 of 293277 octets changed on the way; the client saw TRN 0 bad, records 14 good 0 bad, data frames 0 lost of 38704; down 928896 bits 0 bad
   x2 click at 15.000 s: up 713400 bits 74 bad, 552000 bits 0 bad from 2 s after it; end 0
   x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.0 dB, up 1480440 bits 732167 bad; end 0
   x2 with noise rms 64: data 32000 / 24000 bit/s, upstream SNR 27.1 dB, up 1481400 bits 0 bad; end 0
@@ -99,4 +102,4 @@
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
      sync 1667 frames (0 bad), records 44 (0 bad), start 680 (0 bad), data frames 4877 (0 lost)
      echo at 802 samples, round trip of Phase 2 801
-answer_x2: 686 checks, 0 failures
+answer_x2: 719 checks, 0 failures

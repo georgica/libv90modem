@@ -175,6 +175,11 @@ plan). Simulation and own answerer only, apart from what is said:
   (N 13; 28800 before). With `max_up_bps` below 31200 it is `F33C` again.
   The upstream taken is the highest of the client's mask our record
   allows.
+- Added `V90M_OPT_X2_ALAW` (0x2000000, off, experimental): x2 offered on
+  an A-law line (spec X4): INFO0a bit 21 too, Phase 2 and a retrain's
+  exchange in A-law, every other octet the mu-law-domain one XOR 0x2A;
+  `v90m_x2.law` 1. Without it nothing changes on an A-law line (x2 not
+  offered). `v90m-replay -A` sets it. No A-law x2 client is known.
 - `max_down_bps` stays advisory for x2: a client's MP asking above it is
   served and counted in `v90m_x2.cap_ignored`. Word 1 is not used as a
   cap: the emulated Courier ignores it and retrains when served an index

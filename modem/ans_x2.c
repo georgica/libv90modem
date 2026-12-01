@@ -18,9 +18,10 @@ void ans_start_x2(answer_t *a)
     c.echo_delay = a->echo_delay;
     c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
     c.level = a->v34.cfg.level;
+    c.alaw = a->p2cfg.alaw;
     c.server_rt = (a->cfg.modes & ANS_MODE_X2_SERVER_RT) != 0;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
-    ans_enter(a, ANS_X2); a->t = 0; a->pcm = 0x7f;
+    ans_enter(a, ANS_X2); a->t = 0; a->pcm = a->p2cfg.alaw ? 0x55 : 0x7f;
     a->x2_offered |= ANS_X2_STARTED;           /* u.x2 is x2d's from here on (v90m_get_x2) */
     if (x2d_init(&a->u.x2, &c) != 0) ans_fail(a, ANS_END_X2_FAILED);
 }
@@ -30,7 +31,7 @@ static int16_t tick(answer_t *a, int16_t rx)
     x2d_t *d = &a->u.x2;
     int16_t tx;
     a->pcm = x2d_tick(d, rx);
-    tx = (int16_t)v90_octet_linear(0, a->pcm);
+    tx = (int16_t)v90_octet_linear(d->cfg.alaw, a->pcm);
     /* a retrain begun, the client's or ours (v90m_get_restarts) */
     if (d->rt_new) { ans_rt_count(a, d->rt_new - 1); d->rt_new = 0; }
     if (d->state == X2D_ENDED) {

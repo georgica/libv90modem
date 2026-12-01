@@ -266,6 +266,17 @@ typedef enum {
  * own receiver fails. Counted in the same two a call as the client's.
  * Calling: ignored. */
 #define V90M_OPT_X2_SERVER_RETRAIN 0x400000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default, and
+ * EXPERIMENTAL. Answering, with V90M_MOD_X2 on an A-law line (alaw): x2 is
+ * offered there too (spec X4, from the I-modem's firmware): our INFO0a
+ * carries bit 21 as well, Phase 2 (and a retrain's exchange) is true
+ * A-law, and every other octet we send is the mu-law-domain octet XOR
+ * 0x2A (silence 0xD5, TRN 0x9B / 0x1B); the client decodes them back. No
+ * real A-law x2 client is known; an A-law path with a mu-law gateway in it
+ * cannot carry it (the call then ends V90M_END_X2_FAILED or
+ * V90M_END_LOST). Without it x2 is not offered on an A-law line, as
+ * before. Calling and mu-law: ignored. */
+#define V90M_OPT_X2_ALAW 0x2000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -695,7 +706,8 @@ void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
 typedef struct {
     int        offered;     /* 1: x2 offered in this call (V90M_MOD_X2 with
                                V90M_MOD_V34, on a mu-law line) */
-    int        law;         /* 0 mu-law (A-law x2: a later step of 0.8) */
+    int        law;         /* 1: A-law x2 (V90M_OPT_X2_ALAW on an A-law line), once
+                               the marker came; 0 otherwise */
     int        marker;      /* the client's start-up marker, its 7 bits (0x4d
                                from a Courier); -1 none */
     int        retrains_far;    /* retrains begun by the client's Tone A */

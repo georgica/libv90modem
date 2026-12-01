@@ -110,12 +110,14 @@ static int32_t phase_budget(const answer_t *a)
     }
 }
 
-/* x2 is offered with V.34 on a mu-law line only (design "Calls made in the
- * design"; an A-law line gets V.34) */
+/* x2 is offered with V.34 on a mu-law line (design "Calls made in the
+ * design"; an A-law line gets V.34), and with ANS_MODE_X2_ALAW on an A-law
+ * line as well (spec X4) */
 static void x2_offer(answer_t *a)
 {
-    a->x2_offered = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34) && !a->p2cfg.alaw;
-    if (a->x2_offered) v8ans_offer_x2(&a->v8, a->p2cfg.alaw);
+    a->x2_offered = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34)
+                    && (!a->p2cfg.alaw || (a->cfg.modes & ANS_MODE_X2_ALAW));
+    if (a->x2_offered) v8ans_offer_x2(&a->v8, 0);
     else a->v8.x2_offer = 0;
 }
 

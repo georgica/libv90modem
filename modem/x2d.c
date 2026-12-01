@@ -25,6 +25,8 @@ int16_t x2d_trace_tx(const x2d_t *d, int16_t y);    /* tools/trace.c: what the b
 #endif
 
 #define MS(ms) ((int32_t)(ms) * 8)
+/* a silent octet of the line's law (mu-law 7f; A-law 55, 7f XOR 2A) */
+#define SILENCE(d) ((uint8_t)((d)->cfg.alaw ? 0x55 : 0x7f))
 
 #define TRN_KNOWN      512      /* symbols of the client's TRN used as a known reference (as p34d) */
 #define MP_WORDS       4
@@ -287,7 +289,7 @@ static void rt_begin(x2d_t *d, int ours, int why)
     d->tx_ready = 0; d->up.rx_ready = 0;
     d->rxmode = RX_IDLE;
     x2rt_init(&d->rt, (int16_t)d->cfg.level, d->cfg.rtd, ours);
-    d->rt_oct = pcm_encode(0, 0);
+    d->rt_oct = pcm_encode(d->cfg.alaw, 0);
     enter(d, X2D_RT);
 }
 
@@ -419,13 +421,15 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
     int16_t x;
 
     d->now++; d->t++;
-    if (d->state == X2D_ENDED) return 0x7f;
-    octet = d->state == X2D_RT ? d->rt_oct : x2tx_tick(&d->tx);
+    if (d->state == X2D_ENDED) return SILENCE(d);
+    /* A-law (spec X4): the script's octets XOR 0x2A; the exchange's are
+     * A-law already */
+    octet = d->state == X2D_RT ? d->rt_oct : d->cfg.alaw ? (uint8_t)(x2tx_tick(&d->tx) ^ 0x2A) : x2tx_tick(&d->tx);
     /* the echo of this octet begins ecd.delay samples from now */
 #ifdef P34D_TRACE
-    ecdly_put(&d->ecd, x2d_trace_tx(d, (int16_t)v90_octet_linear(0, octet)));
+    ecdly_put(&d->ecd, x2d_trace_tx(d, (int16_t)v90_octet_linear(d->cfg.alaw, octet)));
 #else
-    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(0, octet));
+    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(d->cfg.alaw, octet));
 #endif
     x = ec_tick(&d->ec, ecdly_ref(&d->ecd, 0), rxs, d->ec_mu);
     ecdly_next(&d->ecd);
@@ -433,7 +437,7 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
     /* receiver */
     if (d->state == X2D_RT) {
         /* the retrain's exchange, a sample behind (its octet goes next) */
-        d->rt_oct = pcm_encode(0, x2rt_tick(&d->rt, x));
+        d->rt_oct = pcm_encode(d->cfg.alaw, x2rt_tick(&d->rt, x));
         if (d->rt.state == X2RT_DONE) rt_restart(d);
         else if (d->rt.state == X2RT_FAILED) end(d, X2D_ERR_RETRAIN);
         return octet;
@@ -447,7 +451,7 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
         }
     } else {
         if (v34up_tick(&d->up, x, d->rxmode == RX_DATA)) rx_symbol(d);
-        if (d->state == X2D_ENDED) return 0x7f;
+        if (d->state == X2D_ENDED) return SILENCE(d);
         if (d->rxmode == RX_DATA && (d->state == X2D_DATA || d->state == X2D_START || d->state == X2D_RENEG)) {
             /* the client's S in data mode: its rate change (facts "Rate
              * change"); from our start segment on (its B1; its E is a record
@@ -459,9 +463,9 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
         /* its Tone A from data mode on: its retrain (spec X1) */
         if ((d->state == X2D_DATA || d->state == X2D_RENEG) && tonedet_tick(&d->tone_a, x)) {
             rt_begin(d, 0, WHY_FAR);
-            return d->state == X2D_ENDED ? 0x7f : octet;
+            return d->state == X2D_ENDED ? SILENCE(d) : octet;
         }
-        if (d->state == X2D_ENDED || d->state == X2D_RT) return d->state == X2D_ENDED ? 0x7f : octet;
+        if (d->state == X2D_ENDED || d->state == X2D_RT) return d->state == X2D_ENDED ? SILENCE(d) : octet;
     }
 
     switch (d->state) {

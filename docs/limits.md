@@ -254,8 +254,14 @@ delivered).
 - **Offered only** with `V90M_MOD_X2` and `V90M_MOD_V34`, answering, to a
   caller whose V.8 CM offers V.34 and no PCM, on a mu-law line. Not in the
   defaults.
-- **A-law: not supported.** x2 is not offered when `alaw` is set; no
-  A-law x2 client is known.
+- **A-law: opt-in, simulation only.** x2 is offered on an A-law line only
+  with `V90M_OPT_X2_ALAW` (0.8.0, spec X4: INFO0a bit 21, Phase 2 in
+  A-law, the script's octets XOR 0x2A). No A-law x2 client is known and
+  none has been tried. A path that transcodes A to mu to A was simulated
+  with a conversion through linear, which leaves every octet x2 uses as it
+  is (0 of 293277 changed), so the failure the spec warns of for a real
+  gateway's tables was not reproduced; such a call would end
+  `V90M_END_X2_FAILED` (no records) or carry errors into V.42.
 - **Robbed bits: not handled.** No field of the client's MP for them is
   known; on a line with robbed-bit signalling the downstream would carry
   errors. The pad (none, 3 dB, 6 dB) the client reports is handled.

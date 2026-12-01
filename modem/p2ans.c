@@ -81,6 +81,9 @@ static void send_info0a(p2ans_t *p, int ack)
      * our disassembly of IDSDL302.ROM; 4, not the I-modem's 6, as V.34 allows
      * 0..5 there) */
     if (p->cfg.x2) { i.max_sr_diff = 4; i.cme = 1; }
+    /* A-law x2 (spec X4): bit 21 too, the I-modem's A-law capability bit
+     * (max_sr_diff 5 in V.34's reading) */
+    if (p->cfg.x2 == 2) i.max_sr_diff = 5;
     i.ack = (uint8_t)ack;
     n = info0a_build(&i, bits);
     dpsktx_send(&p->tx, bits, n);

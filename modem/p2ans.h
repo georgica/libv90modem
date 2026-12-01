@@ -43,7 +43,8 @@ typedef struct {
                            and back, samples (a driver's buffering) */
     int sr_mask;        /* symbol rates INFO1a may select; 0 = 2400, 3000 and 3200 */
     int max_rate;       /* ceiling for the projected call -> answer rate, bit/s; 0 = none */
-    int x2;             /* offer x2 (see above): INFO0a bits, and the marker receiver */
+    int x2;             /* offer x2 (see above): INFO0a bits, and the marker receiver;
+                           2: A-law x2, INFO0a bit 21 as well (spec X4) */
     int k56;            /* K56flex was agreed in V.8bis (see above): INFO1a's flag, the nudge */
 } p2ans_cfg;
 

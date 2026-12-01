@@ -662,7 +662,16 @@ change.
   is left: D-Modem saw a Courier ask for "rate 0" once), with MD other than
   5 or a pad mode above 2: we clear down (V90M_END_X2_FAILED), as at the
   start-up, never answer with another rate.
-- A-law: no client is known to have done it; not offered.
+- A-law: no client is known to have done it; offered only with
+  `V90M_OPT_X2_ALAW` (0.8.0), as the spec gives it [spec X4, FW, NET]:
+  Phase 2 (and a retrain's exchange) in true A-law; every other octet the
+  mu-law-domain octet XOR `2A` (it keeps the 7-bit level field: mu-law
+  stores it complemented, A-law XOR `55`, `7F ^ 55 = 2A`), so silence
+  `D5`, TRN `9B`/`1B`; INFO0 bit 21 set (their A-law server `3FFF`; we
+  send max_sr_diff 5 and CME). The I-modem enters A-law only when its
+  operator says so, the bit alone does not switch it [spec X4, FW].
+  `[our run: test_answer_x2, 2026-11-30]`: an A-law simulated client to
+  data at index 1, then 14; our TRN 20004 of 20004 octets `9B`/`1B`.
 - Robbed bits: no MP field for them is known; not handled.
 
 ## Retrain

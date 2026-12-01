@@ -7520,3 +7520,22 @@ Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
   x2-facts "Upstream").
 - Gates: make check; golden test_answer_x2 re-recorded (the new case's
   line and the count); replay proof 742 and bench 19 identical.
+
+## v080 16: X4, A-law x2, opt-in (2026-11-30)
+
+- `V90M_OPT_X2_ALAW` (0x2000000) -> ANS_MODE_X2_ALAW (0x20000000): x2_offer
+  on an A-law line with it; p2ans_cfg.x2 = 2 (no growth) sets INFO0a bit 21
+  (max_sr_diff 5) with 23 and 24; x2d_cfg.alaw: x2tx's octets XOR 0x2A,
+  the echo reference and silence in A-law, a retrain's exchange encoded in
+  A-law; ans_x2 decodes by the line's law; `v90m_x2.law`; v90m-replay -A.
+- Tests first. Before: test_answer_x2 did not compile (ANS_MODE_X2_ALAW,
+  x2d_cfg.alaw). After: `alaw` (an A-law sim client: data at index 1 then
+  14, INFO0a max_sr_diff 5 / cme 1, our TRN 20004 of 20004 9b/1b, bits
+  clean), `alaw_off` (no option: x2 not offered, the client sees no x2
+  server), `alaw_transcoded` (A to mu to A through linear: 0 of 293277
+  octets changed, so the call carries data cleanly; the end path is
+  checked only if it fails), api_test_x2 (law 1).
+- Gough's A-law set (x2a-opt) not run: this line uses the mu-law files only.
+- Struct growth: x2d_cfg gains `alaw` (inside answer_t.u).
+- Gates: make check; golden test_answer_x2 and api/test_x2 (new lines and
+  counts); replay proof 742, bench 19, Gough identical (the option is off).

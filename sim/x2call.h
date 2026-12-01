@@ -38,6 +38,10 @@
  * are counted afresh. mute_at_ms / mute_ms: its upstream silent that long
  * from that far into data mode (it still listens).
  *
+ * With alaw (spec X4): its line is A-law; from the server's x2 part on (but
+ * a retrain's exchange) it takes each octet XOR 0x2A as the mu-law-domain
+ * octet the facts describe.
+ *
  * Downstream it takes the server's octets as they leave it (ideal: no
  * analogue line, no equaliser), passes them through the network's digital
  * pad of pad_mode (docs/history/x2-facts.md "Pads"), and decodes the
@@ -97,6 +101,9 @@ typedef struct {
     int reneg_b1_flags;     /* its rate changes' B1 carries HDLC flags, not ones */
     int reneg_again;        /* after a retrain, its rate changes counted afresh */
     int mute_at_ms, mute_ms;    /* its upstream silent mute_ms from mute_at_ms into data */
+    int alaw;               /* an A-law line (spec X4): V.8, Phase 2 and a retrain's exchange
+                               in true A-law; every other octet from the server XOR 0x2A
+                               before its decoding (mu-law domain); pad_mode 0 only */
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;

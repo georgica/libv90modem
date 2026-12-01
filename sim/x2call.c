@@ -465,8 +465,11 @@ static void octet_in(x2call_t *c, uint8_t o, int32_t lin)
 
 int16_t x2call_tick(x2call_t *c, uint8_t octet)
 {
-    uint8_t o = x2call_pad(octet, pad_of(c));
-    int32_t lin = ulaw_to_linear(o);
+    /* A-law: true A-law in V.8, Phase 2 and a retrain's exchange; the
+     * x2 part XOR 0x2A, then as on a mu-law line (spec X4) */
+    int a_true = c->cfg.alaw && (c->state == X2C_V8 || c->state == X2C_P2 || c->state == X2C_RT);
+    uint8_t o = x2call_pad(c->cfg.alaw && !a_true ? (uint8_t)(octet ^ 0x2A) : octet, pad_of(c));
+    int32_t lin = a_true ? alaw_to_linear(octet) : ulaw_to_linear(o);
     int16_t out = 0;
     c->now++; c->t++;
     switch (c->state) {

@@ -12,6 +12,7 @@
  *     to Task 7): our retrain twice (restarts retrain_ours 2, three
  *     rate changes of its), the third past the limit: V90M_END_RETRAIN_FAILED,
  *     data_end "retrains" in "reneg_b1";
+ *   - an A-law client with V90M_OPT_X2_ALAW: data, law 1;
  *   - its retrain marker 0x4d: V90M_END_RETRAIN_FAILED, data_end
  *     "retrain_failed" in a retrain's Phase 2. */
 #include <stdio.h>
@@ -69,11 +70,12 @@ static void x2_api_call(const x2call_cfg *xc_in, unsigned opts, int secs, long c
     v90m_cfg c; v90m_t *m;
     int err, rts = 0;
     long n;
-    uint8_t rx = 0xff, tx;
+    uint8_t rx = xc_in->alaw ? 0xd5 : 0xff, tx;
     memset(o, 0, sizeof *o);
     o->data_at = o->rt_at = o->back_at = o->end_at = -1;
     v90m_cfg_default(&c);
     c.modulations |= V90M_MOD_X2 | opts;
+    c.alaw = xc_in->alaw;
     c.getbit = ones_get; c.putbit = bits_put;
     m = v90m_create(&c, &err);
     CHECK(m != NULL);
@@ -85,7 +87,7 @@ static void x2_api_call(const x2call_cfg *xc_in, unsigned opts, int secs, long c
         v90m_process_g711(m, &rx, &tx, 1);
         down[n & 4095] = tx;
         up[n & 4095] = x2call_tick(&x, down[(n - 37) & 4095]);
-        rx = v90m_g711_encode(0, (int16_t)(up[(n - 41) & 4095] / 2));
+        rx = v90m_g711_encode(xc.alaw, (int16_t)(up[(n - 41) & 4095] / 2));
         if (cleardown_at && n == cleardown_at) CHECK_EQ_I(v90m_cleardown(m), V90M_OK);
         if (n % 80 == 0) {
             v90m_get_state(m, &o->s);
@@ -153,6 +155,14 @@ static void test_calls(void)
     CHECK_EQ_I(o.s.end, V90M_END_NONE); CHECK(o.s.connected);
     CHECK_EQ_I(o.r.retrain_ours, 1); CHECK_EQ_I(o.r.reneg_far, 1); CHECK_EQ_I(o.r.last, V90M_CAUSE_RX_ERRORS);
     CHECK_EQ_I(o.r.last_retrain, 1);
+
+    /* an A-law client with V90M_OPT_X2_ALAW: law 1 */
+    memset(&xc, 0, sizeof xc);
+    xc.max_index = 1; xc.up_mask = 0x03FE; xc.alaw = 1;
+    x2_api_call(&xc, V90M_OPT_X2_ALAW, 20, 8000L * 18, &o);
+    show("an A-law client, the option", &o);
+    CHECK(o.data_at > 0); CHECK_EQ_I(o.s.end, V90M_END_CLEARDOWN_OURS);
+    CHECK_EQ_I(o.x.offered, 1); CHECK_EQ_I(o.x.law, 1); CHECK_EQ_I(o.x.marker, 0x4d);
 
     /* its retrain marker 0x4d: refused */
     memset(&xc, 0, sizeof xc);
