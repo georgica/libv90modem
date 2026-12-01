@@ -1038,10 +1038,10 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     m.ln_nsa_fixed = c->cfg.ln_nsa_fixed;
     m.idle_la_ms = c->cfg.idle_la_ms;
     if (c->cfg.xid_start) {
-        /* the streamlined layouts both ways from the start [REC]: no Annex A
-         * frame comes, and an LT with N(S) 1 (04 01 ...) must not read as
-         * an LR (LI 4, type 1) */
-        m.layout_rx_any = 0;
+        /* the streamlined layouts both ways from the start [REC];
+         * layout_rx_any stays on, as for every hstcall: mnppeer takes a
+         * streamlined LT with N(S) 1 (04 01 ...) as an LT once its layout is
+         * streamlined */
         m.xid_start = 1;
         if (m.lr_delay_ms == 0) m.lr_delay_ms = 300;   /* flags before its first LA: 7.027 to 7.22 s [REC] */
     }

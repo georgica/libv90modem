@@ -390,7 +390,7 @@ typedef struct {
                               transmitter off; MNP is mnppeer's xid_start (no LR), its first LA
                               300 ms after its back channel starts (lr_delay_ms, when 0); 300 bit/s
                               back from the start when flags has 0x08; the streamlined layouts
-                              only (mnppeer's layout_rx_any off: 04 01 ... is an LT, not an LR) */
+                              (mnppeer takes 04 01 ... as an LT once streamlined, not as an LR) */
     int     xid_gap_ms;    /* xid_start: its back channel starts this long after init; -1: once its
                               forward receiver has heard our AB */
     int     idle_la_ms;    /* mnppeer's idle_la_ms */

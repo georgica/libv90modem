@@ -335,6 +335,33 @@ static void back_on_ab(void)
            n, (n - 4000) / 8);
 }
 
+/* mnppeer in the streamlined layout with layout_rx_any on (as sim/hstcall
+ * sets it): a streamlined LT with N(S) 1, `04 01 data`, is an LT, not an
+ * LR (LI 4, type 1), unless it parses as a whole LR with constant
+ * parameter 1 of 2 (the line A review's Minor 1); a real LR still is one */
+static void lt_ns1(void)
+{
+    static const uint8_t lt[] = { 0x04, 0x01, 'h', 'e', 'l', 'l', 'o' };
+    mnp_peer_cfg m;
+    v42hdlc_tx_t t;
+    uint8_t got[16];
+    size_t n;
+    int k = 0;
+    memset(&m, 0, sizeof m);
+    m.xid_start = 1; m.c0 = 1; m.c0_flags = 0x07; m.c0_rates = 0xFC; m.layout_rx_any = 1;
+    mnppeer_init(&P, &m);
+    v42hdlc_tx_init(&t);
+    v42hdlc_tx_flags(&t, 2);
+    v42hdlc_tx_frame(&t, lt, (int)sizeof lt, 0);
+    while (v42hdlc_tx_busy(&t) && k++ < 2000) mnppeer_rx_bit(&P, v42hdlc_tx_bit(&t));
+    for (k = 0; k < 16; k++) mnppeer_rx_bit(&P, v42hdlc_tx_bit(&t));
+    n = mnppeer_read(&P, got, sizeof got);
+    CHECK_EQ_I(n, 5);
+    CHECK(n == 5 && memcmp(got, "hello", 5) == 0);
+    CHECK_EQ_I(P.vr, 2);
+    printf("lt_ns1: streamlined, layout_rx_any on: 04 01 \"hello\" taken as an LT (%d octets, V(R) %d)\n", (int)n, P.vr);
+}
+
 int main(void)
 {
     odp();
@@ -345,5 +372,6 @@ int main(void)
     frx_courier();
     back_timer();
     back_on_ab();
+    lt_ns1();
     T_REPORT("test_hstxid");
 }

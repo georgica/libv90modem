@@ -7,4 +7,5 @@ mnp_xid_start: first frame 05 00 08; idle, 3 frames, all 05 00 08, at 0, 1850, 3
 frx_courier: the 72-symbol AB starts it; data at code 4 after 1171 samples; 4096 bits checked, 0 wrong
 back_timer: its back channel's first sample at 7752 (969 ms = 7752)
 back_on_ab: our AB from sample 4000, its back channel from 4336 (42 ms on); none in 5 s without it
-test_hstxid: 35 checks, 0 failures
+lt_ns1: streamlined, layout_rx_any on: 04 01 "hello" taken as an LT (5 octets, V(R) 2)
+test_hstxid: 38 checks, 0 failures

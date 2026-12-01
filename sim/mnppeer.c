@@ -769,7 +769,14 @@ static int on_frame_stream(mnppeer_t *p, const uint8_t *b, int n, int framing)
     if (n < 2 || (b[1] == T_LR && !stype(b[0]))) return 0;           /* an LR: standard */
     fits = stype(b[0]) && sfits(b[0], n);
     if (p->layout != MNPP_LAYOUT_STREAM || p->cfg.layout_rx_any) {
-        if (!fits || annex_form(b, n)) return 0;      /* an Annex A frame first */
+        /* an Annex A frame first; but once the streamlined layout is ours, a
+         * frame that reads as an LR only by its LI 4 and type 1 (a
+         * streamlined LT with N(S) 1, `04 01 ...`) is that LT, unless it
+         * parses as a whole LR with constant parameter 1 of 2 */
+        lr_t r;
+        int lt_not_lr = p->layout == MNPP_LAYOUT_STREAM && b[1] == T_LR
+                        && !(parse_lr(b, n, &r) >= 0 && r.const1 == 2);
+        if (!fits || (annex_form(b, n) && !lt_not_lr)) return 0;
     } else if (!fits) {
         if (annex_form(b, n)) return 0;           /* the confirming LA, standard [BM] */
         if (!stype(b[0])) { p->rx_frames++; p->rx_unknown++; }      /* LT1-3, LTR, ... */
