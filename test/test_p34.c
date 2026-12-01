@@ -536,6 +536,18 @@ int main(int argc, char **argv)
         (void)p34d_tick(&d0, 0);
         printf("  waiting for S past 9.4.1's limit: state %d, retrain ours %d\n", (int)d0.state, (int)d0.retrain_ours);
         CHECK_EQ_I(d0.state, P34_RETRAIN); CHECK_EQ_I(d0.retrain_ours, WHY_OURS);
+        /* and in Phase 4's silence (the caller's CPs: Ed, silence, Rt),
+         * which outside a renegotiation is a pre-data state too */
+        {
+            static const p34d_state st[] = { P34_SIL, P34_RT };
+            int k;
+            for (k = 0; k < 2; k++) {
+                CHECK_EQ_I(p34d_init(&d0, &c0), 0);
+                d0.state = st[k]; d0.now = 15001L * 8 + 5 * c0.rtd;
+                (void)p34d_tick(&d0, 0);
+                CHECK_EQ_I(d0.state, P34_RETRAIN); CHECK_EQ_I(d0.retrain_ours, WHY_OURS);
+            }
+        }
     }
 
     /* 20. the caller renegotiates just as the upstream gets worse: our MP's

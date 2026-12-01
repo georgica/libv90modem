@@ -401,8 +401,10 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
      * INFO1a, not from the start of each state of Phase 4: a caller that
      * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
      * before limits of each state would have run out at 36 s; 9.4.1 has
-     * about 24.7 s there (2026-11-28) */
-    if (!p->in_reneg && p->state < P34_DATA
+     * about 24.7 s there (2026-11-28). Every state before data mode: P34_SIL
+     * and P34_RT, after P34_DATA in the enum, are one too outside a
+     * renegotiation (the caller's CPs in the start-up's Phase 4) */
+    if (!p->in_reneg && (p->state < P34_DATA || p->state == P34_SIL || p->state == P34_RT)
         && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
         retrain(p, WHY_OURS); return octet;
     }

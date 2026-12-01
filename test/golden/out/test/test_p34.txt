@@ -72,4 +72,4 @@
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
     call ended 7.11 s after the caller went, rate lowered 1 time(s)
-p34: 432 checks, 0 failures
+p34: 438 checks, 0 failures
