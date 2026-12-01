@@ -87,8 +87,8 @@
   x2 A-law without the option: x2 offered 0, the client saw an x2 server 0
   x2 A-law through a transcoder: data, end 0 (error 0) -1.00 s after the marker; 0 of 293277 octets changed on the way; the client saw TRN 0 bad, records 14 good 0 bad, data frames 0 lost of 38704; down 928896 bits 0 bad
   x2 click at 15.000 s: up 713400 bits 74 bad, 552000 bits 0 bad from 2 s after it; end 0
-  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.5 dB, up 1481460 bits 687372 bad; end 0
-  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.8 dB, up 1481400 bits 0 bad; end 0
+  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.0 dB, up 1481580 bits 736796 bad; end 0
+  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.9 dB, up 1481400 bits 0 bad; end 0
   x2, far echo 300 ms, 20 dB down:  x2 : data 32000 / 24000 bit/s; down 113928 bits 0 bad, up 100020 bits 0 bad
      pad mode 0 in the MP and the mapper; echo delay 2395; upstream SNR 37.3 dB
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
@@ -110,5 +110,9 @@
   x2_frames_clean, clean, noise 2: data, retrains ours 0, up 473400 bits 0 bad
   x2_frames_clean, 27 dB, noise 0: data, retrains ours 0, up 473400 bits 0 bad
   x2_frames_clean, 27 dB, noise 1: data, retrains ours 0, up 473400 bits 62 bad
-  x2_frames_clean, 27 dB, noise 2: data, retrains ours 0, up 473400 bits 89 bad
-answer_x2: 754 checks, 0 failures
+  x2_frames_clean, 27 dB, noise 2: data, retrains ours 0, up 473400 bits 98 bad
+  x2 Phase 4 slip of 15 samples in the client's MP (at 9.589 s): data, end 0 (x2d error 0), up 473400 bits 0 bad
+  x2 Phase 4 slip of 15 samples in its MP' and E (at 10.201 s): NO DATA, end 7 (x2d error 8), up 0 bits 0 bad
+  x2 Phase 4 slip of 40 samples in the client's MP (at 9.589 s): data, end 0 (x2d error 0), up 473520 bits 0 bad
+  x2 Phase 4 slip of 40 samples in its MP' and E (at 10.201 s): NO DATA, end 7 (x2d error 8), up 0 bits 0 bad
+answer_x2: 764 checks, 0 failures

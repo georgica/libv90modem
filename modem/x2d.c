@@ -372,8 +372,11 @@ static void rx_symbol(x2d_t *d)
     case RX_P4: {
         /* 16-point decisions. The 4-point part of TRN lands between them
          * (its points are the 16-point signal's power, not its inner ring):
-         * the equaliser learns only from decisions close to a point */
-        unsigned bits = v34up_dec16(&d->up, 1);
+         * the equaliser learns only from decisions close to a point; out of
+         * lock (a packet bearer's slip during the client's MP to its E) the
+         * carrier and timing loops pull in on the quadrants alone (k56d's gate,
+         * 0.8.0) */
+        unsigned bits = v34up_dec16(&d->up, V34UP_GATE_LOCK);
         for (k = 0; k < 4 && d->rxmode == RX_P4; k++) seq_bit(d, (int)((bits >> k) & 1));
         break;
     }

@@ -271,6 +271,11 @@ static struct { long at, from2, bad, n; } CK;
  * stream that much later from then on; t0 where it came, d0 data mode */
 static struct { int ms, len; long t0, d0, bad2, n2, wu2, back; } LT;  /* bad2, n2, wu2: UP.bad, UP.n, WU.words 2 s before
                                                                        the end; back: data again after our retrain */
+/* a slip on the client's upstream in its Phase 4 (0.8.0, the controller's K56flex
+ * finding): n samples dropped at once, ms after the moment st names (X2D_MP:
+ * the client's first MP heard; X2D_REC: x2d's record, its MP' and E), for the next x2_call (which
+ * clears it); t0 where it came, -1 not yet */
+static struct { int n, st, ms; long st_at, t0; } SL;
 static double NZ;
 static int SEEDX;           /* another noise sequence for the next x2_call (which keeps it) */
 /* the client behind a packet network (an ATA's jitter buffers), for the
@@ -362,7 +367,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     uint8_t arx = 0xff;
     long n, ta_n = 0;
     int nr = 0;
-    TA.at = -1; LT.t0 = LT.d0 = LT.back = -1;
+    TA.at = -1; LT.t0 = LT.d0 = LT.back = -1; SL.st_at = SL.t0 = -1;
     memset(o, 0, sizeof *o);
     o->x2_at = o->quiet_at = o->end_at = -1;
     o->rn_at = o->rn_seen = o->rn_back = o->dn0 = o->up0 = -1; o->cd_ret = 1;
@@ -428,7 +433,9 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
         if (n == 8000L * secs - 16000) { LT.bad2 = UP.bad; LT.n2 = UP.n; LT.wu2 = (long)WU.words; }
         if (LT.t0 >= 0 && LT.back < 0 && A.phase == ANS_X2 && A.u.x2.rt_ours && !A.u.x2.in_rt && A.u.x2.state == X2D_DATA) LT.back = n;
         if (LT.len && LT.t0 < 0 && LT.d0 >= 0 && n >= LT.d0 + 8L * LT.ms) LT.t0 = n;
-        v = (LT.t0 >= 0 && n >= LT.t0 && n < LT.t0 + LT.len ? 0.0 : 0.5 * up[(n - d_ca - (LT.t0 >= 0 && n >= LT.t0 ? LT.len : 0)) & (XD - 1)])
+        if (SL.n && SL.st_at < 0 && A.phase == ANS_X2 && (SL.st == X2D_MP ? A.u.x2.cand_ok != 0 : (int)A.u.x2.state == SL.st)) SL.st_at = n;
+        if (SL.n && SL.t0 < 0 && SL.st_at >= 0 && n >= SL.st_at + 8L * SL.ms) SL.t0 = n;
+        v = (LT.t0 >= 0 && n >= LT.t0 && n < LT.t0 + LT.len ? 0.0 : 0.5 * up[(n - d_ca - (LT.t0 >= 0 && n >= LT.t0 ? LT.len : 0) + (SL.t0 >= 0 ? SL.n : 0)) & (XD - 1)])
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
             + (NZ > 0 ? NZ : 2.0) * rng_gauss(&rng);
         arx = XL.alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
@@ -471,7 +478,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     }
     memset(&RN, 0, sizeof RN); memset(&RT, 0, sizeof RT); memset(&CAP, 0, sizeof CAP);
     XL.alaw = XL.opt = XL.transcode = 0; TA.ms = 0; TA.amp = TA.df = TA.guard = 0; CK.at = 0; NZ = 0; FAR.d = 0;
-    LT.ms = LT.len = 0;
+    LT.ms = LT.len = 0; SL.n = 0;
     o->ok = A.connected && A.phase == ANS_X2 && x2call_state(&X) == X2C_DATA;
     o->down = A.bitrate; o->up = A.rx_bitrate; o->mod = A.modulation;
     o->error = A.u.x2.error; o->x2_failed = x2_failed_of(&A);
@@ -1059,6 +1066,22 @@ static void x2_frames_tests(void)
     NZ = 0; SEEDX = 0;
 }
 
+/* a slip in the client's Phase 4 (0.8.0, the controller's K56flex
+ * finding: one 2-20 ms slip during MP / E ran K56flex's 16-point
+ * decision-directed loop away, K56D_ERR_NO_E): 15 and 40 samples dropped
+ * 20 ms after the client's first MP was heard, and 20 ms into x2d's record (its MP' and
+ * E): in its MP, data mode and the upstream clean (k56d's V34UP_GATE_LOCK;
+ * without it the 40 sample slip ended X2D_ERR_NO_E); in MP' / E still lost */
+static int x2_slip_p4(int n, int st, x2_outcome *o)
+{
+    SL.n = n; SL.st = st; SL.ms = 20;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 30, 0, o);
+    printf("  x2 Phase 4 slip of %d samples in %s (at %.3f s): %s, end %d (x2d error %d), up %ld bits %ld bad\n", n,
+           st == X2D_MP ? "the client's MP" : "its MP' and E", SL.t0 / 8000.0, o->ok ? "data" : "NO DATA",
+           answer_end(&A), o->error, UP.n, UP.bad);
+    return o->ok;
+}
+
 int main(void)
 {
     const unsigned base = ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21;
@@ -1173,6 +1196,24 @@ int main(void)
     x2_far_echo_tests();
 #ifndef TEST_SHORT
     x2_frames_tests();
+    {
+        static const int N[2] = { 15, 40 }, ST[2] = { X2D_MP, X2D_REC };
+        x2_outcome o; int i, j;
+        for (i = 0; i < 2; i++)
+            for (j = 0; j < 2; j++) {
+                int ok = x2_slip_p4(N[i], ST[j], &o);
+                if (ST[j] == X2D_MP) {
+                    /* in the client's MP: back in lock by k56d's gate (without it the 40
+                     * sample slip ended X2D_ERR_NO_E) */
+                    CHECK(ok); CHECK_EQ_I(answer_end(&A), ANS_END_NONE); CHECK_EQ_I(UP.bad, 0);
+                } else {
+                    /* in its MP' and E (our record under way): its E comes within some
+                     * tens of ms, before any loop is back in lock: still lost today
+                     * (docs/limits.md), pinned so that a fix shows */
+                    CHECK(!ok); CHECK_EQ_I(o.error, X2D_ERR_NO_E);
+                }
+            }
+    }
 #endif
     T_REPORT("answer_x2");
 }

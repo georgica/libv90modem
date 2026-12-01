@@ -59,7 +59,8 @@ unsigned v34up_dec16(v34up_t *u, int gate_eq)
              * loop's frequency away for good, and the client's MP' and E
              * were never decoded (K56flex: K56D_ERR_NO_E). In lock, as
              * before (the quadrant's centre is a noisy detector there).
-             * K56flex only (0.7.8): x2d (gate_eq 1) is as it was */
+             * K56flex (0.7.8) and x2d (0.8.0, line E: the same receiver, the
+             * same runaway after a slip in the client's MP) */
             if (gate_eq == V34UP_GATE_LOCK && r->mse >= V34UP_LOCK_MSE) {
                 dr = r->zr < 0 ? -2 * lev : 2 * lev;
                 di = r->zi < 0 ? -2 * lev : 2 * lev;
