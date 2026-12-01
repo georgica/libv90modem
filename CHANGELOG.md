@@ -119,6 +119,13 @@ working when a later release appends to it; it returns the library's own
 size. The 0.7 getters stay, unchanged, and are deprecated for new code;
 none is dropped (source compatible: nsdiald and v90d rebuild as they are).
 
+Added, either role: `v90m_cfg.options`, a `uint32_t` field of its own for
+the `V90M_OPT_*` bits (bits 16 and up of `modulations` are nearly all
+taken in 0.8.0). In 0.8 the options are still taken from `modulations`
+as well, and the two are joined; a bit in `options` that is no option is
+`V90M_EINVAL`. `v90m_cfg` grows by it (x86-64 80 -> 88 octets, 32-bit
+60 -> 64), appended: the other fields keep their offsets.
+
 Changed, answering K56flex (0.8.0 review):
 - The upstream rate our MP asks of the client is now at most what the
   line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a

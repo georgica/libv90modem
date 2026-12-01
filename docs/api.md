@@ -102,12 +102,33 @@ version; the init functions check the length given):
 | `send_ci` | calling: send CI before the answer tone (V.8 7.1) |
 | `user` | passed to `getbit`, `putbit` and `on_event` |
 | `k56_shift` | (added in 0.8.0, **experimental**) answering K56flex: our first data symbol this many symbols past the grid of 24 the client counts (from TRN1B's first symbol), 0..23 (else `V90M_EINVAL`, either role); default 0, the grid itself. For a live A/B with a client whose grid is found off ours; the first value to try is 12 (Gough Lui's real server starts its data there, k56-facts.md "The grid from R2"). Calling: unused |
+| `options` | (added in 0.8.0) the `V90M_OPT_*` bits in a field of their own: see "Options" below. Default 0; a bit that is no `V90M_OPT_*` is `V90M_EINVAL` |
 
 0.8.0 adds `k56_shift` after `send_ci`, not at the end: there it fills a
 hole on 64-bit hosts (`v90m_cfg` stays 80 octets, `v90m_mem_size()`
 unchanged); at the end it would have moved both. On 32-bit ARM the struct
 grows 56 -> 60. `user` and the fields after `send_ci` move: rebuild
 against the new header (the SONAME changes with 0.8.0).
+
+### Options: `v90m_cfg.options` (0.8.0)
+
+The `V90M_OPT_*` values below are options, not modulations. Up to 0.7
+they could only be given in bits 16 and up of `modulations`, and 0.8.0
+fills nearly every one of those bits. From 0.8.0 they have their own
+field, `options` (`uint32_t`, appended to `v90m_cfg`), with the same
+values. The rule:
+
+- New code puts options in `options`, modulations in `modulations`.
+- In 0.8 an option is still taken from `modulations` too (0.7 programs
+  build and behave unchanged); the two are joined, so an option set in
+  either is on.
+- `options` takes only `V90M_OPT_*` bits; any other bit (a `V90M_MOD_*`
+  among them) is `V90M_EINVAL`.
+- An option added after 0.8 may be valid in `options` only; taking them
+  from `modulations` may end in a later release.
+
+`v90m_cfg` grows by this field (x86-64 80 -> 88 octets, 32-bit 60 -> 64;
+`.so.0.8` is a new SONAME anyway); every other field keeps its offset.
 
 ### Modulations: `V90M_MOD_*`
 

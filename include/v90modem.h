@@ -210,7 +210,12 @@ typedef enum {
  * v90m_ec_release, v90m_ec_tx_busy 0 (at most 1 s), then v90m_cleardown. */
 #define V90M_MOD_HST      0x0400u
 /* Bits 0-15 of .modulations are modulations (V90M_MOD_*); bits 16 and up
- * are options (V90M_OPT_*), never modulations. */
+ * are options (V90M_OPT_*), never modulations. Since 0.8.0 the options
+ * have a field of their own, v90m_cfg.options, where they are meant to go
+ * (bits 16 and up of .modulations are nearly all taken); in 0.8 they are
+ * still taken from .modulations too, for source compatibility, and the
+ * two are joined (an option in either is on). An option added after 0.8
+ * may be valid in .options only. */
 /* Not a modulation (added in 0.6.2): an option bit in .modulations, off by
  * default. Answering, V.34 (and V.34 selected by a V.90 caller's INFO1a):
  * cap our V.34 transmit at the caller's own INFO1 projection. Our MP's
@@ -411,6 +416,10 @@ typedef struct {
                                        default 0, the grid itself. For a live A/B with a client
                                        whose grid is found off ours (spec K2). Calling: unused */
     void          *user;            /* passed to getbit, putbit and on_event */
+    uint32_t       options;         /* (appended in 0.8.0) V90M_OPT_*, the options' own field:
+                                       joined with any in .modulations (still taken there
+                                       in 0.8); a bit that is no V90M_OPT_* is V90M_EINVAL.
+                                       Default 0 */
 } v90m_cfg;
 
 /* Memory for v90m_init() / v90m_ec_init() / v90m_async_init() as part of a

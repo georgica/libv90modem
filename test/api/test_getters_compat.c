@@ -162,9 +162,69 @@ static void client(const char *name, int k56)
     v90m_destroy(m);
 }
 
+/* v90m_cfg.options (0.8.0, the controller's addition to F14): the V90M_OPT_*
+ * bits in their own field, still taken in .modulations; a bit there that is
+ * no option is V90M_EINVAL. The same call with V90M_OPT_NEG_EVENTS in one
+ * field or the other: the same events, the same samples sent */
+static long neg_ev[2];
+static int neg_which;
+static void neg_on_event(void *user, v90m_event ev) { (void)user; if (ev == V90M_EV_NEGOTIATION) neg_ev[neg_which]++; }
+
+static uint32_t opt_call(int in_options)
+{
+    static cpair_t p;
+    bearer_cfg bc;
+    v90m_cfg c;
+    uint32_t h = 2166136261u;
+    long k_end;
+    bearer_cfg_clear(&bc);
+    if (cp_init(&p, V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, &bc)) { CHECK(0); return 0; }
+    v90m_cfg_default(&c);
+    c.role = V90M_ROLE_ANSWER; c.modulations = V90M_MOD_V90 | V90M_MOD_V34;
+    if (in_options) c.options = V90M_OPT_NEG_EVENTS; else c.modulations |= V90M_OPT_NEG_EVENTS;
+    c.getbit = cp_get; c.putbit = cp_put; c.user = &p.a; c.on_event = neg_on_event;
+    CHECK_EQ_I(v90m_reset(p.a.m, &c), V90M_OK);
+    neg_which = in_options;
+    k_end = 8000L * 12;
+    while (p.k < k_end && cp_step(&p)) { h = (h ^ (uint16_t)p.b_rx) * 16777619u; }
+    cp_free(&p);
+    return h;
+}
+
+static void options_field(void)
+{
+    v90m_cfg c; v90m_t *m; int err;
+    static const uint32_t opts[] = { V90M_OPT_V34_TX_CAP, V90M_OPT_K56_V2_ONLY, V90M_OPT_K56_V1, V90M_OPT_HST_XID,
+                                     V90M_OPT_NO_QC, V90M_OPT_NEG_EVENTS, V90M_OPT_X2_SERVER_RETRAIN, V90M_OPT_X2_ALAW,
+                                     V90M_OPT_X2_UP31200, V90M_OPT_K56_REAL, V90M_OPT_K56_V1_NO_TRN1B, V90M_OPT_K56_ALAW };
+    size_t i;
+    int ok = 1;
+    uint32_t h0, h1;
+    printf("options_field\n");
+    for (i = 0; i < sizeof opts / sizeof opts[0]; i++) {
+        v90m_cfg_default(&c); c.options = opts[i];
+        m = v90m_create(&c, &err);
+        ok &= m != NULL;
+        v90m_destroy(m);
+    }
+    CHECK(ok);
+    v90m_cfg_default(&c); c.options = V90M_MOD_V90;           /* a modulation is no option */
+    err = 99; m = v90m_create(&c, &err); CHECK(m == NULL); CHECK_EQ_I(err, V90M_EINVAL); v90m_destroy(m);
+    v90m_cfg_default(&c); c.options = 0x80000000u;             /* no option at all */
+    err = 99; m = v90m_create(&c, &err); CHECK(m == NULL); CHECK_EQ_I(err, V90M_EINVAL); v90m_destroy(m);
+    v90m_cfg_default(&c);
+    CHECK_EQ_I(c.options, 0);
+    h0 = opt_call(0); h1 = opt_call(1);
+    printf("  every option valid in .options: %s; a modulation or an unknown bit there: V90M_EINVAL\n", ok ? "yes" : "no");
+    printf("  V90M_OPT_NEG_EVENTS in .modulations / in .options: %ld / %ld negotiation events, the caller heard %s\n",
+           neg_ev[0], neg_ev[1], h0 == h1 ? "the same" : "something else");
+    CHECK(neg_ev[0] > 0); CHECK_EQ_I(neg_ev[0], neg_ev[1]); CHECK(h0 == h1);
+}
+
 int main(void)
 {
     prefix();
+    options_field();
     pair("v90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90);
     pair("v92", V90M_MOD_V90 | V90M_MOD_V92 | V90M_MOD_V34, V90M_CONN_V92);
     client("x2", 0);

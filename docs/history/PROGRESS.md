@@ -8217,3 +8217,20 @@ Plan Task F14, owner D-F3 (one versioned getter; every 0.7 getter kept).
 - docs/api.md: "All of it at once: `v90m_get_status`"; the 0.7 getters
   deprecated for new code, none dropped. 0.7.7's examples are unchanged
   and build against the header (make check).
+
+## v080 F14, added: `v90m_cfg.options` (2026-12-01)
+
+The controller's addition to F14: the option bits of `modulations` are
+nearly all taken in 0.8.0.
+- `include/v90modem.h`: `uint32_t options` appended to `v90m_cfg`
+  (after `user`; x86-64 80 -> 88, 32-bit 60 -> 64); the rule in the
+  option bits' comment and docs/api.md "Options".
+- `api/v90modem.c`: `check_cfg` refuses a bit in `options` that is no
+  V90M_OPT_*; `setup` joins `options` into `modulations`.
+- `test_getters_compat` options_field: every V90M_OPT_* valid in
+  `options`; a modulation or 0x80000000 there `V90M_EINVAL`; a V.90 call
+  with V90M_OPT_NEG_EVENTS in `modulations`, then in `options`: 6 and 6
+  negotiation events, the caller's received samples the same (before:
+  no such field).
+- test_api pins that now fail, left for F15: `sizeof(v90m_cfg)` 88 (pin
+  80), `v90m_mem_size()`, `v90m_ec_mem_size()` 54640 (pin 50536, F11).

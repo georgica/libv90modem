@@ -127,6 +127,7 @@ static int check_cfg(const v90m_cfg *c)
 {
     if (c->role != V90M_ROLE_ANSWER && c->role != V90M_ROLE_ORIGINATE) return V90M_EINVAL;
     if (c->modulations & ~(V90M_MOD_ALL | V90M_OPTS)) return V90M_EINVAL;
+    if (c->options & ~(uint32_t)V90M_OPTS) return V90M_EINVAL;     /* 0.8.0: the options' own field */
     if (c->max_tx_code < 0 || c->max_tx_code > 31 || c->tx_level < 0 || c->tx_level > V90M_TX_LEVEL_MAX
         || c->max_down_bps < 0 || c->max_up_bps < 0 || c->echo_delay < -1
         || c->k56_shift < 0 || c->k56_shift > 23)
@@ -171,9 +172,14 @@ static unsigned modes_of(unsigned mods)
 }
 
 /* a checked cfg into m, whatever m held but owned */
-static void setup(v90m_t *m, const v90m_cfg *cfg)
+static void setup(v90m_t *m, const v90m_cfg *cfg_in)
 {
+    /* the options from their own field (0.8.0) joined with any still in
+     * .modulations: everything below reads them from .modulations */
+    v90m_cfg c = *cfg_in;
+    const v90m_cfg *cfg = &c;
     uint8_t owned = m->owned;
+    c.modulations |= (unsigned)c.options;
     /* the code underneath expects zeroed memory before answer_init */
     memset(m, 0, sizeof *m);
     m->owned = owned;
