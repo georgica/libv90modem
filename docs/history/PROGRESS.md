@@ -8283,3 +8283,36 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
   becomes "calling: its client" (same check count). `api/test_diag`'s
   golden: 131 names in 19 families (named).
 - F9 (finish lane, QC2a during CRe) may start: `v8bis.c`'s responder is in.
+
+## v080 C6: K56flex calling, training, Phase 4, data, A-law (2026-12-01)
+
+- `modem/k56dec.[ch]`: the inverse of k56enc for octets as received (a
+  table per robbed / unrobbed symbol of what each point arrives as behind
+  the pad, the nearest point otherwise), over line B's
+  `k56enc_unframe`; A-law with MICA's sign (Review Focus 4).
+- `modem/k56c.[ch]` to data: the training received by its signals
+  (R1, TRN1A's robbed-bit measure, TRN1B or none, TRN1C's pad and line,
+  Js, silence 2, R2, TRN2A / MARK, TRN2B, the server's MP, MP', E), the
+  data start from its E at any shift (Review Focus 2), our upstream
+  (Phase 3 to the J24 with the octet, J', Phase 4, B1, data), the data
+  through k56dec, B1 checked. `k56c_t` 3752 octets (x86-64; 3680 -m32).
+  `ORIG_K56` connects as `ORIG_MOD_K56`; `v90m_get_k56` filled when
+  calling (what we saw: TRN1C's length for the profile, Js words, TRN1B,
+  law; our versions, choice, the server's answer).
+- test_k56dec (157 checks: 13 rates x 3 pads x 3 robbed patterns mu-law,
+  and A-law at pad 0, 500 frames each; A-law with the sign flipped never
+  comes back). Robbed symbols map only to points whose bit 0 is clear:
+  without that, pad and robbed bits together lost up to 86 % of frames.
+- test_orig_k56: 95 checks: the C5 cases and data_52000 (TRN1C 8448, Js 4
+  words), rbs24, pad6, real_profile (TRN1C 16416, Js 90 words),
+  v1_no_trn1b, shift_any (24 of 24), rt250, alaw, alaw_sign_wrong.
+  **Parked**: `reneg_down` and `client_retrain` (our renegotiation and
+  retrain are not written; docs/limits.md "K56flex (calling)"). The C6
+  budget went to the receiver, which had to find every segment by its
+  signal; the renegotiation's own training (1 bit a symbol after the
+  first, the "bits a symbol" correction) is a further receiver of its own.
+- `orig_t` 58560 (x86-64; base 58520), `v90a_t` 55120 (p2call_cfg's
+  `k56_off`): no pin (answer_t sets `v90m_mem_size()`).
+- Gough, information only: the client finds the real server's R1 (about
+  700 symbols after its INFO1a) but no Js in 10 s: the capture's signs do
+  not descramble. `-a` gets no further than mu-law here.

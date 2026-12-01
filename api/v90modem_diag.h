@@ -98,7 +98,7 @@ enum {
 #define DG_COUNT_ANS  ANS_ERR_HST_CARRIER
 #define DG_COUNT_ORIG ORIG_ERR_TIMEOUT
 #define DG_COUNT_X2C  X2C_ERR_HANGUP
-#define DG_COUNT_K56C K56C_ERR_TRAIN
+#define DG_COUNT_K56C K56C_ERR_CARRIER
 static inline int dg_count(int fam)
 {
     static const uint8_t n[DG_NFAM] = {

@@ -9,4 +9,31 @@ no_v8bis_server:
 v1_only_server:
   our MS version 1, answerer's default: caller phase 0, V.8bis 2 (version 1), modulation 0; answerer phase 0, k56 1e; 3.47 s
   our MS version 1, answerer version 2 only: caller phase 0, V.8bis 4 (version 0), modulation 0; answerer phase 14, k56 00; 2.19 s
-test_orig_k56: 25 checks, 0 failures
+data_52000:
+  52000: caller phase 10 k56c 2 err 0 ds 5 us 10, 52000 down / 28800 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 585/0 bad, answerer 332/0 bad; pad 0 rbs 00 rate 11; 19.71 s
+    in 3000 ms of data: caller got 549 good / 0 bad, answerer 304 good / 0 bad
+    TRN1C 8448 symbols, Js 4 words, TRN1B 1
+rbs24:
+  robbed bits 0x24: caller phase 10 k56c 2 err 0 ds 5 us 10, 48000 down / 28800 up; answerer 15 k56d 4 err 0 48000/28800; frames caller 495/0 bad, answerer 332/0 bad; pad 0 rbs 09 rate 9; 19.71 s
+    in 3000 ms of data: caller got 465 good / 0 bad, answerer 304 good / 0 bad
+pad6:
+  pad 6 dB: caller phase 10 k56c 2 err 0 ds 5 us 10, 48000 down / 28800 up; answerer 15 k56d 4 err 0 48000/28800; frames caller 540/0 bad, answerer 332/0 bad; pad 2 rbs 00 rate 9; 19.71 s
+    in 3000 ms of data: caller got 507 good / 0 bad, answerer 304 good / 0 bad
+real_profile:
+  the real server's profile: caller phase 10 k56c 2 err 0 ds 5 us 10, 52000 down / 28800 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 585/0 bad, answerer 332/0 bad; pad 0 rbs 00 rate 11; 20.30 s
+    in 3000 ms of data: caller got 549 good / 0 bad, answerer 304 good / 0 bad
+    TRN1C 16416 symbols, Js 90 words
+v1_no_trn1b:
+  version 1, no TRN1B: caller phase 10 k56c 2 err 0 ds 5 us 10, 52000 down / 28800 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 585/0 bad, answerer 332/0 bad; pad 0 rbs 00 rate 11; 18.66 s
+    in 3000 ms of data: caller got 549 good / 0 bad, answerer 304 good / 0 bad
+shift_any:
+  shifts 0..23: 24 of 24 to data, the frames intact
+rt250:
+  250 ms round trip: caller phase 10 k56c 2 err 0 ds 5 us 10, 52000 down / 28800 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 585/0 bad, answerer 346/0 bad; pad 0 rbs 00 rate 11; 22.15 s
+    in 3000 ms of data: caller got 549 good / 0 bad, answerer 304 good / 0 bad
+alaw:
+  A-law: caller phase 10 k56c 2 err 0 ds 5 us 10, 52000 down / 28800 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 585/0 bad, answerer 332/0 bad; pad 0 rbs 00 rate 11; 19.71 s
+    in 3000 ms of data: caller got 549 good / 0 bad, answerer 304 good / 0 bad
+alaw_sign_wrong:
+  A-law, our data sign flipped: caller phase 4 k56c 3 err 6 ds 5 us 0, 0 down / 0 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 0/0 bad, answerer 8/0 bad; pad 0 rbs 00 rate 11; 16.51 s
+test_orig_k56: 95 checks, 0 failures

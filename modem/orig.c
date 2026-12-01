@@ -40,6 +40,8 @@
  * (V.90's): orig_t keeps its size. A client that grows past it is named
  * growth of orig_t (0.8.0 plan, "Memory and ABI") */
 typedef char orig_check_x2c[sizeof(x2c_t) <= sizeof(v90a_t) ? 1 : -1];
+/* ... and so is the K56flex client */
+typedef char orig_check_k56c[sizeof(k56c_t) <= sizeof(v90a_t) ? 1 : -1];
 
 static void fail(orig_t *o, int why) { o->phase = ORIG_FAILED; o->connected = 0; o->end = why; o->t = 0; }
 
@@ -635,7 +637,12 @@ int16_t orig_tick(orig_t *o, int16_t rx)
 
     case ORIG_K56:
         tx = k56c_tick(&o->e.k56, rx);
-        if (o->e.k56.state == K56CL_ENDED) { fail(o, ORIG_END_K56_FAILED); tx = 0; break; }
+        if (o->e.k56.state == K56CL_ENDED) { fail(o, o->connected ? ORIG_END_LOST : ORIG_END_K56_FAILED); tx = 0; break; }
+        if (o->e.k56.state == K56CL_DATA) {
+            /* bitrate: what we send (V.34 upstream), rx_bitrate: the PCM downstream */
+            o->connected = 1; o->modulation = ORIG_MOD_K56;
+            o->bitrate = o->e.k56.up_bps; o->rx_bitrate = o->e.k56.down_bps;
+        } else if (!o->connected && o->t > MS(X2_TOTAL_MS)) fail(o, ORIG_END_K56_FAILED);
         break;
 
     case ORIG_BELL: {
@@ -669,6 +676,7 @@ int orig_moving(const orig_t *o)
     if (o->phase == ORIG_V34) return o->e.v34.state == V34O_DATA;
     if (o->phase == ORIG_V90) return o->e.v90.state == V90A_DATA;
     if (o->phase == ORIG_X2) return x2c_moving(&o->e.x2);
+    if (o->phase == ORIG_K56) return k56c_moving(&o->e.k56);
     return 1;
 }
 

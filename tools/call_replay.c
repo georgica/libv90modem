@@ -100,6 +100,22 @@ static void trace(const orig_t *o, long k)
                        k56c_info1a_k56(o->e.v34.p2.info1a.freq_off), k56c_info1a_alaw(o->e.v34.p2.info1a.freq_off));
         }
     }
+    if (o->k56_ran) {
+        /* the K56flex client: the training's parts as it found them */
+        static int last_ds = -1, last_st = -1, said_mp, said_mpa;
+        const k56c_t *c = &o->e.k56;
+        if (c->ds != last_ds) {
+            last_ds = c->ds;
+            printf("k56 %ld downstream part %d (R1 %ld, TRN1B %s, grid0 %ld, rbs %02x, pad %d, line N %d, rate %d)\n", k,
+                   c->ds, (long)c->r1_at, c->trn1b ? "yes" : "no", (long)c->grid0, c->rbs, c->pad, c->line_n, c->rate);
+        }
+        if ((int)c->state != last_st) { last_st = (int)c->state; printf("k56 %ld state %d error %d\n", k, last_st, c->error); }
+        if (c->got_mp && !said_mp) {
+            said_mp = 1;
+            printf("k56 %ld the server's MP: rate_ca %d rate_ac %d mask %04x\n", k, c->far_mp.max_ca, c->far_mp.max_ac, c->far_mp.rates);
+        }
+        if (c->got_mpa && !said_mpa) { said_mpa = 1; printf("k56 %ld the server's MP'\n", k); }
+    }
     if (o->x2_ran) {
         /* the client's states, and what it found of the server's script */
         static const char *const st[] = { "MARK_WAIT", "MARKER", "P3", "QUIET", "P4", "MP", "START", "DATA", "RENEG",

@@ -1314,6 +1314,44 @@ Our client's choices where the facts give the server's side only. Each is
   selecting version 1 alone got NAK(3) from our default answerer (CL
   `0x43`) and V.34 followed; against `V90M_OPT_K56_V2_ONLY` (CL `0x42`) we
   sent no MS and V.34 followed.
+- **The training, received** `[OURS]`: silence 1, then R1 at the first
+  loud symbol after 32 ms of silence; TRN1A and R at their lengths (the
+  same in every profile); robbed symbols: a 6-cycle place (from TRN1B's
+  first symbol) whose octet had its last bit clear in fewer than 1 in 100
+  of TRN1A's symbols; TRN1B present when its first 48 symbols' levels
+  span more than 1.4:1 (its six levels against TRN1C's one), else TRN1C
+  at once and the grid from it (spec K6); the pad from TRN1C's level (the
+  nearest of 0x4f behind 0, 3 and 6 dB), our measure of the line from its
+  spread (`v34up_rate_n`); Js when the descrambled even signs give
+  `0x89b0`; silence 2 then R2 after 32 ms of silence; TRN2A's end as 16
+  descrambled ones then 16 zeros (MARK); then two scrambled bits a symbol
+  from the nearest of the pad's four TRN2B levels: its MP by frame sync
+  and CRC, its MP', and its E as 24 ones in a row after its MP: the data
+  start, wherever it falls (Review Focus 2).
+- **Our upstream** `[OURS]` where the facts give a range: Phase 3 TRN 4000
+  symbols ("echo delay + 4000 to 6430 T"), the J24 until the server's R2,
+  J', Phase 4 TRN 1280 symbols on 16 points (the scrambler running on),
+  MP until its MP, MP' until its MP', E (20 ones), B1, data at its MP's
+  upstream rate (GPC, 16 states, linear, minimum shaping). Our MP: type 0,
+  our upstream at most the line's N (13 at most), our rate code, every
+  rate up to it, asymmetric.
+- **Data** `[OURS]`: each octet as received taken back to the point sent
+  through a table of what each point arrives as (pad model, robbed last
+  bit), the nearest point otherwise; then k56enc_unframe (line B's); B1's
+  6 frames must descramble to ones (1 bit in 8 wrong at most), else the
+  call ends.
+- `[our run: test_orig_k56, 2026-12-01]` to data against our answerer:
+  52000 / 28800; robbed bits 0x24 (measured as 0x09: the same two places
+  counted from TRN1B's first symbol) at 48000; a 6 dB pad at 48000; the
+  real-server profile (TRN1C 16416, Js 90 words) at 52000; version 1
+  without TRN1B at 52000; our answerer's data start at every shift 0..23,
+  24 of 24; a 250 ms round trip; A-law both ways; A-law with our sign
+  flipped: B1 fails, no data, `V90M_END_K56_FAILED`.
+- `[our run: call-replay, Gough U/ and A/k56flex-48000_L, 2026-12-01]`
+  the training on the real server's channel: R1 found about 700 symbols
+  after its INFO1a (the facts' "about 637 incl. delay"); no Js found in
+  10 s (an analogue capture, not the octets sent: its signs do not
+  descramble), `K56C_ERR_TRAIN`, in both files.
 - `[our run: call-replay, Gough U/ and A/k56flex-48000_L, 2026-12-01]`
   open loop on the real server's channel: its CRe heard at sample 14559,
   its CL decoded (version octet `0x42`), and its ACK(1) (to the real

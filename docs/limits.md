@@ -450,6 +450,32 @@ delivered).
   A to mu to A transcoder simulated through linear leaves the call at
   48000 with no frame lost, as on the answering side (above).
 
+## K56flex (calling)
+
+- **Our own answerer only.** No K56flex server can be called today; the
+  client (`modem/k56c`, 0.8.0) is tested against the library's own
+  answerer in simulation (test_orig_k56) and open loop on one real server
+  recording (Gough's `k56flex-48000`, information only: our V.8bis takes
+  its CRe, CL and ACK(1) and its INFO1a flags K56flex, A-law; our
+  receiver then finds its R1 but not its Js in the analogue capture and
+  ends `K56C_ERR_TRAIN`).
+- **A digital (4-wire) path only**, as x2's client (above): the octets
+  as the codec gives them, no echo canceller, equaliser or timing
+  recovery.
+- **Rates.** Our MP asks the highest rate code under `max_up_bps` whose
+  levels sit 8 sigma of TRN1C's spread apart, and an upstream no faster
+  than that measure of the line; the server's MP settles both.
+- **Not implemented**: our rate renegotiation (the facts' client side:
+  S 128, S-bar 16, TRN, MP until the server's MP) and our retrain (Tone B
+  after silence); a server's renegotiation or retrain is not answered, and
+  a downstream that loses more than 1 frame in 8 over 250 ms ends the
+  call (`V90M_END_LOST`). The plan's `reneg_down` and `client_retrain`
+  are parked with them.
+- **A-law: opt-in (`V90M_OPT_K56_ALAW`), our own answerer only** (D-C1):
+  MICA's data sign (1 negative), as the answering side; a decoder with
+  the sign the other way fails B1 and never reports data
+  (`alaw_sign_wrong`).
+
 ## K56flex (answering)
 
 K56flex (answering, experimental, off by default) connects to Motorola's
@@ -1546,8 +1572,8 @@ The history of these counts:
 - Modem-on-hold, either role. V.92 Quick Connect and its short Phase 2 only
   as the answering digital modem (above, "V.92 Quick Connect"): not QC2a,
   not QC1d, not the calling side.
-- The calling (client) side of K56flex. Its answering (server) side is
-  there since 0.5.0, and x2's client since 0.8.0 (above, "x2 (calling)").
+- The K56flex client's own rate renegotiation and retrain, and its answer
+  to a server's (above, "K56flex (calling)").
 - Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
 - A public call for a rate renegotiation of the calling side's own: the
   analogue V.90 / V.92 modem does one by itself when its receiver needs it.

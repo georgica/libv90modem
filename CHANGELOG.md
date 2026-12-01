@@ -82,6 +82,20 @@ Calling with `V90M_MOD_K56 | V90M_MOD_V34` is no longer `V90M_ENOTSUP`:
   tone, or an INFO1a without the flag: V.34 (or V.90) as before. With x2
   offered too, K56flex by V.8bis first, then x2.
 - Diag: the family `K56C_ERR_*` (code 1900 and up).
+- Then the client to data mode (C6; `modem/k56c`, `modem/k56dec`): the
+  server's training received (R1, TRN1A with our robbed-bit measure,
+  TRN1B or none, TRN1C with our pad and line measure, Js, silence 2, R2,
+  TRN2A and MARK, TRN2B, its MP, MP' and E), every segment end taken from
+  the signal; our upstream (S, S-bar, PP, TRN, J24 with the robbed
+  symbols and pad until its R2, J', TRN, MP, MP', E, B1, data, GPC); the
+  data start found from its E, at any shift; the data through an inverse
+  of k56enc for the octets as they arrive (pad, robbed bits; A-law with
+  MICA's sign). Both of our server's profiles, and a training without
+  TRN1B. `V90M_CONN_K56FLEX` as a caller; `v90m_get_k56` filled from our
+  side. A server's B1 that does not decode ends the call
+  (`V90M_END_K56_FAILED`). Not here: our rate renegotiation and our
+  retrain (docs/limits.md "K56flex (calling)"). Simulation against our
+  own answerer only.
 - Diag: the family `X2C_ERR_*` (code 1800 and up, after the families of
   0.7). Simulation against our own answerer only.
 

@@ -746,8 +746,11 @@ const char *v90m_cause_name(v90m_cause c);
 /* K56flex's V.8bis exchange (added in 0.7.2): what our CL offered and what
  * the client's MS chose, answering with V90M_MOD_K56; settled when V.8bis
  * ends (some 2 to 4 s into the call), kept after the end until v90m_reset.
- * All 0 when calling, without V90M_MOD_K56, on an A-law line (no V.8bis)
- * and before V.8bis ended. A struct and a function of their own, as
+ * All 0 without V90M_MOD_K56, on an A-law line without V90M_OPT_K56_ALAW
+ * (no V.8bis) and before V.8bis ended. Calling (0.8.0): the same fields
+ * from our side: offered our versions, chosen the version our MS
+ * selected, declined a NAK to it, agreed its ACK(1); profile, law, trn1b
+ * and js_words the training as we received it (docs/api.md). A struct and a function of their own, as
  * v90m_restarts: v90m_stats keeps its size within 0.7, and so does
  * v90m_k56 from 0.7.2 on. Cheap; fine to read after every sample. For the
  * host's log: a client declined is one that would have run K56flex

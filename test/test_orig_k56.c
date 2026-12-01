@@ -105,11 +105,143 @@ static void v1_only_server(void)
     CHECK(!ANS_K56_AGREED_OF(&A));
 }
 
+
+/* ---- C6: to data ---- */
+
+static void report(const char *what)
+{
+    printf("  %s: caller phase %d k56c %d err %d ds %d us %d, %d down / %d up; answerer %d k56d %d err %d %d/%d; "
+           "frames caller %ld/%ld bad, answerer %ld/%ld bad; pad %d rbs %02x rate %d; %.2f s\n", what, (int)O.phase,
+           O.k56_ran ? (int)O.e.k56.state : -1, O.k56_ran ? O.e.k56.error : 0, O.k56_ran ? O.e.k56.ds : -1,
+           O.k56_ran ? O.e.k56.us : -1, O.rx_bitrate, O.bitrate, (int)A.phase, A.phase == ANS_K56 ? (int)A.u.k56.state : -1,
+           A.phase == ANS_K56 ? A.u.k56.error : 0, A.bitrate, A.rx_bitrate, HO.good, HO.bad, HA.good, HA.bad,
+           O.k56_ran ? O.e.k56.pad : -1, O.k56_ran ? O.e.k56.rbs : -1, O.k56_ran ? O.e.k56.rate : -1, L.n / 8000.0);
+}
+
+static int call_ok(const char *what, long ms_data, int want_down)
+{
+    long go, ga, bo, ba;
+    int ok = to_data(60000);
+    CHECK(ok);
+    if (!ok) { report(what); return 0; }
+    run(200);
+    go = HO.good; ga = HA.good; bo = HO.bad; ba = HA.bad;
+    run(ms_data);
+    go = HO.good - go; ga = HA.good - ga; bo = HO.bad - bo; ba = HA.bad - ba;
+    report(what);
+    printf("    in %ld ms of data: caller got %ld good / %ld bad, answerer %ld good / %ld bad\n", ms_data, go, bo, ga, ba);
+    CHECK_EQ_I(O.modulation, ORIG_MOD_K56);
+    CHECK(orig_moving(&O) && answer_moving(&A));
+    CHECK(go >= 100 && ga >= 50);
+    CHECK(bo == 0 && ba == 0);
+    if (want_down) CHECK_EQ_I(O.rx_bitrate, want_down);
+    CHECK_EQ_I(A.bitrate, O.rx_bitrate);
+    CHECK_EQ_I(A.rx_bitrate, O.bitrate);
+    return 1;
+}
+
+static void data_52000(void)
+{
+    lc_reset(); LC.max_rx = 52000;
+    start(K56A, K56O, 0, 0);
+    call_ok("52000", 3000, 52000);
+    printf("    TRN1C %d symbols, Js %d words, TRN1B %d\n", (int)O.e.k56.trn1c_n, O.e.k56.js_words, O.e.k56.trn1b);
+    CHECK(O.e.k56.trn1b);
+    CHECK_EQ_I(O.e.k56.trn1c_n, 8448);
+    CHECK_EQ_I(O.e.k56.js_words, 4);
+}
+
+
+static void rbs24(void)
+{
+    lc_reset(); LC.max_rx = 48000; LC.rbs = 0x24;
+    start(K56A, K56O, 0, 0);
+    call_ok("robbed bits 0x24", 3000, 0);
+    CHECK_EQ_I(O.e.k56.rbs == 0x24 || O.e.k56.rbs == 0x12 || O.e.k56.rbs == 0x09, 1);   /* two places, 3 apart */
+}
+
+static void pad6(void)
+{
+    lc_reset(); LC.max_rx = 48000; LC.pad = 2;
+    start(K56A, K56O, 0, 0);
+    call_ok("pad 6 dB", 3000, 0);
+    CHECK_EQ_I(O.e.k56.pad, 2);
+}
+
+static void real_profile(void)
+{
+    lc_reset(); LC.max_rx = 52000; LC.k56_opts = ANS_K56_OPT_REAL;
+    start(K56A, K56O, 0, 0);
+    call_ok("the real server's profile", 3000, 52000);
+    printf("    TRN1C %d symbols, Js %d words\n", (int)O.e.k56.trn1c_n, O.e.k56.js_words);
+    CHECK_EQ_I(O.e.k56.trn1c_n, 16416);
+    CHECK(O.e.k56.js_words > 4);
+}
+
+static void v1_no_trn1b(void)
+{
+    lc_reset(); LC.max_rx = 52000; LC.k56_opts = ANS_K56_OPT_V1_NO_TRN1B;
+    start(K56A | ANS_MODE_K56_V1, K56O, K56C_OPT_V1_ONLY, 0);
+    call_ok("version 1, no TRN1B", 3000, 52000);
+    CHECK_EQ_I(O.k56_ver, 1);
+    CHECK_EQ_I(O.e.k56.trn1b, 0);
+}
+
+/* Review Focus 2: our answerer's data start at every shift mod 24 */
+static void shift_any(void)
+{
+    int sh, ok = 0;
+    for (sh = 0; sh < 24; sh++) {
+        long go, bo;
+        lc_reset(); LC.max_rx = 52000; LC.k56_shift = sh;
+        start(K56A, K56O, 0, 0);
+        if (!to_data(60000)) { printf("  shift %d: no data\n", sh); report("shift"); continue; }
+        run(200); go = HO.good; bo = HO.bad; run(1000);
+        if (HO.good - go >= 50 && HO.bad == bo && HA.bad == 0) ok++;
+        else { printf("  shift %d: %ld good / %ld bad\n", sh, HO.good - go, HO.bad - bo); report("shift"); }
+    }
+    printf("  shifts 0..23: %d of 24 to data, the frames intact\n", ok);
+    CHECK_EQ_I(ok, 24);
+}
+
+/* K1 seen from the client: 125 ms each way, the server's B1 after our E */
+static void rt250(void)
+{
+    lc_reset(); LC.max_rx = 52000; LC.d_ac = 1000; LC.d_ca = 1000;
+    start(K56A, K56O, 0, 0);
+    call_ok("250 ms round trip", 3000, 52000);
+}
+
+/* D-C1, Review Focus 4: A-law at both ends, MICA's data sign */
+static void alaw(void)
+{
+    lc_reset(); LC.max_rx = 52000; LC.k56_opts = ANS_K56_OPT_ALAW;
+    start(K56A, K56O, K56C_OPT_ALAW, 1);
+    call_ok("A-law", 3000, 52000);
+    CHECK_EQ_I(O.e.k56.cfg.alaw, 1);
+    CHECK_EQ_I(O.e.k56.b1_bad, 0);
+}
+
+static void alaw_sign_wrong(void)
+{
+    lc_reset(); LC.max_rx = 52000; LC.k56_opts = ANS_K56_OPT_ALAW;
+    start(K56A, K56O, K56C_OPT_ALAW | K56C_OPT_SIGN_FLIP, 1);
+    run(40000);
+    report("A-law, our data sign flipped");
+    CHECK(!O.connected);
+    CHECK_EQ_I(O.phase, ORIG_FAILED);
+    CHECK_EQ_I(O.end, ORIG_END_K56_FAILED);
+    CHECK_EQ_I(O.e.k56.error, K56C_ERR_B1);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(void); } cases[] = {
         { "v8bis", v8bis }, { "crd_clipped", crd_clipped }, { "info1c", info1c },
         { "no_v8bis_server", no_v8bis_server }, { "v1_only_server", v1_only_server },
+        { "data_52000", data_52000 }, { "rbs24", rbs24 }, { "pad6", pad6 }, { "real_profile", real_profile },
+        { "v1_no_trn1b", v1_no_trn1b }, { "shift_any", shift_any }, { "rt250", rt250 }, { "alaw", alaw },
+        { "alaw_sign_wrong", alaw_sign_wrong },
     };
     int ncases = (int)(sizeof cases / sizeof cases[0]), only = t_case_arg(argc, argv, ncases), i;
     for (i = 0; i < ncases; i++) {

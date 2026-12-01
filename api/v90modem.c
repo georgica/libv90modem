@@ -668,7 +668,28 @@ void v90m_get_k56(const v90m_t *m, v90m_k56 *k)
     if (!m || !k) return;
     k->offered = k->exchanged = k->chosen = k->declined = k->agreed = 0;
     k->profile = k->law = k->trn1b = k->js_words = 0;
-    if (ORIGINATING(m)) return;
+    if (ORIGINATING(m)) {
+        /* calling (0.8.0): the same fields from our side (docs/api.md):
+         * offered our MS's versions, exchanged / chosen the server's CL and
+         * our choice, declined its NAK, agreed its ACK(1); the training's
+         * fields as we saw it */
+        const orig_t *o = &m->u.o;
+        if (!o->k56_on || !o->k56_res) return;
+        k->offered = o->e.k56r.vers;
+        if (o->k56_ran) {
+            const k56c_t *c = &o->e.k56;
+            k->offered = (o->cfg.opts & K56C_OPT_V1_ONLY) ? 1 : (o->cfg.opts & K56C_OPT_V1) ? 3 : 2;
+            k->profile = c->trn1c_n > 12000;
+            k->trn1b = c->trn1b;
+            k->js_words = c->js_words;
+            k->law = c->cfg.alaw != 0;
+        }
+        k->exchanged = o->k56_ver > 0;
+        k->chosen = o->k56_ver;
+        k->declined = o->k56_res == V8R_RES_NAK;
+        k->agreed = o->k56_res == V8R_RES_AGREED;
+        return;
+    }
     if (m->k56_ran) {
         /* (u.k56 holds the last K56flex start-up's engine: nothing else
          * uses the union after it in a call) */

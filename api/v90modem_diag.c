@@ -68,7 +68,10 @@ static const char *const x2c_names[] = {
     N(X2C_ERR_NO_SCRIPT), N(X2C_ERR_PAD), N(X2C_ERR_NO_RECORD), N(X2C_ERR_RATE), N(X2C_ERR_NO_START),
     N(X2C_ERR_RENEG), N(X2C_ERR_RETRAIN), N(X2C_ERR_RETRAINS), N(X2C_ERR_HANGUP)
 };
-static const char *const k56c_names[] = { N(K56C_ERR_TRAIN) };
+static const char *const k56c_names[] = {
+    N(K56C_ERR_TRAIN), N(K56C_ERR_R2), N(K56C_ERR_MARK), N(K56C_ERR_MP), N(K56C_ERR_E), N(K56C_ERR_B1),
+    N(K56C_ERR_CARRIER)
+};
 #undef N
 
 #define FAM(t) { t, sizeof t / sizeof t[0] }
@@ -378,7 +381,8 @@ void diag_track_orig(diag_track_t *t, const orig_t *o)
         sel = V90M_CONN_X2;
         break;
     case ORIG_K56:
-        ph = V90M_PHASE_PHASE3;         /* the server's training (modem/k56c.h) */
+        /* the server's training to our MP, then Phase 4 (modem/k56c.h) */
+        ph = o->e.k56.state == K56CL_DATA ? V90M_PHASE_DATA : o->e.k56.us >= 7 ? V90M_PHASE_PHASE4 : V90M_PHASE_PHASE3;
         sel = V90M_CONN_K56FLEX;
         break;
     default:
