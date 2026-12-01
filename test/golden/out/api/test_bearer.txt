@@ -1,0 +1,73 @@
+bearer: a packet bearer's faults through 60 s of data mode, both directions
+  V.32bis clean        up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1727269 bits checked, 0 wrong, 731 unchecked, 0 lock losses; 99.9 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.32bis loss         up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1723468 bits checked, 0 wrong, 4532 unchecked, 8 lock losses; 99.7 % delivered right
+      faults A->B: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.32bis late         up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1717360 bits checked, 0 wrong, 10652 unchecked, 13 lock losses; 99.3 % delivered right
+      faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
+  V.32bis dup          up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1725611 bits checked, 0 wrong, 2389 unchecked, 8 lock losses; 99.8 % delivered right
+      faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.32bis drift+100    LOST after 31 s of data; rates 14400/14400; data stopped 7x, retrains 3, renegotiations 0; 123283 bits checked, 40 wrong, 190499 unchecked, 31 lock losses; 13.7 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 31/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 31/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+      (lost, as expected today)
+  V.32bis drift-100    up after 60 s of data; rates 14400/14400; data stopped 2x, retrains 2, renegotiations 0; 1115610 bits checked, 442 wrong, 437442 unchecked, 193 lock losses; 64.5 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/55, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/55, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.32bis ht802v2      up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1726173 bits checked, 0 wrong, 1827 unchecked, 4 lock losses; 99.8 % delivered right
+      faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0
+  V.32bis audiocodes   up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1725478 bits checked, 0 wrong, 2522 unchecked, 2 lock losses; 99.8 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3, underruns 0, re-centres 0
+  V.22bis clean        up after 60 s of data; rates 2400/2400; data stopped 0x, retrains 0, renegotiations 0; 287806 bits checked, 0 wrong, 194 unchecked, 0 lock losses; 99.9 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.22bis loss         up after 60 s of data; rates 2400/2400; data stopped 0x, retrains 0, renegotiations 0; 286080 bits checked, 0 wrong, 1920 unchecked, 8 lock losses; 99.3 % delivered right
+      faults A->B: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.22bis late         up after 60 s of data; rates 2400/2400; data stopped 1x, retrains 1, renegotiations 0; 275875 bits checked, 10 wrong, 12013 unchecked, 10 lock losses; 95.7 % delivered right
+      faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
+  V.22bis dup          up after 60 s of data; rates 2400/2400; data stopped 0x, retrains 0, renegotiations 0; 286150 bits checked, 0 wrong, 1850 unchecked, 8 lock losses; 99.3 % delivered right
+      faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.22bis drift+100    up after 60 s of data; rates 2400/2400; data stopped 13x, retrains 12, renegotiations 0; 117121 bits checked, 477 wrong, 169523 unchecked, 73 lock losses; 40.5 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 51/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 51/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.22bis drift-100    up after 60 s of data; rates 2400/2400; data stopped 15x, retrains 14, renegotiations 0; 87600 bits checked, 385 wrong, 198696 unchecked, 62 lock losses; 30.2 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/51, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/51, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.22bis ht802v2      up after 60 s of data; rates 2400/2400; data stopped 0x, retrains 0, renegotiations 0; 287392 bits checked, 45 wrong, 608 unchecked, 2 lock losses; 99.7 % delivered right
+      faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0
+  V.22bis audiocodes   up after 60 s of data; rates 2400/2400; data stopped 0x, retrains 0, renegotiations 0; 287204 bits checked, 0 wrong, 796 unchecked, 2 lock losses; 99.7 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3, underruns 0, re-centres 0
+  V.34    clean        up after 60 s of data; rates 28800/28800; data stopped 0x, retrains 0, renegotiations 0; 3455921 bits checked, 0 wrong, 79 unchecked, 0 lock losses; 99.9 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.34    loss         up after 60 s of data; rates 28800/28800; data stopped 0x, retrains 0, renegotiations 0; 3449235 bits checked, 0 wrong, 6765 unchecked, 8 lock losses; 99.8 % delivered right
+      faults A->B: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.34    late         up after 60 s of data; rates 16800/14400; data stopped 14x, retrains 4, renegotiations 10; 1811354 bits checked, 1468 wrong, 202936 unchecked, 92 lock losses; 96.6 % delivered right
+      faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
+  V.34    dup          up after 60 s of data; rates 28800/28800; data stopped 10x, retrains 6, renegotiations 4; 1729832 bits checked, 4690 wrong, 163912 unchecked, 271 lock losses; 49.9 % delivered right
+      faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.34    drift+100    no data mode
+      faults A->B: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+      (lost, as expected today)
+  V.34    drift-100    up after 60 s of data; rates 28800/12000; data stopped 16x, retrains 14, renegotiations 11; 268701 bits checked, 6 wrong, 382839 unchecked, 34 lock losses; 10.9 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/61, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/61, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.34    ht802v2      up after 60 s of data; rates 28800/28800; data stopped 4x, retrains 2, renegotiations 2; 2992211 bits checked, 683 wrong, 55267 unchecked, 75 lock losses; 86.5 % delivered right
+      faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0
+  V.34    audiocodes   up after 60 s of data; rates 28800/28800; data stopped 4x, retrains 2, renegotiations 2; 2898410 bits checked, 233 wrong, 61978 unchecked, 34 lock losses; 83.8 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3, underruns 0, re-centres 0
+  V.90    clean        up after 60 s of data; rates 28800/46666; data stopped 0x, retrains 0, renegotiations 0; 4527853 bits checked, 0 wrong, 77 unchecked, 0 lock losses; 99.9 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+  V.90    loss         LOST after 50 s of data; rates 28800/46666; data stopped 8x, retrains 6, renegotiations 0; 2081920 bits checked, 0 wrong, 72613 unchecked, 7 lock losses; 54.9 % delivered right
+      faults A->B: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 6, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+      (lost, as expected today)
+  V.90    late         LOST after 50 s of data; rates 28800/56000; data stopped 10x, retrains 6, renegotiations 2; 2007452 bits checked, 0 wrong, 82331 unchecked, 8 lock losses; 47.1 % delivered right
+      faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 3, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
+      (lost, as expected today)
+  V.90    dup          LOST after 50 s of data; rates 28800/56000; data stopped 12x, retrains 6, renegotiations 4; 1945963 bits checked, 0 wrong, 80577 unchecked, 9 lock losses; 45.6 % delivered right
+      faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 3, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+      (lost, as expected today)
+  V.90    drift+100    no data mode
+      faults A->B: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
+      (lost, as expected today)
+  V.90    drift-100    no data mode
+      faults A->B: lost 0, late 0, dup 0, slips 0/7, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/7, jerks 0, spikes 0/0, underruns 0, re-centres 0
+      (lost, as expected today)
+  V.90    ht802v2      up after 60 s of data; rates 28800/52000; data stopped 2x, retrains 2, renegotiations 0; 4226312 bits checked, 0 wrong, 16773 unchecked, 4 lock losses; 87.1 % delivered right
+      faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0
+  V.90    audiocodes   up after 60 s of data; rates 28800/56000; data stopped 4x, retrains 2, renegotiations 2; 3836137 bits checked, 0 wrong, 18105 unchecked, 3 lock losses; 75.3 % delivered right
+      faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 1/3, underruns 0, re-centres 0
+bearer: 57 checks, 0 failures

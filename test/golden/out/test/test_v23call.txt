@@ -2,10 +2,10 @@ V.8 then V.23, the library's caller and answerer
   videotex way: data at 3.54 s, caller 75/1200 bit/s, answerer 1200/75, modulation 13
     1200 down, 75 up: caller got 48 of 48 octets, answerer got 9 of 9
     the caller silent: answerer phase 3, end 2
-  the calling end sends forward (ORIG_MODE_V23_REV / ANS_MODE_V23_REV)
+  the calling end sends forward (ORIG_V23_OPT_REV / ANS_V23_OPT_REV)
     data at 3.55 s, caller 1200/75 bit/s, answerer 75/1200
     1200 up, 75 down: caller got 48 of 48 octets, answerer got 9 of 9
-  mode 1 (ANS_MODE_V23_600 at both ends)
+  mode 1 (ANS_V23_OPT_600 at both ends)
     data at 3.55 s, caller 75/600 bit/s
     600 down, 75 up: caller got 48 of 48 octets, answerer got 9 of 9
   V.23 not offered by the answerer: V.21

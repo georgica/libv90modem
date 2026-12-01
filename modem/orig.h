@@ -60,9 +60,9 @@
  * no 2400 bit/s, no retrain. Bell 103: 300 bit/s FSK, mark 1270 / space 1070
  * Hz out, 2225 / 2025 Hz in, start-stop as V.21.
  *
- * V.23 (V8_MOD_V23, or V8_MOD_V23HD with ORIG_MODE_V23_HALF): after V.8's
+ * V.23 (V8_MOD_V23, or V8_MOD_V23HD with ORIG_V23_OPT_HALF): after V.8's
  * V.23 (duplex or half duplex), or after ANS when V.23 is on offer: the
- * answerer's mark held 300 ms (1300 Hz; 390 Hz with ORIG_MODE_V23_REV,
+ * answerer's mark held 300 ms (1300 Hz; 390 Hz with ORIG_V23_OPT_REV,
  * where we send forward), or, half duplex, ANS gone 100 ms with nothing
  * else on offer (else at LEGACY_MS, which would otherwise end the call).
  * ORIG_V23 runs modem/v23 in e.v23: silent until the answerer's carrier
@@ -125,11 +125,13 @@ typedef enum {
  * ANS_MODE_BELL103 and ANS_MODE_BELL212A): see the header */
 #define ORIG_MODE_BELL103  0x40000u
 #define ORIG_MODE_BELL212A 0x80000u
-/* ... and V.23's ways (the numbers of ANS_MODE_V23_HALF, _REV and _600):
+/* orig_cfg.v23_opts (a field of its own: the high bits of modes are
+ * other options), the numbers of ANS_V23_OPT_*, with V8_MOD_V23 or
+ * V8_MOD_V23HD:
  * half duplex; the calling end sends the forward channel; mode 1 */
-#define ORIG_MODE_V23_HALF 0x10000000u
-#define ORIG_MODE_V23_REV  0x20000000u
-#define ORIG_MODE_V23_600  0x40000000u
+#define ORIG_V23_OPT_HALF 0x01u
+#define ORIG_V23_OPT_REV  0x02u
+#define ORIG_V23_OPT_600  0x04u
 #define ORIG_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
 
 /* why a call ended (orig_t.end) */
@@ -159,6 +161,8 @@ typedef struct {
     int           law;       /* V.34 and V.90's upstream: 1 mu-law, 2 A-law when what we send
                                 passes a G.711 codec (only codec values are sent), 0 linear */
     int           v90_table1; /* tests only: V.90 ignores what its DIL measured (Table 1 levels) */
+    uint8_t       v23_opts;  /* ORIG_V23_OPT_*: V.23's way (in the padding before getbit on
+                                64-bit hosts) */
     v22_getbit_fn getbit;
     v22_putbit_fn putbit;
     void         *user;
@@ -196,7 +200,7 @@ typedef struct {
     belltone_t btone;        /* the Bell answer tone, 2225 Hz */
     tonedet_t  t2100;        /* ORIG_BELL: 2100 Hz (ANSam, ANS), which is no Bell 103 carrier;
                                 ORIG_LEGACY with V.23 on offer: the V.23 answerer's mark (1300 Hz,
-                                or 390 Hz with ORIG_MODE_V23_REV), or (half duplex) ANS, 2100 Hz */
+                                or 390 Hz with ORIG_V23_OPT_REV), or (half duplex) ANS, 2100 Hz */
     int32_t    bell_run;     /* ORIG_BELL: samples of a carrier in the Bell 103 answer channel that
                                 is not 2100 Hz; ORIG_LEGACY, V.23 half duplex: samples since ANS */
     int        fsk_mod;      /* ORIG_V21: ORIG_MOD_V21 or ORIG_MOD_BELL103 */

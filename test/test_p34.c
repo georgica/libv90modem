@@ -230,6 +230,32 @@ static void check_good(const scen_t *s, const out_t *o)
  * is set up as the whole program sets it up, whichever case runs */
 #define NCASES 42
 
+/* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
+ * caller's Ja at our port) mod 48, against what the test knows: the
+ * simulated caller's first Ja symbol is centred qammod_delay + ja_sym
+ * symbol periods after its first sample, d_up samples before our port;
+ * our first Sd octet left at the tick whose now is sd_at (now counts from
+ * 1). Our receiver times the first Ja frame it decodes, which on these
+ * lines is the second (the first decodes wrong, as it always has): that
+ * frame's start, a whole descriptor (ja_bits, 2 a symbol) after Ja's,
+ * is what the figure is checked against (within 2 samples: it comes from
+ * the receiver's timing) and printed beside it */
+static void sd_phase_check(const scen_t *s, const out_t *o)
+{
+    const p34a_t *a = o->a; const p34d_t *d = o->d;
+    double ja = qammod_delay(&a->mod) + (double)a->ja_sym * a->mod.sps + s->d_up;
+    double frame = (double)a->ja_bits / 2 * a->mod.sps, at;
+    double sd = (double)d->sd_at - 1;
+    int k = (int)floor((d->ja_at - ja) / frame + 0.5), want, got = d->sd_ph1 - 1, diff;
+    at = ja + k * frame;
+    want = ((int)floor(sd - at + 0.5) % 48 + 48) % 48;
+    diff = ((got - want) % 48 + 48 + 24) % 48 - 24;
+    printf("  sd_phase48: %d (the simulated caller's Ja frame %d of its Ja: %d; from Ja's onset itself %d)\n",
+           got, k, want, ((int)floor(sd - ja + 0.5) % 48 + 48) % 48);
+    CHECK(d->sd_ph1 > 0); CHECK(a->ja_sym > 0); CHECK(k >= 0 && k <= 2);
+    CHECK(diff >= -2 && diff <= 2);
+}
+
 int main(int argc, char **argv)
 {
     out_t o;
@@ -241,6 +267,7 @@ int main(int argc, char **argv)
     s.rate = 3200; s.cn = 3; s.cd = 5; s.gain = 2000; s.d_down = 20; s.d_up = 24; s.seconds = 8;
     if (T_CASE(only, 1)) {
         run(&s, &o); report("no DIL, clean", &s, &o); check_good(&s, &o);
+        sd_phase_check(&s, &o);
     }
 
     /* 2. DIL, echo of our own signal, noise, clock offset, carrier phase jump */
@@ -255,6 +282,7 @@ int main(int argc, char **argv)
     s.ppm = -60; s.rot = -1.1;
     if (T_CASE(only, 3)) {
         run(&s, &o); report("3000, SCR, shaping, A-law", &s, &o); check_good(&s, &o);
+        sd_phase_check(&s, &o);
     }
 
     /* 4. a poor line: the upstream rate must come down, without errors */

@@ -57,6 +57,13 @@ void ans_start_k56(answer_t *a)
     c.echo_delay = a->echo_delay;
     c.hi_carrier = a->v34.p2.info1a.hi_carrier;
     c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
+    c.shift = a->cfg.k56_shift;
+    c.alaw = a->p2cfg.alaw;
+    c.md_ms = a->v34.p2.md_len * 35;
+    c.real = (a->cfg.k56_opts & ANS_K56_OPT_REAL) != 0;
+    /* spec K6: no TRN1B when the MS selected version 1, with both options */
+    c.no_trn1b = (a->cfg.modes & ANS_MODE_K56_V1) && (a->cfg.k56_opts & ANS_K56_OPT_V1_NO_TRN1B)
+                 && ((a->k56 & ANS_K56_VER_MASK) >> ANS_K56_VER_SHIFT) == 1;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     ans_enter(a, ANS_K56); a->t = 0; a->pcm = 0xff;
     if (a->v34.p2.sym_rate != 3200 || k56d_init(&a->u.k56, &c) != 0) ans_fail(a, ANS_END_K56_FAILED);
@@ -67,7 +74,7 @@ static int16_t tick_k56(answer_t *a, int16_t rx)
     k56d_t *d = &a->u.k56;
     int16_t tx;
     a->pcm = k56d_tick(d, rx);
-    tx = (int16_t)v90_octet_linear(0, a->pcm);
+    tx = (int16_t)v90_octet_linear(a->p2cfg.alaw, a->pcm);
     if (d->state == K56D_ENDED) {
         /* past the point of no return (k56 design, decision 7): a
          * start-up or a renegotiation that did not reach data mode is
@@ -131,7 +138,7 @@ static int16_t tick_k56rt(answer_t *a, int16_t rx)
             c.io_delay = a->v34.cfg.io_delay > 0 ? a->v34.cfg.io_delay : 0;
             c.sr_mask = a->v34.cfg.sr_mask;
             c.max_rate = a->v34.cfg.max_rx_rate;
-            c.k56 = 1;
+            c.k56 = a->p2cfg.alaw ? 2 : 1;          /* 2: A-law (spec K7) */
             p2ans_init_retrain(&a->v34.p2, &c, &a->v34.info0c);
         }
         return 0;

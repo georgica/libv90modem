@@ -76,6 +76,15 @@ typedef struct {
     uint8_t  data[V42_MAX_N401];
 } v42lapm_slot_t;
 
+/* The USR "HST" set of an XID's user data subfield (V.42 12.2.1.3, Table
+ * 11c: a manufacturer-ID set, PI 0xFF with PV "HST"; the HST-XID spec):
+ * have, the set was there; c0, PI 0xC0 with PL 2 was in it (flags: bit 0
+ * HST, bit 3 the back channel at 300; rates: bit n is 2400n bit/s); f1, PI
+ * 0xF1's first octet, -1 absent (its meaning unknown) */
+typedef struct { int have, c0; uint8_t flags, rates; int f1; } v42lapm_hst_t;
+/* rate code 4 (9600, the opening rate): must be in the agreed mask */
+#define V42LAPM_HST_OPEN 0x10u
+
 typedef struct {
     v42lapm_cfg_t cfg;
     int originator;
@@ -113,6 +122,14 @@ typedef struct {
     int ua_f, dm_f, brkack_f;
     uint8_t xid_resp[64]; int xid_resp_len;
     int xid_seen;            /* answerer: an XID command was answered */
+    /* answerer, the USR HST set (v42lapm_hst_allow): ours may go in the
+     * response to an XID command taken in IDLE. hst_ours.have 0: we sent
+     * none; hst_sent: v42lapm_tx_frame has handed out a response carrying
+     * ours; hst_dm: then a DM response came in IDLE; hst_sabme: then a
+     * SABME (the caller stays in LAPM) */
+    uint8_t hst_allow, hst_offer_rates;
+    v42lapm_hst_t hst_theirs, hst_ours;
+    int hst_sent, hst_dm, hst_sabme;
 
     /* received information awaiting the user (one I frame) */
     uint8_t hold[V42_MAX_N401];
@@ -173,6 +190,15 @@ int  v42lapm_send_break(v42lapm_t *l, int opt, int len10ms);
 int  v42lapm_get_break(v42lapm_t *l, int *opt, int *len10ms);
 
 void v42lapm_tick(v42lapm_t *l, unsigned ms);
+
+/* Answerer: our USR HST set may answer the caller's (the HST-XID spec,
+ * decisions 1 to 4), with the rates offer_rates & 0x7C; 0 never (as after
+ * v42lapm_init). Ours goes when theirs has 0xC0 with flags bit 0 and the
+ * rates in common hold V42LAPM_HST_OPEN: flags theirs & 0x0F, rates the
+ * common ones, 0xF1 theirs (left out when they sent none); and then the
+ * response has no compression set (V.42 bis or V.44), whatever was
+ * offered: none is agreed. Otherwise the response is the one without. */
+void v42lapm_hst_allow(v42lapm_t *l, uint8_t offer_rates);
 /* The line carries data again after a pause of the modem's own (retrain,
  * rate renegotiation): with frames unacknowledged or a recovery under way,
  * the checkpoint of 8.4.8 is sent now instead of when T401 next runs out. */

@@ -318,6 +318,67 @@ static void test_m16(void)
     }
 }
 
+/* A-law K56flex's data (spec K7; docs/history/k56-facts.md "A-law",
+ * from the A-law tables' facts: MICA firmware data by owner ruling,
+ * validated on Gough Lui's A-law call). The same magnitude indices as
+ * the mu-law tables read as A-law codes: at 48000 / 0 dB the 40 values the
+ * facts list. The data sign bit's sense: MICA's (1 negative), set by
+ * k56enc_set_line; ours (SM56's, 1 positive) without it. Shaping signs
+ * against a running sum of A-law values. Frame and unframe agree at every
+ * rate and pad with either sense. */
+static void test_alaw(void)
+{
+    static const int v48[17] = { 136, 328, 456, 592, 720, 848, 976, 1120, 1248, 1376, 1504, 1632, 1760, 1888,
+                                 2016, 2240, 2368 };
+    const uint8_t *bios = k56_bios(9, 0);
+    int n = k56_rates[8].M[0] << (k56_rates[8].u - 1), i, r, pad, bad = 0, all = 0, sbad = 0, shaped = 0, neg1 = 0;
+    for (i = 0; i < 17; i++)
+        bad += (int)v90_octet_linear(1, (uint8_t)((0x80 | bios[i]) ^ 0x55)) != v48[i];
+    bad += (int)v90_octet_linear(1, (uint8_t)((0x80 | bios[n - 1]) ^ 0x55)) != 6528;
+    printf("  A-law 48000 / 0 dB: %d points, %d values off the facts' list\n", n, bad);
+    CHECK_EQ_I(n, 40); CHECK_EQ_I(bad, 0);
+    bad = 0;
+    for (r = 1; r <= 13; r++)
+        for (pad = 0; pad < 3; pad++) {
+            int sneg;
+            for (sneg = 0; sneg < 2; sneg++) {
+                k56enc_t e, d;
+                uint8_t bits[64], back[64], out[K56ENC_N];
+                int64_t sum = 0;
+                long sym = 0;
+                int ok = 1, f, per = k56_rates[r - 1].r;
+                k56enc_init(&e, r, pad, 0); k56enc_set_line(&e, 1, sneg);
+                k56enc_init(&d, r, pad, 0); k56enc_set_line(&d, 1, sneg);
+                for (f = 0; f < 200 && ok; f++) {
+                    int k = k56enc_bits(&e), pos = 0;
+                    for (i = 0; i < k; i++) bits[i] = (uint8_t)rbit();
+                    k56enc_frame(&e, bits, out);
+                    if (k56enc_unframe(&d, out, back) != k || memcmp(bits, back, (size_t)k) != 0) ok = 0;
+                    pos = e.K;      /* (no robbed bits: K' = K) */
+                    for (i = 0; i < K56ENC_N; i++, sym++) {
+                        int positive = ((out[i] ^ 0x55) & 0x80) != 0;
+                        if (sym % per == per - 1) {
+                            shaped++;
+                            if (positive != (sum <= 0)) sbad++;
+                        } else {
+                            /* the data sign bit: MICA's 1 negative, ours 1 positive */
+                            if (sneg && bits[pos] && positive) neg1++;
+                            if (!sneg && bits[pos] && !positive) neg1++;
+                            pos++;
+                        }
+                        pos += e.q;
+                        sum += v90_octet_linear(1, out[i]);
+                    }
+                }
+                all++;
+                if (!ok) bad++;
+            }
+        }
+    printf("  A-law frame / unframe: %d of %d rate x pad x sense; shaping %d symbols, %d against the A-law sum;"
+           " %d data signs off their sense\n", all - bad, all, shaped, sbad, neg1);
+    CHECK_EQ_I(bad, 0); CHECK(shaped > 0); CHECK_EQ_I(sbad, 0); CHECK_EQ_I(neg1, 0);
+}
+
 int main(void)
 {
     test_sizes();
@@ -326,5 +387,6 @@ int main(void)
     test_restart();
     test_m16();
     test_oracle();
+    test_alaw();
     T_REPORT("k56enc");
 }

@@ -131,20 +131,20 @@ static void exchange(const char *what, long ms, int *c_ok, int *a_ok, int quiet)
     if (!quiet && !*a_ok) { agot[na] = 0; printf("      answerer got \"%s\"\n", (char *)agot); }
 }
 
-static void start_orig(unsigned modes)
+static void start_orig(unsigned modes, unsigned v23o)
 {
     orig_cfg oc;
     memset(&oc, 0, sizeof oc);
-    oc.level = 3000; oc.modes = modes; oc.getbit = v14_getbit; oc.putbit = v14_putbit; oc.user = &c_dte;
+    oc.level = 3000; oc.modes = modes; oc.v23_opts = (uint8_t)v23o; oc.getbit = v14_getbit; oc.putbit = v14_putbit; oc.user = &c_dte;
     orig_init(&O, &oc);
     ckind = C_ORIG;
 }
 
-static void start_answer(unsigned modes)
+static void start_answer(unsigned modes, unsigned v23o)
 {
     answer_cfg ac;
     memset(&ac, 0, sizeof ac);
-    ac.level = 3000; ac.modes = modes; ac.getbit = v14_getbit; ac.putbit = v14_putbit; ac.user = &a_dte;
+    ac.level = 3000; ac.modes = modes; ac.v23_opts = (uint8_t)v23o; ac.getbit = v14_getbit; ac.putbit = v14_putbit; ac.user = &a_dte;
     answer_init(&A, &ac);
     akind = A_ANSWER;
 }
@@ -159,7 +159,7 @@ static void v8_calls(void)
     printf("V.8 then V.23, the library's caller and answerer\n");
     line_cfg(&lc, 10, -45, 12);
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23 | V8_MOD_V21); start_answer(V8_MOD_V23 | V8_MOD_V21 | V8_MOD_V22);
+    start_orig(V8_MOD_V23 | V8_MOD_V21, 0); start_answer(V8_MOD_V23 | V8_MOD_V21 | V8_MOD_V22, 0);
     t = to_data(20000);
     printf("  videotex way: data at %.2f s, caller %d/%d bit/s, answerer %d/%d, modulation %d\n", t, O.bitrate, O.rx_bitrate,
            A.bitrate, A.rx_bitrate, O.modulation);
@@ -174,9 +174,9 @@ static void v8_calls(void)
     printf("    the caller silent: answerer phase %d, end %d\n", A.phase, A.end);
     CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(A.end, ANS_END_LOST);
 
-    printf("  the calling end sends forward (ORIG_MODE_V23_REV / ANS_MODE_V23_REV)\n");
+    printf("  the calling end sends forward (ORIG_V23_OPT_REV / ANS_V23_OPT_REV)\n");
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23 | ORIG_MODE_V23_REV); start_answer(V8_MOD_V23 | ANS_MODE_V23_REV);
+    start_orig(V8_MOD_V23, ORIG_V23_OPT_REV); start_answer(V8_MOD_V23, ANS_V23_OPT_REV);
     t = to_data(20000);
     printf("    data at %.2f s, caller %d/%d bit/s, answerer %d/%d\n", t, O.bitrate, O.rx_bitrate, A.bitrate, A.rx_bitrate);
     CHECK(t > 0); CHECK_EQ_I(O.bitrate, 1200); CHECK_EQ_I(O.rx_bitrate, 75); CHECK_EQ_I(A.bitrate, 75); CHECK_EQ_I(A.rx_bitrate, 1200);
@@ -184,9 +184,9 @@ static void v8_calls(void)
     exchange("1200 up, 75 down", 8000, &c_ok, &a_ok, 0);
     CHECK(c_ok); CHECK(a_ok);
 
-    printf("  mode 1 (ANS_MODE_V23_600 at both ends)\n");
+    printf("  mode 1 (ANS_V23_OPT_600 at both ends)\n");
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23 | ORIG_MODE_V23_600); start_answer(V8_MOD_V23 | ANS_MODE_V23_600);
+    start_orig(V8_MOD_V23, ORIG_V23_OPT_600); start_answer(V8_MOD_V23, ANS_V23_OPT_600);
     t = to_data(20000);
     printf("    data at %.2f s, caller %d/%d bit/s\n", t, O.bitrate, O.rx_bitrate);
     CHECK(t > 0); CHECK_EQ_I(O.rx_bitrate, 600); CHECK_EQ_I(A.bitrate, 600);
@@ -195,7 +195,7 @@ static void v8_calls(void)
 
     printf("  V.23 not offered by the answerer: V.21\n");
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23 | V8_MOD_V21); start_answer(V8_MOD_V21 | V8_MOD_V22);
+    start_orig(V8_MOD_V23 | V8_MOD_V21, 0); start_answer(V8_MOD_V21 | V8_MOD_V22, 0);
     t = to_data(20000);
     printf("    data at %.2f s, modulation %d\n", t, O.modulation);
     CHECK(t > 0); CHECK_EQ_I(O.modulation, ORIG_MOD_V21);
@@ -233,7 +233,7 @@ static void half_duplex(void)
      * above it the line between turns reads as a carrier (see sweeps) */
     line_cfg(&lc, 10, -55, 12);
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23HD | ORIG_MODE_V23_HALF); start_answer(V8_MOD_V23HD | ANS_MODE_V23_HALF | V8_MOD_V21);
+    start_orig(V8_MOD_V23HD, ORIG_V23_OPT_HALF); start_answer(V8_MOD_V23HD | V8_MOD_V21, ANS_V23_OPT_HALF);
     t = to_data(20000);
     printf("  data at %.2f s, %d/%d bit/s both ends, modulation %d\n", t, O.bitrate, O.rx_bitrate, O.modulation);
     CHECK(t > 0); CHECK_EQ_I(O.bitrate, 1200); CHECK_EQ_I(O.rx_bitrate, 1200); CHECK_EQ_I(A.bitrate, 1200);
@@ -298,7 +298,7 @@ static void no_v8(void)
         v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
         raw_cfg(&c, V23_SEND_BWD, V23_START_LISTEN, 0, 0, &c_dte);
         v23_init(&PC, &c); ckind = C_RAW;
-        start_answer(menus[i].modes);
+        start_answer(menus[i].modes, 0);
         t = to_data(40000);
         printf("  %s: data at %.2f s, answerer %d/%d bit/s, V.8 %d\n", menus[i].what, t, A.bitrate, A.rx_bitrate, A.used_v8);
         CHECK(t > 0); CHECK_EQ_I(A.modulation, ANS_MOD_V23); CHECK_EQ_I(A.used_v8, 0);
@@ -307,7 +307,7 @@ static void no_v8(void)
     }
     begin(&lc);
     ckind = C_RAW; memset(&PC, 0, sizeof PC); PC.state = V23S_FAILED;   /* a caller that never answers */
-    start_answer(V8_MOD_V23);
+    start_answer(V8_MOD_V23, 0);
     run(MS(36000));
     printf("  a silent caller, V.23 alone: answerer phase %d, end %d after 36 s\n", A.phase, A.end);
     CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(A.end, ANS_END_FAILED);
@@ -321,7 +321,7 @@ static void no_v8(void)
         };
         for (i = 0; i < sizeof cm / sizeof cm[0]; i++) {
             v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-            start_orig(cm[i].modes);
+            start_orig(cm[i].modes, 0);
             raw_cfg(&c, V23_SEND_FWD, V23_START_MARK, 1, 0, &a_dte);
             v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 3300;
             t = to_data(30000);
@@ -335,7 +335,7 @@ static void no_v8(void)
     printf("  ... a half-duplex one (ANS, then silence until it has something to say)\n");
     line_cfg(&lc, 10, -55, 12);
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23HD | ORIG_MODE_V23_HALF);
+    start_orig(V8_MOD_V23HD, ORIG_V23_OPT_HALF);
     raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte);
     v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 3300;
     t = to_data(30000);
@@ -351,7 +351,7 @@ static void no_v8(void)
     }
     printf("  ... none: an ANS answerer that then stays silent\n");
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-    start_orig(V8_MOD_V23);
+    start_orig(V8_MOD_V23, 0);
     raw_cfg(&c, V23_SEND_FWD, V23_START_MARK, 1, 0, &a_dte);
     v23_init(&PA, &c); PA.state = V23S_FAILED; akind = A_RAW_ANS; a_ans_ms = 3300;
     run(MS(40000));

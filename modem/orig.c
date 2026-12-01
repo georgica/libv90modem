@@ -199,17 +199,17 @@ static void start_v21(orig_t *o)
 }
 
 /* V.23 (modem/v23, in e.v23): half from V.8's V.23 half-duplex mode, or
- * from ORIG_MODE_V23_HALF without V.8. By default we send the backward
+ * from ORIG_V23_OPT_HALF without V.8. By default we send the backward
  * channel (a videotex terminal) and receive the forward one; with
- * ORIG_MODE_V23_REV the other way round. We listen first: the answerer's
+ * ORIG_V23_OPT_REV the other way round. We listen first: the answerer's
  * carrier at mark for 450 ms, then ours (modem/v23.h). */
 static void start_v23(orig_t *o, int half)
 {
     v23_cfg c;
-    c.plan = half ? V23_HALF : (o->cfg.modes & ORIG_MODE_V23_REV) ? V23_SEND_FWD : V23_SEND_BWD;
+    c.plan = half ? V23_HALF : (o->cfg.v23_opts & ORIG_V23_OPT_REV) ? V23_SEND_FWD : V23_SEND_BWD;
     c.start = V23_START_LISTEN;
     c.answering = 0;
-    c.mode1 = (o->cfg.modes & ORIG_MODE_V23_600) != 0;
+    c.mode1 = (o->cfg.v23_opts & ORIG_V23_OPT_600) != 0;
     c.amp = (int16_t)(o->cfg.level * 181 / 128);
     c.wait = MS(V23_WAIT_MS);
     c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
@@ -388,7 +388,7 @@ static int16_t tick_legacy(orig_t *o, int16_t rx)
      * channel 2 while there is no V.22bis carrier. With V.32bis: Annex A
      * (orig.h) */
     int carrier, level = v21_rx(o, rx, &carrier), v32 = (o->cfg.modes & V8_MOD_V32) != 0;
-    int v23 = (o->cfg.modes & ORIG_V23_MODES) != 0, half = (o->cfg.modes & ORIG_MODE_V23_HALF) != 0;
+    int v23 = (o->cfg.modes & ORIG_V23_MODES) != 0, half = (o->cfg.v23_opts & ORIG_V23_OPT_HALF) != 0;
     if ((o->cfg.modes & BELL_MODES) && belltone_tick(&o->btone, rx)) { bell_on_tone(o); return tx; }
     if (v32) {
         int16_t t32 = v32_tick(&o->e.leg.v32, rx);
@@ -473,8 +473,8 @@ int16_t orig_tick(orig_t *o, int16_t rx)
             v21_rx_init(o);
             if (o->cfg.modes & ORIG_V23_MODES) {
                 /* V.23: the answerer's mark (ours to answer), or ANS for its end */
-                tonedet_init(&o->t2100, (o->cfg.modes & ORIG_MODE_V23_HALF) ? BELL_2100
-                                        : (o->cfg.modes & ORIG_MODE_V23_REV) ? V23_390 : V23_1300);
+                tonedet_init(&o->t2100, (o->cfg.v23_opts & ORIG_V23_OPT_HALF) ? BELL_2100
+                                        : (o->cfg.v23_opts & ORIG_V23_OPT_REV) ? V23_390 : V23_1300);
                 o->bell_run = 0;
             }
             o->mark_run = 0;

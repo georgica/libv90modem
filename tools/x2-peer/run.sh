@@ -6,11 +6,16 @@
 # Environment: COURIER_EMU (courier-emu's checkout; required), PAD (0|3|6),
 # MODS, KB (with MODS=x2: KiB pushed once LAPM is up and after each rate
 # change, default 4; 0 none), STRICT_RENEG (1: the data after each rate
-# change must be acknowledged too), COURIER_ROM (default: the 4.03 board
+# change must be acknowledged too), RETRAIN (1: our downstream silent 1 s, 6 s
+# into data, three times, so that the Courier retrains; QUIET=AT,LEN,N sets
+# it), COURIER_ROM (default: the 4.03 board
 # image in COURIER_EMU),
 # COURIER_AT (the Courier's settings before the dial), COURIER_INSTRUCTIONS
 # (its budget, default 400M: the call ends there, at 116 s of line, some 35 s
-# of wall time), TIMEOUT (wall seconds, default 3600). Prints the Courier's CONNECT line, its ATI11, and our
+# of wall time), COURIER_TICK_MS (courier-emu's --tick-ms, its host/DSP
+# scheduling step, default 5: at 5 the emulator corrupts the Courier's
+# upstream in short bursts and a retrain's B1 falls on one; 3 lets it
+# through), TIMEOUT (wall seconds, default 3600). Prints the Courier's CONNECT line, its ATI11, and our
 # state; exit 0 when both sides reached data mode (and, with x2, the
 # Courier acknowledged our data at the start-up rate, and with
 # STRICT_RENEG=1 after each rate change as well), otherwise 1.
@@ -27,6 +32,9 @@ limit=${TIMEOUT:-3600}
 # acknowledged as well: no server passes that on the published courier-emu)
 if [ "${MODS:-}" = x2 ]; then kb=${KB:-4}; else kb=0; fi
 case ${STRICT_RENEG:-0} in 1) strict=-r;; 0) strict=;; *) echo "x2-peer: STRICT_RENEG=${STRICT_RENEG} (0 or 1)"; exit 1;; esac
+# RETRAIN=1: the Courier made to retrain (spec X1's recipe): our downstream
+# silent 1 s, 6 s into data mode, three times (QUIET=AT_MS,LEN_MS,N sets it)
+case ${RETRAIN:-0} in 1) quiet="-q ${QUIET:-6000,1000,3}";; 0) quiet=${QUIET:+-q $QUIET};; *) echo "x2-peer: RETRAIN=${RETRAIN} (0 or 1)"; exit 1;; esac
 
 case ${PAD:-0} in 0|3|6) ;; *) echo "x2-peer: PAD=${PAD} (0, 3 or 6)"; exit 1;; esac
 case ${MODS:-} in ''|none|x2) ;; *) echo "x2-peer: MODS=${MODS} ('', none or x2)"; exit 1;; esac
@@ -46,12 +54,13 @@ echo "x2-peer: $at, DT5551234; budget $budget instructions; log in $out"
 COURIER_LINE_DIGITAL=1 COURIER_LINE_FRAME_MS=20 timeout "$limit" \
     "$emu/courier" run "$rom" --instructions "$budget" \
     --line-link "$sock" --line-listen --with-dsp \
-    --nvram-fixture idsdl403 --board-id 7 --dip-preset default --tick-ms 5 \
+    --nvram-fixture idsdl403 --board-id 7 --dip-preset default --tick-ms "${COURIER_TICK_MS:-5}" \
     --at "${at}DT5551234" --serial-input-after 5000000 \
     --send-after-connect '+++' --send-after-connect "$(printf 'ATI11\r')" \
     --summary > "$out/courier.json" 2> "$out/courier.log" &
 courier=$!
-timeout "$limit" "$bridge" "$sock" -p "${PAD:-0}" -m "${MODS:-}" -k "$kb" $strict > "$out/bridge.log" 2>&1
+# shellcheck disable=SC2086
+timeout "$limit" "$bridge" "$sock" -p "${PAD:-0}" -m "${MODS:-}" -k "$kb" $strict $quiet > "$out/bridge.log" 2>&1
 ours=$?
 # a bridge that stopped early (usage, socket, timeout) leaves the Courier
 # waiting on its line; otherwise the Courier ends at its budget

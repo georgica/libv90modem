@@ -2,15 +2,19 @@
  * answerer, end A, on the network side of a packet bearer; the caller, end
  * B, on an analogue line behind it: sim/impair's bearer_t), each sending
  * the O.150 sequence through its bit pump and checking the other's
- * (sim/bert). Test side only. (The part of 0.8.0's test/callpair.h that
- * 0.7.7's tests need: both ends on the network's clock.) */
+ * (sim/bert). Shared by the ride-out, bearer-fault and long BER tests.
+ * Test side only. */
 #ifndef V90D_TEST_CALLPAIR_H
 #define V90D_TEST_CALLPAIR_H
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 #include "v90modem.h"
 #include "../sim/bert.h"
 #include "../sim/impair.h"
+#include "../sim/resamp.h"
+#include "../sim/dschan.h"
+#include "../sim/g711.h"
 
 typedef struct {
     v90m_t *m;
@@ -33,6 +37,17 @@ typedef struct {
     long k;                 /* samples so far */
     long t_data;            /* the sample both first moved in conn; -1 before */
     v90m_conn conn;
+    /* B's sample clock against the network's (cp_set_ppm): 0 the same */
+    double ppm;
+    sresamp_t rd, ru;
+    int16_t upq[16]; int uq_r, uq_n;
+    /* or B behind sim/dschan (cp_set_dschan): the network's octets through
+     * the far codec, the loop, B's A/D on B's clock, noise and B's hybrid;
+     * B's samples resampled back on to the network clock */
+    int use_ch;
+    dschan_t ch;
+    int16_t b_last;
+    long a_steps;
 } cpair_t;
 
 static inline int cp_end_init(cp_end_t *e, v90m_role role, unsigned mods, uint32_t seed, int alaw)
@@ -57,6 +72,42 @@ static inline int cp_init(cpair_t *p, unsigned mods_a, unsigned mods_b, v90m_con
     p->t_data = -1; p->conn = conn;
     return 0;
 }
+/* B's sample clock ppm parts per million fast of the network's (before the
+ * first sample) */
+static inline void cp_set_ppm(cpair_t *p, double ppm)
+{
+    int i;
+    p->ppm = ppm;
+    sresamp_init(&p->rd, ppm_ratio(ppm));
+    sresamp_init(&p->ru, 1.0 / ppm_ratio(ppm));
+    p->uq_r = 0; p->uq_n = 4;
+    for (i = 0; i < 16; i++) p->upq[i] = 0;
+}
+static inline int16_t cp_clip(double v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : floor(v + 0.5)); }
+
+/* A's sample: what A hears now in, A's next sample out (the octet the
+ * network carries toward B); dschan's source */
+static inline uint8_t cp_src(void *ctx)
+{
+    cpair_t *p = (cpair_t *)ctx;
+    int16_t a_tx, up = 0, d;
+    v90m_process_linear(p->a.m, &p->a_rx, &a_tx, 1);
+    if (p->uq_n > 0) { up = p->upq[p->uq_r]; p->uq_r = (p->uq_r + 1) & 15; p->uq_n--; }
+    p->a_rx = bearer_to_a(&p->line, up);
+    d = bearer_to_b(&p->line, a_tx);
+    p->a_steps++;
+    return p->line.c.law == 1 ? linear_to_alaw(d) : linear_to_ulaw(d);
+}
+/* B behind dschan (before the first sample): its configuration but for the
+ * law (the bearer's, 0 or 1) */
+static inline void cp_set_dschan(cpair_t *p, const dschan_cfg *dc)
+{
+    dschan_cfg c = *dc;
+    c.alaw = p->line.c.law == 1;
+    cp_set_ppm(p, c.ppm);
+    p->use_ch = 1;
+    dschan_init(&p->ch, &c, cp_src, p);
+}
 
 static inline void cp_free(cpair_t *p) { v90m_destroy(p->a.m); v90m_destroy(p->b.m); }
 
@@ -74,13 +125,44 @@ static inline void cp_watch(cp_end_t *e, int after)
 static inline int cp_step(cpair_t *p)
 {
     int16_t a_tx, b_tx;
-    v90m_process_linear(p->a.m, &p->a_rx, &a_tx, 1);
-    v90m_process_linear(p->b.m, &p->b_rx, &b_tx, 1);
-    bearer_step(&p->line, a_tx, b_tx, &p->a_rx, &p->b_rx);
+    long steps = 1;
+    if (p->use_ch) {
+        /* B's samples until A has made one (dschan takes 0, 1 or 2 a tick) */
+        long a0 = p->a_steps;
+        while (p->a_steps == a0) {
+            double u[4];
+            int j, m;
+            p->b_rx = dschan_tick(&p->ch, p->b_last);
+            v90m_process_linear(p->b.m, &p->b_rx, &b_tx, 1);
+            m = sresamp_push(&p->ru, b_tx, u, 4);
+            for (j = 0; j < m && p->uq_n < 16; j++) p->upq[(p->uq_r + p->uq_n++) & 15] = cp_clip(u[j]);
+            p->b_last = b_tx;
+        }
+        steps = p->a_steps - a0;
+    } else if (p->ppm == 0) {
+        v90m_process_linear(p->a.m, &p->a_rx, &a_tx, 1);
+        v90m_process_linear(p->b.m, &p->b_rx, &b_tx, 1);
+        bearer_step(&p->line, a_tx, b_tx, &p->a_rx, &p->b_rx);
+    } else {
+        /* B runs on its own clock: as many of its samples as the
+         * resampler gives for this one of the network's */
+        double o[4], u[4];
+        int n, i, j, m;
+        v90m_process_linear(p->a.m, &p->a_rx, &a_tx, 1);
+        n = sresamp_push(&p->rd, bearer_to_b(&p->line, a_tx), o, 4);
+        for (i = 0; i < n; i++) {
+            p->b_rx = bearer_b_hear(&p->line, cp_clip(o[i]));
+            v90m_process_linear(p->b.m, &p->b_rx, &b_tx, 1);
+            m = sresamp_push(&p->ru, bearer_b_send(&p->line, b_tx), u, 4);
+            for (j = 0; j < m && p->uq_n < 16; j++) p->upq[(p->uq_r + p->uq_n++) & 15] = cp_clip(u[j]);
+        }
+        if (p->uq_n > 0) { p->a_rx = p->upq[p->uq_r]; p->uq_r = (p->uq_r + 1) & 15; p->uq_n--; }
+        p->a_rx = bearer_to_a(&p->line, p->a_rx);
+    }
     cp_watch(&p->a, p->t_data >= 0); cp_watch(&p->b, p->t_data >= 0);
     if (p->t_data < 0 && p->a.s.moving && p->b.s.moving && p->a.s.modulation == p->conn && p->b.s.modulation == p->conn)
         p->t_data = p->k;
-    p->k++;
+    p->k += steps;
     return p->a.s.end == V90M_END_NONE && p->b.s.end == V90M_END_NONE;
 }
 

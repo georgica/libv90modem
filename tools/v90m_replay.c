@@ -2,7 +2,7 @@
  * it made of it, phase by phase. The tool to run on a recording that comes
  * with a bug report (README: "Reporting a bug").
  *
- *   v90m-replay [-a] [-9] [-Q] [-x] [-k | -K] [-1] [-B] [-H] [-M] [-F] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
+ *   v90m-replay [-a] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
  *
  *   -a          A-law line (mu-law otherwise)
  *   -9          V.92 offered (PCM upstream up to 48000 bit/s unless -u)
@@ -15,7 +15,10 @@
  *               the report: "qc: heard 1 uqts U lapm P accepted A level L
  *               toneq T fallback F short S" (v90m_get_qc), after the
  *               modulation line; without -9, or with -Q, there is none
- *   -x          x2 offered
+ *   -x          x2 offered; when the client's marker came, a line "x2: marker M,
+ *               retrains F + O, index I, up U" (v90m_get_x2) after the
+ *               modulation line
+ *   -A          with -x and -a: A-law x2 offered (V90M_OPT_X2_ALAW)
  *   -k          K56flex offered: V.8bis comes first, and what the recording
  *               holds is lined up with our answer tone after it (V.8bis
  *               then hears silence and gives up)
@@ -28,6 +31,10 @@
  *   -1          with -k: a client's selection of K56flex version 1 is
  *               acknowledged (V90M_OPT_K56_V1, experimental), as a host's
  *               test number may be set up
+ *   -L          with -k on an A-law recording (-a): K56flex offered there
+ *               (V90M_OPT_K56_ALAW, experimental, 0.8.0)
+ *   -R          with -k: K56flex's real-server training profile
+ *               (V90M_OPT_K56_REAL, experimental, 0.8.0)
  *   -B          Bell 103 and Bell 212A offered too (V90M_MOD_BELL103,
  *               V90M_MOD_BELL212A), as a host may offer them (nsdiald's
  *               sidecar lists them as bell103, bell212): without them a
@@ -43,6 +50,18 @@
  *               rates (ours, the far end's, the ones MNP agreed), the
  *               reversals and how the call ended. A caller that sent CM or
  *               AA gets exactly the report it gets without -H
+ *   -X          with -H: HST through the V.42 XID offered too
+ *               (V90M_OPT_HST_XID): a V.22bis caller at 2400 whose LAPM XID
+ *               carries the USR "HST" set gets ours, and its DM switches
+ *               the call to HST. A caller whose XID has no such set gets
+ *               exactly the report it gets with -H alone (the replay
+ *               proof's hstx set). With -F, an "hst-xid" report follows,
+ *               each line with its time (ms from the file's start): our
+ *               XID response's octets, the commit and its trigger, our
+ *               last V.22bis sample, our first AB symbol and each change
+ *               of our forward segment with its symbols, the back lane's
+ *               first lock, every MNP frame taken (type, N(R) or N(SA),
+ *               code) and every rate change carried out
  *   -M          in data mode transmit mark only (binary 1, the idle line)
  *               in place of what the V.42 endpoint sends: "our transmit
  *               differs in 0" then proves the recording modem sent nothing
@@ -139,12 +158,23 @@ static int parse_count(const char *s, long *v)
     return 0;
 }
 
+/* -X with -F: the hst-xid report (xid_watch, below) */
+static void xid_frame(const uint8_t *f, int len);
+static void xid_our_bit(int b);
+
 /* the data side: V.42, answering, from the moment the modem connects */
 static v90m_ec_t *ec;
 static int ec_on;
 static long bits_rx, bits_tx;
 static int opt_mark;     /* -M: mark only in data mode */
-static int get(void *u) { (void)u; bits_tx++; return ec_on && !opt_mark ? v90m_ec_tx_bit(ec) : 1; }
+static int get(void *u)
+{
+    int b;
+    (void)u; bits_tx++;
+    b = ec_on && !opt_mark ? v90m_ec_tx_bit(ec) : 1;
+    xid_our_bit(b);
+    return b;
+}
 static FILE *rxbits;     /* RXBITS=FILE in the environment: every bit received in data mode */
 
 /* -F: the caller's V.42 frames, from the bits put() is given */
@@ -181,6 +211,7 @@ static void frame_bit(int b)
     int len = v42hdlc_rx_bit(&fr_rx, b);
     if (len > 0) {
         fr_good++;
+        xid_frame(fr_rx.buf, len);
         frame_type(fr_rx.buf, len, type, sizeof type);
         printf("%7.3f s    V.42 frame in: %d octets, address 0x%02X (C/R %d), control 0x%02X, %s, FCS-%d ok\n", now / 8000.0, len,
                fr_rx.buf[0], (fr_rx.buf[0] >> 1) & 1, fr_rx.buf[1], type, fr_rx.last_fcs32 ? 32 : 16);
@@ -323,7 +354,107 @@ static void hst_report(const v90m_state *st)
     if (H.det) printf("HST: reversals %u; the end %d\n", H.reversals, (int)st->end);
 }
 
-static int opt_alaw, opt_v92, opt_noqc, opt_x2, opt_k56, opt_k56_v2, opt_k56_v1, opt_bell, opt_hst, opt_hund = -1200, opt_up, opt_down = 56000, opt_echo = -1, opt_code;
+static int opt_k56_real, opt_k56_alaw;
+static int opt_alaw, opt_v92, opt_noqc, opt_x2, opt_x2a, opt_k56, opt_k56_v2, opt_k56_v1, opt_bell, opt_hst, opt_hund = -1200, opt_up, opt_down = 56000, opt_echo = -1, opt_code;
+/* -X with -F: the hst-xid report, gathered as the call goes (u.hst holds
+ * the mailbox from the V.22bis connection on, the engine from the commit).
+ * Times in ms from the file's start */
+static int opt_xid;
+#define XID_EV 160
+static struct {
+    int  on;                    /* the XID state was reported (V.22bis, the option) */
+    int  committed, xs, seg, nsym, lock, code;
+    int  resp_done;
+    v42hdlc_rx_t our;           /* our transmitted bits, for our XID response */
+    int  nev, lost;
+    char ev[XID_EV][220];
+} X;
+static void xid_ev(long i, const char *fmt, ...)
+{
+    va_list ap;
+    int k;
+    if (X.nev >= XID_EV) { X.lost++; return; }
+    k = snprintf(X.ev[X.nev], sizeof X.ev[0], "%6ld ms  ", (i + 4) / 8);
+    va_start(ap, fmt);
+    vsnprintf(X.ev[X.nev] + k, sizeof X.ev[0] - (size_t)k, fmt, ap);
+    va_end(ap);
+    X.nev++;
+}
+static void xid_our_bit(int b)
+{
+    int len;
+    if (!(opt_xid && opt_frames && X.on && !X.resp_done)) return;
+    len = v42hdlc_rx_bit(&X.our, b);
+    if (len > 0 && X.our.buf[0] == 0x03 && (X.our.buf[1] & 0xEF) == 0xAF) {
+        char hex[3 * 64 + 1];
+        int k, n = 0;
+        for (k = 0; k < len && k < 64; k++) n += snprintf(hex + n, sizeof hex - (size_t)n, " %02X", X.our.buf[k]);
+        xid_ev(now, "our XID response, %d octets:%s", len, hex);
+        X.resp_done = 1;
+    }
+}
+static void xid_frame(const uint8_t *f, int len)
+{
+    if (!(opt_xid && X.committed)) return;
+    switch (f[0]) {
+    case 0x04: xid_ev(now, "MNP frame in: LT N(S) %d, %d octets", len > 1 ? f[1] : -1, len - 2); break;
+    case 0x05: xid_ev(now, "MNP frame in: LA N(R) %d N(k) %d", len > 1 ? f[1] : -1, len > 2 ? f[2] : -1); break;
+    case 0x06: xid_ev(now, "MNP frame in: LN N(SA) %d code 0x%02X", len > 1 ? f[1] : -1, len > 2 ? f[2] : 0); break;
+    case 0x07: xid_ev(now, "MNP frame in: LNA N(RA) %d", len > 1 ? f[1] : -1); break;
+    case 0x02: xid_ev(now, "MNP frame in: LD reason %d", len > 1 ? f[1] : -1); break;
+    default:   xid_ev(now, "MNP frame in: type 0x%02X, %d octets", f[0], len); break;
+    }
+}
+static void xid_watch(const answer_t *a, long i)
+{
+    static const char *seg[] = { "off", "AB", "CD", "TRN", "S4", "data", "A C C B" };
+    const hst_t *h = &a->u.hst;
+    if (!X.on) {
+        int st;
+        (void)answer_hst_link((answer_t *)a, &st);
+        if (st != HST_LINK_XID) return;
+        X.on = 1; X.xs = -1; X.seg = -1; X.code = 0;
+        xid_ev(i, "the V.42 XID may start HST (V.22bis at 2400): the mailbox open");
+    }
+    if (!X.committed) {
+        if (a->phase != ANS_HST || !h->xid) {
+            if (h->link.xid_declined == 1 && X.committed == 0) { xid_ev(i, "declined: no HST on this call"); X.committed = -1; }
+            return;
+        }
+        X.committed = 1;
+        xid_ev(i, "commit, trigger %s", h->link.xid_by == HST_XID_BY_DM ? "the caller's DM" : "its carrier lost");
+    }
+    if (X.committed < 0 || a->phase != ANS_HST) return;
+    if (h->xs != X.xs) {
+        if (h->xs == HST_XS_GAP) xid_ev(i - 1, "our last V.22bis sample");
+        X.xs = h->xs;
+    }
+    if (h->xs == HST_XS_WAIT || (h->xs == HST_XS_NONE && X.seg >= 0)) {
+        int sg = hst_ftx_seg(&h->ftx);
+        if (sg != X.seg) {
+            if (X.seg >= 0) xid_ev(i, "  %s: %d symbols", seg[X.seg < 7 ? X.seg : 0], X.nsym);
+            else xid_ev(i, "our first AB symbol");
+            X.seg = sg; X.nsym = 0;
+        }
+        if (h->ftx.tx.newsym && sg != HST_SEG_DATA) X.nsym++;
+    }
+    if (!X.lock && X.seg >= 0 && hst_brx_locked(&h->det.rx[h->lane])) {
+        X.lock = 1;
+        xid_ev(i, "the back lane (%d bit/s) locked", h->lane ? 300 : 450);
+    }
+    if (h->xs == HST_XS_NONE && h->code != X.code) {
+        if (X.code) xid_ev(i, "rate change carried out: code %d (%d bit/s)", (int)h->code, 2400 * (int)h->code);
+        X.code = h->code;
+    }
+}
+static void xid_report(void)
+{
+    int k;
+    if (!X.on) return;
+    for (k = 0; k < X.nev; k++) printf("hst-xid: %s\n", X.ev[k]);
+    if (X.lost) printf("hst-xid: %d events more, not kept\n", X.lost);
+}
+
 static long opt_rms;    /* -r, 0 = from opt_hund */
 
 static void configure(v90m_cfg *c, int lin)
@@ -333,7 +464,9 @@ static void configure(v90m_cfg *c, int lin)
                      | (opt_x2 ? V90M_MOD_X2 : 0) | (opt_k56 ? V90M_MOD_K56 : 0)
                      | (opt_bell ? V90M_MOD_BELL103 | V90M_MOD_BELL212A : 0) | (opt_hst ? V90M_MOD_HST : 0)
                      | (opt_k56_v2 ? V90M_OPT_K56_V2_ONLY : 0) | (opt_k56_v1 ? V90M_OPT_K56_V1 : 0)
-                     | (opt_noqc ? V90M_OPT_NO_QC : 0);
+                     | (opt_noqc ? V90M_OPT_NO_QC : 0) | (opt_x2a ? V90M_OPT_X2_ALAW : 0)
+                     | (opt_k56_real ? V90M_OPT_K56_REAL : 0) | (opt_k56_alaw ? V90M_OPT_K56_ALAW : 0)
+                     | (opt_hst && opt_xid ? V90M_OPT_HST_XID : 0);
     c->tx_level = opt_rms ? (int)opt_rms : level_rms(opt_hund);
     c->max_down_bps = opt_down;
     c->max_up_bps = opt_up ? opt_up : opt_v92 ? 48000 : 33600;
@@ -361,12 +494,16 @@ int main(int argc, char **argv)
         if (!strcmp(o, "-a")) opt_alaw = 1;
         else if (!strcmp(o, "-9")) opt_v92 = 1;
         else if (!strcmp(o, "-Q")) opt_noqc = 1;
+        else if (!strcmp(o, "-A")) opt_x2a = 1;
         else if (!strcmp(o, "-x")) opt_x2 = 1;
         else if (!strcmp(o, "-k")) opt_k56 = 1;
         else if (!strcmp(o, "-K")) opt_k56 = opt_k56_v2 = 1;
         else if (!strcmp(o, "-1")) opt_k56_v1 = 1;
+        else if (!strcmp(o, "-R")) opt_k56_real = 1;
+        else if (!strcmp(o, "-L")) opt_k56_alaw = 1;
         else if (!strcmp(o, "-B")) opt_bell = 1;
         else if (!strcmp(o, "-H")) opt_hst = 1;
+        else if (!strcmp(o, "-X")) opt_xid = 1;
         else if (!strcmp(o, "-M")) opt_mark = 1;
         else if (!strcmp(o, "-F")) opt_frames = 1;
         else if (arg + 1 < argc && !strcmp(o, "-b")) bits_path = argv[++arg];
@@ -382,11 +519,12 @@ int main(int argc, char **argv)
         else break;
     }
     if (bad || arg >= argc || (len = rec_read("v90m-replay", argv[arg], file, sizeof file)) < 0) {
-        fprintf(stderr, "usage: v90m-replay [-a] [-9] [-Q] [-x] [-k | -K] [-1] [-B] [-H] [-M] [-F] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
+        fprintf(stderr, "usage: v90m-replay [-a] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
                         "  -l: a number with up to two decimals, e.g. -14.4; -r: the transmit rms, 1..16384;\n"
                         "  -s: a sample index, 0 or more; -B: Bell 103 and 212A offered too;\n"
                         "  -K: K56flex as 0.7.1 offered it (version 2 alone); -1: K56flex version 1 accepted;\n"
-                        "  -H: HST offered, the V.42 endpoint linked (MNP on);\n"
+                        "  -R: K56flex's real-server training profile; -L: K56flex on an A-law line;\n"
+                        "  -H: HST offered, the V.42 endpoint linked (MNP on); -X: with -H, HST through the V.42 XID too;\n"
                         "  -M: mark only in data mode; -F: print the caller's V.42 frames\n");
         return 2;
     }
@@ -399,6 +537,7 @@ int main(int argc, char **argv)
     v90_scr_init(&tx_dscr);
     v42hdlc_rx_init(&fr_rx);
     v42hdlc_rx_set_fcs(&fr_rx, V42HDLC_FCS_EITHER);
+    v42hdlc_rx_init(&X.our);
 
     configure(&c, r.lin);
     if (!(m = v90m_create(&c, &err))) { fprintf(stderr, "v90m_create: %d\n", err); return 1; }
@@ -465,6 +604,7 @@ int main(int argc, char **argv)
                 lmv = st.moving;
             }
             hst_watch(a, &st, i);
+            if (opt_xid && opt_frames) xid_watch(a, i);
         }
         if (ec_on && i % 8 == 0) v90m_ec_tick(ec, 1);
         {
@@ -509,7 +649,16 @@ int main(int argc, char **argv)
             printf("qc: heard %d uqts %d lapm %d accepted %d level %d toneq %d fallback %d short %d\n",
                    q.heard, q.uqts, q.lapm, q.accepted, q.level_db10, q.toneq_ms, q.fallback, q.short_p2);
     }
+    {
+        /* an x2 client's marker came (0.8.0): what x2 made of it; a run
+         * whose client sent none prints nothing, as before */
+        v90m_x2 x; v90m_get_x2(m, &x);
+        if (x.marker >= 0)
+            printf("x2: marker %02x, retrains %d + %d, index %d, up %d\n", (unsigned)x.marker, x.retrains_far, x.retrains_ours,
+                   x.asked_index, x.up_bps);
+    }
     if (opt_hst) { v90m_state st; v90m_get_state(m, &st); hst_report(&st); }
+    if (opt_xid && opt_frames) xid_report();
     for (i = 0; i < (long)(sizeof dsec / sizeof dsec[0]); i++) if (dsec[i]) printf("  second %ld: %ld samples differ\n", i, dsec[i]);
     printf("%ld samples; after the answer our transmit differs from the recording in %ld (first at %.3f s)\n", r.n, diff, first / 8000.0);
     if (txbits) printf("downstream frames decoded %ld, not levels %ld\n", tx_frames, tx_bad);

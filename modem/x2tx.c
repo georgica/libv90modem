@@ -41,17 +41,25 @@ static uint8_t sbit(x2tx_t *t, int bit, uint8_t lv)
 
 static void enter(x2tx_t *t, x2tx_seg s) { t->seg = s; t->n = 0; t->fpos = X2MAP_N; }
 
-void x2tx_init(x2tx_t *t)
+void x2tx_record(x2tx_t *t, uint16_t w0, uint16_t w1)
 {
-    static const uint16_t w[3] = { X2TX_REC_W0, X2TX_REC_W1, X2TX_REC_W2 };
-    memset(t, 0, sizeof *t);
-    v90_scr_init(&t->scr);
-    x2map_init(&t->map, 1, 0, 1);
+    uint16_t w[3];
+    w[0] = (uint16_t)(w0 | 0x8000); w[1] = w1; w[2] = X2TX_REC_W2;
+    t->rec_w0 = w[0]; t->rec_w1 = w1;
     /* our record, the acknowledge set (we send it once the client's MP is
      * in), padded with zeros to 4 frames; without it for a rate change's
      * first ten */
+    memset(t->rec, 0, sizeof t->rec); memset(t->rec0, 0, sizeof t->rec0);
     (void)x2rec_build(w, 3, 1, t->rec);
     (void)x2rec_build(w, 3, 0, t->rec0);
+}
+
+void x2tx_init(x2tx_t *t)
+{
+    memset(t, 0, sizeof *t);
+    v90_scr_init(&t->scr);
+    x2map_init(&t->map, 1, 0, 1);
+    x2tx_record(t, X2TX_REC_W0, X2TX_REC_W1);
     t->index = 1; t->pad_mode = 0;
     enter(t, X2TX_SILENCE);
 }

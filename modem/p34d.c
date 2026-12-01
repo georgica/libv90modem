@@ -79,6 +79,7 @@ int p34d_init(p34d_t *p, const p34d_cfg *cfg)
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     p->state = P34_WAIT_S;
+    p->ja_at = p->sd_at = -1;
     r = v90tx_init(&p->tx, cfg->alaw, cfg->uinfo);
     ec_init(&p->ec); p->ec_mu = -1;
     tonedet_init(&p->tone_a, TONEDET_2400);
@@ -178,7 +179,8 @@ static void seq_try(p34d_t *p)
 
 static void upstream_start(p34d_t *p);
 
-static void seq_bit(p34d_t *p, int bit)
+/* half: this bit is the second of its 4-point symbol (bits 1 then 2) */
+static void seq_bit(p34d_t *p, int bit, int half)
 {
 #ifdef P34D_TRACE
     p34d_trace_bit(p, bit);
@@ -195,6 +197,15 @@ static void seq_bit(p34d_t *p, int bit)
         return;
     }
     if (sync) {
+        /* spec 4.3: the first frame of Ja (its DIL descriptor) begins Ja.
+         * The sync's first bit is 17 bits back: 9 symbols (8 when this
+         * zero is a symbol's second bit) before the one just decided; its
+         * centre at our input from PP(0)'s (pp_q2) and the symbol count */
+        if (!p->want_cp && p->state == P34_TRAIN && p->ja_at < 0) {
+            int32_t idx = p->up.rx.nsym - 1 - (9 - half);
+            int64_t q2 = (int64_t)p->pp_q2 + (int64_t)idx * 32000 / p->cfg.sym_rate;
+            p->ja_at = (int32_t)((q2 + 2) / 4);
+        }
         /* frame sync and its start bit. What was collected before may be a
          * complete sequence that was not tried yet. */
         if (p->fn > 18) { p->fn -= 18; seq_try(p); if (p->state == P34_FAILED || p->rxmode != RX_SEQ) return; }
@@ -328,8 +339,8 @@ static void rx_symbol(p34d_t *p)
     case RX_SEQ: {
         /* 4-point decisions; TRN, Ja, SCR, CPt, CP and E all look like this */
         unsigned bits = v34up_dec4(&p->up, QRX_EQ | QRX_CARRIER | QRX_TIMING);
-        seq_bit(p, (int)(bits & 1));
-        if (p->rxmode == RX_SEQ) seq_bit(p, (int)((bits >> 1) & 1));
+        seq_bit(p, (int)(bits & 1), 0);
+        if (p->rxmode == RX_SEQ) seq_bit(p, (int)((bits >> 1) & 1), 1);
         break;
     }
 
@@ -389,6 +400,12 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
     v90tx_sig_t sig;
 
     p->now++; p->t++;
+    /* spec 4.3: our first Sd at our port, its phase against the caller's Ja
+     * onset modulo 48 samples (an Agere's TRN1d verdict follows it) */
+    if (p->sd_at < 0 && v90tx_signal(&p->tx) == V90TX_SD) {
+        p->sd_at = (int32_t)p->now;
+        if (p->ja_at >= 0) p->sd_ph1 = (int)(((p->sd_at - p->ja_at) % 48 + 48) % 48) + 1;
+    }
     octet = v90tx_tick(&p->tx);
     /* the echo of this octet begins cfg.echo_delay samples from now: the
      * canceller is given what we sent that long ago */
@@ -423,6 +440,10 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
                 /* PP(0) is centred 16.5 symbols after the S / S-bar boundary,
                  * and the event came SDET_DELAY samples after it */
                 v34up_sync_pp(&p->up, &p->sdet, p->cfg.sym_rate);
+                /* (v34up_sync_pp: PP(0)'s centre reaches the input that many
+                 * samples, in Q8, after the next sample) */
+                p->pp_q2 = (int32_t)(4 * (p->now + 1)) + (int32_t)((((int64_t)132000 * 256) / p->cfg.sym_rate
+                                                              - (SDET_DELAY(&p->sdet) + 1) * 256) / 64);
                 p->s_events = 0;
                 p->rxmode = RX_KNOWN;
                 enter(p, P34_TRAIN);

@@ -73,18 +73,18 @@ static void start_fsk(answer_t *a, int bell)
 void ans_start_v21(answer_t *a) { start_fsk(a, 0); }
 
 /* V.23 (modem/v23, in u.v23): half from V.8's V.23 half-duplex mode, or
- * from ANS_MODE_V23_HALF without V.8. By default we send the forward
+ * from ANS_V23_OPT_HALF without V.8. By default we send the forward
  * channel (a videotex service) and receive the backward one; with
- * ANS_MODE_V23_REV the other way round. Our carrier comes up at mark at
+ * ANS_V23_OPT_REV the other way round. Our carrier comes up at mark at
  * once (after our answer tone, or JM and the caller's CJ), and the caller
  * has V23_WAIT_MS to answer it at mark. */
 void ans_start_v23(answer_t *a, int half)
 {
     v23_cfg c;
-    c.plan = half ? V23_HALF : (a->cfg.modes & ANS_MODE_V23_REV) ? V23_SEND_BWD : V23_SEND_FWD;
+    c.plan = half ? V23_HALF : (a->cfg.v23_opts & ANS_V23_OPT_REV) ? V23_SEND_BWD : V23_SEND_FWD;
     c.start = V23_START_MARK;
     c.answering = 1;
-    c.mode1 = (a->cfg.modes & ANS_MODE_V23_600) != 0;
+    c.mode1 = (a->cfg.v23_opts & ANS_V23_OPT_600) != 0;
     c.amp = ans_msg_amp(a);
     c.wait = MS(V23_WAIT_MS);
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
@@ -160,7 +160,7 @@ static int16_t tick_v21(answer_t *a, int16_t rx)
      * then V.23 while no V.21 carrier is coming up */
     if (!a->connected && !a->used_v8 && a->fsk_mod == ANS_MOD_V21 && (a->cfg.modes & ANS_V23_MODES)
         && a->cd_run <= 0 && a->t > MS(V21_OFFER_MS)) {
-        ans_start_v23(a, (a->cfg.modes & ANS_MODE_V23_HALF) != 0);
+        ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0);
         return out;
     }
     if (!a->connected && a->t > MS(V21_WAIT_MS)) ans_fail(a, ANS_END_FAILED);
@@ -231,20 +231,27 @@ static int16_t tick_v22(answer_t *a, int16_t rx)
             a->connected = 1; a->bitrate = a->v22.bitrate;
             a->modulation = a->bitrate == 2400 ? ANS_MOD_V22BIS : a->via_bell ? ANS_MOD_BELL212A : ANS_MOD_V22;
             a->cd_run = 0;
+            if (ans_hst_xid(a)) ans_hst_xid_open(a);      /* HST through the XID may follow */
         } else if (!a->used_v8 && (a->cfg.modes & V8_MOD_V21) && a->v22.state == V22S_WAIT
                    && !a->v22.rx.carrier && a->t > MS(V22_LEGACY_MS)) {
             ans_start_v21(a);
         } else if (!a->used_v8 && !(a->cfg.modes & V8_MOD_V21) && (a->cfg.modes & ANS_V23_MODES) && a->v22.state == V22S_WAIT
                    && !a->v22.rx.carrier && a->t > MS(V22_LEGACY_MS)) {
             /* V.23 offered, V.21 not: V.23 in its place */
-            ans_start_v23(a, (a->cfg.modes & ANS_MODE_V23_HALF) != 0);
+            ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0);
         } else if (a->t > MS(V22_TOTAL_MS) || a->v22.state == V22S_FAILED) {
             ans_fail(a, ANS_END_FAILED);
         }
     } else {
+        /* HST through the XID: our set offered, nothing decided: a carrier
+         * lost is the caller switching (its DM lost), not a loss */
+        hst_link_t *k = &a->u.hst.link;
+        int xid = ans_hst_xid(a), xopen = xid && k->xid_offered && !k->xid_commit && !k->xid_declined;
         if (a->v22.state == V22S_FAILED) ans_fail(a, ANS_END_LOST);   /* a retrain (V.22bis 6.4) that never completed */
         else if (a->v22.rx.carrier) a->cd_run = 0;
+        else if (xopen) { if (++a->cd_run >= MS(HST_XID_CD_MS)) k->xid_cd = 1; }
         else if (++a->cd_run > MS(CD_LOSS_MS)) ans_fail(a, ANS_END_LOST);
+        if (xid && a->phase == ANS_V22 && k->xid_commit) ans_start_hst_xid(a);
     }
     return tx;
 }

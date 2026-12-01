@@ -28,7 +28,7 @@ void v8ans_offer_qc(v8ans_t *v, int on)
     v->qc.aux = (uint8_t)(on ? v->qc.aux | V8A_QCX_OFFER : v->qc.aux & ~V8A_QCX_OFFER);
 }
 
-void v8ans_offer_x2(v8ans_t *v, int alaw) { v->x2_offer = !alaw; }
+void v8ans_offer_x2(v8ans_t *v) { v->x2_offer = 1; }
 int v8ans_x2(const v8ans_t *v) { return v->x2; }
 
 /* x2 (docs/history/x2-facts.md "Phase 1"): the client's CM offers V.34 and

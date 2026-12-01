@@ -7401,6 +7401,578 @@ texts and the recordings only.
   identical, bench hashes 19 identical, check-version 0.7.6, check-soname
   .so.0.7.
 
+## v080 7: X1, the x2 client's retrain answered; ours on a bad B1 (2026-11-30)
+
+Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
+
+- `modem/x2rt.[ch]`: the server's exchange (spec X1): 560 samples of
+  silence, Tone B, our reversal 320 samples after the client's at our port
+  (timed from what we hear), Tone B 80 samples more, our L1 112 samples
+  after its second reversal (1280 samples), its marker on 2400 Hz within
+  800 ms of L1's end: 0x69 taken, anything else refused. Bounds [OURS]:
+  2000 ms plus the round trip, and 2000 ms.
+- x2d: `X2D_RT`; at the marker x2d starts afresh from `X2D_WAIT_J` (the
+  marker's carrier and rate, the echo delay as measured, the counts and
+  the report kept). Triggers: its Tone A in data mode and in its rate
+  change; a rate change's B1 more than 1 in 8 wrong (ours, WHY_RX_ERRORS:
+  the owner's addition); with `V90M_OPT_X2_SERVER_RETRAIN` (ANS_MODE
+  0x10000000) the upstream lost (ours, WHY_RX_LOST). `X2D_RT_MAX` 2, either
+  side's; past it `X2D_ERR_RETRAINS`, a failed exchange `X2D_ERR_RETRAIN`.
+  `stop_stage` / `rt_stage` for `v90m_data_end` (x2 is now reported).
+- `v90m_get_x2` (`v90m_x2`, all its fields declared), answer_t's
+  `x2_offered` octet carries ANS_X2_STARTED.
+- sim: `sim/x2rtc` (the client's side of the exchange), `sim/x2call`
+  retrains (its own, in a rate change, answering our Tone B, its marker
+  body, no reversal), B1 as HDLC flags in rate changes, rate changes
+  afresh after a retrain, a muted upstream.
+- Struct growth: `x2d_t` 20360 -> 22632 bytes on x86-64 (x2rt_t: DPSK tx
+  and rx, the probe, its state; the counts and report fields), inside
+  `answer_t.u` under the new `x2d_size_check` (`v92d_t`, 45096, sizes the
+  union): `answer_t` and `v90m_mem_size()` unchanged. `x2call_t` (sim)
+  grows.
+- Tests first. Before (this tree's tests on the base x2d.c / ans_x2.c):
+  test_answer_x2 57 failures: every Tone A ended the call in 0.07 s (error
+  13), a rate change's flags-B1 ended it X2_FAILED (error 9). After: 0.
+  test_x2rt 161 checks (timing 320 / 80 / 112 / 1280 exact at 37-sample
+  and 1000-sample one-way delays and with our echo at -20 dB; 0x4d
+  refused; no reversal: failed at 2.009 s), x2rt_no_false: the detector's
+  longest run 0 blocks over 31200 data, ones, flags (10 seeds x 60 s),
+  noise and a click. test_answer_x2: retrain_far (data again 8.34 s after
+  each of two Tone As), retrain_third (X2D_ERR_RETRAINS at the third, stage
+  data), retrain_reneg (8.33 s), retrain_rt250 (9.42 s), retrain_4d,
+  reneg_b1_flags (ours, data again 8.11 s; every rate change so: the
+  third past the limit, stage reneg_b1), server_rt off (X2D_ERR_CARRIER,
+  END_LOST) and on (ours, data again). api_test_x2: v90m_get_x2 before /
+  without x2 / calling, after the calls; restarts and data_end (retrains in
+  reneg_b1; retrain_failed in a retrain's Phase 2).
+- Recordings: `tools/tonea_scan.c` through the new `tools/replay-proof.sh
+  scan` (RECS and Gough's x2-42667 U): fires only on real Tone A (the
+  callers' Phase 2 and retrains, the echo of the server's own Tone A in
+  Gough's call); x2-facts "Retrain". `tools/replay-proof.sh gough` (new:
+  `tools/g711pair2rec.py`, test/golden/gough-recs.sha256, gough.sha256):
+  set x2u (`-x -s 18400` on U/x2-42667): onset 20000, phase X2 at 7.381 s,
+  `x2: marker 4d` (v90m-replay prints it when a marker came).
+- Courier (`make test-x2-courier MODS=x2 RETRAIN=1`): the exchange
+  completes, the Courier's B1 after it is 131 of 960 bits wrong in every
+  run (x2-facts "Retrain"); the sim tests are the gate.
+- Gates (x86-64): make check; golden: test_answer_x2 (the five Tone A lines
+  of case 6: ended 2.150 s after the tone, was 0.070 s; the new cases'
+  lines; its count), api/test_diag (one more error name: 120 codes, its
+  check count) re-recorded; test_x2rt and api/test_x2 new. Replay proof 742
+  identical: no private recording reaches x2 data mode in an open-loop
+  replay (the 2026-11-21 call included), so none moved. Bench hashes 19
+  identical.
+
+## v080 8 (re-run with X1): does word 1 cap the Courier? (2026-11-30)
+
+- `modem/x2tx.h` X2TX_REC_W1 and `modem/x2d.h` X2D_RATE_MASK under
+  `#ifndef` (byte-identical); `make test-x2-courier X2_W1=<hex>` builds the
+  bridge in `build/x2w1-<hex>` with that word 1 and x2d serving every
+  index; it passes KB through.
+- Runs (courier-emu 186d653, 403, 800M instructions, KB=0; scratch only:
+  the B1 check skipped after a retrain): word 1 7FFF / 003F / 01FF / 0FFF
+  at PAD 0, 003F at PAD 3. The Courier asks 1, then 14 (12 at PAD 3) at
+  every rate change; under a mask without it, it retrains about 1.04 s
+  after data moves, X1 answers, it comes back at index 1 and asks the same
+  again, until our limit ends the call. Verdict refuted, also with X1
+  (x2-facts "Our record's word 1"). Word 1 stays 7FFF.
+- Gates: make check, golden 180 identical, replay proof 742 identical,
+  bench 19 identical.
+
+## v080 9: X2, our record from its fields, 31200 upstream; max_down advisory (2026-11-30)
+
+- `x2rec_w0()`, `x2rec_w0_up_n()`, `x2rec_w1_cap()` (x2rec.h); `x2tx_record()`
+  and `x2tx_t.rec_w0/rec_w1`; x2d builds its record at init: `F37C 7FFF 0000`,
+  or N = max_up_bps / 2400 below 13 (`F33C` at 28800). The upstream: the
+  highest of the client's mask up to the record's N. `x2d_cfg.max_down_rate`
+  (from max_down_bps): an MP above it is served, `cap_ignored`++ (Task 8:
+  word 1 is no cap). `v90m_x2.rec_w0/rec_w1/cap_ignored` filled.
+- Tests first. Before: test_x2rec did not compile (x2rec_w0 missing),
+  test_x2tx expected F37C and got F33C, test_answer_x2's rate change to
+  mask 1FFE gave 28800 (now 31200). After: test_x2rec (F37C/737C/F33C/733C,
+  CRCs 7122, FB77, 80E4, the cap mask), test_x2tx (records F37C / 737C;
+  x2tx_record F33C), test_answer_x2 up31200 (case 4), up_cap (record F33C,
+  28800, the client reads N 12), cap_ignored (max_down 44000, asks 14:
+  served 54666, cap_ignored 1, downstream intact).
+- Sim: x2call checks our record by its fields and honours its N (its rate
+  picked again at its E). Two edges moved with the record's bits (what goes
+  down, so what the echo canceller trains on): case 4 behind 6 dB has one
+  57-bit error event at 31200 (33.2 dB; asserted <= 100 there, 0 elsewhere);
+  the noise case's clean line is rms 64 (rms 68 now one 79-bit event).
+- Courier (MODS=x2, PAD 0/3/6): its rate change now at 31200, its B1 280 to
+  627 of 1248 wrong; our retrain, then no MP: the call ends
+  X2D_ERR_NO_MP. Recorded (x2-facts "Our record F37C on the emulated
+  Courier"); the spec's evidence is a hardware Courier.
+- Gates: make check; golden re-recorded: test_x2rec, test_x2tx,
+  test_answer_x2, api/test_x2 (the record's words, 31200, the SNR lines);
+  bench: the x2 tx line (the record's octets); Gough x2u (the replay's
+  transmit-difference count: 109345 -> 109346, our record in it); replay
+  proof 742 identical.
+
+## v080 10: X3, the client's upstream during our start segment (2026-11-30)
+
+- Test `start_segment_up` (test_answer_x2): counter words up, a rate change
+  8 s into data. It passed on the first run, on the code as it was: 10980
+  bits reached putbit during our start-up's start segment (the first at
+  its octet 433 of 4086), 15990 during the rate change's (the first at its
+  octet 2); words in order, lead 0, again 0; one break, the rate change's
+  margin frame (case 4b). No hole: no code change (spec X3 checked,
+  x2-facts "Upstream").
+- Gates: make check; golden test_answer_x2 re-recorded (the new case's
+  line and the count); replay proof 742 and bench 19 identical.
+
+## v080 16: X4, A-law x2, opt-in (2026-11-30)
+
+- `V90M_OPT_X2_ALAW` (0x2000000) -> ANS_MODE_X2_ALAW (0x20000000): x2_offer
+  on an A-law line with it; p2ans_cfg.x2 = 2 (no growth) sets INFO0a bit 21
+  (max_sr_diff 5) with 23 and 24; x2d_cfg.alaw: x2tx's octets XOR 0x2A,
+  the echo reference and silence in A-law, a retrain's exchange encoded in
+  A-law; ans_x2 decodes by the line's law; `v90m_x2.law`; v90m-replay -A.
+- Tests first. Before: test_answer_x2 did not compile (ANS_MODE_X2_ALAW,
+  x2d_cfg.alaw). After: `alaw` (an A-law sim client: data at index 1 then
+  14, INFO0a max_sr_diff 5 / cme 1, our TRN 20004 of 20004 9b/1b, bits
+  clean), `alaw_off` (no option: x2 not offered, the client sees no x2
+  server), `alaw_transcoded` (A to mu to A through linear: 0 of 293277
+  octets changed, so the call carries data cleanly; the end path is
+  checked only if it fails), api_test_x2 (law 1).
+- Gough's A-law set (x2a-opt) not run: this line uses the mu-law files only.
+- Struct growth: x2d_cfg gains `alaw` (inside answer_t.u).
+- Gates: make check; golden test_answer_x2 and api/test_x2 (new lines and
+  counts); replay proof 742, bench 19, Gough identical (the option is off).
+
+## v080 20: symmetric x2, INFO0 bit 23, as far as the spec describes it (2026-11-30)
+
+- `P2N_X2_SR_DIFF` (p2ans.c, `#ifndef`, 4: byte-identical) and `make
+  test-x2-courier X2_INFO0A=24` (build/x2i24, max_sr_diff 0, CME 1).
+- Courier run with bit 24 alone: x2 taken (CONNECT 48000/ARQ/x2/LAPM/V42BIS,
+  ATI11 x2/V.34+); its rate change then goes as in Task 9 (31200, our
+  retrain, no MP).
+- Test 4b in test_answer_x2 (marker_not_pcm): markers 1 | v << 1 | 4 << 4
+  for v in 0..7 but 6: none taken for x2 (no ANS_X2, x2_marker -1). It
+  passed as the code was: a pin, no code change.
+- Decision: bit 23 kept; "symmetric x2 data mode: no behaviour spec; not
+  built" in x2-facts and limits.
+- Gates: make check; golden test_answer_x2 (the new line and the count);
+  replay proof 742, bench 19, Gough identical.
+
+## v080 line C fix round (2026-12-01)
+
+After the line C review (build/line-c-review.md) and the controller's rulings.
+- `F33C` (N 12, 28800) is the default record again (X2TX_REC_W0, x2d_init);
+  `F37C` (31200) is opt-in: public `V90M_OPT_X2_UP31200` (0x8000000), carried
+  as ANS_X2_UP31200 in answer_t's x2 flags octet by `answer_x2_up31200`
+  (no ANS_MODE bit, no growth) to `x2d_cfg.up31200`.
+- Internal ANS_MODE bits: line C holds 0x20000000 (X2_ALAW) and 0x40000000
+  (X2_SERVER_RT, moved from 0x10000000, which line A keeps).
+- Tests back to 0.7.6's bounds: the noise case at rms 68 clean (26.8 dB);
+  case 4 behind 6 dB with no upstream error (28800 again). 31200 moves to
+  new cases under the option (up31200: F37C, the client's N 13, 31200 up,
+  clean; up_cap: the option and max_up 28800 give F33C); api_test_x2: the
+  option gives F37C. Before: the unchanged tests failed on the new default
+  (test_x2tx 14, test_answer_x2 7, api_test_x2 1 failures). After: 0.
+- Retrain B1 on the emulated Courier: the emulator's scheduling (review),
+  not ours. `COURIER_TICK_MS` in tools/x2-peer/run.sh (default 5).
+  `COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1`: the Courier's
+  retrain answered, data moving 9.0 s after its Tone A; its second retrain's
+  B1 then fails (a burst); PASS. Tick 4: the same, then two rate changes at
+  28800. Tick 2: the first retrain's B1 fails.
+- Minor: v8ans_offer_x2's dead law parameter removed; x2d's stale comment;
+  `v90m_x2.up_bps` keeps the last rate through a retrain; the placeholder
+  `loud` dropped from `v90m_x2`; A-law INFO0a adds bit 21 to what we send
+  (max_sr_diff |= 1, also in the X2_INFO0A=24 build); A-law silence
+  documented as 0x55 (7F XOR 2A, what the code sends); test_x2rt shows the
+  refused body (0x4d); CHANGELOG lines for 31200 opt-in and bit 23.
+## v080 3: K1, MP' held until the client's E + 120 ms (2026-11-30)
+
+Branch 080-k56 (line B of 0.8.0). Spec K1, plan Task 3.
+- `modem/k56tx`: `k56tx_hold_mpa` / `k56tx_release_mpa`; MP' 704 + 264 k
+  symbols (`K56TX_MPA_STEP`), so the first data symbol stays on the grid
+  of 24 (`test_k56tx` `mpa_hold`: release after 0, 100, 704, 705, 968,
+  2000; first training and a renegotiation).
+- `modem/k56d`: hold from our MP on, release `K56D_E_HOLD` (960 samples)
+  after the client's E (`e_at`); no E: `K56D_ERR_NO_E` at `K56D_T_E`.
+- `sim/k56call`: the server's MP' of any length; E is a run of 18 ones.
+- `test_answer_k56` `k56_k1_tests`: round trips 0, 250, 500 ms (near echo
+  only: a far echo 500 ms late is beyond `ECDLY_HIST`, see the line-B
+  report): before, our B1 left less than 120 ms after its E (0 and 250
+  ms: the check failed); after, B1 126-151 ms after E, all three to data. The
+  client silent from its E: ends `K56D_ERR_NO_E` 2.000 s after our MP',
+  nothing past MP'.
+- SM56 (`make test-k56-sm56 MODS=k56`, RBS 0 and 24): PASS.
+- Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
+  api/test_api (the K56flex call's SNR 38.1 -> 37.7 dB); replay 742
+  identical; bench: `k56 tx` only.
+
+## v080 4: K2, silence 2 puts R2 on the grid of 24; k56_shift (2026-11-30)
+
+Spec K2, plan Task 4.
+- `modem/k56tx`: silence 2 = the smallest length >= max(12288, sent) with
+  R2 at 0 mod 24 from TRN1B (16 mod 24 with our lengths);
+  `k56tx_set_shift` (0..23). `modem/k56d`: `k56d_cfg.shift`, out of range
+  `K56D_ERR_CFG`. `answer_cfg.k56_shift` (uint8_t, beside a uint8_t
+  rx_linear: answer_t keeps its size). Public `v90m_cfg.k56_shift`.
+- Tests: `test_k56tx` `sil2_grid` (72 J times), `data_shift` (0..23),
+  `test_sil2` and `test_early_j` to the new lengths, the D-Modem oracle:
+  6 cases (J at 13000) still byte for byte, 7 (J at 12000, silence 2
+  12304) equal up to Js and in R2 (and TRN2A, MARK), lengths after.
+  `test_answer_k56` `k56_k2_tests`: J24 late at 12400..12447 of our
+  silence 2 (21 of 24 residues of its arrival), robbed 24: before, 32 bad
+  training octets (R2 off the grid in 32 of 48 calls); after, none, data
+  both ways in all 48. `test_api`: k56_shift -1, 24 EINVAL; 0, 23 taken.
+- kd_call's noise seed 4242 -> 4243: see the line-B report (a pre-existing
+  upstream burst the 16-symbol move landed on).
+- SM56 (`make test-k56-sm56 MODS=k56`, RBS 0, 08, 24): PASS.
+- Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
+  api/test_api; replay 742 identical; bench `k56 tx` and `k56 rx` (0 bad
+  bits, the count moved with the 16 symbols).
+
+## v080 5: K4, what real clients send upstream (2026-11-30)
+
+Spec K4, plan Task 5. `sim/k56call` knobs: `s_phase`, `jp_off_bits`, `md`
+(with INFO1c's MD and an MD of GPA-scrambled 4-point symbols), `mp_fill`,
+`one_mpa`, `trn_after_jp`, `b1_noreset`, `up_max`, and `up_mask` above
+14 bits as word 1 raw (HSF's 7FFF). `test_answer_k56` `k56_k4_tests`,
+r = 9 unless said. Failing before: `jp_off` 2..22 (11 cases,
+`K56D_ERR_NO_MP`: J' only at 24), `md20` (`K56D_ERR_NO_J`: PP sought on
+the first S). Passing before: `s_phase1`, `jp_off_odd` 1 and 3 (refused,
+NO_MP at 4.000 s from our TRN2B), `jp_once`, `mp_fill11` + `one_mpa`,
+`trn9600` (K56D_T_MP not raised), `b1_noreset`, `hsf_mp` (52000 / 9600),
+`mt5634` 7 and 8. Fixes in `modem/k56d`: J' at an even distance 16..46
+bits from the last J (`JP_LATE`; without the upper bound a 4-point reading
+of its 16-point TRN gave a false J' on both odd cases); `md_ms` from INFO1c
+(`ans_k56`), the first S ignored and S sought again after MD.
+- Gates: check pass; golden test_answer_k56 (new lines and the count
+  only); replay 742 identical; bench 19 identical.
+
+## v080 6: K5, a Tone B reversal needs the silence after it (2026-11-30)
+
+Spec K5, plan Task 6. `modem/p2ans`: `P2N_REV_CHECK` (appended to the
+enum: the states' numbers stay), a 1200 Hz block power check in the place
+of the probing analyser (`p2ans_t.pr` union: answer_t keeps its size);
+Tone B afresh (20 ms from the frame's end) after a repeated INFO0c.
+`sim/p2c`: `info0c_again_ms` (deaf to our reversal, INFO0c led by one
+reversal), `after_rev_div`. `test_p2ans` K5: before, the repeated INFO0c
+was taken for the reversal (REPLY twice, Phase 2 completed by a restart)
+and a Tone B at 1/4 power after the reversal was taken; after, REPLY
+once (the frame at 0.307 s, our reversal 57.5 ms after it) and 1/4 not
+taken, 1/9 taken. `rev_real`, `rev_echo` (-6/-12 dB, 5/60 ms): our
+reversal at sample 1801, as before, from the reversal heard at 1598. At
+1/16 (the plan's figure) `dpskrx` does not report the reversal at all,
+before as after (the level step falls in its confirmation); not changed.
+- Gates: check pass; golden test_p2ans (new lines, count); replay 742
+  identical (no recorded call had a false reversal taken, nor a repeated
+  INFO0c whose Tone B wait moved our reversal); bench 19 identical.
+
+## v080 12: K3, the real-server profile (2026-11-30)
+
+Spec K3, plan Task 12, with Task 11's measurements (Gough's server:
+TRN1C 16416, TRN2A 8320, Js until S + 2400 symbols, TRN2B >= 4080, 40 of
+40 against SM56). `k56tx_prof` / `k56tx_init_prof` / `k56tx_js_end` /
+`k56tx_js_words`; `k56d_cfg.real`, `K56D_JS_HOLD`, `K56D_T_JS` (11 s,
+`K56D_ERR_NO_S`); `ANS_MODE_K56_REAL`, `V90M_OPT_K56_REAL`; `v90m_k56`
++ profile, law, trn1b, js_words (struct v90m + `k56_ran` in the pad
+before u); `v90m-replay -R`; k56-peer bridge `-o OPTS` (run.sh `OPTS=`)
+and its K56flex profile line. Tests: `test_k56tx` `profile_real` (did not
+build before); `test_answer_k56` K3 (r = 9, robbed 0 and 24: data, Js 93
+words; the client silent from Js: `K56D_ERR_NO_S` 11.000 s after Js
+began); `test_api` the new fields (0 before K56flex, after reset, for a
+V.34 fall-back and when calling; SM56 with the option: profile 1, 92 J
+words). SM56 harness, both profiles, RBS 0/08/24: PASS (real: 106 J
+words). Gough `k56flex-48000` (U, `-k -R -s 4000`): as before, K56flex
+agreed at 4.955 s, INFO1c `0x009` (A-law) taken as plain V.34, FAILED at
+23.801 s (the law: Task 17).
+- Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
+  (new and extended lines, counts); replay 742 identical; bench 19
+  identical (the option is off).
+
+## v080 13: K6, no TRN1B for a version-1 MS (2026-11-30)
+
+Spec K6, plan Task 13. `k56tx_prof_sm56_v1`, `k56tx_prof_real_v1` (trn1b
+0: TRN1A then TRN1C, k56tx_sym 0 at TRN1C, `alt` from it);
+`k56d_cfg.no_trn1b` from `ans_k56` (both options and the MS's version 1);
+`ANS_MODE_K56_V1_NO_TRN1B`, `V90M_OPT_K56_V1_NO_TRN1B` (0x1000000). Sim:
+`cfg.prof` with trn1b 0 (the grid and the J octet's robbed cycle from
+TRN1C). Tests: `test_k56tx` `no_trn1b` (both profiles; did not build
+before); `test_answer_k56` K6 (a version-1 client with both options:
+data, no training octet wrong; each option alone: TRN1B sent);
+`test_api` (version 1, both options: K56flex, trn1b 0).
+- Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
+  (new lines, counts); replay 742 identical (the `-1` runs too: the option
+  is off); bench 19 identical.
+
+## v080 14: V.90 Agere items, b1/b2 clamp and the Sd phase log (2026-11-30)
+
+Spec 4.3, plan Task 14.
+- `v90/v90_enc.c`: the sign-selection metric with b1, b2 clamped to +-64
+  (Q6). `v90/test/test_enc.c` b_beyond: a1 -64 with b2 -65 (or b1 -65):
+  the 4000 Hz line 12.44, 8.53 and 12.20 % of the power before, 0.00 to
+  0.02 % after; three sets within +-1 give the signs' hashes 67223534,
+  a6f2e4ea, 2b87b271, pinned from the code before the change.
+- `modem/p34d`: `pp_q2` (PP(0)'s centre at our input from v34up_sync_pp),
+  `ja_at` (the first Ja frame's sync, by symbol count from PP(0)),
+  `sd_at` (our first Sd octet), `sd_ph1`; all in what were 4-byte holes
+  (p34d_t 25408, answer_t unchanged). `v90m_diag.sd_phase48`.
+  `test/test_p34` cases 1 and 3: 25 against the simulated caller's 25,
+  15 against 16. Our receiver's first decoded Ja frame is the caller's
+  second on these lines (the first decodes wrong, as before): the figure
+  is against that frame's start, a whole descriptor after Ja's onset (37
+  and 40 from the onset itself). `api_test_diag`: answerer 21, caller -1.
+- Gates: check pass; goldens test_p34, v90/test_enc, api/test_diag (new
+  lines, counts); replay 742 identical (no recorded CP asks |b| > 1);
+  bench 19 identical.
+
+## v080 15: K8, CRd by a 20 ms span of 10 ms windows, or by its 1900 Hz (2026-11-30)
+
+Spec K8, plan Task 15. `modem/v8bis`: two 80-sample windows staggered by
+40; the pair in 3 in a row (`V8B_CRD_SPAN`), or 1900 Hz in 11
+(`V8B_CRD_1900_SPAN`); silence between pair and 1900 Hz waited out
+(another signal: 4 windows); `V8B_CRD_HOLD` retired. `test_v8bis` K8:
+before (0.7.6's detector, run on the same script), the pair muted after
+23, 30, 40 ms and the 1900 Hz alone: `V8B_RES_NO_CRD` (12 checks
+failed); after, taken, CL 120 ms after CRd's end; the pair 15 ms alone:
+not taken; the whole CRd: CL at 12680 (0.7: 12720). `test_detector`: the
+pair taken at 20 ms, END a window after the 1900 Hz ends; a 100 ms pair
+alone is taken but never ends (no CRd). Gough's 48 caller channels
+(scratch scan, not committed): 0.7 found 17 CRds, 0.8 the same 17 (135
+ms sooner) and two more far outside our CRd window.
+- Gates: check pass; goldens test_v8bis (the CL 125 -> 120 ms after CRd's
+  end, the new lines), test_answer_qc (two ANSam starts 5 and 4 ms
+  sooner: V.8bis callers whose CRd ends sooner), test_answer_k56 (the
+  500 ms round-trip K1 line, 20 ms sooner); replay 742 identical; bench
+  19 identical.
+
+## v080 17: K7, A-law K56flex through Phase 2 and the training; data tables gated (2026-11-30)
+
+Spec K7, plan Task 17, with the recording facts' A-law measurements.
+Validation of the 48000 table's bit labelling: not passed (the recording
+facts' decode of its B1 with our labelling: 168 of 288 ones, no V.42
+frame, every variant tried), so the task stops at the data tables, as
+the brief allows. `V90M_OPT_K56_ALAW` / `ANS_MODE_K56_ALAW`; the CL's
+law octet (`V8B_NS_ALAW`: `0xc0`); `p2ans_cfg.k56` 2 (INFO1c 0x009,
+INFO1a 0x005); `k56tx_set_law` (A-law codes, R's own 4-cycle, silence
+0xD5, the sum of A-law values); `k56d_cfg.alaw` (silence, the echo
+reference's law, pad other than 0 `K56D_ERR_CFG`, `K56D_ERR_LAW` where
+data would begin); `v90m_k56.law`; `v90m-replay -L`. Sim: `cfg.alaw`
+(A-law octets read as indices, R's pattern, the sum's values), p2c
+`P2C_K56_ACCEPT_ALAW`, v34peer takes INFO1a 0x005. Tests: `test_v8bis`
+alaw_cl, `test_k56tx` alaw_levels (none built before), `test_answer_k56`
+K7: the A-law client through our E, no octet wrong, INFO1a 0x005 at the
+client, `K56D_ERR_LAW`; 3 dB pad `K56D_ERR_CFG`; without the option no
+V.8bis; transcoded A to mu to A: failed (`K56D_ERR_NO_E`), never in data.
+Gough k56flex-48000 A-law (`-a -k -L -s 4000`): K56flex agreed 4.955 s,
+phase K56 11.296 s, the client's S at 16.82 s, J24 octet 00 at 18.78 s,
+then `K56D_ERR_NO_MP` at 24.864 s (open loop: the recorded server's echo
+and its 4-point Js, as the recording facts found); with `-R` the same to
+23.862 s.
+- Gates: check pass; goldens test_k56tx, test_v8bis, test_answer_k56,
+  api/test_api, api/test_diag (new lines and counts; diag names 119 ->
+  120); replay 742 identical; bench 19 identical; check-diag-names,
+  check-headers.
+
+## v080 review rework, line B (2026-12-01)
+
+- Seed sweep (reviewer's harness, then `tools/k56-seed-sweep.sh`): 0.7.6
+  0 of 25 seeds with a failed check, K1 6 of 25, K2 (HEAD before the
+  rework) 11 of 25. Bisect: K1 without its 120 ms after E (MP' released
+  as E is heard) 0 of 25; K1 with the hold, every failure an upstream
+  burst (46-113 bits) at 35-38 dB SNR, 31200 up, about 2 s into data.
+  The burst depends on where our data falls against the client's
+  upstream: HEAD with `k56_shift` 0..4 lost bits on 4, 0, 0, 4 and 10 of
+  12 seeds; 0.7.6 with the client's link 37..41 samples on 0, 0, 2, 0, 2
+  of 12; halving the echo cleared it. So K1 moved our data onto a bad
+  alignment of a margin that was already thin: 31200 needs 38.2 dB by
+  V.34's own rule, the line gave 35-38 dB, and k56d took the mask's top
+  rate regardless (x2d does too; v34dx and p34d do not).
+- Fix: the upstream rate from the line (`v34up_rate_n` at the client's
+  MP). With it the seeds 4242..4266 are clean (25 of 25), and 5000..5015
+  were too after a second fix: E taken only with signal (seeds 5002,
+  5006 had a false E on a silent line). KD_SEED back to 4242.
+- J' on the J24's grid up to 72 bits (a corrupted last J: was NO_MP).
+- K56flex's experimental options moved out of `answer_cfg.modes` into
+  `answer_cfg.k56_opts` (ANS_K56_OPT_*): lines A and C take the high
+  bits of modes.
+- docs: api.md (k56_shift, the three options, sd_phase48, the v90m_k56
+  fields and the sizes), CHANGELOG header, k56 facts (Gough's server
+  starts data at 12 mod 24: k56_shift 12 first in the live A/B), limits
+  (K5 off when io_delay > about 151).
+
+## v080 17: K7 finished, A-law data (2026-12-01)
+
+- Owner ruling: the A-law tables from the MICA-firmware-derived data of
+  cryan209/v90modem (facts file only). They are our tables index for
+  index; the change is the line: `k56enc_set_line` (A-law codes, a data
+  sign bit of 1 negative, shaping on the A-law sum), used by k56tx for
+  A-law data. 3 / 6 dB A-law: `K56D_ERR_LAW` at the J24.
+- Sign sense on mu-law against SM56: MICA's sense never connects, ours
+  PASSes: mu-law unchanged.
+- Simulated A-law client: 48000 / 0 dB data, 0 bad bits both ways.
+  Gough's call through k56enc's A-law path: B1 265 / 265, 16 good V.42
+  frames. Its open-loop replay still ends `K56D_ERR_NO_MP` before data.
+## 0.8 1: sim, a Courier XID caller (2026-11-30)
+
+- sim/v42xid (the Courier's V.42 stage at bit level: ODP, ADP, flags, the
+  recorded XID command, our response parsed for the USR set, DM or SABME,
+  a small LAPM data phase; its own CRC-16 and HDLC), sim/hstxid (callpeer
+  with CM V.22/V.22bis, v42xid on its bits, carrier off, hstcall in
+  xid_start mode), hstcall xid_start / xid_gap_ms / idle_la_ms, mnppeer
+  xid_start / idle_la_ms, hc_frx_ab_ms (20 ms in xid_start: the 72-symbol
+  AB; 40 ms elsewhere, so test_hstcall is unchanged).
+- test_hstxid: 35 checks. The DM starts at the first flag boundary 70 ms
+  after the response (171 bits for 168), not to the bit: the peer begins
+  frames between whole flags. HX_OFF 271 bits (113 ms) after the DM.
+  frx_courier: data at code 4, 4096 PRBS bits, 0 wrong. Back channel at
+  969 ms (sample 7752), or 42 ms after our AB began.
+- Gates (x86-64): make check, golden 179 (test_hstxid.txt new), replay
+  proof 742 identical, bench hashes 19 identical.
+
+## 0.8 2: LAPM reads the caller's USR HST set and answers with ours (2026-11-30)
+
+- v42lapm_hst_allow; parse_user tracks the current set (0x40 "V44", 0xFF
+  "HST", another 0xFF closes both); ours FF FF 03 "HST" C0 02 f r [F1 01
+  x] with flags theirs & 0x0F, rates theirs & offer, no compression set;
+  hst_sent, hst_dm (a DM response in IDLE), hst_sabme.
+- test_lapm_hst: 59 checks. test_lapm, test_v42, test_v42_golden unchanged.
+- v42lapm_t 8976 -> 9024 (x86-64), 8924 -> 8972 (ARMv7, compile-only probe);
+  v90m_ec_mem_size() 50448 -> 50496 (x86-64), 50200 -> 50248 (ARMv7), within
+  V90M_EC_MEM_SIZE 51200. Not re-pinned (the central re-pin follows the
+  lines): test_api's pin check fails on that figure alone.
+- Gates (x86-64): make check (-k) with the one pin check failing, golden
+  180 but api/test_api (that line), replay proof 742 identical, bench hashes
+  19 identical.
+
+## 0.8 3: MNP-HST started with no LR (2026-11-30)
+
+- mnp_start_xid (connected at once, framing 3, the HST profile and the
+  streamlined layouts from the XID, V(S) = V(R) = V(SA) = V(RA) = 1,
+  credit 8, LA first, held until mnp_line_restored); heard; rx_n401 (256
+  here, n401 on the LR path); la_rx on the XID path once a frame is heard.
+- test_mnp_xid: 20 checks (data both ways in 78.9 s at 9600/450; the peer's
+  200-octet LTs taken; 0x35 and 0x36 with N(SA) 1 ordered once each, 0x37
+  refused). test_mnp, test_ec_mnp, test_ec_hst unchanged.
+- mnp_t 3376 -> 3384 (x86-64), 3312 -> 3324 (ARMv7); within v42ec_t's union
+  (LAPM is larger): v90m_ec_mem_size() unchanged by it.
+- Gates (x86-64): as Task 2 (the one pin check), golden test_mnp_xid.txt
+  new, replay proof 742 identical, bench hashes 19 identical.
+
+## 0.8 4: the endpoint on HST_LINK_XID (2026-11-30)
+
+- hst_link.h: HST_LINK_XID, HST_XID_BY_*, xid_cd (pump), xid_offered,
+  xid_commit, xid_declined, xid_by (endpoint). v42.h: V42EC_XID_COMMIT_MS
+  3000, v42ec_hst_info_t, v42ec_get_hst_info. v42_mnp.c: v42ec__xid_poll
+  (allow, offer, commit on DM or xid_cd within the window, decline), the
+  commit (the agreement and info, mnp_start_xid in LAPM's place, the
+  user's data kept), the window ended by the first frame heard.
+- test_ec_xid: 65 checks (commit 0 ms after the DM's end; declined 3000 ms
+  after the response; NO_EC 5001 ms after trained; 8 KiB out, 300 of them
+  written before the commit, 1 KiB in). test_ec_link, test_ec_hst,
+  test_ec_mnp, test_v42 unchanged.
+- v42ec_t +40 (x86-64 and ARMv7): v90m_ec_mem_size() 50496 -> 50536 (x86-64),
+  50248 -> 50288 (ARMv7). hst_link_t 240 -> 264 (x86-64), inside hst_t
+  (11344 -> 11368; ARMv7 11312 -> 11328), in answer_t's union: answer_t and
+  v90m_mem_size() unchanged.
+- Gates (x86-64): make check (-k) with test_api's ec size pin failing alone
+  (not re-pinned), golden test_ec_xid.txt new, replay proof 742 identical,
+  bench hashes 19 identical.
+
+## 0.8 5: the modem, from V.22bis to HST (2026-11-30)
+
+- ANS_MODE_HST_XID 0x10000000u (0x8000000 is ANS_MODE_NO_QC since 0.7.4).
+  tick_v22: the mailbox opened at V.22bis CONNECTED (ans_hst_xid_open), a
+  carrier lost while our set is offered gives xid_cd after HST_XID_CD_MS
+  (CD_LOSS_MS held then), the commit enters ANS_HST (ans_start_hst_xid).
+  answer_hst_link: XID in ANS_V22, connected, V.22bis, the three bits, not
+  declined. ans_hst.c tick_xid: CUT (V.22bis's getbit through cut_getbit:
+  ep_idle read after each of the endpoint's bits, which come 4 to a
+  symbol), GAP 935 ms, WAIT (hst_ftx_train_courier at 9600, the agreed
+  lane alone, HST_XID_BACK_MS); la_seen preset. hst_ftx_train_courier:
+  AB 72, CD 8, A C C B, TRN 189, the scrambler fed the dibits as line bits.
+- test_ans_hstxid (8 cases, 82 checks): off 27 samples after the commit,
+  first AB 7480 after that, data 910 after it, our lane locked 418 / 451 /
+  281 ms after the caller's back channel; HST_FAILED 3000 ms after the AB;
+  NO_EC 5000 ms after trained; the DM lost: commit 283 ms after its end
+  (113 ms to its carrier off, 25 ms of line, ~85 ms for our V.22bis carrier
+  detect, 60 ms); mode_off's samples and status as with no HST bit.
+- test_hst_fwd train_courier (re-recorded: its three lines and the count).
+  check-hst-bm unchanged.
+- Sim fixes found here: hstxid ticks v42xid's clock from the V.22bis
+  connection (its ODP bound ran during V.8); hstcall in xid_start mode
+  turns mnppeer's layout_rx_any off (04 01 ... read as an LR otherwise).
+- hst_t 11368 -> 11384 (x86-64), 11328 -> 11344 (ARMv7): xid, xs, xt; inside
+  answer_t's union (v92d_t 45096 / 45008): answer_t unchanged.
+- Gates (x86-64): make check (-k) with the one pin check, golden as above,
+  replay proof 742 identical, bench hashes 19 identical.
+
+## 0.8 6: API, option, diagnostics, replay (2026-11-30)
+
+- V90M_OPT_HST_XID 0x80000u (the bit 0.7.4 kept free), in V90M_OPTS; set
+  ANS_MODE_HST_XID only with HST offered (after the max_down_bps drop).
+  v90m_hst_info, V90M_HST_VIA_*, V90M_HST_BY_*, v90m_ec_get_hst_info (SAME
+  checks against v42.h and hst_link.h). The LR path fills the info from
+  the LRs' 0xC0 (mnp_t lr_c0_have, lr_c0_flags, lr_c0_rates).
+- test_api opt_hst_xid (and the "next bit up is nothing" check moved from
+  0x80000 to 0x400000); test_ec_hstlink info_lr (via 1, 0x01/0x7C both,
+  f1 -1, trigger 0). check-symbols: v90m_ec_get_hst_info is the only new
+  public function (the header's v90m_ functions against 0cf476d's);
+  check-diag-names passes.
+- v90m-replay -X (with -H), and with -F the hst-xid report. The replay
+  proof's hstx set (-H -X): 848 runs; record added 318 lines (hstx only);
+  each of the 106 hstx traces, bits files and exit codes equals its hst
+  one. None of the 106 recordings reached the XID state (none is a
+  V.22bis call at 2400), so none was offered a set.
+- The public recording (local only, sha256 02145b0f...17c6 checked):
+  `v90m-replay -s 7040 -H -X -F`: our response with the set at 5580 ms,
+  commit at the DM 5815 ms, last V.22bis sample 5817, first AB 6752
+  (935 ms on), AB 72 / CD 8 / A C C B 4 / TRN 189, the 450 lane locked at
+  7117 ms, LA 05 00 08 first (7390), LN 0x35 and 0x36 (N(SA) 1) carried
+  out at 10432 and 12364 ms, 0x37 not.
+- mnp_t 3384 -> 3392 (x86-64), 3324 -> 3328 (ARMv7): lr_c0_have,
+  lr_c0_flags, lr_c0_rates; within v42ec_t's union (LAPM is larger).
+- Gates (x86-64): make check (-k) with the one pin check, golden with
+  api/test_api.txt and api/test_ec_hstlink.txt re-recorded (new lines),
+  replay proof 848 identical, bench hashes 19 identical; test-fixtures'
+  usage check kept by writing the usage "[-B] [-H] [-M] [-F] [-X]".
+
+## 0.8 7: end to end through the API (2026-11-30)
+
+- api/test_answer_hst_xid_{1,2,3} (HSTX_PARTS, -DHSTX_PART=k): 30, 44 and
+  54 checks. Part 1: the events CONNECTED (V.22bis 2400/2400),
+  DATA_MOVING (V.22bis), DATA_STOPPED, RATES (HST 9600/450), DATA_MOVING
+  (the plan's list left out V.22bis's own DATA_MOVING); the info; the
+  caller's 0x35 and 0x36 give RATES 12000 and 14400, 0x37 nothing; data
+  never stopped; 16 KiB / 512 octets; a reversal; 300 back. Part 2: SABME
+  (LAPM, no compression, 4 KiB each way), no set, the option off,
+  unlinked, max_down 7200, V.22 at 1200, no V90M_MOD_HST. Part 3: a caller
+  without V.8 (the HST wait ran out at 650 ms, then the XID path), a
+  V.32bis caller with the set (LAPM), 0.7's caller the same with the
+  option on, blocks of 1 / 160 / 4000 the same. xid_no_cm checks that the
+  wait ran out and the XID path followed, not the plan's "HST_W_MS later
+  than with V.8" (the two calls differ by V.8 itself).
+- test_answer_hst_4 legacy_unchanged runs again with the option on: the
+  same lines.
+- The public recording's local acceptance (docs/testing.md, "HST through
+  the V.42 XID: its checks"): every line as Task 6 recorded it.
+- Gates (x86-64): make check (-k) with the one pin check, golden: the
+  three new parts, test_answer_hst_4.txt re-recorded (its repeated lines,
+  the count line), replay proof 848 identical, bench hashes 19 identical.
+
+## 0.8 8: documents (2026-11-30)
+
+- CHANGELOG "Unreleased (0.8.0)" (the section in place; the plan's
+  "0.8.0 (unreleased)" header is this one): the ABI paragraph (the
+  endpoint's size), Added (V90M_OPT_HST_XID, v90m_ec_get_hst_info,
+  v90m_hst_info, V90M_HST_*), what changes only with the option, what is
+  not changed, replay -X and the hstx set; "Simulation and the public
+  recording only".
+- hst-facts.md: Call start (the XID path's values, [REC]); LR and 0xC0
+  (the set in the XID, F1); Training (ours on the XID path, [OURS -> REC],
+  the A C C B numbering open); Recordings (hst-call.rec and
+  hst-call.lin.rec hashes in full); Unsettled (the XID rows); R2 renamed
+  "the owner's Courier calling us", with the spec's 11 questions verbatim,
+  what to try and what settles each, and the privacy line.
+- answering.md, error-control.md, api.md (the option's row, the new
+  function), limits.md (HST_XID_*, HST_CR_*, V42EC_XID_COMMIT_MS with
+  their tags; the endpoint's size).
+- The Step 1 greps each find their line; check-version 0.7.6.
 ## 0.7.7: the V.34 receiver out of step with its frames (2026-12-01)
 
 Bug A of 0.8.0's line D (branch 080-tests, 85dfd67: build/line-d-report.md

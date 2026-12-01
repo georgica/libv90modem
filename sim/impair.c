@@ -3,10 +3,15 @@
 #include "impair.h"
 #include "g711.h"
 
+const char *const impair_profiles[] = {
+    "clean", "ht802v2-sntp", "ht802v2-wrap", "ht802v2", "audiocodes", "drift+100", "drift-100",
+    "loss", "late", "dup", NULL
+};
+
 void impair_cfg_clear(impair_cfg *c)
 {
     memset(c, 0, sizeof *c);
-    c->loss_at = c->late_at = c->jerk_at = -1;
+    c->loss_at = c->late_at = c->dup_at = c->jerk_at = c->spike_at = -1;
     c->seed = 1;
 }
 
@@ -56,7 +61,8 @@ static void drop(impair_t *p, long k)
     p->r += k; p->st.dropped += k;
 }
 
-/* play k samples again, each the one played `span` before it */
+/* play k samples again, each the one played `span` before it (a packet
+ * again: span a packet; a slip: the last sample once more) */
 static void repeat(impair_t *p, long k, int span)
 {
     if (p->rep_left == 0) p->rep_span = span;
@@ -75,9 +81,19 @@ int16_t impair_step(impair_t *p, int16_t in)
 
     if (due(n, c->loss_at, c->loss_period) && c->loss_n > 0) { p->gap_left += (long)c->loss_n * c->frame; p->st.lost += c->loss_n; }
     if (due(n, c->late_at, c->late_period) && c->late_len > 0) { p->ins_left += c->late_len; p->st.late++; }
+    if (due(n, c->dup_at, c->dup_period)) { repeat(p, c->frame, c->frame); p->st.dups++; }
+    if (c->slip_every != 0 && n > 0 && n % (c->slip_every < 0 ? -c->slip_every : c->slip_every) == 0) {
+        if (c->slip_every > 0) { drop(p, 1); p->st.slips_drop++; }
+        else { repeat(p, 1, 1); p->st.slips_rep++; }
+    }
     if (due(n, c->jerk_at, c->jerk_period) && c->jerk_len != 0) {
         if (c->jerk_len > 0) drop(p, c->jerk_len); else repeat(p, -c->jerk_len, -c->jerk_len < c->frame ? -c->jerk_len : c->frame);
         p->st.jerks++;
+    }
+    if (due(n, c->spike_at, c->spike_period) && c->nspikes > 0) {
+        int ms = c->spike_ms[p->spike_k++ % c->nspikes];
+        if (ms > c->retime_ms) { p->ins_left += 8L * ms; p->st.spikes_retimed++; }
+        else p->st.spikes_absorbed++;
     }
 
     /* the playout's sample */
@@ -96,12 +112,43 @@ int16_t impair_step(impair_t *p, int16_t in)
     }
     p->hist[p->h++ & (IMP_HIST - 1)] = out;
 
-    /* too much in the buffer (insertions): back to its depth */
+    /* too much in the buffer (repeats, insertions): back to its depth */
     if (p->w - p->r > 3L * c->depth + c->frame) {
         drop(p, p->w - p->r - c->depth);
         p->st.recentres++;
     }
     return out;
+}
+
+int impair_profile(impair_cfg *c, const char *name, long first)
+{
+    impair_cfg_clear(c);
+    if (!strcmp(name, "clean")) return 0;
+    if (!strcmp(name, "ht802v2-sntp") || !strcmp(name, "ht802v2")) {
+        c->frame = 80;
+        c->jerk_at = first; c->jerk_period = 8000L * 3600; c->jerk_len = 40;
+        if (!strcmp(name, "ht802v2-sntp")) return 0;
+    }
+    if (!strcmp(name, "ht802v2-wrap") || !strcmp(name, "ht802v2")) {
+        c->frame = 80;
+        /* in the combined profile the first wrap 10 s after the first jerk */
+        c->loss_at = !strcmp(name, "ht802v2") ? first + 8000L * 10 : first;
+        c->loss_period = 65536L * 80; c->loss_n = 1;
+        return 0;
+    }
+    if (!strcmp(name, "audiocodes")) {
+        c->frame = 160; c->depth = 320;
+        c->spike_at = first; c->spike_period = 8000L * 20;
+        c->nspikes = 4; c->spike_ms[0] = 20; c->spike_ms[1] = 30; c->spike_ms[2] = 40; c->spike_ms[3] = 50;
+        c->retime_ms = 35;
+        return 0;
+    }
+    if (!strcmp(name, "drift+100")) { c->slip_every = 10000; return 0; }
+    if (!strcmp(name, "drift-100")) { c->slip_every = -10000; return 0; }
+    if (!strcmp(name, "loss")) { c->loss_at = first; c->loss_period = 8000L * 15; c->loss_n = 2; c->fill = IMP_FILL_NOISE; return 0; }
+    if (!strcmp(name, "late")) { c->late_at = first; c->late_period = 8000L * 15; c->late_len = 160; return 0; }
+    if (!strcmp(name, "dup")) { c->dup_at = first; c->dup_period = 8000L * 15; return 0; }
+    return -1;
 }
 
 void bearer_cfg_clear(bearer_cfg *c)
@@ -117,6 +164,17 @@ void bearer_init(bearer_t *b, const bearer_cfg *c)
     b->c = *c;
     if (b->c.echo_b_delay < 0) b->c.echo_b_delay = 0;
     if (b->c.echo_b_delay > IMP_HIST - 8) b->c.echo_b_delay = IMP_HIST - 8;
+    if (b->c.lowpass) {
+        /* a windowed sinc to 3400 Hz (Hamming, IMP_LP_TAPS - 1 taps), unit gain at DC */
+        int i;
+        double sum = 0, mid = (IMP_LP_TAPS - 2) / 2.0;
+        for (i = 0; i < IMP_LP_TAPS - 1; i++) {
+            double x = i - mid, w = 0.54 - 0.46 * cos(6.283185307179586 * i / (IMP_LP_TAPS - 2));
+            b->lph[i] = w * (x == 0 ? 2 * 3400.0 / 8000 : sin(6.283185307179586 * 3400.0 / 8000 * x) / (3.141592653589793 * x));
+            sum += b->lph[i];
+        }
+        for (i = 0; i < IMP_LP_TAPS - 1; i++) b->lph[i] /= sum;
+    }
     impair_init(&b->ab, &b->c.ab);
     impair_init(&b->ba, &b->c.ba);
     rng_seed(&b->rng, b->c.seed);
@@ -131,18 +189,43 @@ static int16_t codec(int law, int16_t v)
 
 static double played_at(const bearer_t *b, long d) { return b->played[(b->k - 1 - d) & (IMP_HIST - 1)]; }
 
-void bearer_step(bearer_t *b, int16_t a_tx, int16_t b_tx, int16_t *a_rx, int16_t *b_rx)
+int16_t bearer_to_b(bearer_t *b, int16_t a_tx)
 {
-    int16_t s = impair_step(&b->ab, codec(b->c.law, a_tx));
-    int d = b->c.echo_b_delay;
-    double up = b_tx, v;
-    /* B hears it, with its noise */
+    return impair_step(&b->ab, codec(b->c.law, a_tx));
+}
+
+int16_t bearer_b_hear(bearer_t *b, int16_t s)
+{
+    if (b->c.lowpass) {
+        /* the codecs' and the loop's band edge */
+        double y = 0;
+        int i;
+        b->lp[b->lpk++ & (IMP_LP_TAPS - 1)] = s;
+        for (i = 0; i < IMP_LP_TAPS - 1; i++) y += b->lph[i] * b->lp[(b->lpk - 1 - i) & (IMP_LP_TAPS - 1)];
+        s = clip16(y);
+    }
     b->played[b->k++ & (IMP_HIST - 1)] = s;
-    *b_rx = b->c.noise_b > 0 ? clip16(s + b->c.noise_b * rng_gauss(&b->rng)) : s;
-    /* B's signal and its hybrid's echo of what it heard, then A's noise */
+    return b->c.noise_b > 0 ? clip16(s + b->c.noise_b * rng_gauss(&b->rng)) : s;
+}
+
+int16_t bearer_b_send(bearer_t *b, int16_t b_tx)
+{
+    int d = b->c.echo_b_delay;
+    double up = b_tx;
     if (b->c.echo_b != 0)
         up += b->c.echo_b * (0.6 * played_at(b, d + 1) + 0.5 * played_at(b, d + 3) - 0.3 * played_at(b, d + 7));
-    v = clip16(up);
+    return clip16(up);
+}
+
+int16_t bearer_to_a(bearer_t *b, int16_t up)
+{
+    double v = up;
     if (b->c.noise_a > 0) v += b->c.noise_a * rng_gauss(&b->rng);
-    *a_rx = impair_step(&b->ba, codec(b->c.law, clip16(v)));
+    return impair_step(&b->ba, codec(b->c.law, clip16(v)));
+}
+
+void bearer_step(bearer_t *b, int16_t a_tx, int16_t b_tx, int16_t *a_rx, int16_t *b_rx)
+{
+    *b_rx = bearer_b_hear(b, bearer_to_b(b, a_tx));
+    *a_rx = bearer_to_a(b, bearer_b_send(b, b_tx));
 }

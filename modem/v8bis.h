@@ -61,23 +61,33 @@ typedef enum {
 #define V8B_MS_WAIT_MS      1500    /* from the end of our CL */
 #define V8B_ACK_GAP_MS      180     /* from the end of its MS */
 
-/* the CRd detector: 10 ms blocks, the share of each block's power at 1529,
- * 2225 and 1900 Hz */
+/* the CRd detector (0.8.0, spec K8): 10 ms windows every 5 ms (two
+ * windows of V8B_CRD_BLOCK samples, staggered by half of one), the share
+ * of each window's power at 1529, 2225 and 1900 Hz. A Cisco gateway was
+ * seen muting the dual tone of V.8bis after 23 to 40 ms; a detector of
+ * fixed 20 ms blocks then caught it on 24 % of calls, one of windows like
+ * these that span 20 ms on all [spec K8, HW]. Before 0.8.0: 10 ms blocks,
+ * the pair held 150 ms (D-Modem's server's 15 blocks) */
 #define V8B_CRD_NONE 0
-#define V8B_CRD_TONE 1      /* the 1529 + 2225 Hz pair held V8B_CRD_HOLD blocks */
-#define V8B_CRD_END  2      /* then its 1900 Hz ended: one block ago */
-#define V8B_CRD_BLOCK 80
-#define V8B_CRD_HOLD  15    /* 150 ms (k56-facts.md "V.8bis signals": D-Modem's) */
+#define V8B_CRD_TONE 1      /* the 1529 + 2225 Hz pair in V8B_CRD_SPAN windows in a row
+                               (20 ms), or its 1900 Hz in V8B_CRD_1900_SPAN (60 ms) */
+#define V8B_CRD_END  2      /* then its 1900 Hz ended: about a window ago */
+#define V8B_CRD_BLOCK 80    /* a window: 10 ms */
+#define V8B_CRD_HOP   40    /* a window ends every 5 ms */
+#define V8B_CRD_SPAN  3     /* windows in a row with the pair: 20 ms of it */
+#define V8B_CRD_1900_SPAN 11    /* ... with 1900 Hz alone: 60 ms ([OURS]: under the 100 ms sent,
+                                   for a CRd whose pair was muted) */
 
 typedef struct {
     uint32_t ph[3];
-    int32_t  re[3], im[3];
-    int64_t  pw;
-    int      n;
-    int      run;           /* blocks in a row with the pair */
+    int32_t  re[2][3], im[2][3];    /* the two windows' sums */
+    int64_t  pw[2];
+    int      n[2];          /* samples in each window (the second starts V8B_CRD_HOP late) */
+    int      run;           /* windows in a row with the pair */
+    int      run1900;       /* ... with 1900 Hz alone */
     int      phase;         /* 0 looking, 1 the pair held, 2 in its 1900 Hz */
-    int      miss;          /* blocks since the pair without 1900 Hz */
-    int      pair_now;      /* the last whole block had the pair */
+    int      miss;          /* windows with another signal since the pair (silence: none) */
+    int      pair_now;      /* the last whole window had the pair */
 } v8bis_crd_t;
 
 void v8bis_crd_init(v8bis_crd_t *d);

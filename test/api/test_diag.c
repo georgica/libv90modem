@@ -345,6 +345,10 @@ static void test_connected(void)
     CHECK(!startup_failed(&a.s, &a.d)); CHECK(!startup_failed(&c.s, &c.d));
     CHECK_EQ_I(a.d.phase, V90M_PHASE_DATA); CHECK_EQ_I(a.d.selected, V90M_CONN_V90);
     CHECK_EQ_I(c.d.phase, V90M_PHASE_DATA); CHECK_EQ_I(c.d.selected, V90M_CONN_V90);
+    /* (0.8.0) the answerer's Sd phase against the caller's Ja: logged;
+     * the caller's -1 */
+    printf("    sd_phase48: answerer %d, caller %d\n", a.d.sd_phase48, c.d.sd_phase48);
+    CHECK(a.d.sd_phase48 >= 0 && a.d.sd_phase48 < 48); CHECK_EQ_I(c.d.sd_phase48, -1);
 
     /* a retrain after data mode into a line gone silent: lost, not a
      * failed start-up */

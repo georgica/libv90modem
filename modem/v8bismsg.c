@@ -29,18 +29,19 @@ uint16_t v8bis_fcs16(const uint8_t *o, int n)
 
 int v8bis_cl_octets(int ns_form, int vers, uint8_t *o)
 {
-    if (ns_form == V8B_NS7) {
+    if ((ns_form & 0xff) == V8B_NS7) {
         memcpy(o, cl_ns7, sizeof cl_ns7);
         return (int)sizeof cl_ns7;
     }
     memcpy(o, cl_ns9, sizeof cl_ns9);
     o[13] = (uint8_t)(V8B_VER_DIGITAL | (vers & V8B_VER_MASK));
+    if (ns_form & V8B_NS_ALAW) o[15] = 0xc0;
     return (int)sizeof cl_ns9;
 }
 
 int v8bis_cl_versions(int ns_form, int vers)
 {
-    return ns_form == V8B_NS7 ? (cl_ns7[12] & V8B_VER_MASK) : (vers & V8B_VER_MASK);
+    return (ns_form & 0xff) == V8B_NS7 ? (cl_ns7[12] & V8B_VER_MASK) : (vers & V8B_VER_MASK);
 }
 
 int v8bis_ack1_octets(uint8_t *o)

@@ -26,6 +26,27 @@ int x2rec_build(const uint16_t *w, int nw, int ack, uint8_t *bits);
  * check out */
 int x2rec_parse(const uint8_t *bits, int n, uint16_t *w, int nw);
 
+/* The server's record, word 0, from its fields (spec X2; x2-facts.md
+ * "Records"): bits 2-5 the highest downstream index allowed (ceiling),
+ * 6-9 the highest V.34 upstream N the client may send (12: 28800, 13:
+ * 31200), 12 its 64-state trellis, 13 its non-linear encoder, 14 its
+ * expanded shaping, 15 the acknowledge; 0-1 and 10-11 zero. The I-modem's
+ * F37C is (15, 13, 1, 1, 1, 1). */
+static inline uint16_t x2rec_w0(int ceiling, int up_n, int t64, int nonlin, int expanded, int ack)
+{
+    return (uint16_t)(((unsigned)(ceiling & 15) << 2) | ((unsigned)(up_n & 15) << 6) | ((unsigned)(t64 != 0) << 12)
+                      | ((unsigned)(nonlin != 0) << 13) | ((unsigned)(expanded != 0) << 14) | ((unsigned)(ack != 0) << 15));
+}
+/* ... its upstream N */
+static inline int x2rec_w0_up_n(uint16_t w0) { return (w0 >> 6) & 15; }
+/* word 1 naming indices 1..max_index (1..15): bit n - 1 for index n. The
+ * emulated Courier does not take it as a cap (x2-facts.md "Our record's
+ * word 1"): our record keeps 7FFF */
+static inline uint16_t x2rec_w1_cap(int max_index)
+{
+    return (uint16_t)((1u << (max_index < 1 ? 1 : max_index > 15 ? 15 : max_index)) - 1u);
+}
+
 /* The client's MP (4 words; "Records", the table of fields) */
 typedef struct { uint16_t w0, w1, w2, w3; } x2_mp_t;
 

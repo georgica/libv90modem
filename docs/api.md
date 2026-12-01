@@ -101,6 +101,13 @@ version; the init functions check the length given):
 | `on_event` | `void (*)(void *user, v90m_event ev)`; may be NULL: poll `v90m_get_state()` instead |
 | `send_ci` | calling: send CI before the answer tone (V.8 7.1) |
 | `user` | passed to `getbit`, `putbit` and `on_event` |
+| `k56_shift` | (added in 0.8.0, **experimental**) answering K56flex: our first data symbol this many symbols past the grid of 24 the client counts (from TRN1B's first symbol), 0..23 (else `V90M_EINVAL`, either role); default 0, the grid itself. For a live A/B with a client whose grid is found off ours; the first value to try is 12 (Gough Lui's real server starts its data there, k56-facts.md "The grid from R2"). Calling: unused |
+
+0.8.0 adds `k56_shift` after `send_ci`, not at the end: there it fills a
+hole on 64-bit hosts (`v90m_cfg` stays 80 octets, `v90m_mem_size()`
+unchanged); at the end it would have moved both. On 32-bit ARM the struct
+grows 56 -> 60. `user` and the fields after `send_ci` move: rebuild
+against the new header (the SONAME changes with 0.8.0).
 
 ### Modulations: `V90M_MOD_*`
 
@@ -120,9 +127,13 @@ version; the init functions check the length given):
 | `V90M_MOD_V23` | 0x0800 | either role, not in the defaults: V.23 FSK, a 1200 bit/s forward channel (1300 / 2100 Hz; 600 bit/s, 1300 / 1700 Hz, in mode 1) and a 75 bit/s backward channel (390 / 450 Hz), start-stop as V.21, no error control; by default the answering end sends forward (videotex); see "V.23" below, [answering.md](answering.md) and [calling.md](calling.md). (Not to be read as `V90M_V8_V23HD`, also 0x0800: that is a bit of V.8's menu in `v90m_negotiation`, a different word) |
 | `V90M_OPT_V34_TX_CAP` | 0x10000 | not a modulation (alone: `V90M_EINVAL`; bits 16 and up are options); off by default. Answering, V.34: cap our V.34 transmit at the caller's own INFO1c / INFO1a projection (our MP offers the lower of `max_down_bps` and the projection); for a host to set per call, see [answering.md](answering.md), "The V.34 transmit cap"; calling: ignored |
 | `V90M_OPT_K56_V2_ONLY` | 0x20000 | an option (added in 0.7.2), off by default. Answering, with `V90M_MOD_K56`: our V.8bis CL offers K56flex version 2 alone (version octet 0x42) instead of versions 1 and 2 (0x43, the default from 0.7.2 on), and every K56flex selection is acknowledged: 0.7.1's exchange, for a replay of a call 0.7.1 answered or a client that dislikes 0x43; `V90M_OPT_K56_V1` then changes nothing; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
-| `V90M_OPT_NO_QC` | 0x100000 | an option (added in 0.7.4), off by default. Answering, with `V90M_MOD_V92`: a caller's V.92 Quick Connect request (QC1a) is not taken, and the call starts with V.8 as in 0.7.3. Without it Quick Connect is part of V.92: a QC1a heard during our answer tone is answered with short Phase 1 (QCA1d, QTS, ANSpcm), and a caller that does not finish it within 2 s gets the answer tone again and V.8. A safety valve per port, and what a replay of a call answered by 0.7.3 or earlier needs (`v90m-replay -Q`). 0x80000 is kept free; calling: ignored |
+| `V90M_OPT_NO_QC` | 0x100000 | an option (added in 0.7.4), off by default. Answering, with `V90M_MOD_V92`: a caller's V.92 Quick Connect request (QC1a) is not taken, and the call starts with V.8 as in 0.7.3. Without it Quick Connect is part of V.92: a QC1a heard during our answer tone is answered with short Phase 1 (QCA1d, QTS, ANSpcm), and a caller that does not finish it within 2 s gets the answer tone again and V.8. A safety valve per port, and what a replay of a call answered by 0.7.3 or earlier needs (`v90m-replay -Q`); calling: ignored |
+| `V90M_OPT_HST_XID` | 0x80000 | an option (added in 0.8.0), off by default. Answering, with `V90M_MOD_HST` and an endpoint linked (`v90m_ec_link_hst`): HST started through the V.42 XID, as a U.S. Robotics Courier calling a Courier does it. On a V.22bis call at 2400 bit/s our LAPM answers a caller's USR "HST" set in its XID with ours (and offers no compression in that response), and the caller's DM switches the call to HST: our V.22bis carrier off, 935 ms of silence (`HST_XID_GAP_MS`), our forward channel at 9600 with the Courier's short training, the caller's back channel, MNP with no LR; `DATA_STOPPED` at the switch, then `RATES` and `DATA_MOVING`, no second `CONNECTED`. A caller whose XID has no such set, or that answers ours with SABME, gets LAPM as without it. Without `V90M_MOD_HST` or a linked endpoint it changes nothing; `v90m_ec_get_hst_info` tells how HST was agreed; see [answering.md](answering.md), "HST"; calling: ignored |
 | `V90M_OPT_K56_V1` | 0x40000 | an option (added in 0.7.2), off by default, **experimental**. Answering, with `V90M_MOD_K56`: a client that selects K56flex version 1 is acknowledged and our (version 2) start-up runs; it may fail in training, past the point where V.34 could still be had (`V90M_END_K56_FAILED`). Without it such a client is declined (NAK(3)) and goes on to V.8 as without K56flex. For a test number; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
 | `V90M_OPT_NEG_EVENTS` | 0x200000 | an option (added in 0.8.0), off by default, either role: report `V90M_EV_NEGOTIATION`, see "The negotiation" |
+| `V90M_OPT_K56_REAL` | 0x800000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_MOD_K56`: K56flex's training with a real server's lengths (Gough Lui's server, measured: TRN1C 16416, Js until the client's S is heard and 0.3 s more, TRN2A 8320, TRN2B at least 4080) instead of SM56's; no S within 11 s of Js: `V90M_END_K56_FAILED`. `v90m_k56.profile` says which ran; calling: ignored |
+| `V90M_OPT_K56_V1_NO_TRN1B` | 0x1000000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_OPT_K56_V1`: a client whose MS selected version 1 gets the training without TRN1B, the grid of 24 then counted from TRN1C (our choice). Alone it changes nothing; for a live WebTV test. `v90m_k56.trn1b` says whether TRN1B went out; calling: ignored |
+| `V90M_OPT_K56_ALAW` | 0x4000000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_MOD_K56` on an A-law line: K56flex offered there too (V.8bis with the CL's law octet 0xc0, INFO1c 0x009 taken, INFO1a 0x005, the training on A-law codes, data on the A-law tables at 0 dB; a 3 or 6 dB pad ends the call at the client's J24); see [limits.md](limits.md). Without it an A-law line offers no K56flex; calling: ignored |
 | `V90M_OPT_V23_HALF` | 0x20000000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23` (without it, nothing): V.23 half duplex, the forward channel both ways one end at a time, offered in V.8 as V.23 half duplex in place of V.23 duplex; turned round with `v90m_v23_rts`, see "V.23" below |
 | `V90M_OPT_V23_CALLER_FWD` | 0x40000000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23`: the calling end sends the 1200 bit/s forward channel and the answering end the 75 bit/s backward one; V.8 cannot say which end sends forward, so both ends must be set alike |
 
@@ -251,7 +262,9 @@ place, for a log line such as `start-up failed (P2D_ERR_INFO1A, phase2,
 V.92)`. Cheap, fine after every sample, and kept after the end until
 `v90m_reset`. A struct and a function of their own: `v90m_state` and
 `v90m_stats` keep their size within 0.6 (a program built against 0.6.0
-runs on 0.6.1's shared library), and so does `v90m_diag` from 0.6.1 on.
+runs on 0.6.1's shared library). `v90m_diag` kept its size from 0.6.1 to
+0.7.6; 0.8.0 appends `sd_phase48` (16 -> 20 octets): rebuild against the
+new header.
 
 **The start-up failed if, and only if, the call ended and data mode was
 never reached**: `v90m_state.end != V90M_END_NONE && !d.data_reached`. A
@@ -273,6 +286,7 @@ if (st.end != V90M_END_NONE && !d.data_reached)
 | `phase` | `v90m_phase`: the furthest phase the call reached, in the order of the enum; it never goes back (a retrain's Phase 2 leaves it as it was) and is kept after the end. V.92's and V.34's failed trainings are retrains: a V.92 call whose training failed in Phase 3 and which died in the retrain's Phase 2 reads `phase3`, its `error` the final cause (`P2D_ERR_REV`, say) |
 | `selected` | `v90m_conn`: the modulation chosen, from V.8's JM or, for a modem without V.8, once its signal is heard, whether or not its training finishes; `V90M_CONN_NONE` before. It then follows the call to the modulation in force: V.92 once Phase 2 agrees PCM upstream, V.34 once a V.90 caller's INFO1a selects it, x2 or K56flex at their point of no return, the connection's once connected. V.8's V.22 item (V.22 or V.22bis): `V90M_CONN_V22BIS` until the connection says which |
 | `data_reached` | 1 once data mode was reached this call (user data moved both ways: `v90m_state.moving`), kept after the end |
+| `sd_phase48` | (0.8.0) answering V.90: where our first Sd left our port against the start of the caller's Ja at our port, modulo 48 samples (an Agere's verdict on our TRN1d is a function of it); Ja's start as timed from the first Ja frame our receiver decodes (Ja's own, or a whole DIL descriptor after it). 0..47 from Phase 3's Sd on (the last Phase 3's after a retrain); -1 before, calling, and in every other modulation. For the host's log of a FRITZ!Box / Agere call |
 
 `v90m_phase` (its `v90m_phase_name` in brackets):
 
@@ -395,9 +409,11 @@ answering with `V90M_MOD_K56`, what our V.8bis CL offered and what the
 client's MS chose (see [answering.md](answering.md), "K56flex versions").
 Settled when V.8bis ends (2 to 4 s into the call), kept after the end until
 `v90m_reset`; cheap, fine after every sample. All 0 when calling, without
-`V90M_MOD_K56`, on an A-law line (no V.8bis) and before V.8bis ended. A
-struct and a function of their own, as `v90m_get_restarts`: `v90m_stats`
-keeps its size within 0.7, and so does `v90m_k56` from 0.7.2 on.
+`V90M_MOD_K56`, on an A-law line without `V90M_OPT_K56_ALAW` (no V.8bis
+there) and before V.8bis ended. A struct and a function of their own, as
+`v90m_get_restarts`: `v90m_stats` keeps its size within 0.7. `v90m_k56`
+kept its size from 0.7.2 to 0.7.6; 0.8.0 appends four fields (20 -> 36
+octets): rebuild against the new header.
 
 | `v90m_k56` | |
 |---|---|
@@ -406,6 +422,10 @@ keeps its size within 0.7, and so does `v90m_k56` from 0.7.2 on.
 | `chosen` | the version that MS selected: the highest version bit of its version octet (the octet's low five bits; 0x20 and 0x40 are not versions), 1 or 2 (3 to 5 for bits not yet defined); 0 with no such MS, or no version bit in it |
 | `declined` | 1: we declined it (version 1 without `V90M_OPT_K56_V1`: V.8bis NAK(3)); V.8 followed as without K56flex |
 | `agreed` | 1: we acknowledged it (ACK(1)); K56flex's Phase 2 follows, and the call is `V90M_CONN_K56FLEX` once the client's INFO1c takes it up |
+| `profile` | (0.8.0; this and the next three are 0 until K56flex's start-up, after our flagged INFO1a, has run in the call) its training: 0 SM56's lengths, 1 a real server's (`V90M_OPT_K56_REAL`) |
+| `law` | its downstream: 0 mu-law, 1 A-law (`V90M_OPT_K56_ALAW`) |
+| `trn1b` | 1: TRN1B was sent (0 with `V90M_OPT_K56_V1_NO_TRN1B` and a version-1 MS) |
+| `js_words` | J words (32 symbols each) our Js carried: 4 with SM56's profile; with the real one, until the client's S was heard and 0.3 s more |
 
 A WebTV Plus of early flash (version 1 alone) is expected to read `offered
 3, exchanged 1, chosen 1, declined 1, agreed 0` and connect in V.34 (from
@@ -724,6 +744,7 @@ is `V90M_EINVAL` from create, init and reset. `v90m_ec_cfg` grew in 0.7.0
 | `int v90m_ec_get_break(v90m_ec_t *e, int *opt, int *len10ms)` | 1 with `*opt` and `*len10ms` when a break came (in its place among the octets read), else 0 |
 | `int v90m_ec_state(const v90m_ec_t *e)` | `V90M_EC_DETECT` ... |
 | `void v90m_ec_get_status(const v90m_ec_t *e, v90m_ec_status *st)` | |
+| `int v90m_ec_get_hst_info(const v90m_ec_t *e, v90m_hst_info *info)` | (added in 0.8.0) How this call's HST was agreed: `via` `V90M_HST_VIA_NONE` (none yet, or not HST: every value -1, `trigger` `V90M_HST_BY_NONE`), `V90M_HST_VIA_LR` (the caller's LR with 0xC0) or `V90M_HST_VIA_XID` (`V90M_OPT_HST_XID`: the USR "HST" set in the V.42 XID); `their_flags`, `their_rates`, `their_f1`, the caller's 0xC0 flags and rates and 0xF1, and `our_flags`, `our_rates`, `our_f1`, ours (-1 absent; 0xF1 only on the XID path); `trigger`, on the XID path, `V90M_HST_BY_DM` (the caller's DM) or `V90M_HST_BY_CARRIER` (its carrier lost: the DM lost). Flags: bit 0 HST, bit 3 the back channel at 300; rates: bit n is 2400n bit/s. At any time. `V90M_OK`, or `V90M_EINVAL` for e or info NULL |
 
 Break options: `V90M_BRK_NONDESTRUCTIVE_INSEQ` (0x00),
 `V90M_BRK_NONDESTRUCTIVE_EXPEDITED` (0x40), `V90M_BRK_DESTRUCTIVE_EXPEDITED`

@@ -107,7 +107,9 @@ typedef struct {
     int rbs;                /* robbed bits on the line: bit k, the samples whose count mod 6 is k */
     int j_octet;            /* the octet of its J24; -1: the truth of pad_mode and rbs */
     int rate;               /* its MP's rate_ac: the downstream rate code it asks, 1..13 */
-    uint16_t up_mask;       /* its MP's upstream rates (bit n - 1 for n x 2400 bit/s) */
+    uint16_t up_mask;       /* its MP's upstream rates (bit n - 1 for n x 2400 bit/s); above
+                               0x3fff: its MPs' word 1 as given (HSF's 7FFF: bit 14 set,
+                               asymmetric clear) */
     int silent;             /* K56C_SIL_*: before its S, its J24, its J' (and MP), its E,
                                1 s into data mode, after its renegotiation's S, or after
                                200 ms of its retrain's tone B */
@@ -139,6 +141,35 @@ typedef struct {
      * shaping, h (1638, 0) (-1385, 0) (3953, 0), each MP 188 bits and 4
      * fill bits more (192) */
     int mp_type1;
+    /* j24_late (spec K2's test): its J24 not before the server's silence 2
+     * has run this many symbols (its TRN goes on meanwhile); 0: after its
+     * TRN, as before */
+    int j24_late;
+    /* spec K4, what real clients send upstream (0 each: as above):
+     * s_phase 1: its S ends one symbol out of phase (the MT5634MU's);
+     * jp_off_bits: its J' this many bits past the 24-bit boundary (the bits
+     * before it the J24's own, continued; an odd count is followed by one
+     * 1 bit to fill the symbol); md: INFO1c's MD (units of 35 ms), and its
+     * upstream S, S-bar, MD (4-point scrambled ones), S, S-bar, PP, TRN;
+     * mp_fill: zero bits after its MPs' CRC (V.34's 3; HSF's 11, a 96-bit
+     * MP); one_mpa: MP until it has our MP', then one MP' and E (HSF);
+     * trn_after_jp: its Phase 4 TRN this many symbols (1280 when 0);
+     * b1_noreset: its scrambler not reset before B1 (the MT5634MU's);
+     * up_max: its MPs' rate_ca (13 when 0) */
+    int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
+    /* jp_bad_j: its last J24 before J' has a J word with one bit wrong
+     * (noise): J' then ends 48 bits after the last good J */
+    int jp_bad_j;
+    /* prof (spec K3): the server's training profile it checks against
+     * (TRN1C, TRN2A and TRN2B's lengths; an open Js: its S once it has 4 J
+     * words, and Js taken until silence 2, ending on a J word); NULL:
+     * SM56's */
+    const k56tx_prof *prof;
+    /* alaw (spec K7): the line is A-law: its INFO1c says 0x009, and it
+     * reads the server's A-law training (the same magnitude indices as
+     * mu-law's, R its own, the running sum of A-law values); pad 0 and no
+     * robbed bits only */
+    int alaw;
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
@@ -190,6 +221,7 @@ typedef struct {
     int32_t     tknown;             /* scrambled bits known in a row */
     int         tones;              /* TRN2A: descrambled ones in a row */
     int32_t     sil2_n, trn2a_n, trn2b_n;   /* lengths seen */
+    int32_t     js_n;               /* Js's length seen */
     uint8_t     mpb[192]; int mpfn, mpones; /* the server's MP being collected */
     v34_mp_t    our_mp;             /* the server's, as last decoded */
     int         got_our_mp, got_our_mpa;
@@ -232,6 +264,9 @@ typedef struct {
     int         retrains;           /* retrains begun (its silence, then tone B) */
     int32_t     rt_at;              /* when its last one began, -1 none */
     int         k56_starts;         /* flagged INFO1a received (the first, then a retrain's) */
+    int         md_done;            /* cfg.md: its MD sent (S, S-bar again next) */
+    uint8_t     jpb[48]; int njp;   /* cfg.jp_off_bits: the bits of its J' symbols */
+    int         jbad;               /* cfg.jp_bad_j: 1 sending the bad J24, 2 sent */
 } k56call_t;
 
 /* a client that takes K56flex up: the whole V.8bis exchange, INFO1c 0x001 */

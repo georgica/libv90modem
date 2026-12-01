@@ -4,4 +4,10 @@
   shaping Nyquist Sr=1: mean square sum unshaped 1.14e+11, ld0..3 6.97e+07 4.81e+07 4.21e+07 3.78e+07
   shaping Nyquist Sr=2: mean square sum unshaped 8.6e+10, ld0..3 3.5e+07 2.55e+07 2.17e+07 1.96e+07
   shaping Nyquist Sr=3: mean square sum unshaped 9.21e+09, ld0..3 2.32e+07 1.75e+07 1.53e+07 1.42e+07
-test_enc: 516 checks, 0 failures
+  b beyond 1: a1 -64 a2 -48 b1 -39 b2 -65: the 4000 Hz line 0.00 % of the power
+  b beyond 1: a1 -64 a2 0 b1 -13 b2 -65: the 4000 Hz line 0.02 % of the power
+  b beyond 1: a1 -64 a2 -64 b1 -65 b2 -64: the 4000 Hz line 0.00 % of the power
+  b within 1: a1 0 a2 0 b1 0 b2 -64: the 4000 Hz line 0.02 %, signs' hash 67223534
+  b within 1: a1 58 a2 -40 b1 12 b2 -20: the 4000 Hz line 0.00 %, signs' hash a6f2e4ea
+  b within 1: a1 -64 a2 -48 b1 -39 b2 -64: the 4000 Hz line 0.00 %, signs' hash 2b87b271
+test_enc: 522 checks, 0 failures

@@ -72,7 +72,8 @@ typedef struct {
     v8a_qc_t   qc;
     int        njm, jmpos;
     int        result, selected;
-    int        x2_offer;           /* v8ans_offer_x2 on a mu-law line */
+    int        x2_offer;           /* v8ans_offer_x2: the answerer offers x2 (the line's law is
+                                      its business: modem/answer.c x2_offer) */
     int        x2;                 /* this JM is x2's (see v8ans_x2) */
     int16_t    jm_sign;            /* +1, -1: the carrier's sign in this JM */
     int16_t    cj_wait;            /* samples left for the carrier's end after a
@@ -85,7 +86,7 @@ void v8ans_init(v8ans_t *v, int fs, int16_t amp, const v8_menu_t *local);
 v8a_state v8ans_tick(v8ans_t *v, int16_t rx, int16_t *tx);
 /* Between v8ans_init and the first tick: offer x2. Nothing is offered on an
  * A-law line (alaw != 0): no known x2 client completed it. */
-void v8ans_offer_x2(v8ans_t *v, int alaw);
+void v8ans_offer_x2(v8ans_t *v);
 /* 1 when x2 was offered and the CM selected V.34 without PCM: our JM is x2's,
  * and Phase 2 is to offer x2 too (p2ans_cfg.x2) */
 int  v8ans_x2(const v8ans_t *v);
