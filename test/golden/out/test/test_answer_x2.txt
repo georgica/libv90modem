@@ -42,11 +42,42 @@
   x2 rate change asks for index 0: ended 0.27 s after the client's S, error 5, x2_failed 1, cleared 0, marker frames 0 + 0
   x2 rate change has MD 6: ended 0.27 s after the client's S, error 5, x2_failed 1, cleared 0, marker frames 0 + 0
   x2 rate change and our cleardown in it: ended 0.02 s after the client's S, error 12, x2_failed 0, cleared 2, marker frames 0 + 0
-  x2 client's Tone A in data mode (x1.00, +0 Hz): ended 0.070 s after the tone began, error 13, x2_failed 2
-  x2 client's Tone A in data mode (x0.25, +0 Hz): ended 0.070 s after the tone began, error 13, x2_failed 2
-  x2 client's Tone A in data mode (x1.00, -8 Hz): ended 0.070 s after the tone began, error 13, x2_failed 2
-  x2 client's Tone A in data mode (x0.25, +8 Hz): ended 0.070 s after the tone began, error 13, x2_failed 2
-  x2 client's Tone A in data mode, guard 1 dB above: ended 0.070 s after the tone began, error 13, x2_failed 2
+  x2 client's Tone A in data mode (x1.00, +0 Hz): ended 2.150 s after the tone began, error 13, x2_failed 2
+  x2 client's Tone A in data mode (x0.25, +0 Hz): ended 2.150 s after the tone began, error 13, x2_failed 2
+  x2 client's Tone A in data mode (x1.00, -8 Hz): ended 2.150 s after the tone began, error 13, x2_failed 2
+  x2 client's Tone A in data mode (x0.25, +8 Hz): ended 2.150 s after the tone began, error 13, x2_failed 2
+  x2 client's Tone A in data mode, guard 1 dB above: ended 2.150 s after the tone began, error 13, x2_failed 2
+  x2 retrain_far (its Tone A twice): data, end 0 (error 0); retrains 2 (client 2, ours 0; counted 2, far 2), last cause 1
+     retrain 1 at 16.74 s: data again 8.34 s later
+     retrain 2 at 31.08 s: data again 8.34 s later
+     words down 45156 (lost 600, breaks 2), up 36029 (lost 16, breaks 2); down 32000 / up 24000 bit/s
+  x2 retrain_third: NO DATA, end 6 (error 14); retrains 3 (client 2, ours 0; counted 2, far 2), last cause 1
+     retrain 1 at 16.74 s: data again 8.34 s later
+     retrain 2 at 31.08 s: data again 8.34 s later
+     retrain 3 at 45.42 s: data again -1.00 s later
+     words down 36000 (lost 600, breaks 2), up 29204 (lost 16, breaks 2); down 32000 / up 24000 bit/s
+  x2 retrain_reneg (its Tone A in its rate change): data, end 0 (error 0); retrains 1 (client 1, ours 0; counted 1, far 1), last cause 1
+     retrain 1 at 12.94 s: data again 8.33 s later
+     words down 21848 (lost 290, breaks 1), up 17508 (lost 8, breaks 1); down 32000 / up 24000 bit/s
+  x2 retrain_rt250 (250 ms round trip): data, end 0 (error 0); retrains 1 (client 1, ours 0; counted 1, far 1), last cause 1
+     retrain 1 at 18.05 s: data again 9.42 s later
+     words down 36810 (lost 780, breaks 1), up 29575 (lost 8, breaks 1); down 32000 / up 24000 bit/s
+  x2 retrain_4d (its marker 0x4d): NO DATA, end 6 (error 13); retrains 1 (client 1, ours 0; counted 1, far 1), last cause 1
+     retrain 1 at 16.74 s: data again -1.00 s later
+     words down 12000 (lost 0, breaks 0), up 9735 (lost 0, breaks 0); down 32000 / up 24000 bit/s
+  x2 reneg_b1_flags (its rate change's B1 as flags): data, end 0 (error 0); retrains 1 (client 0, ours 1; counted 1, far 0), last cause 3
+     retrain 1 at 13.25 s: data again 8.11 s later
+     words down 21805 (lost 0, breaks 0), up 17373 (lost 314, breaks 1); down 32000 / up 24000 bit/s
+     its B1: 0 of 960 bits wrong
+  x2 reneg_b1_flags, every rate change: NO DATA, end 6 (error 14); retrains 2 (client 0, ours 2; counted 2, far 0), last cause 3
+     retrain 1 at 13.25 s: data again 8.11 s later
+     retrain 2 at 23.89 s: data again 8.11 s later
+     words down 13644 (lost 0, breaks 0), up 11204 (lost 628, breaks 2); down 32000 / up 24000 bit/s
+  x2 server_rt_off (its upstream muted): NO DATA, end 2 (error 10); retrains 0 (client 0, ours 0; counted 0, far 0), last cause 0
+     words down 7051 (lost 0, breaks 0), up 5235 (lost 0, breaks 0); down 32000 / up 24000 bit/s
+  x2 server_rt_on (its upstream muted, the option): data, end 0 (error 0); retrains 1 (client 0, ours 1; counted 1, far 0), last cause 4
+     retrain 1 at 14.41 s: data again 8.11 s later
+     words down 22007 (lost 2, breaks 1), up 17140 (lost 1013, breaks 1); down 32000 / up 24000 bit/s
   x2 click at 15.000 s: up 713400 bits 74 bad, 552000 bits 0 bad from 2 s after it; end 0
   x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.5 dB, up 1481460 bits 687372 bad; end 0
   x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.8 dB, up 1481400 bits 0 bad; end 0
@@ -65,4 +96,4 @@
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
      sync 1667 frames (0 bad), records 44 (0 bad), start 680 (0 bad), data frames 4877 (0 lost)
      echo at 802 samples, round trip of Phase 2 801
-answer_x2: 544 checks, 0 failures
+answer_x2: 658 checks, 0 failures

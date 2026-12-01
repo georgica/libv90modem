@@ -19,12 +19,21 @@
  * upstream rates it can send (the highest, at most 28800, is taken).
  * Anything else ends the call: once the marker has come there is no way
  * back to V.34. So does a client that goes silent, at any point, within the
- * time limits below (all well under 10 s), and one that asks for a retrain
- * in data mode or in its rate change: its Tone A (2400 Hz, with its 1800 Hz
- * guard tone) for more than 50 ms ends the call (X2D_ERR_RETRAIN). What a
- * client's retrain leads to in x2 is not known (x2-facts.md "Unsettled");
- * the U.S. Robotics 56K, left unanswered, sends it for some 17 s and hangs
- * up ("Unable to Retrain").
+ * time limits below (all well under 10 s).
+ *
+ * The client's retrain (spec X1, x2-facts.md "Retrain"): its Tone A (2400
+ * Hz, with its 1800 Hz guard tone) for more than 50 ms in data mode or in
+ * its rate change (X2D_RT): the exchange of modem/x2rt (our 70 ms of
+ * silence, Tone B, the reversals, our L1, its marker 0x69 on 2400 Hz), then
+ * Phase 3 and 4 afresh as at the start-up (from X2D_WAIT_J: index 1, the
+ * start-up's records and levels, a new receiver; the pad from its new MP).
+ * Ours, the same exchange: a B1 of its rate change more than 1 in 8 wrong
+ * (as V.34's since 0.7.5), and with cfg.server_rt our upstream lost in
+ * data mode. At most X2D_RT_MAX retrains a call, either side's; one more
+ * ends the call (X2D_ERR_RETRAINS), and so does an exchange that fails
+ * (X2D_ERR_RETRAIN: no reversal or marker in time, a marker other than
+ * 0x69). The U.S. Robotics 56K, left unanswered, sends Tone A for some 17 s
+ * and hangs up ("Unable to Retrain").
  *
  * A client's rate change in data mode (x2-facts.md "Rate change"; its S
  * is watched for from our start segment on, its B1's): its S
@@ -44,6 +53,7 @@
 #include "v34up.h"
 #include "x2tx.h"
 #include "tonedet.h"
+#include "x2rt.h"
 
 typedef int  (*x2d_getbit_fn)(void *user);
 typedef void (*x2d_putbit_fn)(void *user, int bit);
@@ -53,6 +63,7 @@ typedef void (*x2d_putbit_fn)(void *user, int bit);
 #define X2D_RATE_MASK X2TX_REC_W1
 #define X2D_MAX_ECHO_DELAY 1919     /* the longest echo delay that can be given (as p34d) */
 #define X2D_FBUF 128                /* an MP (X2REC_BITS(4)) and then some */
+#define X2D_RT_MAX 2                /* retrains a call, the client's and ours (spec X1) */
 
 typedef struct {
     int marker;             /* the client's 7 bits (p2ans x2_marker): bit 0 its carrier
@@ -62,6 +73,9 @@ typedef struct {
                                0..X2D_MAX_ECHO_DELAY; -1 = not known: measured while the
                                client is quiet during our TRN */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
+    int level;              /* our Phase 2 level (a retrain's Tone B and L1), as p2ans_cfg */
+    int server_rt;          /* 1: our upstream lost in data mode starts our retrain
+                               (V90M_OPT_X2_SERVER_RETRAIN); 0: it ends the call */
     x2d_getbit_fn getbit;   /* data to send */
     x2d_putbit_fn putbit;   /* data received */
     void *user;
@@ -75,6 +89,7 @@ typedef enum {
     X2D_START,      /* the start segment down, B1 up */
     X2D_DATA,       /* data both ways */
     X2D_RENEG,      /* the client's S in data mode: its rate change, to data again */
+    X2D_RT,         /* a retrain's exchange (x2rt); then X2D_WAIT_J afresh */
     X2D_ENDED       /* silent; error says why */
 } x2d_state;
 
@@ -92,8 +107,17 @@ enum {
     X2D_ERR_CARRIER,    /* the upstream signal lost in data mode */
     X2D_ERR_RENEG,      /* a rate change of the client's not back in data mode in time */
     X2D_ERR_HANGUP,     /* we cleared down (x2d_cleardown) */
-    X2D_ERR_RETRAIN     /* the client asked for a retrain (its Tone A): x2 has none */
+    X2D_ERR_RETRAIN,    /* a retrain's exchange failed (x2rt: no reversal or marker in
+                           time, or a marker other than 0x69) */
+    X2D_ERR_RETRAINS    /* one more retrain was due past X2D_RT_MAX (stage: rt_stage) */
 };
+
+/* where a retrain was due, or the call stopped (x2d_t.rt_stage, stop_stage;
+ * v90m_data_end) */
+enum { X2D_STAGE_NONE, X2D_STAGE_DATA, X2D_STAGE_RENEG_S, X2D_STAGE_RENEG_TRAIN, X2D_STAGE_RENEG_MP,
+       X2D_STAGE_RENEG_B1,
+       X2D_STAGE_RT, X2D_STAGE_RT3, X2D_STAGE_RT4 };     /* a retrain: its exchange (x2's Phase 2),
+                                                          its Phase 3, its Phase 4 */
 
 typedef struct {
     x2d_cfg    cfg;
@@ -121,6 +145,16 @@ typedef struct {
     int        tx_ready;
     int        down_rate, up_rate;  /* bit/s */
     tonedet_t  tone_a;              /* the client's Tone A (a retrain) in data mode and its rate change */
+    /* retrains (spec X1; growth of 0.8.0 inside answer_t.u: the exchange's
+     * DPSK, probe and state, the counts and the report) */
+    x2rt_t     rt;
+    uint8_t    rt_oct;              /* X2D_RT: the octet to send next */
+    int        rt_far, rt_ours;     /* retrains begun, the client's and ours */
+    int        rt_new;              /* one begun since the owner looked: WHY_* + 1 (callev.h), 0 none */
+    int        in_rt;               /* from a retrain's start to data mode again */
+    int        rt_stage;            /* X2D_STAGE_*: where the last retrain was due */
+    int        stop_stage;          /* ... where the call stopped (X2D_ENDED), X2D_STAGE_NONE before */
+    int        asked_index;         /* the latest MP's rate index taken, 0 none */
 } x2d_t;
 
 /* Returns 0, or -1 (state X2D_ENDED, X2D_ERR_CFG) */
@@ -129,9 +163,9 @@ uint8_t  x2d_tick(x2d_t *d, int16_t rx);
 /* bit/s in data mode (and in a rate change), else 0: down is ours */
 int      x2d_down_rate(const x2d_t *d);
 int      x2d_up_rate(const x2d_t *d);
-/* From data mode or a rate change: x2 has no cleardown signal of its own;
- * we go silent and the call ends (X2D_ENDED, X2D_ERR_HANGUP). Returns 0,
- * or -1 in any other state. */
+/* From data mode, a rate change or a retrain: x2 has no cleardown signal of
+ * its own; we go silent and the call ends (X2D_ENDED, X2D_ERR_HANGUP).
+ * Returns 0, or -1 in a start-up's states and once ended. */
 int      x2d_cleardown(x2d_t *d);
 
 #endif

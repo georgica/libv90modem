@@ -626,12 +626,12 @@ takes what the mask says.
 - What sets the I-modem's alternate levels A table (`d241`): not used.
 - The meaning of the server record's `7FFF 0000` and of word 0's other bits:
   sent as the I-modem sends them.
-- The client's full retrain during x2: what it leads to is unknown; the
-  design clears down. **Live call (2026-11-21, U.S. Robotics 56K FAX EXT,
+- The client's full retrain during x2: answered from 0.8.0 (spec X1;
+  "Retrain" below). **Live call (2026-11-21, U.S. Robotics 56K FAX EXT,
   flash 5.1.4)**: some 153 s into data mode the client fell silent for 70 ms
   and then sent Tone A with its 1800 Hz guard tone (about 80 % / 20 % of the
   power, as it does in V.90) without a break until the call ended 17.6 s
-  later, unanswered; its ATI6 gave "Unable to Retrain". x2d now ends the
+  later, unanswered; its ATI6 gave "Unable to Retrain". 0.7.x ended the
   call on it within some 70 ms (`X2D_ERR_RETRAIN`, V90M_END_RETRAIN_FAILED).
   Nothing in the recording (upstream, our downstream, the echo path, LAPM)
   changed before it.
@@ -641,6 +641,72 @@ takes what the mask says.
   start-up, never answer with another rate.
 - A-law: no client is known to have done it; not offered.
 - Robbed bits: no MP field for them is known; not handled.
+
+## Retrain
+
+From the clean-room spec of 2026-11-30, item X1 [spec X1, FW] (the
+I-modem's own retrain watched in emulation; their server against the
+emulated Courier and against their own client [NET]), and our runs.
+
+- The client's request: it stops, about 70 ms of silence, then Tone A with
+  its 1800 Hz guard tone [spec X1, FW; OURS live 2026-11-21].
+- The server: 70 ms of digital silence, then Tone B (1200 Hz) at its Phase
+  2 Tone B level; no INFO0 either way (the start-up's decisions hold). The
+  client reverses Tone A once Tone B has been there 50 ms; the server
+  reverses Tone B 40 ms after that reversal, sends 10 ms more, then goes
+  silent; the client's second reversal; 14 ms later the server's 160 ms L1
+  (the start-up probe) [spec X1, FW: the I-modem's timing].
+- The marker: on the **2400 Hz** carrier (1200 Hz at the start-up), 600
+  bit/s DPSK, the start-up's frame layout, some 60-90 ms after L1 ends.
+  Body `69` (high carrier, first index 4: 3200 baud; second index 6: PCM).
+  The I-modem clears the call on `4d` here [spec X1, FW].
+- Then Phases 3 and 4 as at the start-up, index 1, the start-up's records
+  and levels; the client falls forward later. A fresh upstream receiver and
+  MP/E detector; V.42 carries on. At most two a call (their choice) [spec
+  X1, DOC]. Data again about 8.3 s after the retrain began [spec X1, FW],
+  9.8 s live [NET].
+- A server's retrain is Tone B after 70 ms of silence, the client answering
+  with Tone A [spec X6, FW]; their default is not to start one [spec X1, DOC].
+- Their false-detection check: over every retained x2 call the longest run
+  of their detector without a real Tone A was 3 of 64 steps [spec X1, FW, NET].
+
+Ours `[OURS]`: `modem/x2rt` (the exchange), x2d's `X2D_RT` and Phases 3/4
+afresh; the client's first reversal awaited 2000 ms from our Tone B plus
+the round trip, its second 2000 ms from our reversal; the marker from 800
+ms after L1 ends; two retrains a call, either side's (spec: "at most two");
+a rate change's B1 more than 1 in 8 wrong starts our retrain (the owner's
+addition, as V.34's since 0.7.5); our retrain on a lost upstream only with
+`V90M_OPT_X2_SERVER_RETRAIN`.
+
+Our runs:
+- Simulation `[our run: test_x2rt, test_answer_x2, 2026-11-30]`: data again
+  8.34 s after the client's Tone A (twice in a call), 9.42 s behind a 250
+  ms round trip, 8.11 s after our retrain. x2d's data-mode Tone A detector
+  over a 31200 upstream (scrambled data, all ones, V.42 flags; 10 seeds x
+  60 s each), noise at -30 and -40 dBm0 and a click: never fires, the
+  longest run 0 of the 6 blocks it needs.
+- Recordings `[our run: tonea-scan through tools/replay-proof.sh scan,
+  2026-11-30]`: over the heard side of the 106 private recordings and the
+  caller channel of Gough's x2-42667 (mu-law) the detector fires only on
+  real Tone A: the V.90-style Phase 2 and retrains of the callers (their
+  Tone A and its reversals), the 17.3 s unanswered Tone A of an x2 call,
+  and in Gough's call the echo of the server's own Phase 2 Tone A. None
+  falls in a stretch of data between them. (The scan cannot mark data mode
+  in an open-loop recording; the runs were read by their times.)
+- The emulated Courier `[our run: courier-emu 186d653, 403 board,
+  2026-11-30]`, `make test-x2-courier MODS=x2 RETRAIN=1` (our downstream
+  silent 1 s, 6 s into data): it retrains 0.24 s into the silence; our
+  exchange completes (its marker `69` 1.35 s after its Tone A was taken),
+  its Phases 3 and 4 follow (S-bar, its MP `0344 03FE 0000 0500`: index 1,
+  24000 up, E), but **its B1 after the retrain is 131 of 960 bits wrong**
+  (the start-up's 0), the same in five runs at PAD 0, 3 and 6 and at
+  another time in the call; x2d ends `X2D_ERR_B1` (V90M_END_RETRAIN_FAILED,
+  data_end retrain_failed in a retrain). The upstream decided in Phase 4
+  is as good as at the start-up (mse 10). Receiving it with other upstream
+  parameters (no non-linear encoder, no shaping, 16 states) was worse.
+  With the B1 check skipped after a retrain (a scratch build, not kept),
+  data moved again 9.0 s after its Tone A and the Courier went on to its
+  rate change (index 14). Cause not known; a real Courier not tried.
 
 ## Harness
 

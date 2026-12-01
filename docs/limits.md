@@ -269,11 +269,21 @@ delivered).
 - **No way back to V.34.** Once the client's marker has come, a start-up
   or rate change that does not complete, or a request we cannot serve
   (rate index 0, a pad other than none / 3 / 6 dB, MD other than 5),
-  ends the call with `V90M_END_X2_FAILED`. A full retrain asked for by the
-  client during x2 (its Tone A, in data mode or in its rate change) is not
-  served either: the call ends at once, with `V90M_END_RETRAIN_FAILED`.
-  A live U.S. Robotics client did this some 150 s into a call and
-  reported "Unable to Retrain" (`docs/history/x2-facts.md`).
+  ends the call with `V90M_END_X2_FAILED`.
+- **Retrains (0.8.0): simulation and the emulated Courier's exchange
+  only.** The client's retrain (its Tone A, in data mode or in its rate
+  change) is answered with x2's own exchange and Phases 3 and 4 afresh
+  (spec X1), and a rate change whose B1 cannot be decoded gets our
+  retrain; two a call, either side's, then `V90M_END_RETRAIN_FAILED`. Our
+  retrain on a lost upstream is an option, off
+  (`V90M_OPT_X2_SERVER_RETRAIN`). The emulated Courier (403) retrains on
+  1 s of our silence and goes through the whole exchange with us (Tone B,
+  reversals, L1, its marker 0x69, its Phases 3 and 4, its MP), but its B1
+  after it is 131 of 960 bits wrong in every run (0 at the start-up), so
+  that retrain ends `X2D_ERR_B1`; not understood, and not tried on a real
+  Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
+  (2026-11-21, then unanswered: "Unable to Retrain";
+  `docs/history/x2-facts.md` "Retrain").
 - **The free sign differs from the I-modem's.** In data mode the sign of
   the one position left free is chosen from a running sum, as D-Modem's
   server does; the I-modem's choice differs in about 25 % of frames (219

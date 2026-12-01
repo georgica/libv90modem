@@ -139,6 +139,40 @@ Fixed (V.42/MNP and the API):
 - A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
   256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
 
+x2 answering (the clean-room gap spec of 2026-11-30, line C of the 0.8.0
+plan). Simulation and own answerer only, apart from what is said:
+- Added `v90m_get_x2` (`v90m_x2`): whether x2 was offered, the client's
+  marker, the retrains (the client's and ours), our record's words, the
+  index of the client's latest MP and its upstream rate. Its other fields
+  are filled by later steps of 0.8.
+- Added `V90M_OPT_X2_SERVER_RETRAIN` (0x400000, off by default): our
+  upstream lost in x2 data mode starts our retrain instead of ending the
+  call `V90M_END_LOST`.
+- Changed: the x2 client's retrain (its Tone A, in data mode or in its rate
+  change) is answered (spec X1): x2's own Phase 2 exchange (Tone B, the
+  reversals, our L1, its marker 0x69 on 2400 Hz), then Phases 3 and 4 as
+  at the start-up; data again some 8.3 s after its Tone A. 0.7.x ended the
+  call within 70 ms (`V90M_END_RETRAIN_FAILED`). A client whose Tone A
+  never reverses, or whose marker is not 0x69, still ends with
+  `V90M_END_RETRAIN_FAILED`, now some 2.1 s after its tone (no reversal) or
+  at the marker. On the emulated Courier the exchange completes but its B1
+  after it is wrong (`docs/limits.md`).
+- Changed: an x2 rate change whose B1 is more than 1 in 8 wrong starts our
+  retrain (as V.34's since 0.7.5), not the end (`V90M_END_X2_FAILED`); a
+  client that sent HDLC flags in it (D-Modem's before its PR #249) gets
+  data again at the start-up's rate.
+- Two retrains a call, either side's; one more ends it with
+  `V90M_END_RETRAIN_FAILED`, and `v90m_data_end` says "retrains" in the
+  stage it was due (`reneg_b1` for a bad B1). `v90m_data_end` now reports
+  x2 calls (it read all 0 for them): data mode, the client's rate change by
+  its stage, or a retrain's phase (its exchange as Phase 2).
+  `v90m_get_restarts` counts the client's retrains as the far end's and
+  ours as rx_errors (a bad B1) or rx_lost (the option).
+- `v90m_diag.phase` reads `V90M_PHASE_PHASE2` during an x2 retrain's
+  exchange; a new error `X2D_ERR_RETRAINS` (one past the limit).
+- No public struct changes size; `v90m_mem_size()` is unchanged (the x2
+  engine grows inside the answerer's union, which V.92's engine sizes).
+
 ## 0.7.6 (2026-11-30)
 
 Two fixes found by replaying Gough Lui's public modem recordings (used with

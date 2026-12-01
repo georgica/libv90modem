@@ -79,3 +79,15 @@ Logs: `build/x2-peer/` (`bridge.log`, `courier.json`, `courier-serial.txt`,
 default 400M: the call ends there, at 116 s of line, some 35 s of wall
 time), `TIMEOUT` (wall seconds, default 3600), `KB` (0: no bursts),
 `STRICT_RENEG` (0 default, 1 strict).
+
+## Retrains (0.8.0)
+
+`RETRAIN=1` (bridge `-q 6000,1000,3`; `QUIET=AT_MS,LEN_MS,N` sets it)
+silences our downstream for LEN_MS, AT_MS into data mode, up to N times,
+each AT_MS after data moved again: the emulated Courier retrains on 1 s of
+silence (spec X1's recipe). The bridge logs each MP index the client's MP
+asked for and each retrain begun (`v90m_get_x2`), and at the end the
+error and `v90m_data_end`. On courier-emu 186d653 (403) our exchange
+completes and the Courier's Phases 3 and 4 follow, but its B1 after the
+retrain is 131 of 960 bits wrong in every run, so the call ends there
+(`docs/history/x2-facts.md` "Retrain").

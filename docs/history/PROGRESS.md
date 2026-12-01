@@ -7400,3 +7400,65 @@ texts and the recordings only.
   Gates (x86-64): make check, golden 174 identical, replay proof 742
   identical, bench hashes 19 identical, check-version 0.7.6, check-soname
   .so.0.7.
+
+## v080 7: X1, the x2 client's retrain answered; ours on a bad B1 (2026-11-30)
+
+Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
+
+- `modem/x2rt.[ch]`: the server's exchange (spec X1): 560 samples of
+  silence, Tone B, our reversal 320 samples after the client's at our port
+  (timed from what we hear), Tone B 80 samples more, our L1 112 samples
+  after its second reversal (1280 samples), its marker on 2400 Hz within
+  800 ms of L1's end: 0x69 taken, anything else refused. Bounds [OURS]:
+  2000 ms plus the round trip, and 2000 ms.
+- x2d: `X2D_RT`; at the marker x2d starts afresh from `X2D_WAIT_J` (the
+  marker's carrier and rate, the echo delay as measured, the counts and
+  the report kept). Triggers: its Tone A in data mode and in its rate
+  change; a rate change's B1 more than 1 in 8 wrong (ours, WHY_RX_ERRORS:
+  the owner's addition); with `V90M_OPT_X2_SERVER_RETRAIN` (ANS_MODE
+  0x10000000) the upstream lost (ours, WHY_RX_LOST). `X2D_RT_MAX` 2, either
+  side's; past it `X2D_ERR_RETRAINS`, a failed exchange `X2D_ERR_RETRAIN`.
+  `stop_stage` / `rt_stage` for `v90m_data_end` (x2 is now reported).
+- `v90m_get_x2` (`v90m_x2`, all its fields declared), answer_t's
+  `x2_offered` octet carries ANS_X2_STARTED.
+- sim: `sim/x2rtc` (the client's side of the exchange), `sim/x2call`
+  retrains (its own, in a rate change, answering our Tone B, its marker
+  body, no reversal), B1 as HDLC flags in rate changes, rate changes
+  afresh after a retrain, a muted upstream.
+- Struct growth: `x2d_t` 20360 -> 22632 bytes on x86-64 (x2rt_t: DPSK tx
+  and rx, the probe, its state; the counts and report fields), inside
+  `answer_t.u` under the new `x2d_size_check` (`v92d_t`, 45096, sizes the
+  union): `answer_t` and `v90m_mem_size()` unchanged. `x2call_t` (sim)
+  grows.
+- Tests first. Before (this tree's tests on the base x2d.c / ans_x2.c):
+  test_answer_x2 57 failures: every Tone A ended the call in 0.07 s (error
+  13), a rate change's flags-B1 ended it X2_FAILED (error 9). After: 0.
+  test_x2rt 161 checks (timing 320 / 80 / 112 / 1280 exact at 37-sample
+  and 1000-sample one-way delays and with our echo at -20 dB; 0x4d
+  refused; no reversal: failed at 2.009 s), x2rt_no_false: the detector's
+  longest run 0 blocks over 31200 data, ones, flags (10 seeds x 60 s),
+  noise and a click. test_answer_x2: retrain_far (data again 8.34 s after
+  each of two Tone As), retrain_third (X2D_ERR_RETRAINS at the third, stage
+  data), retrain_reneg (8.33 s), retrain_rt250 (9.42 s), retrain_4d,
+  reneg_b1_flags (ours, data again 8.11 s; every rate change so: the
+  third past the limit, stage reneg_b1), server_rt off (X2D_ERR_CARRIER,
+  END_LOST) and on (ours, data again). api_test_x2: v90m_get_x2 before /
+  without x2 / calling, after the calls; restarts and data_end (retrains in
+  reneg_b1; retrain_failed in a retrain's Phase 2).
+- Recordings: `tools/tonea_scan.c` through the new `tools/replay-proof.sh
+  scan` (RECS and Gough's x2-42667 U): fires only on real Tone A (the
+  callers' Phase 2 and retrains, the echo of the server's own Tone A in
+  Gough's call); x2-facts "Retrain". `tools/replay-proof.sh gough` (new:
+  `tools/g711pair2rec.py`, test/golden/gough-recs.sha256, gough.sha256):
+  set x2u (`-x -s 18400` on U/x2-42667): onset 20000, phase X2 at 7.381 s,
+  `x2: marker 4d` (v90m-replay prints it when a marker came).
+- Courier (`make test-x2-courier MODS=x2 RETRAIN=1`): the exchange
+  completes, the Courier's B1 after it is 131 of 960 bits wrong in every
+  run (x2-facts "Retrain"); the sim tests are the gate.
+- Gates (x86-64): make check; golden: test_answer_x2 (the five Tone A lines
+  of case 6: ended 2.150 s after the tone, was 0.070 s; the new cases'
+  lines; its count), api/test_diag (one more error name: 120 codes, its
+  check count) re-recorded; test_x2rt and api/test_x2 new. Replay proof 742
+  identical: no private recording reaches x2 data mode in an open-loop
+  replay (the 2026-11-21 call included), so none moved. Bench hashes 19
+  identical.

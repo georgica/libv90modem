@@ -23,6 +23,20 @@
  *   With reneg_up, reneg_ms is counted from its upstream B1's first
  *   symbol, whatever has come down (its S before our start segment).
  *
+ * Retrains (spec X1): retrain_ms into data mode (counted afresh from each
+ * data mode, up to retrains times), or with rt_in_reneg once its rate
+ * change's first MP is out, it falls silent and runs its side of the
+ * exchange (sim/x2rtc: 70 ms, Tone A, the reversals, its marker rt_marker
+ * on 2400 Hz); it answers the server's Tone B (heard in data mode, in its
+ * rate change from its MP on, and while muted) the same way. Then, 70 ms
+ * after its marker, its Phase 3 and 4 afresh as at the start-up (S ... J,
+ * the server's script checked again from its preamble, its MP for
+ * max_index), and data. reneg_b1_flags: each rate change's B1 carries HDLC
+ * flags (0x7E) in place of ones (D-Modem's x2 client before its PR #249:
+ * 291 of 1152 bits wrong); reneg_again: after a retrain its rate changes
+ * are counted afresh. mute_at_ms / mute_ms: its upstream silent that long
+ * from that far into data mode (it still listens).
+ *
  * Downstream it takes the server's octets as they leave it (ideal: no
  * analogue line, no equaliser), passes them through the network's digital
  * pad of pad_mode (docs/history/x2-facts.md "Pads"), and decodes the
@@ -40,6 +54,8 @@
 #include <stdint.h>
 #include "v8call.h"
 #include "p2c.h"
+#include "x2rtc.h"
+#include "../modem/tonedet.h"
 #include "../modem/dpsk.h"
 #include "../modem/v34mod.h"
 #include "../modem/x2map.h"
@@ -71,6 +87,15 @@ typedef struct {
                                cutting it) */
     int reneg_up;           /* reneg_ms from its upstream data's first symbol (B1), not
                                from data mode both ways: its S before our start is in */
+    int retrain_ms;         /* its retrain this long into data mode; 0 none */
+    int retrains;           /* ... this many times (each from data mode again); 0 = 1 */
+    int rt_in_reneg;        /* its retrain once its rate change's first MP is out, not
+                               retrain_ms into data */
+    int rt_marker;          /* the retrain's marker body; 0 = 0x69 */
+    int rt_no_rev;          /* its Tone A never reverses */
+    int reneg_b1_flags;     /* its rate changes' B1 carries HDLC flags, not ones */
+    int reneg_again;        /* after a retrain, its rate changes counted afresh */
+    int mute_at_ms, mute_ms;    /* its upstream silent mute_ms from mute_at_ms into data */
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
@@ -79,6 +104,7 @@ typedef struct {
 typedef enum {
     X2C_V8, X2C_P2, X2C_MARKER, X2C_P3, X2C_QUIET, X2C_P4, X2C_MP, X2C_E, X2C_DATA,
     X2C_RENEG,              /* its rate change: from its S to its E (then X2C_E, X2C_DATA) */
+    X2C_RT,                 /* a retrain's exchange (sim/x2rtc), then 70 ms, then X2C_P3 */
     X2C_ENDED
 } x2c_state;
 
@@ -104,6 +130,10 @@ typedef struct {
     int  rr_bad, rr_order;  /* others; a 733C after an F33C */
     int  rr_ones;           /* the frames of ones in levels B after them (one each) */
     long rstart_ones, rstart_bad;   /* the 681 frames at the new rate */
+    /* retrains: the script fields above are counted afresh after each */
+    int  retrains;          /* begun, its own and the server's */
+    int  rt_answered;       /* of them, the server's (its Tone B heard) */
+    int  rt_done;           /* its marker sent */
 } x2call_seen;
 
 typedef struct {
@@ -139,6 +169,18 @@ typedef struct {
     uint8_t      rb[96]; int rn, rones;     /* a record being collected */
     int          e_sent, in_start, in_data; int32_t start_n, start_len;
     int          rr;                /* the rate change downstream: 1 the marker, 2 the records */
+    /* retrains */
+    x2rtc_t      rtc;
+    tonedet_t    tone_b;            /* the server's Tone B */
+    int32_t      rt_end;            /* its marker out: Phase 3 70 ms later (-1 none) */
+    int          rts;               /* its own retrains begun */
+    int          muted, mute_done;  /* cfg.mute_ms under way; done */
+    int32_t      mute_until;
+    int          rn_total;          /* rate changes begun in the call (renegs: since the last
+                                       retrain, its start-up MP counted from 0) */
+    int          rn_off;            /* no more rate changes (after a retrain, without reneg_again) */
+    int32_t      flags_n;           /* B1 symbols still to carry flags (reneg_b1_flags) */
+    int          flag_pos;
     x2call_seen  seen;
 } x2call_t;
 

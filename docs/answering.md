@@ -96,9 +96,8 @@ first: below, "K56flex".) The menu decides:
   loss once connected, a renegotiation included),
   `V90M_END_CLEARDOWN_FAR`, `V90M_END_CLEARDOWN_OURS`,
   `V90M_END_NO_COMMON` (V.8 found no modulation in common with the
-  caller), `V90M_END_RETRAIN_FAILED` (V.90, V.92, V.34: a retrain failed,
-  or one more was due past the limit, below; x2: the client's retrain,
-  below),
+  caller), `V90M_END_RETRAIN_FAILED` (V.90, V.92, V.34, x2: a retrain
+  failed, or one more was due past the limit, below),
   `V90M_END_X2_FAILED` (x2, below), `V90M_END_K56_FAILED` (K56flex,
   below). The code is the same as the calling role's for the same event.
   `V90M_END_NO_ANSWER_TONE` and `V90M_END_NO_JM` are the calling role's
@@ -153,10 +152,28 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   and it is not counted).
 - **No way back to V.34.** Once the marker has come, a start-up or rate
   change that does not complete, or a request we cannot serve, ends the
-  call with `V90M_END_X2_FAILED`; the client's Tone A (a retrain it asks
-  for) ends it with `V90M_END_RETRAIN_FAILED`, counted in
-  `v90m_stats.retrains` as the far end's retrain. `v90m_retrain` gives
-  `V90M_ESTATE`; `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`).
+  call with `V90M_END_X2_FAILED`. `v90m_retrain` gives `V90M_ESTATE`;
+  `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`), also
+  in a retrain.
+- **Retrains (0.8.0, spec X1).** The client's Tone A (with its 1800 Hz
+  guard tone, more than 50 ms) in data mode or in its rate change is
+  answered: 70 ms of silence, Tone B at our Phase 2 level, our reversal 40
+  ms after the client's (as heard), 10 ms more, silence, our L1 14 ms after
+  its second reversal, and its marker on 2400 Hz (body 0x69; anything else,
+  0x4d included, ends the call) within 800 ms of L1's end; then Phases 3
+  and 4 as at the start-up (index 1, the start-up's records and levels, a
+  new receiver, the pad from its new MP), data again some 8.3 s after its
+  Tone A (simulation). A B1 of its rate change more than 1 in 8 wrong
+  starts our retrain the same way (Tone B after 70 ms; the client answers
+  with Tone A), as V.34's since 0.7.5; with `V90M_OPT_X2_SERVER_RETRAIN`
+  so does our upstream lost in data mode. Two retrains a call, either
+  side's; one more ends it with `V90M_END_RETRAIN_FAILED` (`v90m_data_end`
+  "retrains", in the stage it was due), as does an exchange or a Phase 3
+  or 4 of it that fails. Each is counted in `v90m_stats.retrains` and
+  `v90m_get_restarts` (the client's: far; ours: rx_errors or rx_lost) and
+  in `v90m_get_x2`. The client's data bits and ours stop at its Tone A or
+  our Tone B and go on after the retrain's start segment; V.42 bridges the
+  gap.
 - **What has been shown.** The owner's U.S. Robotics 56K FAX EXT (flash
   5.1.4) called the box (v90d with this library, 2026-11-21): x2 at 56000 /
   28800 with PPP, held 3 min 50 s until we hung up, two rate changes up, no

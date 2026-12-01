@@ -27,7 +27,7 @@
  * What a callback may do to the modem that calls it: v90m_retrain,
  * v90m_cleardown, v90m_get_state, v90m_get_stats, v90m_get_diag,
  * v90m_get_v34_cap, v90m_get_restarts, v90m_get_k56, v90m_get_qc,
- * v90m_get_data_end, v90m_get_negotiation (and anything on another object: every v90m_ec_* and
+ * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2 (and anything on another object: every v90m_ec_* and
  * v90m_async_* function).
  * v90m_reset returns V90M_ESTATE and changes nothing. v90m_destroy takes effect at the end of
  * the sample under way: no event after it, the rest of the block is
@@ -42,7 +42,7 @@
  * NULL: every function checks the object it is given (and the struct that
  * v90m_get_state, v90m_get_stats, v90m_get_diag, v90m_get_v34_cap,
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
- * v90m_get_negotiation and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
+ * v90m_get_negotiation, v90m_get_x2 and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
  * returning size_t or unsigned long 0, a void one does nothing; the three that
  * read as yes or no, v90m_ec_tx_idle, v90m_ec_tx_busy and v90m_ec_get_break,
  * return 0. A NULL buffer with a length above 0 is refused the same way:
@@ -158,7 +158,13 @@ typedef enum {
  * downstream payload rate (32000 to 56000: what the client asks for, at
  * the start-up and in each rate change) and rx_bps the client's V.34
  * upstream (it may change in the client's rate change); USR's CONNECT
- * figure is one step of 1333 above it. */
+ * figure is one step of 1333 above it. From 0.8.0 the client's retrain
+ * (its Tone A in data mode or in its rate change) is answered: a Phase 2
+ * of x2's own (Tone B, reversals, our L1, its marker) and Phases 3 and 4
+ * as at the start-up, data again some 8 s later; so is a rate change whose
+ * B1 cannot be decoded, with a retrain of ours. Two retrains a call; one
+ * more, or one that fails, ends it with V90M_END_RETRAIN_FAILED
+ * (v90m_get_x2, v90m_get_restarts). */
 #define V90M_MOD_X2       0x0100u
 /* Answering only (calling: V90M_ENOTSUP), with V90M_MOD_V34 (without:
  * V90M_ENOTSUP), not in the defaults; experimental: K56flex (Rockwell and
@@ -251,6 +257,15 @@ typedef enum {
 /* An option: report V90M_EV_NEGOTIATION (v90m_get_negotiation). Off, the
  * event never comes; the report is kept either way. Both roles. */
 #define V90M_OPT_NEG_EVENTS 0x200000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default.
+ * Answering, with V90M_MOD_X2: our upstream lost in x2 data mode (the
+ * check that would end the call V90M_END_LOST) starts a retrain of ours
+ * (70 ms of silence, then Tone B; the client answers with its Tone A), as
+ * the I-modem's server can. Off, the call ends as before: a retrain on our
+ * account costs a working downstream, and the client retrains when its
+ * own receiver fails. Counted in the same two a call as the client's.
+ * Calling: ignored. */
+#define V90M_OPT_X2_SERVER_RETRAIN 0x400000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -425,9 +440,10 @@ typedef enum {
                                    (see v90m_retrain; answering V.90 / V.92
                                    / V.34: after data mode only, a start-up
                                    that never reached it ends
-                                   V90M_END_FAILED); answering x2: the client asked for
-                                   a retrain in data mode or in its rate change (its
-                                   Tone A), which x2 cannot serve; answering HST,
+                                   V90M_END_FAILED); answering x2 (0.8.0): a retrain,
+                                   the client's or ours, failed, or a third was due
+                                   (before 0.8.0: the client's Tone A, which x2 did
+                                   not serve); answering HST,
                                    holding the back channel at the lowest agreed rate:
                                    3 failed retrains within 10 s, or the 4th lost data
                                    mode within 30 s */
@@ -594,7 +610,7 @@ void     v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c);
  * its Rd or Ru; x2's and K56flex's clients, a V.32bis answerer's preamble:
  * always), else ours. A retrain is the far end's when its signal began it
  * (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's
- * tone B, an x2 client's Tone A, which ends the call, HST: the far end's 0x2R or 0x3R carried out with training, ours
+ * tone B, an x2 client's Tone A, HST: the far end's 0x2R or 0x3R carried out with training, ours
  * granted or its own), else ours. V.22bis: calling only (answering, its
  * retrains are in neither count). The far end's and the host's counts stop
  * at 65535 (where the far end's would, the ours read too high). A
@@ -669,6 +685,34 @@ typedef struct {
 } v90m_k56;
 void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
 
+/* x2, answering (added in 0.8.0): what the client took up and what came of
+ * it. Settled field by field as the call goes, kept after the end until
+ * v90m_reset. All 0 when calling and without V90M_MOD_X2, marker -1; with
+ * x2 offered and before the client's marker, offered 1 and the rest so. A
+ * struct and a function of their own, as v90m_k56; its fields are those of
+ * 0.8.x, some filled by later steps of it (0 until then). Cheap; fine to
+ * read after every sample. */
+typedef struct {
+    int        offered;     /* 1: x2 offered in this call (V90M_MOD_X2 with
+                               V90M_MOD_V34, on a mu-law line) */
+    int        law;         /* 0 mu-law (A-law x2: a later step of 0.8) */
+    int        marker;      /* the client's start-up marker, its 7 bits (0x4d
+                               from a Courier); -1 none */
+    int        retrains_far;    /* retrains begun by the client's Tone A */
+    int        retrains_ours;   /* ... by us: a rate change's B1 that could not
+                                   be decoded, or V90M_OPT_X2_SERVER_RETRAIN */
+    unsigned   rec_w0, rec_w1;  /* our record's words 0 and 1 (x2-facts.md
+                                   "Records"), once the marker came; else 0 */
+    int        asked_index;     /* the rate index of the client's latest MP
+                                   taken (1..15); 0 none */
+    int        cap_ignored;     /* (a later step of 0.8) */
+    int        up_bps;          /* the client's upstream, bit/s, as its latest MP
+                                   taken set it (in data mode, the rate in use);
+                                   0 none */
+    int        loud;            /* (a later step of 0.8) */
+} v90m_x2;
+void     v90m_get_x2(const v90m_t *m, v90m_x2 *x);
+
 /* V.92 Quick Connect, answering (added in 0.7.4): the caller's QC1a heard
  * during our answer tone (V.92 8.2.1, Table 2) and what came of it: short
  * Phase 1 taken (QCA1d, QTS, ANSpcm; V90M_MOD_V92 offered, K56flex not
@@ -713,11 +757,14 @@ void     v90m_get_qc(const v90m_t *m, v90m_qc *q);
  * checks ended it, and where, in data mode, in a rate renegotiation or in
  * a retrain, for the host's log ("lost: b1 in reneg_b1, the far end's
  * renegotiation, 2380 ms in, SNR 26.5 dB"). Answering V.34 (also when a
- * V.90 caller's INFO1a selected it) and V.90; calling V.34. Settled when
+ * V.90 caller's INFO1a selected it), V.90 and, from 0.8.0, x2 (its rate
+ * change is always the far end's, reneg_ms -1 past reneg_s: nothing of ours
+ * goes before the client's MP; our_rx_bps 0; a retrain's exchange is its
+ * Phase 2); calling V.34. Settled when
  * the call ends (v90m_state.end), kept until v90m_reset. All 0 (check
  * V90M_STOP_NONE, stage V90M_STAGE_NONE, the -1 fields -1) while the call
  * goes on, after a start-up that failed (v90m_diag says why), and for every
- * other modulation (V.92, x2, K56flex, HST, the calling V.90 modem and the
+ * other modulation (V.92, K56flex, HST, the calling V.90 modem and the
  * rest). A struct and a function of their own, as v90m_qc: v90m_stats keeps
  * its size within 0.7, and so does v90m_data_end from 0.7.5 on. Cheap; fine
  * to read after every sample. */

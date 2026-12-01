@@ -6,7 +6,9 @@
 # Environment: COURIER_EMU (courier-emu's checkout; required), PAD (0|3|6),
 # MODS, KB (with MODS=x2: KiB pushed once LAPM is up and after each rate
 # change, default 4; 0 none), STRICT_RENEG (1: the data after each rate
-# change must be acknowledged too), COURIER_ROM (default: the 4.03 board
+# change must be acknowledged too), RETRAIN (1: our downstream silent 1 s, 6 s
+# into data, three times, so that the Courier retrains; QUIET=AT,LEN,N sets
+# it), COURIER_ROM (default: the 4.03 board
 # image in COURIER_EMU),
 # COURIER_AT (the Courier's settings before the dial), COURIER_INSTRUCTIONS
 # (its budget, default 400M: the call ends there, at 116 s of line, some 35 s
@@ -27,6 +29,9 @@ limit=${TIMEOUT:-3600}
 # acknowledged as well: no server passes that on the published courier-emu)
 if [ "${MODS:-}" = x2 ]; then kb=${KB:-4}; else kb=0; fi
 case ${STRICT_RENEG:-0} in 1) strict=-r;; 0) strict=;; *) echo "x2-peer: STRICT_RENEG=${STRICT_RENEG} (0 or 1)"; exit 1;; esac
+# RETRAIN=1: the Courier made to retrain (spec X1's recipe): our downstream
+# silent 1 s, 6 s into data mode, three times (QUIET=AT_MS,LEN_MS,N sets it)
+case ${RETRAIN:-0} in 1) quiet="-q ${QUIET:-6000,1000,3}";; 0) quiet=${QUIET:+-q $QUIET};; *) echo "x2-peer: RETRAIN=${RETRAIN} (0 or 1)"; exit 1;; esac
 
 case ${PAD:-0} in 0|3|6) ;; *) echo "x2-peer: PAD=${PAD} (0, 3 or 6)"; exit 1;; esac
 case ${MODS:-} in ''|none|x2) ;; *) echo "x2-peer: MODS=${MODS} ('', none or x2)"; exit 1;; esac
@@ -51,7 +56,8 @@ COURIER_LINE_DIGITAL=1 COURIER_LINE_FRAME_MS=20 timeout "$limit" \
     --send-after-connect '+++' --send-after-connect "$(printf 'ATI11\r')" \
     --summary > "$out/courier.json" 2> "$out/courier.log" &
 courier=$!
-timeout "$limit" "$bridge" "$sock" -p "${PAD:-0}" -m "${MODS:-}" -k "$kb" $strict > "$out/bridge.log" 2>&1
+# shellcheck disable=SC2086
+timeout "$limit" "$bridge" "$sock" -p "${PAD:-0}" -m "${MODS:-}" -k "$kb" $strict $quiet > "$out/bridge.log" 2>&1
 ours=$?
 # a bridge that stopped early (usage, socket, timeout) leaves the Courier
 # waiting on its line; otherwise the Courier ends at its budget

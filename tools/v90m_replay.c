@@ -15,7 +15,9 @@
  *               the report: "qc: heard 1 uqts U lapm P accepted A level L
  *               toneq T fallback F short S" (v90m_get_qc), after the
  *               modulation line; without -9, or with -Q, there is none
- *   -x          x2 offered
+ *   -x          x2 offered; when the client's marker came, a line "x2: marker M,
+ *               retrains F + O, index I, up U" (v90m_get_x2) after the
+ *               modulation line
  *   -k          K56flex offered: V.8bis comes first, and what the recording
  *               holds is lined up with our answer tone after it (V.8bis
  *               then hears silence and gives up)
@@ -508,6 +510,14 @@ int main(int argc, char **argv)
         if (q.heard)
             printf("qc: heard %d uqts %d lapm %d accepted %d level %d toneq %d fallback %d short %d\n",
                    q.heard, q.uqts, q.lapm, q.accepted, q.level_db10, q.toneq_ms, q.fallback, q.short_p2);
+    }
+    {
+        /* an x2 client's marker came (0.8.0): what x2 made of it; a run
+         * whose client sent none prints nothing, as before */
+        v90m_x2 x; v90m_get_x2(m, &x);
+        if (x.marker >= 0)
+            printf("x2: marker %02x, retrains %d + %d, index %d, up %d\n", (unsigned)x.marker, x.retrains_far, x.retrains_ours,
+                   x.asked_index, x.up_bps);
     }
     if (opt_hst) { v90m_state st; v90m_get_state(m, &st); hst_report(&st); }
     for (i = 0; i < (long)(sizeof dsec / sizeof dsec[0]); i++) if (dsec[i]) printf("  second %ld: %ld samples differ\n", i, dsec[i]);
