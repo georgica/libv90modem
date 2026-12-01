@@ -8181,3 +8181,64 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
   (max_sr_diff 0, CME 1; bits 21-23 clear, unlike the I-modem's `1 0 1 1`
   of the facts). Our client takes it for x2: `ORIG_X2` at 56062, the
   marker due at 57417 (body 4d). Nothing more can be said open loop.
+
+## v080 C3: x2 calling, Phase 3/4, data, rate change, retrains, A-law (2026-12-01)
+
+- `modem/x2demap.[ch]`: the inverse of x2map by a slicer (each octet to
+  its position's nearest level; levels A through the measured pad's gain;
+  behind a pad, an octet the pad model delivers a code off its level is
+  matched exactly first: without that 1.1 % (index 14) and 8 % (index 15)
+  of 3 dB frames were wrong); A-law XOR 0x2A first; the decision noise
+  summed. `x2map_unframe` (line C) does the digits. The plan's
+  `x2demap_frame(const x2demap_t *, ...)` takes a non-const state: the
+  differential sign carries from frame to frame.
+- `modem/x2c.[ch]` to data: our V.34 upstream (Phase 3 S, S-bar, PP, TRN
+  6400, J asking 16 points until 150 ms of the server's preamble; Phase 4
+  at its J words: S, S-bar, TRN 512 on 4 then 16 points to 5120, MP on 16
+  points until an acknowledged record, one MP', E, B1, data at 64 states,
+  non-linear, expanded shaping), the server's script by place from its
+  preamble (4 loud octets in a row), our line measure on its TRN, the pad
+  on its first 64 sync frames, records by fields, the switch on the first
+  all-ones frame after an acknowledged record (Review Focus 3), the start
+  segment, data. The rate change (ours, 2 s into data mode, the index by
+  the decision noise and the ceilings; 4 points; the marker, records in
+  levels B, the switch by its ones or its place), the client's side of the
+  retrain (X1; Tone A with its guard, the reversals, the server's L1, our
+  marker 0x69 on 2400 Hz, Phase 3 afresh at index 1), our watch on the
+  downstream (1 in 8 over 250 ms), the bad-start rule after a rate change.
+  `x2c_t` is 4184 octets (x86-64; 4076 with -m32), far inside the union.
+- **Rename**: the library client's states are `X2CL_*` / `x2cl_state`: the
+  test peer `sim/x2call.h` already has `X2C_*` states and `x2c_state`, and
+  `test/api/test_diag.c` includes both (found here, folded into C2's commit
+  before its gates ran).
+- `orig.c`: `ORIG_END_X2_FAILED` (9; the API's `V90M_END_X2_FAILED`),
+  connected / moving / retraining / retrains / retrain / renegotiate /
+  rtd for `ORIG_X2`, `orig_t.x2_ran`. API: `v90m_get_x2` when calling (our
+  marker, the server's record as received, our MP's index, our upstream,
+  the retrains by side). Diag: family `DG_X2C` appended after `DG_ORIG`
+  (codes of 0.7 unchanged), `tools/check-diag-names.sh` checks it (130
+  names), x2c's states mapped to the public phases.
+- `orig_t` grows 58520 -> 58536 (x86-64; -m32 58244 -> 58264): `opts`,
+  `x2_ran`, v8orig's two ints. No pin moves: `answer_t` (106192) sets
+  `v90m_mem_size()`.
+- test_x2demap (106 checks: 15 indices x 3 pads x 2 laws x 1000 frames,
+  levels A x 3 pads x 2 laws, the slicer's rules, the codec's round trip),
+  test_orig_x2 (153 checks; the C2 cases and data_index1 32000/28800,
+  fall_forward 54666 by our rate change, pad3, pad6, up28800_default
+  (F33C holds our option to 28800), up31200 (F37C + our option at 42 dB:
+  31200; without it 28800; at 35 dB 24000, our measure N 10),
+  record_switch (the server switched at 10.834 s, 45 ms after its first
+  record, without our E; 50 ms each way), our_retrain, server_retrain
+  (`V90M_OPT_X2_SERVER_RETRAIN`, our upstream muted until its Tone B),
+  retrain_third (`X2C_ERR_RETRAINS`), reneg_bad_b1 (its start corrupted:
+  our retrain, index 1, then our rate change again to 48000), alaw (48000,
+  1013 frames down and 609 up, none bad), alaw_transcoded (an A to mu to A
+  transcoder through linear leaves the call at 48000 with no frame lost:
+  the else branch of the plan's test)). Data both ways is HDLC frames with
+  their FCS, counted at each end (a V.42 link's framing without the
+  library's V.42).
+- Gough, information only (`x2-call`): the client follows Gough's server to
+  its preamble (84188) and Phase 4 at its J words (104552); the J words do
+  not decode from an analogue capture: `X2C_ERR_NO_SCRIPT` at 105752.
+- Not done: the optional emulated I-modem run (`make test-x2-courier
+  ROLE=call`; `tools/x2-peer` has no calling role yet). Parked.

@@ -133,6 +133,8 @@ typedef enum {
                                    retrain that failed (its Phase 2, or past V34O_RT_P2_MS
                                    in it; its Phases 3 and 4, the carrier lost in them
                                    included) */
+#define ORIG_END_X2_FAILED  9   /* x2: the server took our marker, and the start-up did not
+                                   reach data mode (no way back to V.34 after the marker) */
 
 typedef struct {
     int           level;     /* transmit RMS, 16-bit sample units */
@@ -156,6 +158,7 @@ typedef struct {
     orig_phase phase;
     int32_t    t;            /* samples in this phase (saturates) */
     int        used_v8;      /* the answerer spoke V.8 */
+    int        x2_ran;       /* the x2 client ran in this call (its state stays in e.x2) */
     v8orig_t   v8;
     /* the engine after V.8, by phase: one at a time, so they share memory
      * (each start_* initialises its own). ORIG_LEGACY (Annex A) runs the

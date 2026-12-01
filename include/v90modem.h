@@ -782,13 +782,16 @@ typedef struct {
 } v90m_k56;
 void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
 
-/* x2, answering (added in 0.8.0): what the client took up and what came of
- * it. Settled field by field as the call goes, kept after the end until
- * v90m_reset. All 0 when calling and without V90M_MOD_X2, marker -1; with
- * x2 offered and before the client's marker, offered 1 and the rest so. A
- * struct and a function of their own, as v90m_k56; its fields are those of
- * 0.8.x, some filled by later steps of it (0 until then). Cheap; fine to
- * read after every sample. */
+/* x2 (added in 0.8.0): answering, what the client took up and what came of
+ * it; calling (our x2 client), the same fields from our side: marker the one
+ * we sent, retrains_far the server's (its Tone B), rec_w0 / rec_w1 the
+ * server's record as we received it, asked_index our latest MP's, up_bps
+ * what we send, cap_ignored 0 (docs/api.md). Settled field by field as the
+ * call goes, kept after the end until v90m_reset. All 0 without
+ * V90M_MOD_X2, marker -1; with x2 offered and before the marker, offered 1
+ * and the rest so. A struct and a function of their own, as v90m_k56; its
+ * fields are those of 0.8.x, some filled by later steps of it (0 until
+ * then). Cheap; fine to read after every sample. */
 typedef struct {
     int        offered;     /* 1: x2 offered in this call (V90M_MOD_X2 with
                                V90M_MOD_V34, on a mu-law line, or on an A-law

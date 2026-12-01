@@ -420,6 +420,36 @@ delivered).
   `ed` for `f1`, as the Quad and the I-modem do; under the pad model they
   arrive one code off (below).
 
+## x2 (calling)
+
+- **Our own answerer only.** No x2 server can be called today; the client
+  (`modem/x2c`, 0.8.0) is tested against the library's own answerer in
+  simulation (test_orig_x2) and open loop on one real server recording
+  (Gough's `x2-42667`, information only: our client follows its Phase 2,
+  sends its marker and finds its script's preamble, but the recorded
+  octets are an analogue capture, so its J words do not decode and it
+  ends `X2C_ERR_NO_SCRIPT`). The emulated I-modem (courier-emu) has not
+  been called.
+- **A digital (4-wire) path only.** The client takes the server's octets
+  as the codec gives them, re-coded from the linear samples and sliced to
+  the frame's levels: no echo canceller, no equaliser, no timing recovery.
+  On a 2-wire analogue line its own echo and the loop would spoil the
+  downstream. It is the test peer of the plan's D-C2, not a modem for a
+  telephone line.
+- **Rates.** The start-up asks index 1 (32000), as the Courier's; 2 s into
+  data mode one rate change to the highest index under `max_up_bps` and
+  the server's record whose levels sit 4 sigma of the decision noise
+  apart. Upstream 28800, or 31200 with `V90M_OPT_X2_UP31200` when the
+  server's record (F37C) allows N 13 and our measure of the line (the
+  downstream TRN's spread) gives it.
+- **Retrains**: ours (`v90m_retrain`, a downstream that loses more than 1
+  frame in 8 over 250 ms, or a rate change's start more than 1 in 8 wrong)
+  and the server's Tone B, answered; two a call, the third ends it, as the
+  answering side counts them.
+- **A-law: opt-in (`V90M_OPT_X2_ALAW`), our own answerer only** (D-C1). An
+  A to mu to A transcoder simulated through linear leaves the call at
+  48000 with no frame lost, as on the answering side (above).
+
 ## K56flex (answering)
 
 K56flex (answering, experimental, off by default) connects to Motorola's
@@ -1516,8 +1546,8 @@ The history of these counts:
 - Modem-on-hold, either role. V.92 Quick Connect and its short Phase 2 only
   as the answering digital modem (above, "V.92 Quick Connect"): not QC2a,
   not QC1d, not the calling side.
-- The calling (client) side of x2 and of K56flex. Their answering (server)
-  sides are there since 0.4.0 and 0.5.0 (above).
+- The calling (client) side of K56flex. Its answering (server) side is
+  there since 0.5.0, and x2's client since 0.8.0 (above, "x2 (calling)").
 - Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
 - A public call for a rate renegotiation of the calling side's own: the
   analogue V.90 / V.92 modem does one by itself when its receiver needs it.

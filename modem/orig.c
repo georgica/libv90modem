@@ -20,6 +20,7 @@
 #define V32_TOTAL_MS   60000   /* give up on a V.32bis start-up (its every wait has its own time-out too) */
 #define V34_TOTAL_MS   60000   /* the same for V.34, retrains in Phase 2 included */
 #define V90_TOTAL_MS   60000   /* the same for V.90 (its own limits come first) */
+#define X2_TOTAL_MS    60000   /* the same for x2, from the server's L1 (its own limits come first) */
 /* V.32bis Annex A (see orig.h) */
 #define AA_AFTER_MS      600   /* AA once ANS has been heard 1 s: v8orig needed 400 ms or more of it to tell ANS */
 #define ANS_OFF_MS        40   /* ANS is over when away this long (the gaps of its phase reversals are shorter) */
@@ -113,7 +114,18 @@ static void start_x2(orig_t *o)
     c.max_tx_bps = o->cfg.max_tx_bps; c.max_rx_bps = o->cfg.max_rx_bps;
     c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
     x2c_init(&o->e.x2, &c);
+    o->x2_ran = 1;
     o->phase = ORIG_X2; o->t = 0;
+}
+
+/* why an x2 call ended (once the marker is out there is no way back) */
+static int x2_end(const orig_t *o)
+{
+    switch (o->e.x2.error) {
+    case X2C_ERR_HANGUP: return ORIG_END_HANGUP;
+    case X2C_ERR_RETRAIN: case X2C_ERR_RETRAINS: return o->connected ? ORIG_END_RETRAIN : ORIG_END_X2_FAILED;
+    default: return o->connected ? ORIG_END_LOST : ORIG_END_X2_FAILED;
+    }
 }
 
 /* why a V.90 call ended */
@@ -547,7 +559,13 @@ int16_t orig_tick(orig_t *o, int16_t rx)
 
     case ORIG_X2:
         tx = x2c_tick(&o->e.x2, rx);
-        if (o->e.x2.state == X2CL_ENDED) { fail(o, ORIG_END_NO_CARRIER); tx = 0; }
+        if (o->e.x2.retrains != o->rt_seen) ev_retrains(o, o->e.x2.retrains, o->e.x2.retrains_ours, WHY_OURS);
+        if (o->e.x2.state == X2CL_ENDED) { fail(o, x2_end(o)); tx = 0; break; }
+        if (o->e.x2.state == X2CL_DATA) {
+            /* bitrate: what we send (V.34 upstream), rx_bitrate: the PCM downstream */
+            o->connected = 1; o->modulation = ORIG_MOD_X2;
+            o->bitrate = o->e.x2.up_bps; o->rx_bitrate = o->e.x2.down_bps;
+        } else if (!o->connected && o->t > MS(X2_TOTAL_MS)) fail(o, ORIG_END_X2_FAILED);
         break;
 
     case ORIG_BELL: {
@@ -580,6 +598,7 @@ int orig_moving(const orig_t *o)
     if (o->phase == ORIG_V32) return !o->e.leg.v32.retraining && o->e.leg.v32.tx_ready && o->e.leg.v32.rx_ready;
     if (o->phase == ORIG_V34) return o->e.v34.state == V34O_DATA;
     if (o->phase == ORIG_V90) return o->e.v90.state == V90A_DATA;
+    if (o->phase == ORIG_X2) return x2c_moving(&o->e.x2);
     return 1;
 }
 
@@ -590,6 +609,8 @@ int orig_retraining(const orig_t *o)
     if (o->phase == ORIG_V34) return o->connected && o->e.v34.state != V34O_DATA && o->e.v34.state != V34O_RENEG;
     /* V.90, V.92: a renegotiation is not one */
     if (o->phase == ORIG_V90) return o->connected && o->e.v90.state != V90A_DATA && o->e.v90.state != V90A_RENEG;
+    /* x2: a rate change is not one */
+    if (o->phase == ORIG_X2) return o->connected && o->e.x2.state != X2CL_DATA && o->e.x2.state != X2CL_RENEG;
     return 0;
 }
 
@@ -603,6 +624,7 @@ int orig_retrains(const orig_t *o)
     if (o->phase == ORIG_V34 || (o->phase == ORIG_FAILED && o->modulation == ORIG_MOD_V34)) return o->e.v34.retrains;
     if (o->phase == ORIG_V90 || (o->phase == ORIG_FAILED && (o->modulation == ORIG_MOD_V90 || o->modulation == ORIG_MOD_V92)))
         return o->e.v90.retrains;
+    if (o->phase == ORIG_X2 || (o->phase == ORIG_FAILED && o->modulation == ORIG_MOD_X2)) return o->e.x2.retrains;
     return 0;
 }
 
@@ -651,6 +673,7 @@ int orig_retrain(orig_t *o)
 {
     if (o->phase == ORIG_V34) return o->connected ? v34orig_retrain(&o->e.v34) : -1;
     if (o->phase == ORIG_V90) return o->connected ? v90a_retrain(&o->e.v90) : -1;
+    if (o->phase == ORIG_X2) return x2c_retrain(&o->e.x2);
     if (o->phase == ORIG_V32) return o->connected ? v32_retrain(&o->e.leg.v32) : -1;
     if (o->phase != ORIG_V22 || !o->connected || o->e.leg.v22.bitrate != 2400) return -1;
     v22m_retrain(&o->e.leg.v22);
@@ -661,6 +684,7 @@ int orig_rtd(const orig_t *o)
 {
     if (o->phase == ORIG_V34) return o->connected ? o->e.v34.p2.rtd : -1;
     if (o->phase == ORIG_V90) return o->connected ? o->e.v90.p2.rtd : -1;     /* RTDEa */
+    if (o->phase == ORIG_X2) return o->connected ? o->e.x2.cfg.rtd : -1;
     if (o->phase != ORIG_V32 || !o->connected || o->e.leg.v32.nt <= 0) return -1;
     return o->e.leg.v32.nt - 64 * 10 / 3;
 }
@@ -668,6 +692,7 @@ int orig_rtd(const orig_t *o)
 int orig_renegotiate(orig_t *o, int max_rx_bps)
 {
     if (o->phase == ORIG_V90) return o->connected ? v90a_renegotiate(&o->e.v90, max_rx_bps) : -1;
+    if (o->phase == ORIG_X2) return x2c_renegotiate(&o->e.x2, max_rx_bps);
     return o->phase == ORIG_V34 && o->connected ? v34orig_renegotiate(&o->e.v34, max_rx_bps) : -1;
 }
 

@@ -75,6 +75,28 @@ static void trace(const orig_t *o, long k)
         saidmk = 1;
         printf("x2 %ld marker due at %ld (body %02x)\n", k, k + (long)o->e.x2.cfg.mark_in, X2C_MARKER_BODY);
     }
+    if (o->x2_ran) {
+        /* the client's states, and what it found of the server's script */
+        static const char *const st[] = { "MARK_WAIT", "MARKER", "P3", "QUIET", "P4", "MP", "START", "DATA", "RENEG",
+                                          "RT", "ENDED" };
+        static int last_st = -1, last_ds = -1, said_pad, said_rec;
+        const x2c_t *c = &o->e.x2;
+        if ((int)c->state != last_st) {
+            last_st = (int)c->state;
+            printf("x2 %ld state %s%s", k, last_st >= 0 && last_st <= X2CL_ENDED ? st[last_st] : "?",
+                   c->state == X2CL_ENDED ? "" : "\n");
+            if (c->state == X2CL_ENDED) printf(" error %d\n", c->error);
+        }
+        if (c->ds != last_ds) {
+            last_ds = c->ds;
+            printf("x2 %ld downstream part %d (k %ld; J words good %d; line N %d)\n", k, c->ds, (long)c->k, c->jw_good, c->line_n);
+        }
+        if (c->pad_frames >= 64 && !said_pad) { said_pad = 1; printf("x2 %ld pad measured %d\n", k, c->pad); }
+        if (c->recs && !said_rec) {
+            said_rec = 1;
+            printf("x2 %ld the server's record %04x %04x (up N %d)\n", k, c->rec_w0, c->rec_w1, c->rec_up_n);
+        }
+    }
 }
 
 int main(int argc, char **argv)

@@ -322,6 +322,7 @@ static v90m_end end_of(const v90m_t *m)
         case ORIG_END_CLEARDOWN: return V90M_END_CLEARDOWN_FAR;
         case ORIG_END_HANGUP: return V90M_END_CLEARDOWN_OURS;
         case ORIG_END_RETRAIN: return V90M_END_RETRAIN_FAILED;
+        case ORIG_END_X2_FAILED: return V90M_END_X2_FAILED;
         default: return V90M_END_FAILED;
         }
     } else {
@@ -694,7 +695,21 @@ void v90m_get_x2(const v90m_t *m, v90m_x2 *x)
     if (!m || !x) return;
     memset(x, 0, sizeof *x);
     x->marker = -1;
-    if (ORIGINATING(m)) return;
+    if (ORIGINATING(m)) {
+        /* calling (0.8.0): the same fields from our side, "ours" and "the
+         * far end's" as answering (docs/api.md) */
+        const orig_t *o = &m->u.o;
+        const x2c_t *c = &o->e.x2;
+        x->offered = (o->cfg.modes & ORIG_MODE_X2) != 0 && (o->cfg.law != 2 || (o->cfg.opts & X2C_OPT_ALAW));
+        if (!o->x2_ran) return;
+        x->law = c->cfg.alaw != 0;
+        x->marker = X2C_MARKER_BODY;                 /* the marker we sent */
+        x->retrains_far = c->retrains - c->retrains_ours; x->retrains_ours = c->retrains_ours;
+        x->rec_w0 = c->rec_w0; x->rec_w1 = c->rec_w1;     /* the server's record, as received */
+        x->asked_index = c->state >= X2CL_MP ? (c->reneg_up ? c->new_index : c->index) : 0;
+        x->up_bps = c->up_n * 2400;
+        return;
+    }
     a = &m->u.a;
     x->offered = (a->x2_offered & ANS_X2_OFFERED) != 0;
     if (!(a->x2_offered & ANS_X2_STARTED)) return;

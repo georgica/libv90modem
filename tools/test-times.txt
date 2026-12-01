@@ -95,6 +95,7 @@
 222.0 arm_test_orig_v92:7
 227.3 arm_test_orig_v92:8
 202.8 arm_test_orig_v92:9
+30.0 arm_test_orig_x2
 1.7 arm_test_p2
 17.5 arm_test_p2ans
 7.4 arm_test_p2call
@@ -166,6 +167,7 @@
 0.6 arm_test_v92aseq
 250.8 arm_test_v92call
 0.0 arm_test_v92real
+2.0 arm_test_x2demap
 1.4 arm_test_x2map
 0.0 arm_test_x2_pad
 0.1 arm_test_x2rec
@@ -205,6 +207,7 @@
 5.6 test_orig_v90
 18.9 test_orig_v90_te
 11.1 test_orig_v92
+1.5 test_orig_x2
 0.1 test_p2
 0.6 test_p2ans
 0.2 test_p2call
@@ -244,6 +247,7 @@
 0.0 test_v92aseq
 3.4 test_v92call
 0.0 test_v92real
+0.2 test_x2demap
 0.1 test_x2map
 0.0 test_x2_pad
 0.0 test_x2rec

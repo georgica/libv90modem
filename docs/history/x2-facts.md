@@ -1165,3 +1165,50 @@ Our client's choices where the facts give the server's side only. Each is
   client), the start of L1 taken as the server's Tone A reversal at the
   line plus its 10 ms of Tone A (V.34 11.2.1.1.5), on 1200 Hz DPSK at our
   Phase 2 level.
+- **Phase 3 down, the client's reading** `[OURS]`: the preamble is the
+  first of 4 octets in a row above 600 (linear, 16-bit scale) after our J
+  began (its levels are 1100 and more even behind 6 dB; one loud sample of
+  noise does not start it); every later segment is taken at its fixed
+  place from there; the J words must give `09B0` at least 90 times of 99
+  or the script's place is not trusted (`X2C_ERR_NO_SCRIPT`). Our measure
+  of the line is the TRN's: one level, so the spread of its magnitude is
+  the noise (`v34up_rate_n` of it).
+- **The pad** `[OURS]`: measured on the first 64 sync frames (levels A
+  arrive padded): the pad of the three whose padded levels A they sit
+  nearest. It goes into our MP (word 0 bits 11-14).
+- **The slicer** (`modem/x2demap`): each octet to the nearest level of its
+  position; behind a pad an octet the model delivers a code off its level
+  ("Pads") is taken by an exact match first, for at 3 dB and indices 14-15
+  the nearest level is a neighbour's (1.1 % and 8 % of frames wrong
+  without it, test_x2demap).
+- **Records and the switch** `[OURS]`: a record is good by its CRC and
+  fields (word 2 zero, an upstream N). After a good record with the
+  acknowledge, one MP' then E; the first all-ones frame after it is the
+  start (spec X6: whether the server heard our E or not). In a rate
+  change the frame of ones after the records is taken by its ones, or by
+  its place (43 records of 4 frames after the marker) when it does not
+  decode.
+- **Rates** `[OURS]`: index 1 at the start-up; one rate change 2 s into
+  each data mode to the highest index under the ceilings (the record's
+  word 0 bits 2-5, the host's) whose neighbouring levels are 8 sigma of the
+  decision noise apart (4 sigma to the decision boundary: about 1 in 10^4
+  at worst). Our MP offers V.34 rates from 4800 up to N 12, or N 13 with
+  `V90M_OPT_X2_UP31200` and our measure of the line; the rate is the
+  highest offered that the record's N allows (as x2d takes it).
+- **Retrains, the client's side** `[OURS]` bounds: each wait of the
+  exchange 3 s; our marker 75 ms after the server's L1 ended (its L1 by 5
+  ms blocks above RMS 300); our retrain on more than 1 frame in 8 lost over
+  250 ms of data, and on a rate change's start more than 1 in 8 wrong (the
+  mirror of x2d's B1 rule); two a call, the third ends it.
+- `[our run: test_orig_x2, 2026-12-01]` against our answerer: data at
+  32000/28800 13.99 s after the call began; the rate change to index 14
+  (54666) 2 s into data; pads of 3 and 6 dB to 48000; 31200 up at 42 dB
+  with F37C and our option, 24000 at 35 dB (our measure N 10); the
+  server's switch 45 ms after its first record without our E (50 ms each
+  way) followed; our retrain and the server's Tone B both back to data;
+  the third retrain ends the call; A-law both ways, and through an A to mu
+  to A transcoder, at 48000 with no frame lost.
+- `[our run: call-replay, Gough U/x2-42667_L, 2026-12-01]` open loop: the
+  marker point, our Phase 3, the server's preamble at sample 84188 and its
+  J words' place (our Phase 4 at 104552); the J words do not decode (an
+  analogue capture, not the octets sent), `X2C_ERR_NO_SCRIPT`.

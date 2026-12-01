@@ -43,6 +43,28 @@ Added, calling: the x2 client (0.8.0 calling plan, spec X6). Calling with
   index 6, 3200 baud) 170 ms after its L1 began, in place of our L1, L2
   and INFO1c. On an A-law line only with `V90M_OPT_X2_ALAW` and the
   server's bit 21. Any other server: V.34 (or V.90) as before.
+- Then the client to data mode (`modem/x2c`, `modem/x2demap`): our V.34
+  upstream (S, S-bar, PP, TRN, J asking 16 points; S, S-bar, TRN, MP, MP',
+  E on 16 points; B1 and data with 64 states, the non-linear encoder and
+  expanded shaping), the server's script read from its preamble, the pad
+  measured on its levels A, its record by its fields, the switch on the
+  first all-ones frame after an acknowledged record (the server need not
+  have heard our E), the start segment and data through a slicer that
+  inverts x2map. `V90M_CONN_X2` as a caller, `v90m_get_x2` filled from our
+  side (docs/api.md). A digital (4-wire) path only: no echo canceller,
+  equaliser or timing recovery (docs/limits.md "x2 (calling)").
+- Our rate change 2 s into data mode, to the highest index the decision
+  noise and the ceilings allow (`max_up_bps`, the record's); upstream
+  28800, or 31200 with `V90M_OPT_X2_UP31200` when the server's record and
+  our measure of the line allow it.
+- Retrains (spec X1, the client's side): ours by `v90m_retrain`, a
+  downstream that loses more than 1 frame in 8 over 250 ms, or a rate
+  change's start more than 1 in 8 wrong; the server's Tone B answered;
+  two a call, the third ends it (`V90M_END_RETRAIN_FAILED`). A start-up
+  that fails after the marker ends `V90M_END_X2_FAILED`, as answering.
+- A-law with `V90M_OPT_X2_ALAW`, against our own answerer only.
+- Diag: the family `X2C_ERR_*` (code 1800 and up, after the families of
+  0.7). Simulation against our own answerer only.
 
 Added, answering: HST started through the V.42 XID, as a U.S. Robotics
 Courier calling a Courier starts it (`V90M_OPT_HST_XID`, off by default;

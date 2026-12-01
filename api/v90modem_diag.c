@@ -64,6 +64,10 @@ static const char *const ans_names[] = {
     N(ANS_ERR_HST_CARRIER)
 };
 static const char *const orig_names[] = { N(ORIG_ERR_TIMEOUT) };
+static const char *const x2c_names[] = {
+    N(X2C_ERR_NO_SCRIPT), N(X2C_ERR_PAD), N(X2C_ERR_NO_RECORD), N(X2C_ERR_RATE), N(X2C_ERR_NO_START),
+    N(X2C_ERR_RENEG), N(X2C_ERR_RETRAIN), N(X2C_ERR_RETRAINS), N(X2C_ERR_HANGUP)
+};
 #undef N
 
 #define FAM(t) { t, sizeof t / sizeof t[0] }
@@ -76,7 +80,7 @@ static const struct { const char *const *name; unsigned n; } fam[DG_NFAM] = {
     [DG_X2D] = FAM(x2d_names),    [DG_K56D] = FAM(k56d_names),
     [DG_P2L] = FAM(p2l_names),    [DG_V34O] = FAM(v34o_names),
     [DG_V90A] = FAM(v90a_names), [DG_ANS] = FAM(ans_names),
-    [DG_ORIG] = FAM(orig_names)
+    [DG_ORIG] = FAM(orig_names),   [DG_X2C] = FAM(x2c_names)
 };
 #undef FAM
 /* each table runs from 1 to its family's count (index 0 unused): one
@@ -87,7 +91,7 @@ ROWS(v32_names, DG_COUNT_V32) ROWS(p2d_names, DG_COUNT_P2D) ROWS(p34_names, DG_C
 ROWS(v92d_names, DG_COUNT_V92D) ROWS(p2n_names, DG_COUNT_P2N) ROWS(dx_names, DG_COUNT_DX)
 ROWS(v34a_names, DG_COUNT_V34A) ROWS(x2d_names, DG_COUNT_X2D) ROWS(k56d_names, DG_COUNT_K56D)
 ROWS(p2l_names, DG_COUNT_P2L) ROWS(v34o_names, DG_COUNT_V34O) ROWS(v90a_names, DG_COUNT_V90A)
-ROWS(ans_names, DG_COUNT_ANS) ROWS(orig_names, DG_COUNT_ORIG)
+ROWS(ans_names, DG_COUNT_ANS) ROWS(orig_names, DG_COUNT_ORIG) ROWS(x2c_names, DG_COUNT_X2C)
 #undef ROWS
 /* a family's numbers stay below the next family's base */
 typedef char dg_fits[DG_COUNT_V8 < 100 && DG_COUNT_V21 < 100 && DG_COUNT_V22 < 100 && DG_COUNT_V32 < 100
@@ -179,11 +183,15 @@ static uint8_t dx_phase(const v34dx_t *dx)
 }
 static uint8_t legacy_phase(int connected) { return connected ? V90M_PHASE_DATA : V90M_PHASE_TRAIN; }
 
-/* the x2 client (modem/x2c.h): its marker ends Phase 2 */
+/* the x2 client (modem/x2c.h): its marker ends Phase 2; its MP, Phase 4 */
 static uint8_t x2c_phase(const x2c_t *c)
 {
-    if (c->state == X2CL_MARK_WAIT || c->state == X2CL_MARKER) return V90M_PHASE_PHASE2;
-    return V90M_PHASE_PHASE3;
+    switch (c->state) {
+    case X2CL_MARK_WAIT: case X2CL_MARKER: case X2CL_RT: return V90M_PHASE_PHASE2;
+    case X2CL_P3: case X2CL_QUIET: return V90M_PHASE_PHASE3;
+    case X2CL_P4: case X2CL_MP: case X2CL_START: return V90M_PHASE_PHASE4;
+    default: return V90M_PHASE_DATA;
+    }
 }
 
 /* V.92 Quick Connect taken and not given up for V.8 */
@@ -490,6 +498,9 @@ int diag_err_orig(const orig_t *o, const diag_track_t *t)
         if (o->e.v90.error == V90A_ERR_PHASE2 && o->e.v90.p2.error) return C(DG_P2L, o->e.v90.p2.error);
         if (o->e.v90.error) return C(DG_V90A, o->e.v90.error);
         break;
+    case ORIG_X2:
+        if (o->e.x2.error) return C(DG_X2C, o->e.x2.error);
+        break;
     default:
         break;
     }
@@ -513,7 +524,7 @@ static v90m_stop stop_of(v90m_end end, int code)
     if (end == V90M_END_CLEARDOWN_OURS) return V90M_STOP_CLEARDOWN_OURS;
     if (end == V90M_END_RETRAIN_FAILED)
         return code == C(DG_ANS, ANS_ERR_RETRAINS) || code == C(DG_V34A, V34A_ERR_RETRAINS) || code == C(DG_V34O, V34O_ERR_RETRAINS)
-               || code == C(DG_X2D, X2D_ERR_RETRAINS)
+               || code == C(DG_X2D, X2D_ERR_RETRAINS) || code == C(DG_X2C, X2C_ERR_RETRAINS)
                ? V90M_STOP_RETRAINS : V90M_STOP_RETRAIN_FAILED;
     if (code == C(DG_DX, DX_ERR_CARRIER) || code == C(DG_P34, P34_ERR_CARRIER) || code == C(DG_V34A, V34A_ERR_CARRIER)
         || code == C(DG_V34O, V34O_ERR_CARRIER))
