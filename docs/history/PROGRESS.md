@@ -7462,3 +7462,19 @@ Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
   identical: no private recording reaches x2 data mode in an open-loop
   replay (the 2026-11-21 call included), so none moved. Bench hashes 19
   identical.
+
+## v080 8 (re-run with X1): does word 1 cap the Courier? (2026-11-30)
+
+- `modem/x2tx.h` X2TX_REC_W1 and `modem/x2d.h` X2D_RATE_MASK under
+  `#ifndef` (byte-identical); `make test-x2-courier X2_W1=<hex>` builds the
+  bridge in `build/x2w1-<hex>` with that word 1 and x2d serving every
+  index; it passes KB through.
+- Runs (courier-emu 186d653, 403, 800M instructions, KB=0; scratch only:
+  the B1 check skipped after a retrain): word 1 7FFF / 003F / 01FF / 0FFF
+  at PAD 0, 003F at PAD 3. The Courier asks 1, then 14 (12 at PAD 3) at
+  every rate change; under a mask without it, it retrains about 1.04 s
+  after data moves, X1 answers, it comes back at index 1 and asks the same
+  again, until our limit ends the call. Verdict refuted, also with X1
+  (x2-facts "Our record's word 1"). Word 1 stays 7FFF.
+- Gates: make check, golden 180 identical, replay proof 742 identical,
+  bench 19 identical.

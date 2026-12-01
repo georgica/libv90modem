@@ -708,6 +708,44 @@ Our runs:
   data moved again 9.0 s after its Tone A and the Courier went on to its
   rate change (index 14). Cause not known; a real Courier not tried.
 
+## Our record's word 1 (spec 3.1, settled)
+
+The spec's other side [spec 3.1, FW] had the Courier fall forward to
+exactly index 6, 9 and 12 under a word 1 of `003F`, `01FF` and `0FFF`.
+Ours: it does not, before X1 or after.
+
+- Before X1 `[our run: courier-emu 186d653 403, 2026-11-30;
+  facts-x2k56-emulator.md Job A, a scratch tree off a4a29ca]`: word 1 does
+  not cap the index the Courier asks for at its rate change (14 at PAD 0
+  and 6, 12 at PAD 3, whatever word 1 and word 0's ceiling bits 2-5 say).
+  But it checks the index served against word 1: an index outside it, and
+  the Courier retrains 1.5 s after data moves again; inside it, never.
+- With X1 `[our run: courier-emu 186d653 403, 2026-11-30; this tree at
+  6e3af51 plus the X2_W1 build knob; scratch only: the B1 check skipped
+  after a retrain, the emulated Courier's B1 after one being wrong, see
+  "Retrain"]`, `make test-x2-courier MODS=x2 KB=0 X2_W1=<w>` (x2d serving
+  every index), 800M instructions:
+
+  | word 1 | PAD | the Courier's MP indices, in order | end |
+  | --- | --- | --- | --- |
+  | `7FFF` (control) | 0 | 1, 14 | the budget; no retrain |
+  | `003F` | 0 | 1, 14 (retrain 1.04 s after), 1, 14 (retrain), 1, 14 | its third retrain past our limit (X2D_ERR_RETRAINS, 90.1 s) |
+  | `003F` | 3 | 1, 12 (retrain), 1, 12 (retrain), 1, 12 | the same, 85.7 s |
+  | `01FF` | 0 | 1, 14 (retrain), 1, 14 (retrain), 1, 14 | the same, 85.7 s |
+  | `0FFF` | 0 | 1, 14 (retrain), 1, 14 (retrain), 1, 14 | the same, 108.1 s |
+
+  After each retrain we answered, the Courier came back at index 1 (the
+  start-up's MP, `0344`) and at its next rate change asked for the same
+  index outside the mask, retrained again about 1.04 s after data moved,
+  and so on until our two retrains a call were spent.
+- **Verdict: refuted, also with X1.** Word 1 is no cap on this Courier: a
+  mask under the index it wants costs a retrain per rate change and, with
+  our limit, the call. The spec's "exactly 6, 9, 12" is not reproduced;
+  the one thing that made this Courier ask for index 6 was its own `&N30`
+  (Job A). Our record keeps word 1 = `7FFF` (every index we have a bank
+  for); `max_down_bps` is not turned into a word-1 cap (Task 9: a request
+  above it is served and counted, `v90m_x2.cap_ignored`).
+
 ## Harness
 
 An emulated U.S. Robotics Courier calls our answerer: `make test-x2-courier

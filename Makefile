@@ -74,7 +74,7 @@
 #                        (tools/cost-check.sh: per phase; COUNTER=qemu|qprof, A5=)
 #   make test-interop    against spandsp (SPANDSP=its install prefix), host only
 #   make test-x2-courier an emulated USR Courier calls our answerer (COURIER_EMU=courier-emu
-#                        checkout, PAD=0|3|6, MODS=x2, STRICT_RENEG=1, RETRAIN=1;
+#                        checkout, PAD=0|3|6, MODS=x2, STRICT_RENEG=1, RETRAIN=1, X2_W1=<hex>;
 #                        tools/x2-peer/README.md),
 #                        host only
 #   make test-k56-sm56   Motorola's SM56 calls our answerer (DMODEM=D-Modem checkout, built;
@@ -850,11 +850,15 @@ MODS ?=
 STRICT_RENEG ?= 0
 $(BUILD)/x2-bridge: tools/x2-peer/bridge.c $(STATIC) include/v90modem.h
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
+# X2_W1=<hex>: our record's word 1 set to it, in a build of its own
+# (build/x2w1-<hex>), x2d serving every index (0.8.0 Task 8, spec 3.1)
+X2_W1 ?=
+X2B := $(if $(X2_W1),$(BUILD)/x2w1-$(X2_W1),$(BUILD))
 test-x2-courier:
 	@if [ -z "$(COURIER_EMU)" ]; then echo "COURIER_EMU not set"; exit 0; fi; \
-	$(MAKE) -s $(BUILD)/x2-bridge && \
-	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" RETRAIN="$(RETRAIN)" QUIET="$(QUIET)" \
-	  sh tools/x2-peer/run.sh $(abspath $(BUILD))/x2-bridge $(abspath $(BUILD))/x2-peer
+	$(MAKE) -s $(X2B)/x2-bridge BUILD=$(X2B) $(if $(X2_W1),EXTRA_CPPFLAGS="-DX2TX_REC_W1=0x$(X2_W1) -DX2D_RATE_MASK=0x7FFF") && \
+	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" RETRAIN="$(RETRAIN)" QUIET="$(QUIET)" KB="$(KB)" \
+	  sh tools/x2-peer/run.sh $(abspath $(X2B))/x2-bridge $(abspath $(X2B))/x2-peer
 
 # ---- K56flex against Motorola's SM56 (tools/k56-peer/README.md): D-Modem's
 # half_sm56 and sm56.ko live outside the repository; not part of check

@@ -61,7 +61,11 @@ typedef enum {
  * takes 7FFF and hangs up on 0002 (x2-facts.md "Records"); what else it
  * does with the field is not known. */
 #define X2TX_REC_W0   0xF33C
+/* (a build may set word 1 alone, for the emulator run of 0.8.0 Task 8:
+ * make test-x2-courier X2_W1=...; never for a library) */
+#ifndef X2TX_REC_W1
 #define X2TX_REC_W1   0x7FFF
+#endif
 #define X2TX_REC_W2   0x0000
 
 typedef int (*x2tx_getbit_fn)(void *user);

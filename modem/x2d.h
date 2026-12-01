@@ -60,7 +60,9 @@ typedef void (*x2d_putbit_fn)(void *user, int bit);
 
 /* the downstream rate indices we have level banks for, bit n - 1 for index
  * n: what our record says (word 1), and what the client's MP may ask for */
+#ifndef X2D_RATE_MASK
 #define X2D_RATE_MASK X2TX_REC_W1
+#endif
 #define X2D_MAX_ECHO_DELAY 1919     /* the longest echo delay that can be given (as p34d) */
 #define X2D_FBUF 128                /* an MP (X2REC_BITS(4)) and then some */
 #define X2D_RT_MAX 2                /* retrains a call, the client's and ours (spec X1) */
