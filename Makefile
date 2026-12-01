@@ -27,8 +27,8 @@
 #                        and an aarch64be (big-endian) one against the host short set
 #                        (less tools/ports-slow.txt), split-check, check-fixed
 #   make verify-phase    the release proof, hours (tools/verify-phase.sh): armv5, every
-#                        port, armv7hf in full, the benches on qemu, costs to
-#                        $(BUILD)/costs.txt, the CRd scan (RECS=)
+#                        port, armv7hf in full, the benches on qemu, the cost gate
+#                        (cost-check; its counts in build/costs.txt), the CRd scan (RECS=)
 #   make install         into $(DESTDIR)$(PREFIX); make uninstall takes it out
 #   make examples        examples/answer_file (answering a recording), examples/call_loop
 #                        (calling the library's own answerer; make check runs it)
@@ -70,6 +70,8 @@
 #   make bench-bell      the calling modem in Bell 103 and Bell 212A; cost-bell counts
 #   make cost-v42        V.42's ARM instructions per endpoint per second (rig/bench_v42.c)
 #   make cost-x2-v42     x2 data mode with our V.42 (none, V.42 bis, V.44; 32000 and 56000)
+#   make cost-check      every cost-* count against test/golden/costs.txt, +1 % allowed
+#                        (tools/cost-check.sh: per phase; COUNTER=qemu|qprof, A5=)
 #   make test-interop    against spandsp (SPANDSP=its install prefix), host only
 #   make test-x2-courier an emulated USR Courier calls our answerer (COURIER_EMU=courier-emu
 #                        checkout, PAD=0|3|6, MODS=x2, STRICT_RENEG=1; tools/x2-peer/README.md),
@@ -115,8 +117,18 @@ INCDIR   ?= $(PREFIX)/include
 BINDIR   ?= $(PREFIX)/bin
 PCDIR    ?= $(LIBDIR)/pkgconfig
 
-ARM_CC   ?= $(firstword $(wildcard $(CURDIR)/../toolchain/*/bin/arm-linux-gcc) arm-linux-gcc)
+# the default: Bootlin's armv5 uClibc toolchain (the box's ABI) under
+# ../toolchains, else any arm-linux-gcc under ../toolchain, else the PATH's
+ARM_CC   ?= $(firstword $(wildcard $(CURDIR)/../toolchains/armv5-eabi--uclibc--*/bin/arm-linux-gcc) \
+                        $(wildcard $(CURDIR)/../toolchain/*/bin/arm-linux-gcc) arm-linux-gcc)
 QEMU     ?= qemu-arm-static
+# Every cost-* counts through tools/armcount.sh: COUNTER=qemu (the default)
+# is the official count, qemu -one-insn-per-tb -d exec,nochain; COUNTER=qprof
+# adds up qemu's block log with tools/qprof, about 15 times faster (its
+# agreement with the official count: tools/cost-check.sh agree)
+COUNTER ?= qemu
+ARMCOUNT = QEMU='$(QEMU)' COUNTER='$(COUNTER)' QPROF='$(abspath $(BUILD))/qprof' sh $(CURDIR)/tools/armcount.sh
+CNT_DEP  = $(if $(filter qprof,$(COUNTER)),$(BUILD)/qprof)
 SPANDSP  ?= $(CURDIR)/../peers/spandsp
 
 INC      := -Iinclude -Iapi -Imodem -Iv90 -Iv92 -Iv34 -Iv32 -Iv42 -Isim
@@ -478,6 +490,9 @@ verify:
 	@tools/verify.sh
 verify-phase:
 	@$(if $(RECS),RECS=$(RECS)) tools/verify-phase.sh
+.PHONY: cost-check
+cost-check:
+	@tools/cost-check.sh check
 # recordings of real calls (test/fixtures/fixtures.txt) through the replay tool
 test-fixtures: $(BUILD)/v90m-replay $(BUILD)/rec_orig $(BUILD)/rec_hst $(BUILD)/hst-scan $(BUILD)/bench_hst
 	@echo "== real-modem recordings =="; test/fixtures/check.sh $(abspath $(BUILD))/v90m-replay
@@ -689,12 +704,12 @@ $(BUILD)/rec_x2: tools/rec_x2.c rig/ec_side.h $(SIM_SRC) $(MODEM_SRC) $(V42_SRC)
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -Iv42 -o $@ tools/rec_x2.c $(SIM_SRC) $(MODEM_SRC) $(V42_SRC) $(LDLIBS)
 .PHONY: bench-x2 cost-x2
-cost-x2: bench-x2 bench-v90
+cost-x2: bench-x2 bench-v90 $(CNT_DEP)
 	@head -c $$((8000 * 15)) $(X2_REC) > $(BUILD)/x2_a.rec; head -c $$((8000 * 16)) $(X2_REC) > $(BUILD)/x2_b.rec; \
 	 head -c $$((8000 * 15)) $(V90_REC) > $(BUILD)/v90_c.rec; head -c $$((8000 * 16)) $(V90_REC) > $(BUILD)/v90_d.rec; \
 	 for r in x2_a x2_b v90_c v90_d; do \
 	   case $$r in x2*) x=-x;; *) x=;; esac; \
-	   ( $(CNT) $(abspath $(BUILD))/bench_v90.arm $$x $(BUILD)/$$r.rec 2>&1 | grep -c '^Trace' > $(BUILD)/$$r.cnt ) & \
+	   ( $(ARMCOUNT) $(abspath $(BUILD))/bench_v90.arm $$x $(BUILD)/$$r.rec > $(BUILD)/$$r.cnt ) & \
 	 done; wait; \
 	 a=$$(cat $(BUILD)/x2_a.cnt); b=$$(cat $(BUILD)/x2_b.cnt); c=$$(cat $(BUILD)/v90_c.cnt); d=$$(cat $(BUILD)/v90_d.cnt); \
 	 echo "x2 data mode: $$((b - a)) ARM instructions per second of line (second 15 to 16 of the call)"; \
@@ -707,7 +722,7 @@ cost-x2: bench-x2 bench-v90
 # client writes an English sentence both ways; its recordings are its own
 # (x2e_INDEX_EC.rec), and the host's and target's replays must agree ----
 .PHONY: cost-x2-v42
-cost-x2-v42: $(BUILD)/rec_x2 $(BUILD)/bench_v90 $(BUILD)/bench_v90.arm
+cost-x2-v42: $(BUILD)/rec_x2 $(BUILD)/bench_v90 $(BUILD)/bench_v90.arm $(CNT_DEP)
 	@for i in 1 15; do for e in none v42bis v44; do \
 	   r=$(BUILD)/x2e_$${i}_$$e; \
 	   $(abspath $(BUILD))/rec_x2 40 0 $$r.rec $$i $$e > $$r.log || { cat $$r.log; exit 1; }; \
@@ -719,7 +734,7 @@ cost-x2-v42: $(BUILD)/rec_x2 $(BUILD)/bench_v90 $(BUILD)/bench_v90.arm
 	 done; done; \
 	 for i in 1 15; do for e in none v42bis v44; do for p in a b; do \
 	   r=$(BUILD)/x2e_$${i}_$$e; \
-	   ( $(CNT) $(abspath $(BUILD))/bench_v90.arm -x -e $$e $$r.$$p 2>&1 | grep -c '^Trace' > $$r.$$p.cnt ) & \
+	   ( $(ARMCOUNT) $(abspath $(BUILD))/bench_v90.arm -x -e $$e $$r.$$p > $$r.$$p.cnt ) & \
 	 done; done; done; wait; \
 	 for i in 1 15; do for e in none v42bis v44; do \
 	   r=$(BUILD)/x2e_$${i}_$$e; a=$$(cat $$r.a.cnt); b=$$(cat $$r.b.cnt); \
@@ -743,12 +758,12 @@ $(BUILD)/rec_k56: tools/rec_k56.c $(SIM_SRC) $(MODEM_SRC) $(HDRS)
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -o $@ tools/rec_k56.c $(SIM_SRC) $(MODEM_SRC) $(LDLIBS)
 .PHONY: bench-k56 cost-k56
-cost-k56: bench-k56 bench-v90
+cost-k56: bench-k56 bench-v90 $(CNT_DEP)
 	@head -c $$((8000 * 20)) $(K56_REC) > $(BUILD)/k56_a.rec; head -c $$((8000 * 21)) $(K56_REC) > $(BUILD)/k56_b.rec; \
 	 head -c $$((8000 * 15)) $(V90_REC) > $(BUILD)/v90_c.rec; head -c $$((8000 * 16)) $(V90_REC) > $(BUILD)/v90_d.rec; \
 	 for r in k56_a k56_b v90_c v90_d; do \
 	   case $$r in k56*) x=-k;; *) x=;; esac; \
-	   ( $(CNT) $(abspath $(BUILD))/bench_v90.arm $$x $(BUILD)/$$r.rec 2>&1 | grep -c '^Trace' > $(BUILD)/$$r.cnt ) & \
+	   ( $(ARMCOUNT) $(abspath $(BUILD))/bench_v90.arm $$x $(BUILD)/$$r.rec > $(BUILD)/$$r.cnt ) & \
 	 done; wait; \
 	 a=$$(cat $(BUILD)/k56_a.cnt); b=$$(cat $(BUILD)/k56_b.cnt); c=$$(cat $(BUILD)/v90_c.cnt); d=$$(cat $(BUILD)/v90_d.cnt); \
 	 echo "k56 data mode: $$((b - a)) ARM instructions per second of line (second 20 to 21 of the call)"; \
@@ -760,15 +775,14 @@ V34_REC ?= $(BUILD)/v34_call.rec
 # cost-v34 counts ARM instructions per second of data mode for V.34 and, the
 # same way, for V.90 (whose data mode was timed on the real box), so the two
 # can be compared. Slow (minutes): qemu logs every instruction.
-CNT = $(QEMU) -one-insn-per-tb -d exec,nochain
 .PHONY: cost-v34
-cost-v34: bench-v34 bench-v90
+cost-v34: bench-v34 bench-v90 $(CNT_DEP)
 	@head -c $$((2 * 8000 * 10)) $(V34_REC) > $(BUILD)/v34_a.rec; head -c $$((2 * 8000 * 11)) $(V34_REC) > $(BUILD)/v34_b.rec; \
 	 head -c $$((8000 * 10)) $(V90_REC) > $(BUILD)/v90_a.rec; head -c $$((8000 * 11)) $(V90_REC) > $(BUILD)/v90_b.rec; \
-	 a=$$($(CNT) $(abspath $(BUILD))/bench_v34.arm $(BUILD)/v34_a.rec 2>&1 | grep -c '^Trace'); \
-	 b=$$($(CNT) $(abspath $(BUILD))/bench_v34.arm $(BUILD)/v34_b.rec 2>&1 | grep -c '^Trace'); \
-	 c=$$($(CNT) $(abspath $(BUILD))/bench_v90.arm $(BUILD)/v90_a.rec 2>&1 | grep -c '^Trace'); \
-	 d=$$($(CNT) $(abspath $(BUILD))/bench_v90.arm $(BUILD)/v90_b.rec 2>&1 | grep -c '^Trace'); \
+	 a=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v34.arm $(BUILD)/v34_a.rec); \
+	 b=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v34.arm $(BUILD)/v34_b.rec); \
+	 c=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90.arm $(BUILD)/v90_a.rec); \
+	 d=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90.arm $(BUILD)/v90_b.rec); \
 	 echo "V.34 data mode: $$((b - a)) ARM instructions per second of line (second 10 to 11 of the call)"; \
 	 echo "V.90 data mode: $$((d - c)) ARM instructions per second of line (second 10 to 11 of the call)"; \
 	 echo "ratio V.34 / V.90: $$(( (b - a) * 100 / (d - c) )) %"
@@ -801,14 +815,14 @@ bench-v90a: $(BUILD)/rec_v90a $(BUILD)/bench_v90a $(BUILD)/bench_v90a.arm
 # of the equaliser), at 0 ppm (the equaliser computed again every 2048
 # symbols) and 100 ppm (every 512). Slow: qemu logs every instruction.
 .PHONY: cost-v90a
-cost-v90a: $(BUILD)/rec_v90a $(BUILD)/bench_v90a.arm
+cost-v90a: $(BUILD)/rec_v90a $(BUILD)/bench_v90a.arm $(CNT_DEP)
 	@for p in 0 100; do \
 	   $(abspath $(BUILD))/rec_v90a $$p 48000 $(BUILD)/v90a_$$p.rec > /dev/null; \
 	   for s in 4400 10000 24000 32000; do head -c $$((36 + 4 * s)) $(BUILD)/v90a_$$p.rec > $(BUILD)/v90a_$$p.$$s; done; \
-	   a=$$($(CNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.4400 2>&1 | grep -c '^Trace'); \
-	   b=$$($(CNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.10000 2>&1 | grep -c '^Trace'); \
-	   c=$$($(CNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.24000 2>&1 | grep -c '^Trace'); \
-	   d=$$($(CNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.32000 2>&1 | grep -c '^Trace'); \
+	   a=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.4400); \
+	   b=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.10000); \
+	   c=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.24000); \
+	   d=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90a.arm $(BUILD)/v90a_$$p.32000); \
 	   echo "V.90 downstream receiver, $$p ppm: data mode $$((d - c)) ARM instructions per second of line (second 3 to 4);" \
 	        "Sd and TRN1d (0.7 s) $$((b - a))"; \
 	 done
@@ -868,22 +882,22 @@ bench-v90c: $(BUILD)/rec_v90c $(BUILD)/bench_v90c $(BUILD)/bench_v90c.arm
 # (the recording cut just after it, less the recording cut just before it).
 # Slow: qemu logs every instruction.
 .PHONY: cost-v90c
-cost-v90c: $(BUILD)/rec_v90c $(BUILD)/bench_v90c $(BUILD)/bench_v90c.arm
+cost-v90c: $(BUILD)/rec_v90c $(BUILD)/bench_v90c $(BUILD)/bench_v90c.arm $(CNT_DEP)
 	@for p in 0 100; do \
 	   $(abspath $(BUILD))/rec_v90c $$p 4 $(BUILD)/v90c_$$p.rec > /dev/null; \
 	   d=$$(od -An -tu4 -j8 -N4 $(BUILD)/v90c_$$p.rec | tr -d ' '); \
 	   head -c $$((12 + 2 * (d + 16000))) $(BUILD)/v90c_$$p.rec > $(BUILD)/v90c_$$p.a; \
 	   head -c $$((12 + 2 * (d + 24000))) $(BUILD)/v90c_$$p.rec > $(BUILD)/v90c_$$p.b; \
-	   a=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_$$p.a 2>&1 | grep -c '^Trace'); \
-	   b=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_$$p.b 2>&1 | grep -c '^Trace'); \
+	   a=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_$$p.a); \
+	   b=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_$$p.b); \
 	   echo "V.90 caller, $$p ppm: data mode $$((b - a)) ARM instructions per second of line (seconds 2 to 3 of data mode)"; \
 	 done; \
 	 if [ "$(COST_TICKS)" != 0 ]; then \
 	  for t in $$($(abspath $(BUILD))/bench_v90c $(BUILD)/v90c_100.rec -w 4 | sed -n 's/^slow tick \([0-9]*\) .*/\1/p'); do \
 	   head -c $$((12 + 2 * t)) $(BUILD)/v90c_100.rec > $(BUILD)/v90c_t.a; \
 	   head -c $$((12 + 2 * (t + 1))) $(BUILD)/v90c_100.rec > $(BUILD)/v90c_t.b; \
-	   a=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_t.a 2>&1 | grep -c '^Trace'); \
-	   b=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_t.b 2>&1 | grep -c '^Trace'); \
+	   a=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_t.a); \
+	   b=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v90c_t.b); \
 	   echo "V.90 caller, 100 ppm: tick $$t ($$((t / 8)) ms): $$((b - a)) ARM instructions"; \
 	 done; fi
 # ---- the same for the caller in V.92 (PCM upstream): rec_v90c ... v92 records
@@ -895,22 +909,22 @@ bench-v92c: $(BUILD)/rec_v90c $(BUILD)/bench_v90c $(BUILD)/bench_v90c.arm
 	$(abspath $(BUILD))/bench_v90c $(V92C_REC)
 	$(QEMU) $(abspath $(BUILD))/bench_v90c.arm $(V92C_REC)
 .PHONY: cost-v92c
-cost-v92c: $(BUILD)/rec_v90c $(BUILD)/bench_v90c $(BUILD)/bench_v90c.arm
+cost-v92c: $(BUILD)/rec_v90c $(BUILD)/bench_v90c $(BUILD)/bench_v90c.arm $(CNT_DEP)
 	@for p in 0 100; do \
 	   $(abspath $(BUILD))/rec_v90c $$p 4 $(BUILD)/v92c_$$p.rec v92 > /dev/null; \
 	   d=$$(od -An -tu4 -j8 -N4 $(BUILD)/v92c_$$p.rec | tr -d ' '); \
 	   head -c $$((12 + 2 * (d + 16000))) $(BUILD)/v92c_$$p.rec > $(BUILD)/v92c_$$p.a; \
 	   head -c $$((12 + 2 * (d + 24000))) $(BUILD)/v92c_$$p.rec > $(BUILD)/v92c_$$p.b; \
-	   a=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_$$p.a 2>&1 | grep -c '^Trace'); \
-	   b=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_$$p.b 2>&1 | grep -c '^Trace'); \
+	   a=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_$$p.a); \
+	   b=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_$$p.b); \
 	   echo "V.92 caller, $$p ppm: data mode $$((b - a)) ARM instructions per second of line (seconds 2 to 3 of data mode)"; \
 	 done; \
 	 if [ "$(COST_TICKS)" != 0 ]; then \
 	  for t in $$($(abspath $(BUILD))/bench_v90c $(BUILD)/v92c_100.rec -w 6 | sed -n 's/^slow tick \([0-9]*\) .*/\1/p'); do \
 	   head -c $$((12 + 2 * t)) $(BUILD)/v92c_100.rec > $(BUILD)/v92c_t.a; \
 	   head -c $$((12 + 2 * (t + 1))) $(BUILD)/v92c_100.rec > $(BUILD)/v92c_t.b; \
-	   a=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_t.a 2>&1 | grep -c '^Trace'); \
-	   b=$$($(CNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_t.b 2>&1 | grep -c '^Trace'); \
+	   a=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_t.a); \
+	   b=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v90c.arm $(BUILD)/v92c_t.b); \
 	   echo "V.92 caller, 100 ppm: tick $$t ($$((t / 8)) ms): $$((b - a)) ARM instructions"; \
 	 done; fi
 # COST_TICKS=0: cost-v90c and cost-v92c without the slowest ticks counted
@@ -947,13 +961,13 @@ bench-bell: $(BUILD)/rec_bell $(BUILD)/bench_bell $(BUILD)/bench_bell.arm
 	   $(abspath $(BUILD))/bench_bell $(BUILD)/bell_$$m.rec; \
 	   $(QEMU) $(abspath $(BUILD))/bench_bell.arm $(BUILD)/bell_$$m.rec; \
 	 done
-cost-bell: $(BUILD)/rec_bell $(BUILD)/bench_bell.arm
+cost-bell: $(BUILD)/rec_bell $(BUILD)/bench_bell.arm $(CNT_DEP)
 	@for m in 103 212; do \
 	   $(abspath $(BUILD))/rec_bell $$m 2 $(BUILD)/bell_$$m.rec > /dev/null; \
 	   pc=$$(nm $(BUILD)/bench_bell.arm | sed -n 's/^\([0-9a-f]*\) T bench_bell_mark$$/\1/p'); \
-	   $(CNT) $(abspath $(BUILD))/bench_bell.arm $(BUILD)/bell_$$m.rec 2>&1 >/dev/null \
-	   | awk -v m=$$m -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { \
-	       printf "Bell %s caller: %d ARM instructions to data mode, %d in its first second, %d after\n", m == 212 ? "212A" : "103", n[0], n[1], n[2] }'; \
+	   $(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_bell.arm $(BUILD)/bell_$$m.rec \
+	   | awk -v m=$$m '{ \
+	       printf "Bell %s caller: %d ARM instructions to data mode, %d in its first second, %d after\n", m == 212 ? "212A" : "103", $$1, $$2, $$3 }'; \
 	 done
 $(BUILD)/rec_bell: tools/rec_bell.c $(SIM_SRC) $(MODEM_SRC) $(HDRS)
 	@mkdir -p $(BUILD)
@@ -981,15 +995,15 @@ $(BUILD)/bench_v90c.arm: rig/bench_v90c.c $(MODEM_SRC) $(HDRS)
 # bench_hst_mark, less the bench's own loop (-n). The host's output and the
 # target's must agree ----
 .PHONY: cost-hst-back
-cost-hst-back: $(BUILD)/bench_hst $(BUILD)/bench_hst.arm
+cost-hst-back: $(BUILD)/bench_hst $(BUILD)/bench_hst.arm $(CNT_DEP)
 	@pc=$$(nm $(BUILD)/bench_hst.arm | sed -n 's/^\([0-9a-f]*\) T bench_hst_mark$$/\1/p'); \
 	 for s in 450 300; do \
 	   r=$(BUILD)/hst_back_$$s.rec; $(abspath $(BUILD))/bench_hst -g $$r $$s > /dev/null || exit 1; \
 	   for m in n b d; do \
 	     h=$$($(abspath $(BUILD))/bench_hst -$$m $$r); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -$$m $$r); \
 	     [ "$$h" = "$$a" ] || { echo "bench_hst -$$m: host '$$h', target '$$a'"; exit 1; }; \
-	     c=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -$$m $$r 2>&1 >/dev/null \
-	        | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	     c=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -$$m $$r \
+	        | awk '{ print $$2 + 0 }'); \
 	     case $$m in \
 	     n) loop=$$c ;; \
 	     b) echo "HST two back receivers, one band-pass, the caller at $$s: $$((c - loop)) ARM instructions a second ($$c with the bench's loop, $$loop)"; echo "  ($$h)" ;; \
@@ -1006,14 +1020,14 @@ cost-hst-back: $(BUILD)/bench_hst $(BUILD)/bench_hst.arm
 # both codes, as a rate a second (the plan's budget for it: 40 M for at
 # most 20 ms). The host's output and the target's must agree ----
 .PHONY: cost-hst-fwd
-cost-hst-fwd: $(BUILD)/bench_hst $(BUILD)/bench_hst.arm
+cost-hst-fwd: $(BUILD)/bench_hst $(BUILD)/bench_hst.arm $(CNT_DEP)
 	@pc=$$(nm $(BUILD)/bench_hst.arm | sed -n 's/^\([0-9a-f]*\) T bench_hst_mark$$/\1/p'); \
 	 r=$(BUILD)/hst_fwd.rec; $(abspath $(BUILD))/bench_hst -f $$r > /dev/null || exit 1; \
 	 for m in n r; do \
 	   h=$$($(abspath $(BUILD))/bench_hst -$$m $$r); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -$$m $$r); \
 	   [ "$$h" = "$$a" ] || { echo "bench_hst -$$m: host '$$h', target '$$a'"; exit 1; }; \
-	   c=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -$$m $$r 2>&1 >/dev/null \
-	      | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	   c=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -$$m $$r \
+	      | awk '{ print $$2 + 0 }'); \
 	   case $$m in \
 	   n) loop=$$c ;; \
 	   r) echo "HST forward receiver, 14400 data mode: $$((c - loop)) ARM instructions a second ($$c with the bench's loop, $$loop)"; echo "  ($$h)" ;; \
@@ -1022,8 +1036,8 @@ cost-hst-fwd: $(BUILD)/bench_hst $(BUILD)/bench_hst.arm
 	 s=$(BUILD)/hst_sw.rec; $(abspath $(BUILD))/bench_hst -s $$s > /dev/null || exit 1; \
 	 h=$$($(abspath $(BUILD))/bench_hst -p $$s); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -p $$s); \
 	 [ "$$h" = "$$a" ] || { echo "bench_hst -p: host '$$h', target '$$a'"; exit 1; }; \
-	 c=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -p $$s 2>&1 >/dev/null \
-	    | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	 c=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -p $$s \
+	    | awk '{ print $$2 + 0 }'); \
 	 echo "HST forward receiver, a switch by marks 12000 -> 14400, the 20 ms from the parallel decode's start: $$c ARM instructions, $$((c * 50 - loop)) a second ($$((c * 50)) with the bench's loop)"; echo "  ($$h)"
 # ---- HST's thresholds of "good" (hst_good_mse): test_hst_fwd's sweep of
 # BER against SNR at codes 3..6, built with -DTEST_FULL (a few minutes on
@@ -1064,36 +1078,36 @@ bench-hst: $(BUILD)/rec_hst $(BUILD)/bench_hst $(BUILD)/bench_hst.arm
 	$(abspath $(BUILD))/rec_hst 3 $(HST_REC) > $(BUILD)/rec_hst.log || { cat $(BUILD)/rec_hst.log; exit 1; }; tail -3 $(BUILD)/rec_hst.log
 	$(abspath $(BUILD))/bench_hst -c $(HST_REC)
 	$(QEMU) $(abspath $(BUILD))/bench_hst.arm -c $(HST_REC)
-cost-hst: $(BUILD)/rec_hst $(BUILD)/bench_hst $(BUILD)/bench_hst.arm
+cost-hst: $(BUILD)/rec_hst $(BUILD)/bench_hst $(BUILD)/bench_hst.arm $(CNT_DEP)
 	@$(abspath $(BUILD))/rec_hst 3 $(HST_REC) > /dev/null || { echo "cost-hst: rec_hst failed"; exit 1; }; \
 	 h=$$($(abspath $(BUILD))/bench_hst -c $(HST_REC)); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -c $(HST_REC)); \
 	 [ "$$h" = "$$a" ] || { echo "bench_hst -c: host '$$h', target '$$a'"; exit 1; }; \
 	 pc=$$(nm $(BUILD)/bench_hst.arm | sed -n 's/^\([0-9a-f]*\) T bench_hst_mark$$/\1/p'); \
-	 c=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -c $(HST_REC) 2>&1 >/dev/null \
-	    | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	 c=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -c $(HST_REC) \
+	    | awk '{ print $$2 + 0 }'); \
 	 echo "$$h" | sed -n '1p'; \
 	 echo "cost-hst: holding forward $$(awk -v c=$$c 'BEGIN { printf "%.2f", c / 1e6 }') M/s ($$c ARM instructions in a second of data at 14400)"; \
 	 $(abspath $(BUILD))/rec_hst -R 3 $(HST_BACK_REC) > /dev/null || { echo "cost-hst: rec_hst -R failed"; exit 1; }; \
 	 h=$$($(abspath $(BUILD))/bench_hst -k $(HST_BACK_REC)); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -k $(HST_BACK_REC)); \
 	 [ "$$h" = "$$a" ] || { echo "bench_hst -k: host '$$h', target '$$a'"; exit 1; }; \
-	 c=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -k $(HST_BACK_REC) 2>&1 >/dev/null \
-	    | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	 c=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -k $(HST_BACK_REC) \
+	    | awk '{ print $$2 + 0 }'); \
 	 echo "$$h" | sed -n '1p'; \
 	 echo "cost-hst: holding back $$(awk -v c=$$c 'BEGIN { printf "%.2f", c / 1e6 }') M/s ($$c ARM instructions in a second of the caller's data at 14400)"; \
 	 back=$$c; \
 	 r=$(BUILD)/hst_fwd.rec; $(abspath $(BUILD))/bench_hst -f $$r > /dev/null || exit 1; \
-	 loop=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -n $$r 2>&1 >/dev/null \
-	    | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	 loop=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -n $$r \
+	    | awk '{ print $$2 + 0 }'); \
 	 h=$$($(abspath $(BUILD))/bench_hst -r $$r); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -r $$r); \
 	 [ "$$h" = "$$a" ] || { echo "bench_hst -r: host '$$h', target '$$a'"; exit 1; }; \
-	 frx=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -r $$r 2>&1 >/dev/null \
-	    | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	 frx=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -r $$r \
+	    | awk '{ print $$2 + 0 }'); \
 	 frx=$$((frx - loop)); \
 	 s=$(BUILD)/hst_sw.rec; $(abspath $(BUILD))/bench_hst -s $$s > /dev/null || exit 1; \
 	 h=$$($(abspath $(BUILD))/bench_hst -p $$s); a=$$($(QEMU) $(abspath $(BUILD))/bench_hst.arm -p $$s); \
 	 [ "$$h" = "$$a" ] || { echo "bench_hst -p: host '$$h', target '$$a'"; exit 1; }; \
-	 c=$$($(CNT) $(abspath $(BUILD))/bench_hst.arm -p $$s 2>&1 >/dev/null \
-	    | awk -v pc="/00000000$$pc/" 'BEGIN { k = 0 } /^Trace/ { if (index($$0, pc)) k++; n[k]++ } END { print n[1] + 0 }'); \
+	 c=$$($(ARMCOUNT) -m $$pc $(abspath $(BUILD))/bench_hst.arm -p $$s \
+	    | awk '{ print $$2 + 0 }'); \
 	 echo "cost-hst: the 0x3R parallel decode $$(awk -v c=$$c -v l=$$loop -v b=$$back -v f=$$frx 'BEGIN { printf "%.2f", (c * 50 - l + b - f) / 1e6 }') M/s for 20 ms, the whole modem ($$c ARM instructions in its 20 ms for the forward receiver alone, $$((c * 50 - loop)) a second; with the rest of holding back, $$((back - frx)): holding back less the forward receiver in data at 14400, $$frx)"
 $(BUILD)/rec_hst: tools/rec_hst.c rig/hst_side.h $(SIM_SRC) $(MODEM_SRC) $(API_SRC) $(V42_SRC) $(LIB_HDR) $(HDRS)
 	@mkdir -p $(BUILD)
@@ -1110,12 +1124,12 @@ $(BUILD)/bench_hst.arm: rig/bench_hst.c rig/hst_side.h $(MODEM_SRC) $(API_SRC) $
 # two runs, halved: per endpoint, for no compression, V.42 bis and V.44 (the
 # harness's loop included). The host's output and the target's must agree ----
 .PHONY: cost-v42
-cost-v42: $(BUILD)/bench_v42 $(BUILD)/bench_v42.arm
+cost-v42: $(BUILD)/bench_v42 $(BUILD)/bench_v42.arm $(CNT_DEP)
 	@for c in 0 1 2; do \
 	   h=$$($(abspath $(BUILD))/bench_v42 56000 $$c); a=$$($(QEMU) $(abspath $(BUILD))/bench_v42.arm 56000 $$c); \
 	   [ "$$h" = "$$a" ] || { echo "bench_v42 $$c: host '$$h', target '$$a'"; exit 1; }; \
-	   ( $(CNT) $(abspath $(BUILD))/bench_v42.arm 0 $$c 2>&1 | grep -c '^Trace' > $(BUILD)/v42_$${c}_a.cnt ) & \
-	   ( $(CNT) $(abspath $(BUILD))/bench_v42.arm 56000 $$c 2>&1 | grep -c '^Trace' > $(BUILD)/v42_$${c}_b.cnt ) & \
+	   ( $(ARMCOUNT) $(abspath $(BUILD))/bench_v42.arm 0 $$c > $(BUILD)/v42_$${c}_a.cnt ) & \
+	   ( $(ARMCOUNT) $(abspath $(BUILD))/bench_v42.arm 56000 $$c > $(BUILD)/v42_$${c}_b.cnt ) & \
 	   wait; \
 	   a=$$(cat $(BUILD)/v42_$${c}_a.cnt); b=$$(cat $(BUILD)/v42_$${c}_b.cnt); \
 	   case $$c in 0) n="no compression";; 1) n="V.42 bis";; *) n="V.44";; esac; \
@@ -1140,15 +1154,15 @@ $(BUILD)/rec_orig: tools/rec_orig.c $(SIM_SRC) $(MODEM_SRC) $(API_SRC) $(V42_SRC
 # instructions of a second of its data mode, 0.5 to 1.5 s after it
 # connected (two stops, the difference) ----
 .PHONY: cost-v92a
-cost-v92a: $(BUILD)/rec_orig $(BUILD)/bench_v92a $(BUILD)/bench_v92a.arm
+cost-v92a: $(BUILD)/rec_orig $(BUILD)/bench_v92a $(BUILD)/bench_v92a.arm $(CNT_DEP)
 	@r=$(BUILD)/v92a.rec; $(abspath $(BUILD))/rec_orig v92 $$r > $(BUILD)/v92a.log || { cat $(BUILD)/v92a.log; exit 1; }; \
 	 c=$$($(abspath $(BUILD))/bench_v92a $$r | sed -n 's/.*connected at block \([0-9]*\),.*/\1/p'); \
 	 [ -n "$$c" ] && [ "$$c" -gt 0 ] || { echo "bench_v92a: the answerer did not connect"; exit 1; }; \
 	 h=$$($(abspath $(BUILD))/bench_v92a $$r $$((c + 150))); a=$$($(QEMU) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 150))); \
 	 [ "$$h" = "$$a" ] || { echo "bench_v92a: host '$$h', target '$$a'"; exit 1; }; \
 	 echo "$$h" | grep -q 'differs from the recording in 0$$' || { echo "bench_v92a: not the recording's transmit ($$h)"; exit 1; }; \
-	 x=$$($(CNT) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 50)) 2>&1 | grep -c '^Trace'); \
-	 y=$$($(CNT) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 150)) 2>&1 | grep -c '^Trace'); \
+	 x=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 50))); \
+	 y=$$($(ARMCOUNT) $(abspath $(BUILD))/bench_v92a.arm $$r $$((c + 150))); \
 	 echo "$$h"; \
 	 echo "V.92 answering, PCM upstream: data mode $$((y - x)) ARM instructions per second of line (0.5 to 1.5 s after it connected)"
 $(BUILD)/bench_v92a: rig/bench_v92a.c $(STATIC)

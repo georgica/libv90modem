@@ -72,7 +72,7 @@ FAILED` and the end of each failed stage's log (`build/verify/log/`):
 under `../toolchains`), `RECS` the recordings.
 
 **Golden files.** `test/golden/out/<dir>/<program>.txt` holds what each
-test program printed (175 programs), filtered by `tools/out-filter.sh` (no
+test program printed (178 programs), filtered by `tools/out-filter.sh` (no
 CPU or wall time, no structure sizes). `make golden` runs `make check` and
 compares; `make golden-record` writes them. The rule: a golden file is
 re-recorded only when a change explains it, and the commit lists each
@@ -111,9 +111,50 @@ hours long: the armv5 (uClibc, the box's ABI) suite, the port matrix
 (below; the whole suites on host gcc, armv5, s390x and riscv64, QUICK on
 the rest, every target gating), the armv7hf short suite in full, the
 benches' hashes on the host against qemu, the CRd scan of the recordings
-(`make crd-scan`), and the `cost-*` counts into `build/costs.txt`; then
-`VERIFY-PHASE PASS`. Its figures go into the release's history file
-(`docs/history/audit-0.6.md` for 0.6.0).
+(`make crd-scan`), and the cost gate (`make cost-check`, below: its counts
+also into `build/costs.txt`); then `VERIFY-PHASE PASS`. Its figures go
+into the release's history file (`docs/history/audit-0.6.md` for 0.6.0).
+
+## `make cost-check`
+
+The CPU cost of every `cost-*` target (ARM instructions, armv5 uClibc,
+under qemu) against `test/golden/costs.txt`, 35 counts: x2, K56flex,
+V.34 and V.90 answering in data mode; the V.90 downstream receiver in
+data mode and over Sd and TRN1d; the V.90 and V.92 callers and the V.92
+answerer in data mode; Bell 103 and 212A (start-up and first second);
+HST holding forward and back, its forward receiver (in data and over a
+switch's parallel decode) and its back receivers and detector; V.42 per endpoint (no
+compression, V.42 bis, V.44); x2 with V.42 at 32000 and 56000. A count
+more than 1 % over its stored value fails (`COST-CHECK FAILED`); one
+more than 1 % under it is reported (`lower ... record them`), as a
+saving to be written down with the change that made it. It runs once per
+phase (`make verify-phase` runs it), not per commit: about half an hour.
+
+```
+make cost-check                       # tools/cost-check.sh check
+tools/cost-check.sh record            # write test/golden/costs.txt
+tools/cost-check.sh agree             # both counters, every count: their difference
+TARGETS="v42 hst" tools/cost-check.sh check     # a subset
+```
+
+The counts come from `tools/armcount.sh`, which every `cost-*` target
+uses. `COUNTER=qemu` (the targets' default) is the official count:
+`qemu -one-insn-per-tb -d exec,nochain`, one log line per instruction
+run, hours for the whole set. `COUNTER=qprof` logs each translated block
+once and each run of it (`-d in_asm,exec,nochain`) and `tools/qprof`
+adds up the blocks' sizes, about 15 times faster; a block cut short by
+an exception counts whole, so the two may differ by a few instructions.
+(Most counts are the difference of two runs, which cancels the program's
+own start; Bell's start-up counts include it, and move by some tens of
+instructions with the size of the environment.)
+`cost-check` uses qprof only when it agrees: it first counts `cost-v42`
+and `cost-bell` both ways (whole runs, and runs split where they enter a
+mark function) and takes qprof if every difference is within 10 ppm of
+the official count, else it counts everything with the official one.
+`COUNTER=` forces one; `A5` names the armv5 compiler (default Bootlin's
+under `../toolchains`); `JOBS` is each target's `make -j` (4). Each
+target builds in `build/cost-check/<target>`; the counts are in
+`build/cost-check/costs.txt`.
 
 ## The CI
 
@@ -136,9 +177,11 @@ The same tests cross-built for ARM (`ARM_CC`) and run under qemu-user
 It ends with `ALL ARM CHECKS PASS`.
 
 `ARM_CC` must name a 32-bit ARM cross compiler that links static
-programs. Its default is an `arm-linux-gcc` under `../toolchain/*/bin`
-(next to the source tree), else `arm-linux-gcc` on the `PATH`; without
-either, give it:
+programs. Its default is Bootlin's armv5 uClibc compiler under
+`../toolchains/armv5-eabi--uclibc--*/bin` (next to the source tree; the
+box's ABI, as the `cost-*` targets want), else an `arm-linux-gcc` under
+`../toolchain/*/bin`, else `arm-linux-gcc` on the `PATH`; without any,
+give it:
 
 ```
 make check-arm ARM_CC=/path/to/arm-linux-gcc QEMU=qemu-arm-static PAR=8
