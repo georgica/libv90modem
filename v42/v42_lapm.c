@@ -371,11 +371,12 @@ static int build_xid(uint8_t *p, int response, int fcs32, int n401_tx, int n401_
     p[n++] = GI_PARAM; p[n++] = 0; p[n++] = (uint8_t)(opt3 ? 19 : 20);
     /* optional functions: bits 2, 4, 8, 9, 12, 16 always (Table 11a NOTE 1);
      * bit 17 = 32-bit FCS, and then bit 16 is cleared in a response.
-     * opt3: in three octets. Our commands always have them so, as real
+     * opt3: in three octets. Our first command has them so, as real
      * modems send them (an Agere SV92PP drops what follows a mask of any
-     * other length, our compression offer with it); a response has the
-     * form of the command it answers (a Conexant CX93001 does not take
-     * four octets after three). */
+     * other length, our compression offer with it), and an unanswered one
+     * is sent again in the other form, by turns (0.8.0, spec X6:
+     * xid_long); a response has the form of the command it answers (a
+     * Conexant CX93001 does not take four octets after three). */
     p[n++] = 3; p[n++] = (uint8_t)(opt3 ? 3 : 4);
     p[n++] = 0x8A;
     p[n++] = (uint8_t)((response && fcs32) ? 0x09 : 0x89);
@@ -1011,7 +1012,7 @@ int v42lapm_tx_frame(v42lapm_t *l, uint8_t *f, int *fcs32)
         n = 2 + build_xid(f + 2, 0, l->cfg.fcs32, l->cfg.n401_tx, l->cfg.n401_rx,
                           l->cfg.k_tx, l->cfg.k_rx, want,
                           (l->cfg.comp_tx ? 1 : 0) | (l->cfg.comp_rx ? 2 : 0),
-                          l->cfg.comp_p1, l->cfg.comp_p2, 1);
+                          l->cfg.comp_p1, l->cfg.comp_p2, !l->xid_long);
         /* both procedures are offered and the responder picks one (V.44
          * 7.3 NOTE); the user data subfield comes last (V.42 12.2.1.3) */
         if (l->cfg.v44_tx || l->cfg.v44_rx)
@@ -1164,6 +1165,9 @@ static void t401_expired(v42lapm_t *l)
             return;
         }
         l->rc++;
+        /* an XID unanswered: the other form of the optional functions
+         * next (spec X6; the first is the 3-octet one) */
+        if (l->state == V42LAPM_NEGOTIATING) l->xid_long ^= 1;
         l->pend |= l->state == V42LAPM_NEGOTIATING ? P_XID_CMD :
                    l->state == V42LAPM_ESTABLISHING ? P_SABME : P_DISC;
         l->t401 = l->cfg.t401_ms;

@@ -128,6 +128,11 @@ typedef struct {
      * ours; hst_dm: then a DM response came in IDLE; hst_sabme: then a
      * SABME (the caller stays in LAPM) */
     uint8_t hst_allow, hst_offer_rates;
+    /* originator (0.8.0, spec X6 [FW]): our next XID command carries its
+     * optional functions in 4 octets, not 3: an unanswered XID alternates
+     * the two forms, from the 3-octet one (an I-modem answers only that
+     * form, an Agere only that, a peer may want 4) */
+    uint8_t xid_long;
     v42lapm_hst_t hst_theirs, hst_ours;
     int hst_sent, hst_dm, hst_sabme;
 

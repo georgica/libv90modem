@@ -107,6 +107,15 @@ served it with the option, 56000 without (as before); calling, our MP
 asks up to 15 where the line allows. `v34_mp_build_k56` carries rate code
 15 in an MP. Simulation, our own pair only.
 
+Changed, V.42 (either role, our XID command as the originator; 0.8.0
+calling plan C4, spec X6): an XID command that goes unanswered is sent
+again with its optional functions in the other form, by turns: 3 octets
+first (as since 0.7, byte for byte), then 4, then 3 ... (V.42 Table 11a;
+an I-modem answers only the 3-octet form, a peer may want 4). An XID
+answered at once is unchanged; responses keep the command's form; the
+answering endpoint sends no command. `v90m_ec_mem_size()` unchanged (the
+flag sits in padding).
+
 Added, answering: HST started through the V.42 XID, as a U.S. Robotics
 Courier calling a Courier starts it (`V90M_OPT_HST_XID`, off by default;
 docs/answering.md):

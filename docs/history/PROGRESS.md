@@ -8350,3 +8350,30 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
   scope, but the A-law tables are MICA's indices taken as data, and a
   ladder "on the A-law segment table" would be a third kind of table for
   a rate no one uses; A-law K56flex stops at 56000 (our rule caps it).
+
+## v080 C4: V.42 XID optional functions, 3 and 4 octets by turns (2026-12-01)
+
+- `v42/v42_lapm.[ch]`: `v42lapm_t.xid_long` (a `uint8_t` in what was
+  padding after `hst_offer_rates`: `sizeof(v42lapm_t)` 9024 before and
+  after, so `v90m_ec_mem_size()` does not move); our XID command takes
+  `!xid_long` as build_xid's 3-octet flag; T401 expiring in NEGOTIATING
+  toggles it before the retransmission.
+- **Ruling**: the plan has the originator's first XID in 4 octets,
+  alternating 4, 3, 4, 3, and "an answered first XID byte-identical to
+  0.7". On the base our commands are always 3 octets (since 0.7: an Agere
+  SV92PP drops what follows any other length; `build_xid`'s comment), so
+  the alternation starts from 3: 3, 4, 3, 4. An XID answered at once is
+  the 3-octet one, byte for byte as on the base (test_lapm's existing
+  encodings pass unchanged). Spec X6's I-modem (answers only 3) is served
+  by the first; a peer that wants 4 by the second.
+- Line A's HST set parse untouched: test_lapm_hst, test_ec_xid and
+  test_ec_hst goldens identical. The answering endpoint never sends a
+  command, so never alternates (checked).
+- test_lapm `test_xid_alternate` (19 checks): a peer that ignores 3-octet
+  XIDs gets 3 then 4 and the link comes up on the second (its response in
+  the 4-octet form); a peer that answers gets one 3-octet XID; a peer
+  that never answers gets 3, 4, 3, 4 ... (8 in 20 s); B sends no XID
+  command. Golden `v42/test_lapm`: the new line and the count 13809 ->
+  13828 (named).
+- C4 ran last, as asked: the finish lane's F11 (V.44 8192) also edits the
+  XID code in `v42_lapm.c`; the change here is three lines there.

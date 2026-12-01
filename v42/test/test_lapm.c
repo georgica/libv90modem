@@ -1570,11 +1570,47 @@ static void test_stress(void)
     }
 }
 
+/* 0.8.0 (spec X6): an unanswered XID command comes again with its
+ * optional functions in the other form (3 octets first, then 4, by turns);
+ * one answered at once is the 3-octet one, as before; responses take the
+ * command's form. The optional-functions parameter is the 4th octet of
+ * the information field (FI, GI, GL GL, then PI 3, PL 3 or 4) */
+static int opt_len(const uint8_t *f, int len) { return len > 7 && f[1] == 0xAF ? f[7] : -1; }
+static int ignore3(int from_a, const uint8_t *f, int len) { return !(from_a && opt_len(f, len) == 3); }
+static int ignore4(int from_a, const uint8_t *f, int len) { return !(from_a && opt_len(f, len) == 4); }
+static void test_xid_alternate(void)
+{
+    int i, k, forms[8], nf;
+    /* an answerer that ignores the 3-octet form: 3, then 4, answered */
+    setup(); filt = ignore3; init_pair(); v42lapm_start(&A); run(4000);
+    for (i = 0, nf = 0; i < nlog && nf < 8; i++) if (flog[i].from_a && opt_len(flog[i].f, flog[i].len) > 0) forms[nf++] = opt_len(flog[i].f, flog[i].len);
+    CHECK_EQ_I(nf, 2);
+    CHECK_EQ_I(forms[0], 3); CHECK_EQ_I(forms[1], 4);
+    CHECK_EQ_I(A.state, V42LAPM_CONNECTED); CHECK_EQ_I(B.state, V42LAPM_CONNECTED);
+    /* B's response took the 4-octet command's form */
+    for (i = 0, k = -1; i < nlog; i++) if (!flog[i].from_a && flog[i].f[1] == 0xAF) k = opt_len(flog[i].f, flog[i].len);
+    CHECK_EQ_I(k, 4);
+    /* an answerer that answers at once: one XID, the 3-octet one */
+    setup(); filt = ignore4; init_pair(); v42lapm_start(&A); run(2000);
+    for (i = 0, nf = 0; i < nlog && nf < 8; i++) if (flog[i].from_a && opt_len(flog[i].f, flog[i].len) > 0) forms[nf++] = opt_len(flog[i].f, flog[i].len);
+    CHECK_EQ_I(nf, 1); CHECK_EQ_I(forms[0], 3);
+    CHECK_EQ_I(A.state, V42LAPM_CONNECTED);
+    /* an answerer that never answers: 3, 4, 3, 4 ... and the answering
+     * endpoint itself never alternates (it sends no command) */
+    setup(); filt = drop_all; init_pair(); v42lapm_start(&A); run(20000);
+    for (i = 0, nf = 0; i < nlog && nf < 8; i++) if (flog[i].from_a && opt_len(flog[i].f, flog[i].len) > 0) forms[nf++] = opt_len(flog[i].f, flog[i].len);
+    CHECK(nf >= 4);
+    for (k = 0; k < nf; k++) CHECK_EQ_I(forms[k], k & 1 ? 4 : 3);
+    CHECK_EQ_I(count_ctrl(0, 0xAF), 0);
+    printf("xid alternate: 3 then 4 to a peer that ignores 3; one 3-octet XID when answered; %d unanswered by turns\n", nf);
+}
+
 int main(void)
 {
     test_establish_encodings();
     test_negotiation();
     test_xid_command_form();
+    test_xid_alternate();
     test_xid_response_smaller();
     test_xid_response_comp_larger();
     test_xid_long_values();
