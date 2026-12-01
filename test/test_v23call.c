@@ -732,6 +732,40 @@ static void probes(void)
         CHECK_EQ_I(PA.state, V23S_FAILED); CHECK_EQ_I(PA.end, V23_END_LOST);
     }
 
+
+    printf("asymmetric: the far end goes silent in data mode on a noisy line (the reviewer's probe)\n");
+    {
+        static const double nz[] = { -55, -50, -48, -45 };
+        unsigned i;
+        for (i = 0; i < sizeof nz / sizeof nz[0]; i++) {
+            line_cfg(&lc, 10, nz[i], 300);
+            v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+            raw_cfg(&c, V23_SEND_BWD, V23_START_LISTEN, 0, 0, &c_dte); v23_init(&PC, &c); ckind = C_RAW;
+            raw_cfg(&c, V23_SEND_FWD, V23_START_MARK, 1, 0, &a_dte); v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+            for (k = 0; k < 5000 && !(PC.connected && PA.connected); k++) run(MS(1));
+            run(MS(500));
+            a_gain = 0;
+            for (k = 0; k < 5000 && PC.state != V23S_FAILED; k++) run(MS(1));
+            printf("  noise %3.0f dBm0: the caller ended %d (end %d) after %d ms\n", nz[i], PC.state == V23S_FAILED, PC.end, k);
+            CHECK_EQ_I(PC.state, V23S_FAILED); CHECK_EQ_I(PC.end, V23_END_LOST); CHECK(k <= 1000);
+        }
+    }
+
+    printf("half duplex fallback never heard, a V.25 calling tone repeated (0.6 s in 2.4 s) for 180 s\n");
+    {
+        int lf;
+        for (lf = 0; lf < 2; lf++) {
+            line_cfg(&lc, 10, -60, 300);
+            v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+            raw_cfg(&c, V23_SEND_FWD, V23_START_LISTEN, 0, 0, &c_dte); v23_init(&PC, &c);
+            ckind = C_CT; c_after_ms = 1000000;
+            raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte); c.v8 = 0; c.listen_first = lf;
+            v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+            for (k = 0; k < 180 && PA.state != V23S_FAILED; k++) run(MS(1000));
+            printf("  listen_first %d: ended %d (end %d) after %d s, connected %d\n", lf, PA.state == V23S_FAILED, PA.end, k, PA.connected);
+            CHECK_EQ_I(PA.state, V23S_FAILED); CHECK_EQ_I(PA.end, V23_END_NO_CARRIER); CHECK(k <= 62); CHECK_EQ_I(PA.connected, 0);
+        }
+    }
     printf("half duplex without V.8 (the answerer's V.23 alone): 30 s of speech on the line\n");
     {
         long conn = 0;

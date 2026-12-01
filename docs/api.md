@@ -680,8 +680,9 @@ A call without V.8 that took half duplex as a fallback (V.21's or V.22's
 wait over) starts no turn of ours before the far end has been heard. A
 turn that waits 10 s for a quiet line while no far carrier is believed
 ends the call (`V90M_END_LOST`); the far end's own turn, however long (an
-1800-octet page, tested), is waited out. Never heard, 60 s of nothing
-while we are quiet ends the call (`V90M_END_FAILED`); once heard, a quiet
+1800-octet page, tested), is waited out. Never heard, 60 s from the start
+of half duplex ends the call (`V90M_END_FAILED`), whatever came and went
+in them (a calling tone repeated, tested); once heard, a quiet
 line never ends it (tested: 70 s).
 `v90m_v23_turn` tells where the turn is. The turnaround (the waits'
 roles, the preamble, the hang, the fade) follows BinModem

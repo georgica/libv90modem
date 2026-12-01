@@ -548,8 +548,9 @@ int      v90m_cleardown(v90m_t *m);
  * no far carrier is believed ends the call V90M_END_LOST (the far end's
  * own turn, however long, is waited out). Before the far end has been
  * heard (V.8 says so at once, else two characters in one carrier) the
- * call is not CONNECTED, and 60 s with nothing heard while we are quiet
- * ends it (V90M_END_FAILED); once heard, a quiet line never ends it.
+ * call is not CONNECTED, and 60 s from the start of half duplex with the
+ * far end never heard (whatever came and went) ends it (V90M_END_FAILED);
+ * once heard, a quiet line never ends it.
  * V90M_OK; V90M_ESTATE when the
  * call is not (yet, or any more) a half-duplex V.23 one in data mode;
  * V90M_EINVAL for a NULL m. */

@@ -149,7 +149,7 @@ void v23_init(v23_t *v, const v23_cfg *cfg)
     v->clamp = MS(V23_CLAMP_MS) > rt + MS(40) ? MS(V23_CLAMP_MS) : rt + MS(40);
     v->quiet_wait = cfg->answering ? v->clamp + rt + MS(V23_DEFER_MS) : v->clamp;
     v->turn = V23T_QUIET; v->turn_t = 0; v->quiet = 0; v->since_own = v->clamp;
-    v->idle = 0; v->turn_wait = 0;
+    v->idle = 0; v->turn_wait = 0; v->loss = 0;
     v->tx_bps = sends_fwd ? fb : 75;
     v->rx_bps = receives_fwd(v) ? fb : 75;
     v->connected = 0;
@@ -214,6 +214,13 @@ static void detect(v23_t *v, int level, int64_t e, int quiet_here)
     if (e >= on) { if (v->cd_on < MS(60000)) v->cd_on++; v->cd_off = 0; }
     else if (e < off) { if (v->cd_off < MS(60000)) v->cd_off++; v->cd_on = 0; }
     else { v->cd_on = 0; v->cd_off = 0; }
+    /* the far carrier's loss (asymmetric data mode): under the off
+     * threshold, or 12 dB under the carrier's loudest as last known (noise
+     * between the thresholds, or over them, is not the carrier); held
+     * between, gone when the energy is back over the on threshold and near
+     * that level */
+    if (e < off || e * 16 < v->loudest) { if (v->loss < MS(60000)) v->loss++; }
+    else if (e >= on) v->loss = 0;
     if (v->cd_off == 0 && level) { if (v->mark_run < MS(60000)) v->mark_run++; } else v->mark_run = 0;
     if (v->carrier) {
         /* the loudest falls by half in some 1.4 s (a level that drifts is followed) */
@@ -315,16 +322,17 @@ int16_t v23_tick(v23_t *v, int16_t rx)
     if (half) {
         if (turn_tick(v) < 0) { fail(v, V23_END_LOST); return 0; }
         live = v->turn == V23T_QUIET && v->since_own >= v->clamp;
-        /* nothing from the far end for V23_IDLE_MS while we are quiet, and
-         * it was never heard */
-        if (v->turn == V23T_QUIET && !v->carrier) {
-            /* only while the far end has not been heard: once it has, a
-             * user reading a page may be quiet for as long as he likes */
-            if (!v->connected && ++v->idle > MS(V23_IDLE_MS)) { fail(v, V23_END_NO_CARRIER); return 0; }
-        } else if (v->carrier) v->idle = 0;
+        /* never heard: V23_IDLE_MS from the start of half duplex ends the
+         * call, whatever came and went on the line (a calling tone
+         * repeated); once heard, a user reading a page may be quiet for as
+         * long as he likes */
+        if (!v->connected && ++v->idle > MS(V23_IDLE_MS)) { fail(v, V23_END_NO_CARRIER); return 0; }
     } else {
         live = 1;
-        if (v->cd_off > MS(V23_LOSS_MS)) { fail(v, V23_END_LOST); return 0; }
+        /* the far carrier's loss: samples under the off threshold since it
+         * was last over the on threshold (a line whose noise sits between
+         * the two does not hold the call up) */
+        if (v->loss > MS(V23_LOSS_MS)) { fail(v, V23_END_LOST); return 0; }
     }
 
     /* received characters, handed on as start-stop bits; held at mark

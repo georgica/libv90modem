@@ -30,8 +30,9 @@
  * once one carrier has brought two characters (a lone character decoded
  * from noise or speech is not it). With cfg.listen_first (a no-V.8
  * fallback that heard nothing yet) no turn of ours starts before that.
- * Nothing heard for V23_IDLE_MS (60 s) while we are quiet, and never
- * heard, ends the call (V23_END_NO_CARRIER); once heard, a quiet line
+ * V23_IDLE_MS (60 s) from the start of half duplex with the far end never
+ * heard (whatever came and went on the line) ends the call
+ * (V23_END_NO_CARRIER); once heard, a quiet line
  * never ends it (a user reading a page).
  *
  * Turnaround (half duplex; the timings after BinModem's bell202.rs and
@@ -133,6 +134,8 @@ typedef struct {
     int32_t    t;                  /* samples in this state (saturates) */
     int32_t    held;               /* samples the far carrier has been there at mark */
     int32_t    mark_run;           /* samples at mark with energy over the off threshold */
+    int32_t    loss;               /* samples under the off threshold since last over the on one
+                                      (asymmetric: the far carrier's loss) */
     int32_t    cd_on, cd_off;      /* samples the energy has been above / below the detector's
                                       thresholds (far carrier: carrier) */
     int32_t    cd_drop;            /* samples the energy has been 6 dB under the carrier's loudest */
@@ -140,7 +143,7 @@ typedef struct {
     int        chars;              /* characters received in this carrier (half duplex: heard) */
     int        carrier;            /* the far carrier is there (circuit 109) */
     int32_t    turn_t, quiet, since_own;
-    int32_t    idle;               /* half duplex: samples quiet with no far carrier */
+    int32_t    idle;               /* half duplex: samples since its start while never heard */
     int32_t    turn_wait;          /* half duplex: samples v23_rts has waited for a quiet line */
     int32_t    clamp, quiet_wait;  /* half duplex: the clamp and our quiet wait (v23.h) */
     int64_t    th_on, th_off;      /* the detector's thresholds (hysteresis) */

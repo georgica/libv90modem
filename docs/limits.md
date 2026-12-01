@@ -1206,7 +1206,9 @@ line level and drop, and the time limits are this library's.
   one carrier of the far end's has brought two characters (30 s of
   speech-like noise on the line connected nothing, tested); as a fallback
   (V.21's or V.22's wait over, or the caller's 10 s after ANS) it starts no
-  turn before that, and it ends (`V90M_END_FAILED`) after 60 s of nothing.
+  turn before that, and it ends (`V90M_END_FAILED`) 60 s after it began
+  if the far end was never heard (a V.25 calling tone repeated for 180 s,
+  tested: ended at 61 s).
   Once heard, a quiet line never ends a call (70 s tested): the host hangs
   up.
 - **Half duplex and the round trip.** The receive clamp after our turn is
@@ -1228,7 +1230,10 @@ line level and drop, and the time limits are this library's.
   text lost none of them, asymmetric or half duplex. A turn that waits 10 s
   for a quiet line while no far carrier is believed ends the call
   `V90M_END_LOST` (tested with a 2100 Hz pulse, 5 ms in 50); the far end's
-  own long turn is waited out (an 1800-octet page, tested).
+  own long turn is waited out (an 1800-octet page, tested). Asymmetric,
+  the far carrier is lost when the energy stays under the off threshold or
+  12 dB under the carrier's last level for 400 ms: a far end going silent
+  on a line with noise at -55 to -45 dBm0 ended the call in 0.42 s.
 - **Levels and noise (simulation, `test_v23call`, 3 line seeds each, each
   half-duplex turn read 3 s on).** Our ends send -14.5 dBm0. Received at
   -40.5 dBm0 or more, every call carried its text; at -44.5 dBm0 (between
