@@ -1191,8 +1191,9 @@ line level and drop, and the time limits are this library's.
   other does not send). Mode 1 against mode 2 is not seen: the marks are
   the same 1300 Hz, the call connects, and the forward channel's
   characters come out wrong.
-- **A V.23 caller without V.8 waits.** With V.22 or V.21 also on offer,
-  V.23 comes only where their waits end and the call would end: after
+- **A V.23 caller without V.8 waits: V.23 without V.8 is practical only on
+  a port where it is the only legacy modulation offered.**
+  With V.22 or V.21 also on offer, V.23 comes only where their waits end and the call would end: after
   V.21's 20 s (some 28 s after the answer tone) when V.21 is offered, after
   V.22's 30 s when it is not, so that V.23 never shortens them (tested: a
   V.22bis caller, a V.21 caller 12 s late and a Bell 103 caller connect at
@@ -1202,9 +1203,12 @@ line level and drop, and the time limits are this library's.
 - **Half duplex needs a host that drives circuit 105.** The turn is the
   host's (`v90m_v23_rts`): there is no automatic turnaround on an empty
   transmit queue. Without V.8 a half-duplex call is not `CONNECTED` until
-  the far end's first character; as a fallback (V.21's or V.22's wait over,
-  or the caller's 10 s after ANS) it starts no turn before that, and it
-  ends (`V90M_END_FAILED`) after 60 s of nothing.
+  one carrier of the far end's has brought two characters (30 s of
+  speech-like noise on the line connected nothing, tested); as a fallback
+  (V.21's or V.22's wait over, or the caller's 10 s after ANS) it starts no
+  turn before that, and it ends (`V90M_END_FAILED`) after 60 s of nothing.
+  Once heard, a quiet line never ends a call (70 s tested): the host hangs
+  up.
 - **Half duplex and the round trip.** The receive clamp after our turn is
   8.5 i)'s 150 ms, or `echo_delay` and 40 ms when `echo_delay` (taken as
   the round trip) is longer; the answering end's quiet wait is the clamp,
@@ -1213,14 +1217,18 @@ line level and drop, and the time limits are this library's.
   `echo_delay` given or not. Two ends asking at once: the calling end goes
   first and both texts arrive up to a one-way delay of 30 ms without
   `echo_delay`; at 50 and 100 ms they collide unless `echo_delay` gives the
-  round trip.
-- **Hiss.** The detector is on above about -46 dBm0 and, in half duplex,
-  6 dB over the line's own level learnt while no carrier is there; a
-  carrier is dropped 6 dB under its own loudest. In hiss at -42 dBm0 (over
-  V.23 8.4's -43 dBm on threshold) the carrier was on for none of 5 s of a
-  quiet line, no character came out of it, and four turns were whole with
-  each read 3 s on. A turn that waits 10 s for a quiet line ends the call
-  `V90M_END_LOST`.
+  round trip. Netstalgia's V.23 lines should set `echo_delay`.
+- **Hiss and level steps.** The detector is on above about -46 dBm0 and,
+  in half duplex, 6 dB over the line's own level learnt while no carrier
+  is there; a carrier that has brought no character for 500 ms is dropped
+  6 dB under its own loudest. In hiss at -42 dBm0 (over V.23 8.4's -43 dBm
+  on threshold) the carrier was on for none of 5 s of a quiet line, no
+  character came out of it, and four turns were whole with each read 3 s
+  on. A forward level stepping 8 dB down 2 s into 600 octets of continuous
+  text lost none of them, asymmetric or half duplex. A turn that waits 10 s
+  for a quiet line while no far carrier is believed ends the call
+  `V90M_END_LOST` (tested with a 2100 Hz pulse, 5 ms in 50); the far end's
+  own long turn is waited out (an 1800-octet page, tested).
 - **Levels and noise (simulation, `test_v23call`, 3 line seeds each, each
   half-duplex turn read 3 s on).** Our ends send -14.5 dBm0. Received at
   -40.5 dBm0 or more, every call carried its text; at -44.5 dBm0 (between

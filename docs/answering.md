@@ -615,6 +615,16 @@ V.22bis call. No back channel 3 s after our first AB ends the call with
 
 ## V.23
 
+**In practice.** V.23 for a caller without V.8 (a Minitel, a Prestel
+terminal) is practical only on a port where V.23 is the only legacy
+modulation offered (`V90M_MOD_V22` and `V90M_MOD_V21` off): with them on,
+V.23 comes only after their waits, 28 to 30 s after the answer tone, and a
+terminal will rarely wait that long. On Netstalgia's lines (SIP and ATAs,
+round trips of 60 ms and more), V.23 half duplex should have `echo_delay`
+set to the line's round trip in samples: the clamp and the answering end's
+deferral then cover it, where without it two ends that ask at once
+collide from a one-way delay of about 50 ms.
+
 With `V90M_MOD_V23` (off by default) the answerer is a V.23 service. By
 default it sends the 1200 bit/s forward channel (1300 / 2100 Hz) and
 receives the 75 bit/s backward channel (390 / 450 Hz), as videotex did:
@@ -633,7 +643,7 @@ troubled by it, but no real terminal has tried it.
 ways, one end at a time, offered in V.8 as V.23 half duplex. The
 answering end defers at a turn (by the round trip, if `echo_delay` gives
 it, and 50 ms). Without V.8 half duplex is not CONNECTED until the caller
-has been heard (its first character), and as a fallback after V.21's or
+has been heard (two characters in one carrier), and as a fallback after V.21's or
 V.22's wait it starts no turn before that.
 Mode 1 (600 bit/s, 1300 / 1700 Hz) is chosen by `max_down_bps` (or
 `max_up_bps` when the forward channel is received) at 1..1199. V.23 has no

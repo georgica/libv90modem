@@ -624,6 +624,16 @@ has no way to agree it, and a mismatch is not seen: one end in mode 1 and
 the other in mode 2 connect (the marks are the same 1300 Hz) and the
 forward channel's characters come out wrong. Both ends must be set alike.
 
+**In practice.** V.23 for a caller without V.8 (a Minitel, a Prestel
+terminal) is practical only on a port where V.23 is the only legacy
+modulation offered (`V90M_MOD_V22` and `V90M_MOD_V21` off): with them on,
+V.23 comes only after their waits, 28 to 30 s after the answer tone, and a
+terminal will rarely wait that long. On Netstalgia's lines (SIP and ATAs,
+round trips of 60 ms and more), V.23 half duplex should have `echo_delay`
+set to the line's round trip in samples: the clamp and the answering end's
+deferral then cover it, where without it two ends that ask at once
+collide from a one-way delay of about 50 ms.
+
 **The start.** The answering end raises its carrier at mark as soon as
 V.23 is chosen (after JM and CJ, or after its answer tone with no CM); the
 calling end stays silent until that carrier has held mark for 450 ms
@@ -638,11 +648,14 @@ once it is above the detector's on threshold (about -46 dBm0, V.23 8.4
 asking for on above -43 dBm and off below -48 dBm; in half duplex also 6
 dB over the line's own level, learnt while no carrier is there) for 10 ms
 and at mark for 10 ms; it is gone after 10 ms under the off threshold (3
-dB lower) or 6 dB under its own loudest. In asymmetric data mode the far
+dB lower) or 6 dB under its own loudest when it has brought no character
+for 500 ms (a step down in a data carrier's level keeps it: tested at 8 dB
+in continuous text, both ways of using the line). In asymmetric data mode the far
 carrier gone 400 ms ends the call (`V90M_END_LOST`).
 
 **Half duplex** is in data mode at once, but `CONNECTED` only once the far
-end has been heard: at once after V.8, else on its first character. To
+end has been heard: at once after V.8, else once one carrier has brought
+two characters (one decoded from noise or speech is not enough). To
 send, set `v90m_v23_rts(m, 1)`: once the line has been quiet (nothing over
 the detector's threshold for 2 ms) for the quiet wait, our carrier comes
 up at mark for 30 ms (circuit 105 to 106, 20 to 40 ms, Table 3/V.23), then
@@ -665,9 +678,11 @@ do not both start, and a far end's first characters come after our clamp.
 
 A call without V.8 that took half duplex as a fallback (V.21's or V.22's
 wait over) starts no turn of ours before the far end has been heard. A
-turn that waits 10 s for a quiet line ends the call (`V90M_END_LOST`);
-nothing from the far end for 60 s while we are quiet ends it too
-(`V90M_END_LOST`, or `V90M_END_FAILED` when it was never heard).
+turn that waits 10 s for a quiet line while no far carrier is believed
+ends the call (`V90M_END_LOST`); the far end's own turn, however long (an
+1800-octet page, tested), is waited out. Never heard, 60 s of nothing
+while we are quiet ends the call (`V90M_END_FAILED`); once heard, a quiet
+line never ends it (tested: 70 s).
 `v90m_v23_turn` tells where the turn is. The turnaround (the waits'
 roles, the preamble, the hang, the fade) follows BinModem
 (`crates/datapump/src/bell202.rs` and `v23.rs`, by ArcLamp, taken with the

@@ -153,7 +153,7 @@ forward channel both ways one end at a time, sent with `v90m_v23_rts`; the
 calling end takes the line after the clamp's 150 ms of quiet (or
 `echo_delay` and 40 ms), the answering end later ([api.md](api.md));
 without V.8 the call is CONNECTED once the answerer has been heard (its
-first character). Mode 1 (600 bit/s) is chosen by `max_up_bps` (or
+first two characters in one carrier). Mode 1 (600 bit/s) is chosen by `max_up_bps` (or
 `max_down_bps` when we send the forward channel) at 1..1199; an end in
 mode 1 against one in mode 2 connects and gets wrong characters. The
 answerer has to be set the same

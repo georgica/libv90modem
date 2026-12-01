@@ -544,11 +544,13 @@ int      v90m_cleardown(v90m_t *m);
  * to the far end) is longer. The quiet wait is the clamp calling, the
  * clamp, echo_delay and 50 ms answering (it defers). A call without V.8
  * that took half duplex as a fallback starts no turn of ours before the
- * far end has been heard. A turn that waits 10 s for a quiet line ends the
- * call V90M_END_LOST. Before the far end has been heard (V.8 says so at
- * once, else its first character) the call is not CONNECTED. Nothing
- * heard for 60 s while we are quiet ends the call (V90M_END_LOST, or
- * V90M_END_FAILED if it was never heard). V90M_OK; V90M_ESTATE when the
+ * far end has been heard. A turn that waits 10 s for a quiet line while
+ * no far carrier is believed ends the call V90M_END_LOST (the far end's
+ * own turn, however long, is waited out). Before the far end has been
+ * heard (V.8 says so at once, else two characters in one carrier) the
+ * call is not CONNECTED, and 60 s with nothing heard while we are quiet
+ * ends it (V90M_END_FAILED); once heard, a quiet line never ends it.
+ * V90M_OK; V90M_ESTATE when the
  * call is not (yet, or any more) a half-duplex V.23 one in data mode;
  * V90M_EINVAL for a NULL m. */
 int      v90m_v23_rts(v90m_t *m, int on);
