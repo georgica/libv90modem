@@ -83,7 +83,7 @@ static void run(int d, double echo, int marker, int no_rev, rt_out *o)
         }
         if (R.state == X2RT_DONE || R.state == X2RT_FAILED) { o->end_at = n; break; }
     }
-    o->state = R.state; o->error = R.error; o->marker = x2rt_marker(&R);
+    o->state = R.state; o->error = R.error; o->marker = R.marker;    /* (the body received, taken or not) */
 }
 
 static void report(const char *what, const rt_out *o)
@@ -104,7 +104,7 @@ static void exchange_tests(void)
         run(link[j].d, link[j].echo, 0x69, 0, &o);
         report(link[j].what, &o);
         CHECK(o.sil_ok); CHECK(o.tb_on >= X2RT_SIL_N && o.tb_on <= X2RT_SIL_N + DPSK_TX_DELAY);
-        CHECK_EQ_I(o.state, X2RT_DONE); CHECK_EQ_I(o.marker, 0x69);
+        CHECK_EQ_I(o.state, X2RT_DONE); CHECK_EQ_I(o.marker, 0x69); CHECK_EQ_I(x2rt_marker(&R), 0x69);
         CHECK(o.rev1_line > 0 && o.our_rev_line > 0);
         CHECK(o.our_rev_line - o.rev1_line >= 320 - 80 && o.our_rev_line - o.rev1_line <= 320 + 80);
         CHECK_EQ_I(o.tb_off - (o.our_rev_line - DPSK_TX_DELAY), 80);

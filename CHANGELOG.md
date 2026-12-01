@@ -155,8 +155,10 @@ plan). Simulation and own answerer only, apart from what is said:
   call within 70 ms (`V90M_END_RETRAIN_FAILED`). A client whose Tone A
   never reverses, or whose marker is not 0x69, still ends with
   `V90M_END_RETRAIN_FAILED`, now some 2.1 s after its tone (no reversal) or
-  at the marker. On the emulated Courier the exchange completes but its B1
-  after it is wrong (`docs/limits.md`).
+  at the marker. On the emulated Courier the exchange completes, and the
+  call comes back to data when the emulator's scheduling step leaves the
+  Courier's B1 intact (`COURIER_TICK_MS=3`; at the harness's default 5 a
+  burst of the emulator's own falls on it: `docs/limits.md`).
 - Changed: an x2 rate change whose B1 is more than 1 in 8 wrong starts our
   retrain (as V.34's since 0.7.5), not the end (`V90M_END_X2_FAILED`); a
   client that sent HDLC flags in it (D-Modem's before its PR #249) gets
@@ -170,11 +172,17 @@ plan). Simulation and own answerer only, apart from what is said:
   ours as rx_errors (a bad B1) or rx_lost (the option).
 - `v90m_diag.phase` reads `V90M_PHASE_PHASE2` during an x2 retrain's
   exchange; a new error `X2D_ERR_RETRAINS` (one past the limit).
-- Changed: our x2 record is `F37C 7FFF 0000` (was `F33C`): its word 0 is
-  built from its fields (spec X2) and lets the client send 31200 upstream
-  (N 13; 28800 before). With `max_up_bps` below 31200 it is `F33C` again.
-  The upstream taken is the highest of the client's mask our record
-  allows.
+- Added `V90M_OPT_X2_UP31200` (0x8000000, off): our x2 record `F37C 7FFF
+  0000` lets the client send 31200 upstream (N 13; spec X2). Without it the
+  record stays `F33C 7FFF 0000` (28800), as 0.7.x; its word 0 is now built
+  from its fields (spec X2), and `max_up_bps` below 31200 lowers it. The
+  upstream taken is the highest of the client's mask our record allows.
+  On the emulated Courier the rate change to 31200 fails (docs/limits.md).
+- x2 INFO0a keeps bit 23 (max_sr_diff 4) with CME, as 0.7.x: in x2's
+  reading bit 23 is symmetric x2, which we do not have, but the U.S.
+  Robotics client needs 23 or 24 only, and a change would reach every V.34
+  caller of an x2 port; a marker that does not choose our PCM direction
+  is not taken for x2 and the call goes on as V.34 (spec 3.2, X6).
 - Added `V90M_OPT_X2_ALAW` (0x2000000, off, experimental): x2 offered on
   an A-law line (spec X4): INFO0a bit 21 too, Phase 2 and a retrain's
   exchange in A-law, every other octet the mu-law-domain one XOR 0x2A;

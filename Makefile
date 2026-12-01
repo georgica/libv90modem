@@ -861,7 +861,7 @@ X2F := $(if $(X2_W1),-DX2TX_REC_W1=0x$(X2_W1) -DX2D_RATE_MASK=0x7FFF) $(if $(fil
 test-x2-courier:
 	@if [ -z "$(COURIER_EMU)" ]; then echo "COURIER_EMU not set"; exit 0; fi; \
 	$(MAKE) -s $(X2B)/x2-bridge BUILD=$(X2B) $(if $(strip $(X2F)),EXTRA_CPPFLAGS="$(strip $(X2F))") && \
-	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" RETRAIN="$(RETRAIN)" QUIET="$(QUIET)" KB="$(KB)" \
+	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" RETRAIN="$(RETRAIN)" QUIET="$(QUIET)" KB="$(KB)" COURIER_TICK_MS="$(COURIER_TICK_MS)" \
 	  sh tools/x2-peer/run.sh $(abspath $(X2B))/x2-bridge $(abspath $(X2B))/x2-peer
 
 # ---- K56flex against Motorola's SM56 (tools/k56-peer/README.md): D-Modem's

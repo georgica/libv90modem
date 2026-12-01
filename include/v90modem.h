@@ -271,12 +271,20 @@ typedef enum {
  * offered there too (spec X4, from the I-modem's firmware): our INFO0a
  * carries bit 21 as well, Phase 2 (and a retrain's exchange) is true
  * A-law, and every other octet we send is the mu-law-domain octet XOR
- * 0x2A (silence 0xD5, TRN 0x9B / 0x1B); the client decodes them back. No
+ * 0x2A (silence 0x55, our 0x7F XOR 0x2A; TRN 0x9B / 0x1B); the client decodes them back. No
  * real A-law x2 client is known; an A-law path with a mu-law gateway in it
  * cannot carry it (the call then ends V90M_END_X2_FAILED or
  * V90M_END_LOST). Without it x2 is not offered on an A-law line, as
  * before. Calling and mu-law: ignored. */
 #define V90M_OPT_X2_ALAW 0x2000000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default.
+ * Answering, with V90M_MOD_X2: our record lets the client send 31200
+ * upstream (word 0 F37C, N 13, the I-modem's; spec X2) instead of 28800
+ * (F33C, N 12, the default and 0.7.x's). A hardware Courier ran 31200 on
+ * 10 of 10 calls for the spec's writer; the emulated Courier's rate change
+ * fails at 31200 on every setting tried (docs/limits.md). max_up_bps below
+ * 31200 lowers it again. Calling: ignored. */
+#define V90M_OPT_X2_UP31200 0x8000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -705,7 +713,8 @@ void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
  * read after every sample. */
 typedef struct {
     int        offered;     /* 1: x2 offered in this call (V90M_MOD_X2 with
-                               V90M_MOD_V34, on a mu-law line) */
+                               V90M_MOD_V34, on a mu-law line, or on an A-law
+                               line with V90M_OPT_X2_ALAW) */
     int        law;         /* 1: A-law x2 (V90M_OPT_X2_ALAW on an A-law line), once
                                the marker came; 0 otherwise */
     int        marker;      /* the client's start-up marker, its 7 bits (0x4d
@@ -714,16 +723,16 @@ typedef struct {
     int        retrains_ours;   /* ... by us: a rate change's B1 that could not
                                    be decoded, or V90M_OPT_X2_SERVER_RETRAIN */
     unsigned   rec_w0, rec_w1;  /* our record's words 0 and 1 (x2-facts.md
-                                   "Records"), once the marker came; else 0 */
+                                   "Records": F33C or, with V90M_OPT_X2_UP31200,
+                                   F37C; 7FFF), once the marker came; else 0 */
     int        asked_index;     /* the rate index of the client's latest MP
                                    taken (1..15); 0 none */
     int        cap_ignored;     /* MPs taken that asked for more than max_down_bps:
                                    served all the same (our record's word 1 is no
                                    cap for a U.S. Robotics client) */
     int        up_bps;          /* the client's upstream, bit/s, as its latest MP
-                                   taken set it (in data mode, the rate in use);
-                                   0 none */
-    int        loud;            /* (a later step of 0.8) */
+                                   taken set it (in data mode, the rate in use;
+                                   in a retrain, the last one); 0 none */
 } v90m_x2;
 void     v90m_get_x2(const v90m_t *m, v90m_x2 *x);
 

@@ -90,7 +90,7 @@ static void send_info0a(p2ans_t *p, int ack)
     if (p->cfg.x2) { i.max_sr_diff = P2N_X2_SR_DIFF; i.cme = 1; }
     /* A-law x2 (spec X4): bit 21 too, the I-modem's A-law capability bit
      * (max_sr_diff 5 in V.34's reading) */
-    if (p->cfg.x2 == 2) i.max_sr_diff = 5;
+    if (p->cfg.x2 == 2) i.max_sr_diff |= 1;
     i.ack = (uint8_t)ack;
     n = info0a_build(&i, bits);
     dpsktx_send(&p->tx, bits, n);

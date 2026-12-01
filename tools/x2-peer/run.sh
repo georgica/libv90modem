@@ -12,7 +12,10 @@
 # image in COURIER_EMU),
 # COURIER_AT (the Courier's settings before the dial), COURIER_INSTRUCTIONS
 # (its budget, default 400M: the call ends there, at 116 s of line, some 35 s
-# of wall time), TIMEOUT (wall seconds, default 3600). Prints the Courier's CONNECT line, its ATI11, and our
+# of wall time), COURIER_TICK_MS (courier-emu's --tick-ms, its host/DSP
+# scheduling step, default 5: at 5 the emulator corrupts the Courier's
+# upstream in short bursts and a retrain's B1 falls on one; 3 lets it
+# through), TIMEOUT (wall seconds, default 3600). Prints the Courier's CONNECT line, its ATI11, and our
 # state; exit 0 when both sides reached data mode (and, with x2, the
 # Courier acknowledged our data at the start-up rate, and with
 # STRICT_RENEG=1 after each rate change as well), otherwise 1.
@@ -51,7 +54,7 @@ echo "x2-peer: $at, DT5551234; budget $budget instructions; log in $out"
 COURIER_LINE_DIGITAL=1 COURIER_LINE_FRAME_MS=20 timeout "$limit" \
     "$emu/courier" run "$rom" --instructions "$budget" \
     --line-link "$sock" --line-listen --with-dsp \
-    --nvram-fixture idsdl403 --board-id 7 --dip-preset default --tick-ms 5 \
+    --nvram-fixture idsdl403 --board-id 7 --dip-preset default --tick-ms "${COURIER_TICK_MS:-5}" \
     --at "${at}DT5551234" --serial-input-after 5000000 \
     --send-after-connect '+++' --send-after-connect "$(printf 'ATI11\r')" \
     --summary > "$out/courier.json" 2> "$out/courier.log" &

@@ -1,7 +1,7 @@
   37 samples each way: state 7 error 0 marker 0x69; our reversal 320 after the client's; Tone B off 80 after it; L1 112 after its second, 1280 samples
   250 ms round trip: state 7 error 0 marker 0x69; our reversal 320 after the client's; Tone B off 80 after it; L1 112 after its second, 1280 samples
   our echo at -20 dB: state 7 error 0 marker 0x69; our reversal 320 after the client's; Tone B off 80 after it; L1 112 after its second, 1280 samples
-  marker 0x4d: state 8 error 4 marker 0xffffffff; our reversal 320 after the client's; Tone B off 80 after it; L1 112 after its second, 1280 samples
+  marker 0x4d: state 8 error 4 marker 0x4d; our reversal 320 after the client's; Tone B off 80 after it; L1 112 after its second, 1280 samples
   no reversal: state 8 error 1, 2.009 s after Tone B began
   Tone A detector over scrambled data at 31200, 10 seeds x 60 s: longest run 0 blocks
   Tone A detector over all ones at 31200, 10 seeds x 60 s: longest run 0 blocks
@@ -9,4 +9,4 @@
   Tone A detector over noise at -30 dBm0 with a click: longest run 0 blocks
   Tone A detector over noise at -40 dBm0 with a click: longest run 0 blocks
   x2rt_no_false: fired 0, longest run 0 of 6
-x2rt: 161 checks, 0 failures
+x2rt: 164 checks, 0 failures

@@ -293,7 +293,8 @@ highest V.34 upstream N the client may send (12: 28800, 13: 31200), 12 the
 client's 64-state trellis, 13 its non-linear encoder, 14 its expanded
 shaping, 15 the acknowledge; 0-1 and 10-11 zero; word 2 zero. So `F33C`
 held the client at 28800; the I-modem sends `F37C` (N 13; CRC `7122`,
-`737C` `FB77`), as we do from 0.8.0 (`x2rec_w0`; `F33C` under a host's
+`737C` `FB77`). We send `F33C` by default (`x2rec_w0`, as 0.7.x), and
+`F37C` with `V90M_OPT_X2_UP31200` (0.8.0; `F33C` again under a host's
 max_up_bps below 31200). A Courier ran 31200 up on 10 of 10 calls at 50666
 down [spec X2, HW]. The ceiling bits had no effect on the emulated
 Courier's request ("Our record's word 1"). We send word 1 as the indices
@@ -620,8 +621,9 @@ Where our banks come from (x2 8, 2026-11-20):
 V.34 data at the client's symbol rate (its marker's bits 4-6; 3200 baud
 for the Courier), with GPA, expanded shaping, the 64-state trellis code
 and non-linear encoding (theta 0.3125). The rate: the highest rate of the
-client's MP word 1 mask, at most the N our record's word 0 allows (13,
-31200, from 0.8.0; 12 before, which our own `F33C` imposed: spec 3.3). The
+client's MP word 1 mask, at most the N our record's word 0 allows (12,
+28800, by default, as our `F33C` imposed before 0.8.0: spec 3.3; 13,
+31200, with `V90M_OPT_X2_UP31200`). The
 Courier sent 24000, then 28800 after its renegotiation (under `F33C`).
 V.42 detection after E waits for two flags in a row. **RE (D-Modem)**.
 USR's own figures for the upstream: up to 31200 (the Sportster manual;
@@ -689,9 +691,9 @@ change.
   `V90M_OPT_X2_ALAW` (0.8.0), as the spec gives it [spec X4, FW, NET]:
   Phase 2 (and a retrain's exchange) in true A-law; every other octet the
   mu-law-domain octet XOR `2A` (it keeps the 7-bit level field: mu-law
-  stores it complemented, A-law XOR `55`, `7F ^ 55 = 2A`), so silence
-  `D5`, TRN `9B`/`1B`; INFO0 bit 21 set (their A-law server `3FFF`; we
-  send max_sr_diff 5 and CME). The I-modem enters A-law only when its
+  stores it complemented, A-law XOR `55`, `7F ^ 55 = 2A`), so our silence
+  `7F` goes as `55`, TRN `9B`/`1B`; INFO0 bit 21 set (their A-law server
+  `3FFF`; we send max_sr_diff 5 and CME: bit 21 added to what we send). The I-modem enters A-law only when its
   operator says so, the bit alone does not switch it [spec X4, FW].
   `[our run: test_answer_x2, 2026-11-30]`: an A-law simulated client to
   data at index 1, then 14; our TRN 20004 of 20004 octets `9B`/`1B`.
@@ -749,37 +751,49 @@ Our runs:
   falls in a stretch of data between them. (The scan cannot mark data mode
   in an open-loop recording; the runs were read by their times.)
 - The emulated Courier `[our run: courier-emu 186d653, 403 board,
-  2026-11-30]`, `make test-x2-courier MODS=x2 RETRAIN=1` (our downstream
-  silent 1 s, 6 s into data): it retrains 0.24 s into the silence; our
-  exchange completes (its marker `69` 1.35 s after its Tone A was taken),
-  its Phases 3 and 4 follow (S-bar, its MP `0344 03FE 0000 0500`: index 1,
-  24000 up, E), but **its B1 after the retrain is 131 of 960 bits wrong**
-  (the start-up's 0), the same in five runs at PAD 0, 3 and 6 and at
-  another time in the call; x2d ends `X2D_ERR_B1` (V90M_END_RETRAIN_FAILED,
-  data_end retrain_failed in a retrain). The upstream decided in Phase 4
-  is as good as at the start-up (mse 10). Receiving it with other upstream
-  parameters (no non-linear encoder, no shaping, 16 states) was worse.
-  With the B1 check skipped after a retrain (a scratch build, not kept),
-  data moved again 9.0 s after its Tone A and the Courier went on to its
-  rate change (index 14). Cause not known; a real Courier not tried.
+  2026-11-30 and 2026-12-01]`, `make test-x2-courier MODS=x2 RETRAIN=1`
+  (our downstream silent 1 s, 6 s into data): it retrains 0.24 s into the
+  silence; our exchange completes (its marker `69` 1.35 s after its Tone A
+  was taken), its Phases 3 and 4 follow (S-bar, its MP `0344 03FE 0000
+  0500`: index 1, 24000 up, E). Whether its B1 then passes is the
+  **emulator's scheduling**, not our receiver (the line C review,
+  2026-11-30): courier-emu's host/DSP step (`--tick-ms`, 5 in the harness)
+  corrupts the Courier's upstream in short bursts. The retrain B1's raw
+  bits equal the start-up B1's but for two bursts (bits 540-667 and
+  780-875), and keeping or re-measuring the echo canceller or freezing the
+  timing and carrier loops changed nothing (127-131 wrong each time). With
+  only the tick changed, the start-up B1 itself fails at ticks 6, 7 and 10
+  (165, 150, 141 of 960; at 10 the first burst on the same bits), the
+  retrain B1 fails at ticks 2, 5 and 8 (131 of 960), and it passes at
+  ticks 3 and 4. So at tick 5 x2d ends `X2D_ERR_B1` after the Courier's
+  retrain (V90M_END_RETRAIN_FAILED, data_end retrain_failed in a retrain).
+- The passing retrain run `[our run: 2026-12-01, this tree with F33C]`:
+  `COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1` (run.sh's
+  knob). Its first silence brings the Courier's rate change (index 11,
+  50666/28800, data moving); its second, the Courier's retrain, answered:
+  index 1 again, data moving 9.0 s after its Tone A (45.08 to 54.08 s);
+  its third, its second retrain, whose B1 then falls on a burst
+  (`X2D_ERR_B1`, 68.9 s). x2-peer PASS. At tick 4 the same: its retrain
+  answered, data moving 9.0 s later, then two rate changes at 28800 (52000,
+  then 54666); at tick 2 the first retrain's B1 fails.
 
 ## Our record F37C on the emulated Courier (0.8.0 Task 9)
 
-`[our run: courier-emu 186d653 403, 2026-11-30; this tree with F37C]`,
-`make test-x2-courier MODS=x2` at PAD 0, 3, 6 (400M instructions). The
-start-up as before (index 1, 24000 up, the control burst acknowledged).
-At its rate change the Courier now sends **31200** (B1 of 1248 bits), and
-that B1 is 280, 613 and 627 bits wrong (mse 20, 79, 92), so our retrain
-starts (the bad-B1 rule); the Courier answers our Tone B (its marker
-`69` 1.15 s later), its Phase 3 follows, and then no MP within 6 s: the
-call ends `X2D_ERR_NO_MP` some 12 s after the rate change. Under `F33C`
-(28800) the rate change's B1 had 48 to 72 of 1152 wrong (under the limit)
-and the call stayed up, with its data after the rate change mostly bad
-both ways (the README's emulator failure). The spec's evidence for 31200
-is a hardware Courier, 10 of 10 calls [spec X2, HW]; this emulator's rate
-changes have never carried data cleanly for any server, so F37C is kept
-and the emulator result recorded. A host that sees the same on a real
-Courier sets `max_up_bps` 28800 (our record is then `F33C`).
+`[our run: courier-emu 186d653 403, 2026-11-30; the tree with F37C as its
+default]`, `make test-x2-courier MODS=x2` at PAD 0, 3, 6 (400M
+instructions). The start-up as before (index 1, 24000 up, the control
+burst acknowledged). At its rate change the Courier then sends **31200**
+(B1 of 1248 bits), and that B1 is 280, 613 and 627 bits wrong (mse 20,
+79, 92), so our retrain starts (the bad-B1 rule); the Courier answers our
+Tone B (its marker `69` 1.15 s later), its Phase 3 follows, and then no MP
+within 6 s: the call ends `X2D_ERR_NO_MP` some 12 s after the rate change.
+The review found the 31200 rate-change B1 failing at every tick (2: 304,
+3: 327, 4: 315, 5: 280 of 1248), where 28800's passes at tick 3: the
+emulator's rate change (broken for every server, the README) and 31200's
+thinner margin together. **Controller ruling (2026-11-30): `F33C` (N 12,
+28800) is the default again; `F37C` (31200) is opt-in,
+`V90M_OPT_X2_UP31200`.** The spec's evidence for 31200 is a hardware
+Courier, 10 of 10 calls [spec X2, HW].
 
 ## Our record's word 1 (spec 3.1, settled)
 

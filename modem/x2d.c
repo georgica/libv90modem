@@ -80,10 +80,11 @@ int x2d_init(x2d_t *d, const x2d_cfg *cfg)
     d->cfg = *cfg;
     if (d->cfg.echo_delay > X2D_MAX_ECHO_DELAY) d->cfg.echo_delay = X2D_MAX_ECHO_DELAY;
     x2tx_init(&d->tx);
-    /* our record: the client may send N 13 (31200), or what the host's
-     * upstream ceiling allows (spec X2: F37C, or F33C at 28800) */
+    /* our record: the client may send N 12 (28800, F33C), as 0.7.x; N 13
+     * (31200, F37C, the I-modem's) with cfg.up31200; less under the
+     * host's upstream ceiling (spec X2) */
     {
-        int up_n = 13;
+        int up_n = d->cfg.up31200 ? 13 : 12;
         if (d->cfg.max_up_rate > 0 && d->cfg.max_up_rate / 2400 < up_n) up_n = d->cfg.max_up_rate / 2400;
         if (up_n < 1) up_n = 1;
         x2tx_record(&d->tx, x2rec_w0(15, up_n, 1, 1, 1, 1), X2TX_REC_W1);
@@ -302,6 +303,7 @@ static void rt_restart(x2d_t *d)
     x2d_cfg c = d->cfg;
     uint32_t now = d->now;
     int far = d->rt_far, ours = d->rt_ours, nw = d->rt_new, st = d->rt_stage, ai = d->asked_index, ci = d->cap_ignored;
+    int up = d->up_rate;
     int m = x2rt_marker(&d->rt);
     /* the start-up's form of it: bit 0 the carrier, bits 1..3 PCM (6),
      * bits 4..6 the symbol rate index (0x69 -> 0x4d) */
@@ -311,6 +313,7 @@ static void rt_restart(x2d_t *d)
     (void)x2d_init(d, &c);             /* (X2D_ERR_CFG ends it: not with 0x69) */
     d->now = now;
     d->rt_far = far; d->rt_ours = ours; d->rt_new = nw; d->rt_stage = st; d->asked_index = ai; d->cap_ignored = ci;
+    d->up_rate = up;            /* (the last one, for v90m_x2.up_bps, until the new MP sets it) */
     d->in_rt = 1;
 }
 
@@ -376,8 +379,8 @@ static void rx_symbol(x2d_t *d)
     }
 
     case RX_DATA: {
-        /* nothing being received in data mode ends the call: there is no
-         * retrain in x2 */
+        /* the upstream lost in data mode: our retrain with cfg.server_rt,
+         * else the end (below) */
         int was_ready = d->up.rx_ready;
         int ev = v34up_data(&d->up, d->state == X2D_DATA, 0);
         if (ev == V34UP_B1_BAD || (!was_ready && d->up.rx_ready))

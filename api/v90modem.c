@@ -91,7 +91,7 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW | V90M_OPT_X2_UP31200)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -220,6 +220,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
             answer_v90_cfg(&m->u.a, &pc);
         }
         answer_v90_line(&m->u.a, cfg->echo_delay, cfg->max_down_bps, cfg->max_up_bps);
+        answer_x2_up31200(&m->u.a, (cfg->modulations & V90M_OPT_X2_UP31200) != 0);
     }
 }
 

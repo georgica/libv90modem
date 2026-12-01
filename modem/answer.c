@@ -115,9 +115,10 @@ static int32_t phase_budget(const answer_t *a)
  * line as well (spec X4) */
 static void x2_offer(answer_t *a)
 {
-    a->x2_offered = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34)
-                    && (!a->p2cfg.alaw || (a->cfg.modes & ANS_MODE_X2_ALAW));
-    if (a->x2_offered) v8ans_offer_x2(&a->v8, 0);
+    int on = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34)
+             && (!a->p2cfg.alaw || (a->cfg.modes & ANS_MODE_X2_ALAW));
+    a->x2_offered = (uint8_t)((a->x2_offered & ANS_X2_UP31200) | (on ? ANS_X2_OFFERED : 0u));
+    if (on) v8ans_offer_x2(&a->v8);
     else a->v8.x2_offer = 0;
 }
 
@@ -176,6 +177,7 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
      * ANS_MODE_NO_QC answers it as 0.7.3 did; a K56flex agreement takes
      * it away (modem/ans_k56.c) */
     v8ans_offer_qc(&a->v8, (cfg->modes & ANS_MODE_V90) && (cfg->modes & ANS_MODE_V92) && !(cfg->modes & ANS_MODE_NO_QC));
+    a->x2_offered = 0;
     x2_offer(a);
     a->k56 = 0;
     k56_offer(a);
@@ -191,6 +193,12 @@ static int before_first_tick(const answer_t *a)
 
 /* the offers depend on the law: settled before the first sample, and a
  * later call changes nothing */
+void answer_x2_up31200(answer_t *a, int on)
+{
+    if (!before_first_tick(a)) return;
+    a->x2_offered = (uint8_t)(on ? a->x2_offered | ANS_X2_UP31200 : a->x2_offered & ~ANS_X2_UP31200);
+}
+
 void answer_v90_cfg(answer_t *a, const p2d_cfg *cfg)
 {
     if (!before_first_tick(a)) return;

@@ -136,8 +136,8 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   and records, then data at the rate the client asks for, at first
   32000 bit/s (rate index 1). `V90M_EV_CONNECTED` with `V90M_CONN_X2`;
   `tx_bps` is the downstream payload (32000 to 56000), `rx_bps` the
-  client's V.34 upstream (up to 31200 from 0.8.0: our record's word 0
-  `F37C`; up to 28800 under `max_up_bps` below 31200, `F33C`).
+  client's V.34 upstream (up to 28800: our record's word 0 `F33C`; up to
+  31200 with `V90M_OPT_X2_UP31200`, `F37C`, 0.8.0).
   On an A-law line x2 is offered only with `V90M_OPT_X2_ALAW` (0.8.0,
   spec X4: INFO0a bit 21; Phase 2 in A-law, then every octet the
   mu-law-domain one XOR 0x2A; no real client known).

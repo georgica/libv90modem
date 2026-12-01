@@ -55,13 +55,14 @@ typedef enum {
 #define X2TX_RREC_NAK 10        /* ... our records without the acknowledge, */
 #define X2TX_RREC_N   43        /* ... of all (x2-facts.md "Rate change") */
 /* our record's words (x2tx_record sets words 0 and 1): word 0 from its
- * fields (x2rec_w0, spec X2), by default the I-modem's F37C (the client
- * may send 31200; bit 15 the acknowledge); word 1 the downstream rate
+ * fields (x2rec_w0, spec X2), by default F33C (the client may send up to
+ * N 12, 28800; x2d sets the I-modem's F37C, N 13, when asked; bit 15 the
+ * acknowledge); word 1 the downstream rate
  * indices we have level banks for, bit n - 1 for index n as in the MP's
  * word 1: all 15, in each pad mode (x2tab.h), as the I-modem's 7FFF. The
  * Courier does not take it as a cap, and retrains when it is served an
  * index outside it (x2-facts.md "Our record's word 1"); word 2 zero. */
-#define X2TX_REC_W0   0xF37C
+#define X2TX_REC_W0   0xF33C
 /* (a build may set word 1 alone, for the emulator run of 0.8.0 Task 8:
  * make test-x2-courier X2_W1=...; never for a library) */
 #ifndef X2TX_REC_W1

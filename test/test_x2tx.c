@@ -63,7 +63,7 @@ static void data_frames(x2map_t *m, int n, long *nb, long *errs, long *notdata)
  * position at hi (hi[0] position 0, hi[1] the others) in positions 0..2
  * and turned negative in 3..5, and one the other way round, no
  * differential signs; GPC from zero and the sign positive; our record in
- * index 1's levels for the pad, 10 times 737C and 33 times F37C; one frame
+ * index 1's levels for the pad, 10 times 733C and 33 times F33C; one frame
  * of ones in them, 681 of ones at the new rate; data, the owner's bits on
  * from where they stopped, 1000 frames. mb follows. */
 typedef struct { long mbad, nak, ack, rbad, order, pad_bad, ones_b, ones_n, nb, errs, notdata; } rc_t;
@@ -92,7 +92,7 @@ static void rate_change(x2map_t *mb, int index, int pad, const uint8_t hi[2], rc
             if (take(&mr, fr, bits) != 24) { o->rbad++; continue; }
             for (i = 0; i < 24; i++) rb[j * 24 + i] = (uint8_t)v90_descramble_gpc(&D, bits[i]);
         }
-        if (x2rec_parse(rb, 96, w, 3) == 3 && (w[0] & 0x7fff) == 0x737C && w[1] == X2TX_REC_W1 && w[2] == 0) {
+        if (x2rec_parse(rb, 96, w, 3) == 3 && (w[0] & 0x7fff) == 0x733C && w[1] == X2TX_REC_W1 && w[2] == 0) {
             if (w[0] >> 15) o->ack++;
             else { o->nak++; if (o->ack) o->order++; }
         } else {
@@ -209,7 +209,7 @@ int main(void)
         CHECK_EQ_I(frames, X2TX_SYNC_MIN / 6); CHECK_EQ_I(notlv, 0); CHECK_EQ_I(ones, nbits);
         CHECK_EQ_I(T.seg, X2TX_REC);
 
-        /* the record: 4 frames in levels A, F37C 7FFF 0000 with its CRC (spec X2: N 13)
+        /* the record: 4 frames in levels A, F33C 7FFF 0000 with its CRC (spec X2: N 12, the default)
          * (word 1: the rate indices we have banks for, bit n - 1 for index
          * n as the MP's word 1: all 15; x2-facts.md "Records"),
          * zeros to 96 bits; whole records until go */
@@ -223,14 +223,14 @@ int main(void)
                 for (i = 0; i < 24; i++) rb[j * 24 + i] = (uint8_t)v90_descramble_gpc(&D, bits[i]);
                 if (++j == 4) {
                     nrec++; j = 0;
-                    if (x2rec_parse(rb, 96, w, 3) == 3 && w[0] == 0xF37C && w[1] == 0x7FFF && w[2] == 0) good++;
+                    if (x2rec_parse(rb, 96, w, 3) == 3 && w[0] == 0xF33C && w[1] == 0x7FFF && w[2] == 0) good++;
                     for (i = X2REC_BITS(3); i < 96; i++) if (rb[i]) pad_ok = 0;
                 }
                 if (nrec == 3 && j == 1) x2tx_go(&T);     /* in the middle of the fourth */
                 for (i = 0; i < 6; i++) fr[i] = x2tx_tick(&T);
                 if (T.seg != X2TX_REC) break;
             }
-            printf("  x2tx records: %d sent, %d decode as F37C 7FFF 0000\n", nrec, good);
+            printf("  x2tx records: %d sent, %d decode as F33C 7FFF 0000\n", nrec, good);
             CHECK_EQ_I(nrec, 4); CHECK_EQ_I(good, 4); CHECK(pad_ok); CHECK_EQ_I(j, 0);
             CHECK_EQ_I(T.seg, X2TX_START);
         }
@@ -280,7 +280,7 @@ int main(void)
                 for (j = 0; j < 4; j++) {
                     rc_t o;
                     rate_change(&mb, rc[j].index, rc[j].pad, rc[j].hi, &o);
-                    printf("  x2tx rate change to index %d, pad mode %d: marker %ld bad; records %ld 737C then %ld F37C (%ld bad);"
+                    printf("  x2tx rate change to index %d, pad mode %d: marker %ld bad; records %ld 733C then %ld F33C (%ld bad);"
                            " ones %ld + %ld frames; data %ld bits on, %ld wrong; %d bit/s\n", rc[j].index, rc[j].pad,
                            o.mbad, o.nak, o.ack, o.rbad, o.ones_b, o.ones_n, o.nb, o.errs, x2tx_rate(&T));
                     CHECK_EQ_I(o.mbad, 0);
@@ -309,17 +309,17 @@ int main(void)
         CHECK_EQ_I(bad, 0);
     }
 
-    /* x2tx_record: the record from other words (a host's upstream cap,
-     * N 12: F33C), with and without the acknowledge */
+    /* x2tx_record: the record from other words (V90M_OPT_X2_UP31200,
+     * N 13: F37C), with and without the acknowledge */
     {
         x2tx_t t;
         uint16_t w[3];
         x2tx_init(&t);
-        CHECK_EQ_I(t.rec_w0, 0xF37C); CHECK_EQ_I(t.rec_w1, 0x7FFF);
-        x2tx_record(&t, x2rec_w0(15, 12, 1, 1, 1, 0), 0x7FFF);
-        CHECK_EQ_I(t.rec_w0, 0xF33C);
-        CHECK_EQ_I(x2rec_parse(t.rec, X2TX_REC_BITS, w, 3), 3); CHECK(w[0] == 0xF33C && w[1] == 0x7FFF && w[2] == 0);
-        CHECK_EQ_I(x2rec_parse(t.rec0, X2TX_REC_BITS, w, 3), 3); CHECK(w[0] == 0x733C && w[1] == 0x7FFF && w[2] == 0);
+        CHECK_EQ_I(t.rec_w0, 0xF33C); CHECK_EQ_I(t.rec_w1, 0x7FFF);
+        x2tx_record(&t, x2rec_w0(15, 13, 1, 1, 1, 0), 0x7FFF);
+        CHECK_EQ_I(t.rec_w0, 0xF37C);
+        CHECK_EQ_I(x2rec_parse(t.rec, X2TX_REC_BITS, w, 3), 3); CHECK(w[0] == 0xF37C && w[1] == 0x7FFF && w[2] == 0);
+        CHECK_EQ_I(x2rec_parse(t.rec0, X2TX_REC_BITS, w, 3), 3); CHECK(w[0] == 0x737C && w[1] == 0x7FFF && w[2] == 0);
     }
     T_REPORT("x2tx");
 }

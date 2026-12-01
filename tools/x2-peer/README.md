@@ -88,6 +88,10 @@ each AT_MS after data moved again: the emulated Courier retrains on 1 s of
 silence (spec X1's recipe). The bridge logs each MP index the client's MP
 asked for and each retrain begun (`v90m_get_x2`), and at the end the
 error and `v90m_data_end`. On courier-emu 186d653 (403) our exchange
-completes and the Courier's Phases 3 and 4 follow, but its B1 after the
-retrain is 131 of 960 bits wrong in every run, so the call ends there
-(`docs/history/x2-facts.md` "Retrain").
+completes and the Courier's Phases 3 and 4 follow; whether its B1 after
+the retrain passes is the emulator's: its scheduling step (`--tick-ms`,
+`COURIER_TICK_MS`, 5 by default) corrupts the Courier's upstream in short
+bursts. At 5 the retrain's B1 is 131 of 960 wrong and the call ends
+there; `COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1` is the
+passing retrain run (data moving again 9.0 s after its Tone A;
+`docs/history/x2-facts.md` "Retrain").

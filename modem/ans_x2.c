@@ -19,6 +19,7 @@ void ans_start_x2(answer_t *a)
     c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
     c.level = a->v34.cfg.level;
     c.alaw = a->p2cfg.alaw;
+    c.up31200 = (a->x2_offered & ANS_X2_UP31200) != 0;
     c.server_rt = (a->cfg.modes & ANS_MODE_X2_SERVER_RT) != 0;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     ans_enter(a, ANS_X2); a->t = 0; a->pcm = a->p2cfg.alaw ? 0x55 : 0x7f;

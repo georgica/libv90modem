@@ -7554,3 +7554,31 @@ Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
   built" in x2-facts and limits.
 - Gates: make check; golden test_answer_x2 (the new line and the count);
   replay proof 742, bench 19, Gough identical.
+
+## v080 line C fix round (2026-12-01)
+
+After the line C review (build/line-c-review.md) and the controller's rulings.
+- `F33C` (N 12, 28800) is the default record again (X2TX_REC_W0, x2d_init);
+  `F37C` (31200) is opt-in: public `V90M_OPT_X2_UP31200` (0x8000000), carried
+  as ANS_X2_UP31200 in answer_t's x2 flags octet by `answer_x2_up31200`
+  (no ANS_MODE bit, no growth) to `x2d_cfg.up31200`.
+- Internal ANS_MODE bits: line C holds 0x20000000 (X2_ALAW) and 0x40000000
+  (X2_SERVER_RT, moved from 0x10000000, which line A keeps).
+- Tests back to 0.7.6's bounds: the noise case at rms 68 clean (26.8 dB);
+  case 4 behind 6 dB with no upstream error (28800 again). 31200 moves to
+  new cases under the option (up31200: F37C, the client's N 13, 31200 up,
+  clean; up_cap: the option and max_up 28800 give F33C); api_test_x2: the
+  option gives F37C. Before: the unchanged tests failed on the new default
+  (test_x2tx 14, test_answer_x2 7, api_test_x2 1 failures). After: 0.
+- Retrain B1 on the emulated Courier: the emulator's scheduling (review),
+  not ours. `COURIER_TICK_MS` in tools/x2-peer/run.sh (default 5).
+  `COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1`: the Courier's
+  retrain answered, data moving 9.0 s after its Tone A; its second retrain's
+  B1 then fails (a burst); PASS. Tick 4: the same, then two rate changes at
+  28800. Tick 2: the first retrain's B1 fails.
+- Minor: v8ans_offer_x2's dead law parameter removed; x2d's stale comment;
+  `v90m_x2.up_bps` keeps the last rate through a retrain; the placeholder
+  `loud` dropped from `v90m_x2`; A-law INFO0a adds bit 21 to what we send
+  (max_sr_diff |= 1, also in the X2_INFO0A=24 build); A-law silence
+  documented as 0x55 (7F XOR 2A, what the code sends); test_x2rt shows the
+  refused body (0x4d); CHANGELOG lines for 31200 opt-in and bit 23.

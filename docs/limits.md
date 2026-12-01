@@ -284,10 +284,12 @@ delivered).
   retrain on a lost upstream is an option, off
   (`V90M_OPT_X2_SERVER_RETRAIN`). The emulated Courier (403) retrains on
   1 s of our silence and goes through the whole exchange with us (Tone B,
-  reversals, L1, its marker 0x69, its Phases 3 and 4, its MP), but its B1
-  after it is 131 of 960 bits wrong in every run (0 at the start-up), so
-  that retrain ends `X2D_ERR_B1`; not understood, and not tried on a real
-  Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
+  reversals, L1, its marker 0x69, its Phases 3 and 4, its MP). Whether its
+  B1 then passes depends on the emulator's scheduling step, which corrupts
+  its upstream in short bursts: at the harness's tick 5 it fails (131 of
+  960), at ticks 3 and 4 the retrain comes back to data 9.0 s after its
+  Tone A (`COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1`).
+  Not tried on a real Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
   (2026-11-21, then unanswered: "Unable to Retrain";
   `docs/history/x2-facts.md` "Retrain").
 - **Symmetric x2: not built.** Our INFO0a advertises it (bit 23, in x2's
@@ -300,11 +302,12 @@ delivered).
   client asks for: our record's word 1 is no cap for the emulated Courier,
   with our retrain answering or not (x2-facts "Our record's word 1"), so a
   request above it is served and counted (`v90m_x2.cap_ignored`).
-- **31200 upstream: simulation only.** From 0.8.0 our record lets the
-  client send N 13 (spec X2; a hardware Courier did on 10 of 10 calls for
-  the spec's writer). In simulation 31200 needs some 34 dB of upstream
-  SNR for no error event; the emulated Courier sends 28800 at its rate
-  change (it is the Courier's own choice there).
+- **31200 upstream: opt-in, simulation only.** Our record lets the client
+  send 28800 (`F33C`), as 0.7.x; with `V90M_OPT_X2_UP31200` it lets it send
+  N 13, 31200 (`F37C`, spec X2; a hardware Courier did on 10 of 10 calls for
+  the spec's writer). In simulation 31200 needs some 34 dB of upstream SNR
+  for no error event; on the emulated Courier its rate change to 31200
+  fails at every scheduling step tried (its B1 a quarter wrong).
 - **The free sign differs from the I-modem's.** In data mode the sign of
   the one position left free is chosen from a running sum, as D-Modem's
   server does; the I-modem's choice differs in about 25 % of frames (219

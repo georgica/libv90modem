@@ -281,7 +281,7 @@ static long up_taken;
 static struct { int ms, n, in_reneg, marker, no_rev, b1_flags, again, mute_at, mute_ms, server_rt, words; } RT;
 /* the host's ceilings (answer_v90_line's max_down, max_up), for the next
  * x2_call (which clears them) */
-static struct { int down, up; } CAP;
+static struct { int down, up, u31; } CAP;     /* u31: answer_x2_up31200 (V90M_OPT_X2_UP31200) */
 /* the line's law for the next x2_call (which clears it): alaw (A-law, the
  * client in A-law), opt (V90M_OPT_X2_ALAW: ANS_MODE_X2_ALAW), transcode
  * (our downstream A to mu to A on its way, Review Focus 4); trn/trn_ok:
@@ -373,6 +373,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     answer_init(&A, &ac);
     if (XL.alaw) { p2d_cfg p = A.p2cfg; p.alaw = 1; answer_v90_cfg(&A, &p); }
     answer_v90_line(&A, echo_delay, CAP.down, CAP.up);
+    if (CAP.u31) answer_x2_up31200(&A, 1);
     XL.trn = XL.trn_ok = XL.sent = XL.changed = 0;
     memset(&xc, 0, sizeof xc);
     xc.level = 3000; xc.pad_mode = pad; xc.max_index = index; xc.up_mask = up_mask; xc.silent = silent;
@@ -614,9 +615,17 @@ static void rt_tests(void)
 static void cap_tests(void)
 {
     x2_outcome o;
-    /* up_cap: the host's max_up_bps 28800: our record F33C (N 12), the
-     * client's mask 1FFE then gives 28800 */
-    CAP.up = 28800; RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    /* up31200 (V90M_OPT_X2_UP31200): our record F37C lets its mask 1FFE
+     * send N 13 */
+    CAP.u31 = 1; RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 up31200 (the option): %s %d / %d bit/s, record word 0 %04X, the client's N %d; up %ld bits %ld bad after\n",
+           o.ok ? "data" : "NO DATA", o.down, o.up, A.u.x2.tx.rec_w0, X.seen.srv_up_n, UP.n - o.up0, UP.bad);
+    CHECK(o.ok); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(A.u.x2.tx.rec_w0, 0xF37C); CHECK_EQ_I(X.seen.srv_up_n, 13);
+    CHECK(UP.n - o.up0 > 100000); CHECK_EQ_I(UP.bad, 0); CHECK_EQ_I(DN.bad, 0);
+    /* up_cap: the option and the host's max_up_bps 28800: F33C (N 12),
+     * the client's mask 1FFE then gives 28800 */
+    CAP.u31 = 1; CAP.up = 28800; RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
     x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
     printf("  x2 up_cap (max_up 28800): %s %d / %d bit/s, record word 0 %04X, the client's N %d; up %ld bits %ld bad after\n",
            o.ok ? "data" : "NO DATA", o.down, o.up, A.u.x2.tx.rec_w0, X.seen.srv_up_n, UP.n - o.up0, UP.bad);
@@ -628,7 +637,7 @@ static void cap_tests(void)
     x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
     printf("  x2 cap_ignored (max_down 44000, it asks 14): %s %d / %d bit/s, cap_ignored %d, record word 1 %04X;"
            " down %ld bits %ld bad\n", o.ok ? "data" : "NO DATA", o.down, o.up, A.u.x2.cap_ignored, A.u.x2.tx.rec_w1, DN.n, DN.bad);
-    CHECK(o.ok); CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 31200);
+    CHECK(o.ok); CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 28800);
     CHECK_EQ_I(A.u.x2.cap_ignored, 1); CHECK_EQ_I(A.u.x2.asked_index, 14); CHECK_EQ_I(A.u.x2.tx.rec_w1, 0x7FFF);
     CHECK(DN.n - o.dn0 > 100000); CHECK_EQ_I(DN.bad, 0); CHECK_EQ_I(X.seen.data_lost, 0);
 }
@@ -791,8 +800,8 @@ static void x2_tests(void)
                DN.n, DN.bad, DN.n - o.dn0, UP.n, UP.bad, UP.n - o.up0, UG.lost, UG.extra, answer_snr_db10(&A) / 10.0);
         CHECK(o.ok); CHECK_EQ_I(X.renegs, 2); CHECK_EQ_I(o.renegs, 2);
         CHECK_EQ_I(o.downs[0], 46666); CHECK_EQ_I(o.downs[1], 54666);
-        /* up31200 (spec X2): our record F37C lets its mask 1FFE send N 13 */
-        CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(s->srv_up_n, 13);
+        /* our record F33C (the default): its mask 1FFE sends N 12 */
+        CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 28800); CHECK_EQ_I(s->srv_up_n, 12);
         CHECK_EQ_I(o.x2_failed, 0); CHECK_EQ_I(A.u.x2.state, X2D_DATA);
         CHECK(o.rn_seen > o.rn_at); CHECK(o.rn_back > o.rn_seen);
         x2_seen_clean();
@@ -802,11 +811,7 @@ static void x2_tests(void)
         CHECK_EQ_I(s->rr_ones, 2); CHECK_EQ_I(s->rstart_ones, 2 * 681); CHECK_EQ_I(s->rstart_bad, 0);
         CHECK_EQ_I(A.u.x2.pad_mode, pad); CHECK_EQ_I(A.u.x2.tx.map.pad_mode, pad); CHECK_EQ_I(A.u.x2.tx.map.index, 14);
         CHECK_EQ_I(DN.bad, 0); CHECK(o.dn0 > 0); CHECK(DN.n - o.dn0 >= 50000);
-        /* (31200 behind the 6 dB pad case, at 33.6 dB: one error event of
-         * the trellis, 57 bits; spec X2: 31200's decision error is 5 times
-         * 24000's at the same SNR) */
-        if (pad == 2) CHECK(UP.bad <= 100); else CHECK_EQ_I(UP.bad, 0);
-        CHECK(o.up0 > 0); CHECK(UP.n - o.up0 >= 50000);
+        CHECK_EQ_I(UP.bad, 0); CHECK(o.up0 > 0); CHECK(UP.n - o.up0 >= 50000);
         CHECK_EQ_I(UG.done, 1); CHECK(UG.lost >= 0 && UG.lost <= 2 * 512); CHECK(UG.extra <= 2 * 512);
         CHECK_EQ_I(dn_early, 0);        /* no data bit before data moves again */
     }
@@ -966,13 +971,10 @@ static void x2_tests(void)
 #ifndef TEST_SHORT     /* on ARM under qemu: 144 s of line */
     /* 8. noisy lines, 60 s of data mode each: the lowest SNR at which x2
      *    connects today (noise rms 92 at our side, some 23 dB; the
-     *    upstream then has errors) is not ended, and one at which its
-     *    upstream is clean (rms 64, some 27 dB) stays clean. (0.8.0's
-     *    record F37C changed what goes down, and with it what the echo
-     *    canceller trains on: rms 68 then had one error event of 79 bits at
-     *    27.3 dB, and rms 66 trained to 23.4 dB; the edge is that sharp) */
+     *    upstream then has errors) is not ended, and the lowest at which
+     *    its upstream is clean (rms 68, some 27 dB) stays clean */
     {
-        static const double nz[2] = { 92, 64 };
+        static const double nz[2] = { 92, 68 };
         int j;
         for (j = 0; j < 2; j++) {
             NZ = nz[j];

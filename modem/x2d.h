@@ -16,8 +16,9 @@
  * The client's MP decides: the downstream rate index it asks for (only an
  * index we have a bank for, X2D_RATE_MASK, which our record names, with
  * MD = 5 signs), the digital pad it measured (0, 3 or 6 dB), and the
- * upstream rates it can send (the highest our record allows is taken: N 13,
- * 31200, or 12 under a host's max_up_rate below it; spec X2).
+ * upstream rates it can send (the highest our record allows is taken: N 12,
+ * 28800, by default; N 13, 31200, with cfg.up31200; less under a host's
+ * max_up_rate; spec X2).
  * Anything else ends the call: once the marker has come there is no way
  * back to V.34. So does a client that goes silent, at any point, within the
  * time limits below (all well under 10 s).
@@ -79,7 +80,9 @@ typedef struct {
                                0..X2D_MAX_ECHO_DELAY; -1 = not known: measured while the
                                client is quiet during our TRN */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows (at
-                               most 31200: our record's N, spec X2) */
+                               most our record's N: 28800, or 31200 with up31200) */
+    int up31200;            /* 1: our record lets the client send N 13, 31200 (F37C, spec X2);
+                               0: N 12, 28800 (F33C), the default */
     int max_down_rate;      /* the host's downstream ceiling in bit/s, 0 none: advisory, an
                                MP asking above it is served and counted (cap_ignored) */
     int level;              /* our Phase 2 level (a retrain's Tone B and L1), as p2ans_cfg */

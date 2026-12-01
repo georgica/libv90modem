@@ -13,6 +13,7 @@
  *     rate changes of its), the third past the limit: V90M_END_RETRAIN_FAILED,
  *     data_end "retrains" in "reneg_b1";
  *   - an A-law client with V90M_OPT_X2_ALAW: data, law 1;
+ *   - V90M_OPT_X2_UP31200: our record F37C;
  *   - its retrain marker 0x4d: V90M_END_RETRAIN_FAILED, data_end
  *     "retrain_failed" in a retrain's Phase 2. */
 #include <stdio.h>
@@ -30,7 +31,7 @@ static void x2_zero(const v90m_x2 *x, int offered)
     CHECK_EQ_I(x->offered, offered); CHECK_EQ_I(x->law, 0); CHECK_EQ_I(x->marker, -1);
     CHECK_EQ_I(x->retrains_far, 0); CHECK_EQ_I(x->retrains_ours, 0);
     CHECK_EQ_I(x->rec_w0, 0); CHECK_EQ_I(x->rec_w1, 0);
-    CHECK_EQ_I(x->asked_index, 0); CHECK_EQ_I(x->cap_ignored, 0); CHECK_EQ_I(x->up_bps, 0); CHECK_EQ_I(x->loud, 0);
+    CHECK_EQ_I(x->asked_index, 0); CHECK_EQ_I(x->cap_ignored, 0); CHECK_EQ_I(x->up_bps, 0);
 }
 
 static void test_before(void)
@@ -126,7 +127,7 @@ static void test_calls(void)
     CHECK_EQ_I(o.s.end, V90M_END_CLEARDOWN_OURS);
     CHECK_EQ_I(o.x.offered, 1); CHECK_EQ_I(o.x.marker, 0x4d);
     CHECK_EQ_I(o.x.retrains_far, 1); CHECK_EQ_I(o.x.retrains_ours, 0);
-    CHECK_EQ_I(o.x.rec_w0, 0xF37C); CHECK_EQ_I(o.x.rec_w1, 0x7FFF);
+    CHECK_EQ_I(o.x.rec_w0, 0xF33C); CHECK_EQ_I(o.x.rec_w1, 0x7FFF);
     CHECK_EQ_I(o.x.asked_index, 1); CHECK_EQ_I(o.x.up_bps, 24000);
     CHECK_EQ_I(o.r.retrain_far, 1); CHECK_EQ_I(o.r.retrain_ours, 0); CHECK_EQ_I(o.r.last, V90M_CAUSE_FAR);
     CHECK_EQ_I(o.e.check, V90M_STOP_CLEARDOWN_OURS); CHECK_EQ_I(o.e.stage, V90M_STAGE_DATA);
@@ -163,6 +164,13 @@ static void test_calls(void)
     show("an A-law client, the option", &o);
     CHECK(o.data_at > 0); CHECK_EQ_I(o.s.end, V90M_END_CLEARDOWN_OURS);
     CHECK_EQ_I(o.x.offered, 1); CHECK_EQ_I(o.x.law, 1); CHECK_EQ_I(o.x.marker, 0x4d);
+
+    /* V90M_OPT_X2_UP31200: our record F37C (the default is F33C, above) */
+    memset(&xc, 0, sizeof xc);
+    xc.max_index = 1; xc.up_mask = 0x03FE;
+    x2_api_call(&xc, V90M_OPT_X2_UP31200, 20, 8000L * 18, &o);
+    show("the option V90M_OPT_X2_UP31200", &o);
+    CHECK(o.data_at > 0); CHECK_EQ_I(o.x.rec_w0, 0xF37C); CHECK_EQ_I(o.x.rec_w1, 0x7FFF);
 
     /* its retrain marker 0x4d: refused */
     memset(&xc, 0, sizeof xc);

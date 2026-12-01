@@ -154,7 +154,7 @@ typedef enum {
 #define ANS_MODE_NO_QC 0x8000000u
 /* with ANS_MODE_X2: our upstream lost in x2 data mode starts our retrain
  * (spec X1, V90M_OPT_X2_SERVER_RETRAIN), in place of the end */
-#define ANS_MODE_X2_SERVER_RT 0x10000000u
+#define ANS_MODE_X2_SERVER_RT 0x40000000u
 /* with ANS_MODE_X2: x2 offered on an A-law line too (spec X4,
  * V90M_OPT_X2_ALAW): INFO0a bit 21, Phase 2 in A-law, x2d's octets XOR 0x2A */
 #define ANS_MODE_X2_ALAW 0x20000000u
@@ -269,8 +269,9 @@ typedef struct {
     uint8_t    pcm;          /* the codeword of this sample while V.90 runs */
     /* x2 and K56flex: flags of one octet each, so that the API's modem can
      * hold its HST endpoint's address without growing (v90m_mem_size) */
-    uint8_t    x2_offered;   /* ANS_X2_OFFERED: ANS_MODE_X2 with V.34, on a mu-law line (or
-                                on an A-law line with ANS_MODE_X2_ALAW);
+    uint8_t    x2_offered;   /* x2's flags. ANS_X2_OFFERED: ANS_MODE_X2 with V.34, on a mu-law
+                                line (or on an A-law line with ANS_MODE_X2_ALAW);
+                                ANS_X2_UP31200: answer_x2_up31200;
                                 ANS_X2_STARTED: the marker came, u.x2 is x2d's */
     uint8_t    k56_offered;  /* ANS_MODE_K56 with V.34, on a mu-law line: ANS_V8BIS first */
     uint8_t    k56;          /* K56flex's V.8bis, ANS_K56_* below: ANS_K56_AGREED when the
@@ -295,6 +296,7 @@ typedef struct {
 /* answer_t.x2_offered */
 #define ANS_X2_OFFERED 0x01u    /* x2 offered in this call (x2_offer) */
 #define ANS_X2_STARTED 0x02u    /* the client's marker came: u.x2 is x2d's (ans_start_x2) */
+#define ANS_X2_UP31200 0x04u    /* our record lets the client send 31200 (answer_x2_up31200) */
 
 /* the HST engine shares the union and fits in it (the spec's "HST pump":
  * no growth of answer_t) */
@@ -306,6 +308,11 @@ typedef char qcd_size_check[sizeof(qcd_t) <= sizeof(v92d_t) ? 1 : -1];
 typedef char x2d_size_check[sizeof(x2d_t) <= sizeof(v92d_t) ? 1 : -1];
 
 void    answer_init(answer_t *a, const answer_cfg *cfg);
+/* x2 (0.8.0, V90M_OPT_X2_UP31200): on, our record lets the client send
+ * N 13, 31200 (F37C); off, the default, N 12, 28800 (F33C), as 0.7.x.
+ * Before the first tick; an option of its own (x2's flags), not an
+ * ANS_MODE bit */
+void    answer_x2_up31200(answer_t *a, int on);
 /* The same modem at the G.711 interface: one received codeword in, one out
  * (law from the V.90 configuration, mu-law by default). This is the interface
  * to use with a codec: V.90 needs its exact codewords on the line. The linear
