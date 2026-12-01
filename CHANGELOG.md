@@ -15,6 +15,11 @@ The ABI of 0.7.6 kept: no struct changes size, `v90m_mem_size()` unchanged
 are ABI-additive over 0.7.6; the 0.8.0 release sets its own SONAME
 (`libv90modem.so.0.8` by the Makefile rule), not 0.7.6's `.so.0.7`.
 
+Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
+fixes, a byte-identical refactor and bit-identical CPU work. Where a line
+below says what 0.7.5 did, 0.7.6 did the same: its two fixes touch none of
+it.
+
 Added, either role; nothing changes for a program that does not use it (the
 transmitted and received signal are as 0.7.6's):
 - `v90m_get_negotiation` (`v90m_negotiation`, `v90m_basis`, `V90M_V8_*`):
@@ -138,6 +143,76 @@ Fixed (V.42/MNP and the API):
   return 0 for a NULL buffer; they read through it before.
 - A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
   256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
+Fixed (tools and the build):
+- rtp2rec: an RFC 4733 telephone-event (a DTMF digit) is no longer taken
+  for an RFC 2198 redundant G.711 block. Digit 0 or 8 read as a PCMU or
+  PCMA block and stopped the conversion ("both PCMU and PCMA").
+- `v90m-replay`, `v90m-fields` and the scanners say when an input is
+  longer than what they read; `v90m-replay`'s per-second difference counts
+  no longer wrap every 120 s.
+- `make` rebuilds the tools `make check` runs (rec_orig, rec_hst,
+  bench_hst), the API test programs and the development archive's
+  simulator objects when the headers they use change; `make check-deps`
+  (part of `make check`) checks it.
+
+The replay proof (742 runs: the 106 recorded calls in seven
+configurations): the runs of four calls change, and the decided bits of
+two more. The four, a U.S. Robotics 56K modem of 1998 answered in V.90:
+the renegotiation our receiver begins about 21 s in waits for the
+caller's answer, which a recording replayed open loop does not hold,
+where 0.7.5 completed it at once and repeated it every 1.1 s.
+At V.90 9.6.1's limit, some 6 s later, three of them end as lost; the
+fourth, whose caller sends an S of its own in that time, retrains. The
+two: their decided bits end two bits sooner at a retrain, where 9.4.1's
+limit is now checked first. Every other run is identical.
+
+Added (tools):
+- `make cost-check`: every cost target counted on ARMv5 under qemu and
+  compared with `test/golden/costs.txt`; a count more than 1 % over fails.
+  No 0.7.x release ran the costs, and the V.42 regression below shipped
+  unseen in 0.7.0 to 0.7.6. `make cost-v92a`: the answering V.92 modem's
+  data mode, through the API (asked for by the 0.6.0 audit).
+
+Faster (output identical, bit for bit; ARMv5 instructions counted under
+qemu, M a second of line in data mode, 0.7.5 -> 0.8.0):
+- V.42 per endpoint at 56 kbit/s both ways: no compression 7.26 -> 6.02,
+  V.42bis 11.13 -> 9.89, V.44 11.53 -> 10.29. 0.7.0's MNP and HST work had
+  made them 39 / 23 / 22 % dearer than 0.6.0's 5.21 / 9.08 / 9.48 (a link
+  test, a protocol test and an out-of-line receive step on every bit);
+  LAPM now takes a fast path past them, the protocol tested first so that
+  MNP on HST pays nothing for it.
+- x2 answering 56.70 -> 55.25; with V.42, 32000 / 56000: no compression
+  60.04 -> 57.99 / 63.04 -> 60.82, V.42bis 70.39 -> 68.35 / 78.72 ->
+  76.51, V.44 90.40 -> 88.35 / 110.32 -> 108.10. Still one x2 call per
+  box.
+- V.90 answering 31.36 -> 30.74; V.34 answering 33.39 -> 31.80; K56flex
+  answering 32.11 -> 31.52, a client that ignores our MP 58.58 -> 57.22; V.92
+  answering 29.16 -> 28.97 (with the new watch on its upstream decisions,
+  +0.52, above).
+- V.90 calling 46.96 / 50.94 -> 46.87 / 50.81 (0 / 100 ppm); V.92 calling
+  62.11 / 66.52 -> 60.17 / 64.59. Bell 103 / 212A unchanged (9.88 /
+  4.73; 212A is 1.5 % over 0.6.0's since 0.7.1).
+- HST holding the forward channel 14.58 -> 13.48, the back channel 29.42
+  -> 28.32.
+- How: 64-bit software divisions done in 32 bits where the numerator or
+  the divisor fits (`div_s64_u32`, `divrcp_rcp`), G.711 encoding and V.92's
+  Table 1 search by segment instead of binary search, V.92's division by
+  three skipping zero words, V.42's fast paths, and MNP's HST attention
+  skipped when it has nothing to do. Each replaced expression was checked
+  against the old one exhaustively or on wide random inputs, and the
+  golden outputs, the 742 replays and the bench hashes are unchanged.
+
+Refactored (no change in behaviour; every output byte-identical):
+duplicated code of 0.7.x in one place each (the SNR-to-rate rule, Phase
+2's RTDEd measure, HST's receiver disarm and code clamp, V.42's frame
+sizes, helpers and break hand-up, the recording reader of the tools);
+MNP's part of the V.42 endpoint in `v42/v42_mnp.c`; the calling side's
+longest functions (`orig_tick`, `v92d_tick`) split by phase.
+
+Documentation: an HST section in docs/answering.md; each modulation's
+retrain limit as the code has it; MNP's bounded and unbounded waits and its
+unverified mode 2 FCS; `echo_delay`'s bound; the CPU figures counted again
+(README, docs/limits.md, with the history of the regressions).
 
 ## 0.7.6 (2026-11-30)
 

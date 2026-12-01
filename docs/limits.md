@@ -1104,48 +1104,119 @@ Every wait of a call is bounded, and every end of a call has an end code
 All figures are ARM instructions counted under qemu (ARMv5, gcc -O2);
 cycles on a real ARM926 have not been measured. v90d's box, an ARM926EJ-S
 at 400 MHz, ran 0.5.0's answering V.90 data mode at 32 % of its CPU, which
-makes it about 122 M counted instructions a second. 0.6.0's figures
-(`docs/history/audit-0.6.md`, "after Phase 3"; README, "Memory and
-CPU"); 0.5.0's in brackets:
+makes it about 122 M counted instructions a second.
 
-- **One V.92 call on the calling side is some 51 to 55 % of that box**
-  (62.12 M a second at 0 ppm clock offset, 66.52 M at 100 ppm, data mode;
-  0.5.0: 69.95 / 74.32); V.90 calling 38 to 42 % (46.97 / 50.95 M). One
-  call fits with room; two V.92 calls at once (2 x 62.12 = 124.24 M) do
-  not. (`docs/history/PROGRESS.md`, cpu.)
+Every cost target is counted by `make cost-check` and compared with
+`test/golden/costs.txt`: a count more than 1 % over its stored value
+fails (docs/testing.md, "make cost-check"). The 0.8.0 figures are those
+counts. 0.6.0's are from its audit (`docs/history/audit-0.6.md`, "after
+Phase 3"), 0.7.5's from audit 2's measurement of 0.7.5's code
+(`docs/history/audit-0.8.md`, "Figures"). M instructions a second of
+line, data mode, unless the row says otherwise:
+
+| count (`costs.txt` name) | 0.6.0 (0.7.0 for HST) | 0.7.5 | 0.8.0 |
+|---|---|---|---|
+| answering x2, 32000 (`x2`) | 56.58 | 56.70 | 55.25 |
+| answering V.90 (`v90`; `v90.s10` the same at second 10) | 31.19 | 31.36 | 30.74 |
+| answering V.92, PCM upstream, through the API (`v92a`) | not counted | 29.16 | 28.97 |
+| answering V.34 (`v34`) | 33.42 | 33.39 | 31.80 |
+| answering K56flex, 56000 (`k56`) | 32.12 | 32.11 | 31.52 |
+| answering K56flex, a client that ignores our MP (`K56_ARGS=heavy`, not in costs.txt) | 58.60 | 58.58 | 57.22 |
+| V.90 downstream receiver, 0 / 100 ppm (`v90a`) | 36.46 / 40.92 | 36.45 / 40.91 | 36.32 / 40.75 |
+| calling V.90, 0 / 100 ppm (`v90c`) | 46.97 / 50.95 | 46.96 / 50.94 | 46.87 / 50.81 |
+| calling V.92, 0 / 100 ppm (`v92c`) | 62.12 / 66.52 | 62.11 / 66.52 | 60.17 / 64.59 |
+| calling Bell 103 / Bell 212A, the first second (`bell103`, `bell212A`) | 9.88 / 4.66 | 9.88 / 4.73 | 9.88 / 4.73 |
+| V.42 endpoint, 56 kbit/s both ways: none / V.42bis / V.44 (`v42.*`) | 5.21 / 9.08 / 9.48 | 7.26 / 11.13 / 11.53 | 6.02 / 9.89 / 10.29 |
+| x2 + V.42 at 32000: none / V.42bis / V.44 (`x2v42.32000.*`) | 58.89 / 69.24 / 89.25 | 60.04 / 70.39 / 90.40 | 57.99 / 68.35 / 88.35 |
+| x2 + V.42 at 56000: none / V.42bis / V.44 (`x2v42.56000.*`) | 61.50 / 77.19 / 108.78 | 63.04 / 78.72 / 110.32 | 60.82 / 76.51 / 108.10 |
+| HST holding the forward channel (`hst.fwdhold`) | 14.47 | 14.58 | 13.48 |
+| HST holding the back channel (`hst.backhold`) | 29.29 | 29.42 | 28.32 |
+| HST forward receiver alone, 14400 data (`hstfwd.frx`) | 19.37 | 19.45 | 19.45 |
+| HST switch by marks, the forward receiver's 20 ms, instructions (`hstfwd.switch20ms`) | 443 923 | 445 616 | 445 616 |
+| HST 0x3R parallel decode, the whole modem, its 20 ms (cost-hst's line) | 31.98 | 32.11 | 31.01 |
+| HST two back receivers, caller at 450 / 300, net (`hstback.rx*`) | 1.89 / 1.88 | 2.01 / 2.01 | 2.03 / 2.03 |
+| HST back-channel detector, caller at 450 / 300, net (`hstback.det*`) | 3.70 | 3.89 / 3.89 | 3.91 / 3.90 |
+
+The history of these counts:
+- **0.6.0** did the same arithmetic in fewer instructions, output
+  identical bit for bit (`docs/history/audit-0.6.md`, Tasks 30 to 36).
+- **0.7.0 to 0.7.5 counted nothing** (0.7.0's CHANGELOG: "the CPU costs
+  were not run for it"), and three regressions shipped unseen:
+  - V.42 per endpoint +2.05 M, +39 % with no compression (5.21 to 7.26),
+    +23 % with V.42bis, +22 % with V.44, from 0.7.0: the MNP and HST
+    work put a link check, a protocol test and an out-of-line receive
+    step with its own stack frame on every line bit (bisected: three
+    commits of 0.7.0 gave +0.90, +0.97 and +0.11 M of it). x2 with V.42 rose with
+    it, to 110.32 M of the box's 122 M with V.44 at 56000.
+  - Bell 212A calling +1.5 % (4.66 to 4.73) in 0.7.1: the retrain
+    bookkeeping of `v90m_get_restarts` on every V.22 sample. Still there.
+  - V.90 answering +0.17 M (+0.55 %) in 0.7.5: the guard tone in the
+    tone detector and the Phase 4 check of the 9.4.1 limit. HST's 0.7.0
+    figures were already 0.4 to 4 % low at the 0.7.0 tag, and 0.7.1 to
+    0.7.5 added 0.11 / 0.13 M to holding forward / back.
+- **0.8.0 (audit 2)**, every change proven bit-identical (golden outputs,
+  742 replays, bench hashes, exhaustive or wide random tests of each
+  replaced expression): the 64-bit software divisions with a 32-bit
+  numerator or divisor done in 32 bits (`div_s64_u32`, `divrcp_rcp`,
+  v90arx's estimate), G.711 encoding and V.92's Table 1 search by segment
+  instead of binary search, V.92's division by three skipping zero words,
+  and V.42's per-bit fast paths for LAPM, the protocol tested first so
+  that HST's MNP pays nothing for them. V.42 -1.24 M per endpoint (7.26 to
+  6.02: 1.24 of the 2.05 M won back), x2 -1.45 M, V.34 -1.59 M, V.92
+  calling -1.94 M, HST holding -1.10 M both ways. Bell 212A's +1.5 % stays
+  (0.8.0 list). Phase 1's fixes of audit 2 added work where they watch
+  the line: the V.92 answerer's watch on its upstream decisions (the
+  caller gone into noise) costs 0.52 M of V.92 answering, a little more
+  than the Table 1 search saved there (0.47 M).
+
+- **One V.92 call on the calling side is some 49 to 53 % of that box**
+  (60.17 M a second at 0 ppm clock offset, 64.59 M at 100 ppm, data
+  mode); V.90 calling 38 to 42 % (46.87 / 50.81 M). One call fits with
+  room; two V.92 calls at once (2 x 60.17 = 120.34 M, 129.18 M at
+  100 ppm) do not. (`docs/history/PROGRESS.md`, cpu.)
 - The heaviest single tick of a calling V.90 / V.92 call was some 98 k
   instructions at 0.5.0 (8 % of a 10 ms block of the box), after the
-  heavy designs were spread over many samples; not measured again.
+  heavy designs were spread over many samples; 100 063 at 0.7.5 (audit 2,
+  `make prof-v90c prof-v92c` at 100 ppm: V.90 at 3.04 s, V.92 at 3.08 s).
 - The answering V.92 modem measures the caller's gain once per B1u. In
   any call whose B1u does not sit well on the designed points at scale 1
   (21 of the 26 recorded calls that reach B1u, working ones among them)
   that is one tick of some 175 k instructions (14 % of a 10 ms block);
   14 k otherwise. Not yet spread over ticks.
-- **x2 data mode: one x2 call per box.** 56.58 M instructions a second
-  at 32000 (0.5.0: 82.57), about 1.8 times V.90 answering's 31.19 M
+- **x2 data mode: one x2 call per box.** 55.25 M instructions a second
+  at 32000 (0.5.0: 82.57), about 1.8 times V.90 answering's 30.74 M
   measured the same way (`make cost-x2`, second 15 to 16 of the call).
   With V.42 running at both ends (`make cost-x2-v42`, our endpoint
   counted), at 32000 / 56000:
-  58.89 / 61.50 M with no compression, 69.24 / 77.19 M with V.42bis,
-  89.25 / 108.78 M with V.44, on text that compresses far beyond real
-  traffic (a ceiling). Two x2 calls with V.42bis would need 2 x 77.19 =
-  154.37 M of about 122 M, and even without compression 2 x 61.50 =
-  123.0 M: one x2 call per box.
+  57.99 / 60.82 M with no compression, 68.35 / 76.51 M with V.42bis,
+  88.35 / 108.10 M with V.44, on text that compresses far beyond real
+  traffic (a ceiling). Two x2 calls with V.42bis would need 2 x 76.51 =
+  153.02 M of about 122 M, and even without compression 2 x 60.82 =
+  121.64 M, the whole box: one x2 call per box.
   The cause of the difference from V.90 is the upstream the client
   dictates: V.34 with the 64-state trellis, non-linear encoding and
   expanded shaping, which x2 gives the server no way to refuse.
   (`docs/history/PROGRESS.md`, x2 6 and x2 8; `docs/history/audit-0.6.md`.)
-- **K56flex data mode costs about what V.90's does.** 32.12 M
+- **K56flex data mode costs about what V.90's does.** 31.52 M
   instructions a second at 56000 (0.5.0: 39.27), against V.90 answering's
-  31.19 M (`make cost-k56`, ARMv5, second 20 to 21 of the call,
+  30.74 M (`make cost-k56`, ARMv5, second 20 to 21 of the call,
   after V.8bis). It asks the client in its MP for the upstream V.90 has
   (16 states, linear encoding, minimum shaping), and SM56 honours that. A
   client that ignores the request and sends x2's upstream is decoded (see
-  "K56flex (answering)" above) and costs what x2 does: 58.60 M (0.5.0:
+  "K56flex (answering)" above) and costs what x2 does: 57.22 M (0.5.0:
   84.43).
-- **V.42:** an endpoint at 56 kbit/s both ways costs 5.21 / 9.08 / 9.48 M a
-  second with no compression / V.42bis / V.44 (`make cost-v42`; before
-  0.6.0's V.42 work: 7.96 / 11.81 / 12.19).
+- **V.42:** an endpoint at 56 kbit/s both ways costs 6.02 / 9.89 / 10.29 M
+  a second with no compression / V.42bis / V.44 (`make cost-v42`; 0.6.0:
+  5.21 / 9.08 / 9.48, 0.7.0 to 0.7.5: 7.26 / 11.13 / 11.53; before 0.6.0's
+  V.42 work: 7.96 / 11.81 / 12.19). The 0.81 M a second still above
+  0.6.0 was not split further; the fast paths still test the protocol
+  and the link on every bit.
+- **HST, as 0.7.0's work measured it.** The HST items below are the
+  counts of 0.7.0's tasks, kept for their targets, profiles and levers;
+  the table above has 0.8.0's (holding forward 13.48 M, back 28.32 M).
+  0.8.0's G.711 encoder by segment took 0.97 M from each, and V.42's
+  fast paths and MNP's attention part skipped when it has nothing to do
+  0.11 / 0.15 M more; the link is still polled at every bit.
 - **HST's forward receiver (0.7.0 work):** 25.43 M instructions a second
   in 14400 data mode (`make cost-hst-fwd`; the budget 26 M; 25.40 M before
   the gain loop's leak, Task 22c), unchanged by the switch by marks while
