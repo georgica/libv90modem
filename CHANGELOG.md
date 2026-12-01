@@ -118,6 +118,13 @@ to them; docs/limits.md "A packet bearer's faults"):
 - `v90m_get_mp_snr` is the start-up's figure: a renegotiation does not
   change it; during a retrain's Phase 2 it is the last start-up's, then
   -1 until the new MP (the header said "the last MP").
+- The far modem renegotiating after a rate drop of ours brings our
+  ceiling back to where the drop came from, capped by what our receiver
+  measures of its training (as 0.7.8). A bearer's shift often drops our
+  rate by the error watch first; the far modem's frame watch then
+  renegotiates some seconds later. `make bearer-soak` (900 s, bits
+  checked, V.34): late 28.5 M -> 39.1 M, dup 33.1 M -> 40.0 M, AudioCodes
+  37.1 M -> 43.7 M; 0.7.8: 38.8 M, 39.8 M, 40.4 M.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

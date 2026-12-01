@@ -117,7 +117,7 @@ ride-out: a missing packet in data mode, the fill zero or comfort noise (-50 dBm
   V.90    answerer hears 20 ms noise, late: data stopped 2x (longest 488 ms), retrains 0, renegotiations 2; 10489 bits unchecked, 197 wrong; last 2 s 57600 bits, 0 wrong -> recovered
   V.90    answerer hears 40 ms zero, late: data stopped 2x (longest 508 ms), retrains 0, renegotiations 2; 11497 bits unchecked, 343 wrong; last 2 s 57600 bits, 0 wrong -> recovered
   V.90    answerer hears 40 ms noise, late: data stopped 2x (longest 508 ms), retrains 0, renegotiations 2; 14457 bits unchecked, 340 wrong; last 2 s 57600 bits, 0 wrong -> recovered
-  V.90    answerer hears 60 ms zero, late: data stopped 4x (longest 778 ms), retrains 0, renegotiations 4; 31368 bits unchecked, 0 wrong; last 2 s 28800 bits, 0 wrong -> recovered
+  V.90    answerer hears 60 ms zero, late: data stopped 4x (longest 778 ms), retrains 0, renegotiations 4; 31368 bits unchecked, 0 wrong; last 2 s 57600 bits, 0 wrong -> recovered
   V.90    answerer hears 60 ms noise, late: data stopped 2x (longest 477 ms), retrains 0, renegotiations 2; 31139 bits unchecked, 0 wrong; last 2 s 33600 bits, 0 wrong -> recovered
   V.90    caller   hears 10 ms zero, late: data stopped 2x (longest 7392 ms), retrains 2, renegotiations 0; 13052 bits unchecked, 0 wrong; last 2 s 109347 bits, 0 wrong -> recovered
   V.90    caller   hears 10 ms noise, late: data stopped 2x (longest 7392 ms), retrains 2, renegotiations 0; 13048 bits unchecked, 0 wrong; last 2 s 109347 bits, 0 wrong -> recovered

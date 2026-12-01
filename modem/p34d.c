@@ -369,6 +369,13 @@ static void s_heard(p34d_t *p)
     if (!p->in_reneg) reneg_begin(p, 1);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
+    /* the caller renegotiating after a drop of ours (as v34dx's s_heard):
+     * the ceiling the drop came from, capped by reneg_limit's measure of
+     * the caller's TRN; as an up-step */
+    if (p->state == P34_DATA && (p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > p->mp.max_rate) {
+        p->mp.max_rate = (uint8_t)(p->up_flags >> 4);
+        p->up_flags |= P34_UP_LAST;
+    }
     if (p->state == P34_DATA) enter(p, P34_RENEG_S);
 }
 

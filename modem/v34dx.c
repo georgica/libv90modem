@@ -494,6 +494,18 @@ static void s_heard(v34dx_t *p)
     reneg_begin(p);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
+    /* the far end renegotiating after a drop of ours: often the same
+     * event, a bearer's shift its frame watch caught some seconds after
+     * our error watch dropped (0.7.7 retrained there, back to Phase 4's
+     * rate): the ceiling the drop came from, which reneg_limits caps by
+     * what our receiver makes of the far end's TRN (always measured when
+     * the far end began it). As an up-step: one our measure turns down, or
+     * a drop soon after, doubles the grace (as 0.7.8; the controller's
+     * ruling, line E: 0.8.0 not worse than 0.7.8) */
+    if (p->state == DX_DATA && (p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > p->line_n) {
+        p->line_n = p->up_flags >> 4; set_mp_limits(p, 0);
+        p->up_flags |= DX_UP_LAST;
+    }
     if (p->state == DX_DATA) enter(p, DX_RN_S);
 }
 

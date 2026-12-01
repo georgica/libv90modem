@@ -46,7 +46,7 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.90 answerer hears 20 ms noise late : wrong   3.0 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
   V.90 answerer hears 40 ms zero  late : wrong   3.3 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
   V.90 answerer hears 40 ms noise late : wrong   4.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.90 answerer hears 60 ms zero  late : wrong  18.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 4x; answerer 2/0 reneg far, caller 2/0 reneg far; 0 for the frames -> recovered
+  V.90 answerer hears 60 ms zero  late : wrong  14.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 4x; answerer 2/0 reneg far, caller 2/0 reneg far; 0 for the frames -> recovered
   V.90 answerer hears 60 ms noise late : wrong  14.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
   V.90 caller   hears 10 ms zero  late : wrong   5.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 caller   hears 10 ms noise late : wrong   5.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered

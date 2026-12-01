@@ -299,7 +299,8 @@ each way with no error, no lock lost, no retrain.
   upstream): 0.7.7's frame watch retrained; from 0.8.0 a renegotiation at
   the same rates, restoring a ceiling a drop had lowered (`test_bearer`,
   60 s, bits checked: dup 1.73 M -> 2.32 M, late 1.81 M -> 2.20 M;
-  `make bearer-soak`, 900 s: dup 25.8 M -> 35.3 M, late 25.7 M -> 32.9 M).
+  `make bearer-soak`, 900 s: dup 25.8 M -> 40.0 M, late 25.7 M -> 39.1 M,
+  with the far end's renegotiation after a drop of ours restoring too).
   Each still costs about a second of data in both
   directions; the decoder is not yet realigned in place (line E's E10, for
   0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
