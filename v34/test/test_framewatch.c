@@ -133,6 +133,8 @@ int main(void)
         { 3000, 24000, V34_TRELLIS_16, 0, "16 states" },
         { 3200, 19200, V34_TRELLIS_32, 0, "32 states" },
         { 3200, 19200, V34_TRELLIS_64, 0, "64 states" },
+        { 2743, 24000, V34_TRELLIS_16, 0, "16 states, J = 8" },
+        { 2800, 21600, V34_TRELLIS_16, 0, "16 states" },
 #endif
     };
     /* slips, in symbols: odd, 4D, mapping frame, half and whole data frame,

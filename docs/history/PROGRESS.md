@@ -7440,8 +7440,10 @@ HT802v2 (its hourly SNTP jerk).
     at the 1e-3 point 0.5 %, from the near rule: noise contradictions are
     not spread evenly, they gather near the starts. Window 64, near rule 20
     / 2.5x: 4 windows of some 20000 over eight configurations at 0.5 dB
-    either side of the 1e-3 point, never two in a row; none 1 dB or more
-    above it or below it.
+    either side of the 1e-3 point, never two in a row. (The review measured
+    more widely: some 1.2 million windows over 11 setups, never two in a
+    row, but single windows up to about 2e-3 of them 0.5 to 2 dB below the
+    1e-3 point, not the 2e-4 this sample suggested; see the review below.)
 - **v34/test/test_framewatch** (decoder alone): 9 configurations (2400 to
   3429 baud, 4800 to 33600, 16/32/64 states, strong precoder); slips of 1,
   2, 3, 6, 8, 16, 32, 40, 64, 128 symbols dropped or inserted all found,
@@ -7469,3 +7471,24 @@ HT802v2 (its hourly SNTP jerk).
   v34/test_framewatch; none of the other 174 re-recorded); replay proof 742
   identical; bench hashes 19 identical; check-ubsan pass;
   v90m_mem_size 106320.
+
+## 0.7.7 review: what the evidence covers (2026-12-01)
+
+- False alarms: the replays are no evidence. The recordings stop when error
+  control comes up; only 10 of the 106 reach a whole 1.3 s window, 69
+  windows in all (each well inside the thresholds). The evidence is
+  simulation: some 1.2 million windows over 11 setups in white noise,
+  never two in a row; single windows out of step peak at about 2e-3 of
+  windows 0.5 to 2 dB below the rate's 1e-3 point (the 0.7.7 entry's 2e-4
+  came from too small a sample). Bursty real-line noise is untested; hosts
+  should log the restarts' cause and look for `rx_frames`. Corrected in
+  v34/README.md, docs/limits.md, the CHANGELOG, docs/api.md and the
+  comment of v34_rx.c's frame watch.
+- "Every rate": test_framewatch now has 2743/24000 (J = 8) and 2800/21600
+  as well: all six symbol rates, 11 configurations, 990 checks (slips found
+  within 7313 and 6281 symbols; quiet otherwise).
+- test_v34align: the no-false-alarm checks now look at every restart of
+  either end (`v90m_restarts.last` after each sample), not only the last;
+  0 restarts for the frames in the 38 lost, clean and noise cases.
+- The header, docs/api.md and the CHANGELOG say the cause name `rx_frames`
+  is not V.42's frame counter `v90m_ec_status.rx_frames`.

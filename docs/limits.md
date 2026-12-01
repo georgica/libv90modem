@@ -178,9 +178,19 @@ Each item names where it is recorded.
   ms of zero or comfort noise played late, a 40-sample jerk either way,
   either end hearing it: every case back to error-free data, 19 of them by
   this retrain, the rest by the error watch's renegotiation as before) and
-  on the decoder alone (`v34/test/test_framewatch.c`: every rate, trellis
-  and precoder; quiet on clean lines, at the rate's 1e-3 point, on bursts
-  with the timing kept). The jerk's real size on an HT802v2 is not known
+  on the decoder alone (`v34/test/test_framewatch.c`: all six symbol
+  rates, 16/32/64 states, with and without precoding; quiet on clean
+  lines, at the rate's 1e-3 point, on bursts with the timing kept).
+  **False alarms: the evidence is simulation.** In white noise, some 1.2
+  million windows across 11 configurations: never two windows in a row out
+  of step (which it takes); a single window out of step at most about 2e-3
+  of windows, 0.5 to 2 dB below the rate's 1e-3 point. The private
+  recordings prove little: they stop when error control comes up, so only
+  10 of 106 reach a whole 1.3 s window, 69 windows in all (all well inside
+  the thresholds; replays unchanged). Bursty noise on a real line is not
+  tested. A host should log `v90m_get_restarts` and look for `rx_frames`
+  (not V.42's `v90m_ec_status.rx_frames`) at the end of its calls,
+  especially where no bearer fault is known. The jerk's real size on an HT802v2 is not known
   (40 samples is a guess). The data of the 2.6 s and of the retrain (some
   3 to 7 s) is lost; V.42 sends it again. **x2 and K56flex** share the
   decoder and see the same, but have no retrain: they go on as before,

@@ -601,10 +601,11 @@ static V90M_NOINLINE uint32_t acs(const uint32_t *pm, const uint32_t *bm, const 
  * from them. Lost after FA_WINS such windows in a row. Measured
  * (v34/test/test_framewatch.c): every slip of 1 to 128 symbols either way
  * found within two windows (three for the 32-state code after some), at
- * every symbol rate, with and without precoding; never on a clean line, nor
- * at noise up to and past the rate's 1e-3 point (some 20000 windows there,
- * no two in a row out of step), nor on bursts of garbage, silence or noise
- * with the timing kept. */
+ * all six symbol rates, with and without precoding; never on a clean line,
+ * nor on bursts of garbage, silence or noise with the timing kept. In
+ * white noise (simulation, some 1.2 million windows) never two windows in
+ * a row out of step; single ones at most about 2e-3 of windows, 0.5 to 2 dB
+ * below the rate's 1e-3 point. Bursty real-line noise is untested. */
 #define FA_MARGIN   (2u << 8)       /* 2 units^2 (metric: 256 per unit^2) */
 #define FA_WIN      64
 #define FA_RATIO    4

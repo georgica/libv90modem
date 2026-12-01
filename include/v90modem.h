@@ -603,7 +603,9 @@ typedef enum {
                                out of step with the far end's data frames (V.34's
                                and V.90's upstream: the stream moved by whole
                                symbols, a late packet played late or a clock jerk
-                               on a packet bearer), as a retrain */
+                               on a packet bearer), as a retrain. (Its name
+                               "rx_frames" has nothing to do with V.42's frame
+                               counter v90m_ec_status.rx_frames.) */
 } v90m_cause;
 typedef struct {
     unsigned   reneg_ours, reneg_far;       /* renegotiations, counted as

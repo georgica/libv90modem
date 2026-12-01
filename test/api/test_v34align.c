@@ -29,8 +29,9 @@
  * Each case prints the hearing end's share of wrong bits during the run
  * after the fault and in the last 2 s (bits the checker could not lock on
  * counted as wrong), each end's renegotiations / retrains and the cause of
- * its last one, and the verdict. Linked with the development archive alone
- * (sim/impair, sim/bert). */
+ * its last one, how many restarts of either end were for the frames (every
+ * one, watched sample by sample), and the verdict. Linked with the
+ * development archive alone (sim/impair, sim/bert). */
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -49,7 +50,7 @@ enum { HELD, RECOVERED, GARBLED, ENDED };
 static const char *const VERDICT[] = { "held", "recovered", "GARBLED", "LOST" };
 
 static int tally[2][6][4];
-static long frames_rt[2];       /* cases whose last restart's cause was rx_frames, per modulation */
+static long frames_rt[2];       /* cases with a restart for the frames, per modulation */
 
 /* share of wrong bits, per thousand: bits the checker could not lock on as wrong */
 static long wrong_pm(cp_ber_t b)
@@ -59,6 +60,26 @@ static long wrong_pm(cp_ber_t b)
 }
 
 static int is_frames(v90m_cause c) { return !strcmp(v90m_cause_name(c), "rx_frames"); }
+
+/* every restart of either end, not only the last: v90m_restarts.last after
+ * each sample (no two begin in one sample); n_frames counts those whose
+ * cause was rx_frames */
+static long n_frames;
+static v90m_cause last_a, last_b;
+static unsigned ms_a, ms_b;
+static void see(const v90m_t *m, v90m_cause *last, unsigned *ms)
+{
+    v90m_restarts r;
+    v90m_get_restarts(m, &r);
+    if (r.last != V90M_CAUSE_NONE && (r.last != *last || r.last_ms != *ms) && is_frames(r.last)) n_frames++;
+    *last = r.last; *ms = r.last_ms;
+}
+static int step(cpair_t *p)
+{
+    int up = cp_step(p);
+    see(p->a.m, &last_a, &ms_a); see(p->b.m, &last_b, &ms_b);
+    return up;
+}
 
 /* one case: the fault `form` of `ms` ms (fill zero or noise) heard by the
  * caller (hears 1) or the answerer, 2 s into data mode */
@@ -80,10 +101,11 @@ static void one(int mi, int hears, int form, int ms, int fill)
         /* noise at each end some 45 dB under the signal, B's hybrid's echo */
         bc.noise_a = bc.noise_b = 20; bc.echo_b = 0.1; bc.echo_b_delay = 16;
     }
+    n_frames = 0; last_a = last_b = V90M_CAUSE_NONE; ms_a = ms_b = 0;
     if (cp_init(&p, m->mods, m->mods, m->conn, &bc)) { CHECK(0); return; }
     if (cp_to_data(&p, 8000L * 40)) { printf("  %s: no data mode\n", m->name); CHECK(0); cp_free(&p); return; }
     k_end = p.k + 8000L * 2;
-    while (p.k < k_end) cp_step(&p);
+    while (p.k < k_end) step(&p);
     st = hears ? &p.line.ab : &p.line.ba;
     e = hears ? &p.b : &p.a;
     st->c.fill = fill ? IMP_FILL_NOISE : IMP_FILL_ZERO;
@@ -99,11 +121,11 @@ static void one(int mi, int hears, int form, int ms, int fill)
     if (form == NOISE) st->c.fill_rms = 1600;
     t0 = cp_ber(e);
     k_end = p.k + 8000L * run;
-    while (p.k < k_end && cp_step(&p)) ;
+    while (p.k < k_end && step(&p)) ;
     mid = cp_ber_since(e, t0);
     t0 = cp_ber(e);
     k_end = p.k + 8000L * 2;
-    while (p.k < k_end && cp_step(&p)) ;
+    while (p.k < k_end && step(&p)) ;
     tail = cp_ber_since(e, t0);
     v90m_get_stats(p.a.m, &sa); v90m_get_stats(p.b.m, &sb);
     v90m_get_restarts(p.a.m, &ra); v90m_get_restarts(p.b.m, &rb);
@@ -112,12 +134,12 @@ static void one(int mi, int hears, int form, int ms, int fill)
     else if (tail.bits == 0 || tail.errs || tail.losses || tail.unlocked) verdict = GARBLED;
     else if (p.a.stops || p.b.stops || sa.retrains || sb.retrains || sa.renegotiations || sb.renegotiations) verdict = RECOVERED;
     else verdict = HELD;
-    fr = (ra.last != V90M_CAUSE_NONE && is_frames(ra.last)) || (rb.last != V90M_CAUSE_NONE && is_frames(rb.last));
+    fr = n_frames > 0;
     tally[mi][form][verdict]++;
     if (fr) frames_rt[mi]++;
 
     printf("  %-4s %-8s hears %2d ms %-5s %-5s: wrong %3ld.%ld %% in the %ld s after, %3ld.%ld %% in the last 2 s;"
-           " data stopped %ldx; answerer %u/%u %s %s, caller %u/%u %s %s -> %s\n",
+           " data stopped %ldx; answerer %u/%u %s %s, caller %u/%u %s %s; %ld for the frames -> %s\n",
            m->name, hears ? "caller" : "answerer", ms, form >= CLEAN ? "-" : fill ? "noise" : "zero", FORM[form],
            wrong_pm(mid) / 10, wrong_pm(mid) % 10, run, wrong_pm(tail) / 10, wrong_pm(tail) % 10,
            p.a.stops + p.b.stops,
@@ -125,6 +147,7 @@ static void one(int mi, int hears, int form, int ms, int fill)
            ra.last == V90M_CAUSE_NONE ? "-" : ra.last_retrain ? "retrain" : "reneg", v90m_cause_name(ra.last),
            rb.reneg_ours + rb.reneg_far, rb.retrain_ours + rb.retrain_far,
            rb.last == V90M_CAUSE_NONE ? "-" : rb.last_retrain ? "retrain" : "reneg", v90m_cause_name(rb.last),
+           n_frames,
            VERDICT[verdict]);
 
     switch (form) {
@@ -172,7 +195,7 @@ int main(void)
             printf("  %-4s %-5s:", MODS[mi].name, FORM[f]);
             for (v = 0; v < 4; v++) printf(" %s %d%s", VERDICT[v], tally[mi][f][v], v < 3 ? "," : "\n");
         }
-        printf("  %-4s cases whose last restart was for the frames: %ld\n", MODS[mi].name, frames_rt[mi]);
+        printf("  %-4s cases with a restart for the frames: %ld\n", MODS[mi].name, frames_rt[mi]);
     }
     T_REPORT("v34align");
 }

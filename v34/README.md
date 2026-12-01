@@ -283,17 +283,29 @@ the next `v34_rx_init()`. The receivers that share `modem/v34up` see it as
 Measured (`test_framewatch.c`, numbers from `make test`): every slip of 1,
 2, 3, 6, 8, 16, 32, 40, 64 and 128 symbols, dropped or inserted, is found
 within two windows (8321 symbols at 3200 baud; the 32-state code after a
-slip of 6 within three), at 2400, 3000, 3200 and 3429 baud, 4800 to 33600
-bit/s, 16, 32 and 64 states, with and without precoding. Never on 200000
-clean symbols, nor at the rate's 1e-3 point or 2 dB under it, nor on 32 to
-9600 symbols of garbage, silence or noise in place of the signal with the
-timing kept, nor after a slip of a whole superframe (which leaves every
-frame where it was: no error after it). In a longer run at and around the
-1e-3 point (some 20000 windows over eight configurations) single windows
-came out of step 4 times, never two in a row. The watch costs a pass over
-the branch metrics per 4D symbol; it changes nothing the decoder delivers.
-There is still no alignment search: the decoder does not find the frames
-again by itself.
+slip of 6 within three), at all six symbol rates (2400, 2743, 2800, 3000,
+3200, 3429 baud), 4800 to 33600 bit/s, 16, 32 and 64 states, with and
+without precoding. Never on 200000 clean symbols, nor at the rate's 1e-3
+point or 2 dB under it, nor on 32 to 9600 symbols of garbage, silence or
+noise in place of the signal with the timing kept, nor after a slip of a
+whole superframe (which leaves every frame where it was: no error after
+it).
+
+False alarms: the evidence is simulation, white Gaussian noise. Over some
+1.2 million windows across 11 configurations, never two windows in a row
+out of step. A single window out of step is rarest on clean lines and far
+below the 1e-3 point; its rate peaks at about 2e-3 of windows 0.5 to 2 dB
+below the 1e-3 point (lines already too noisy for the rate). The private
+recordings say little: they stop when error control comes up, so only 10 of
+106 reach a whole window, 69 windows in all; those were well inside the
+thresholds. Bursty noise on a real line (impulses, clipping, a far end's
+level steps) is not tested. A host should log `v90m_get_restarts` (its
+`last`, after each restart or at least at the end of a call) and look for
+`rx_frames` where no bearer fault is known.
+
+The watch costs a pass over the branch metrics per 4D symbol; it changes
+nothing the decoder delivers. There is still no alignment search: the
+decoder does not find the frames again by itself.
 
 ## Cost
 

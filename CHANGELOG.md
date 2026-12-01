@@ -29,12 +29,20 @@ Fixed:
   whether the far modem's frames and its own still agree, using the bit
   inversions V.34 sends for that purpose, and when they do not (within
   about 2.6 s) it retrains, which starts the frames again. In our tests
-  every such case is back to error-free data; a clean line, a noisy one and
-  a lost packet whose timing was kept do not trigger it.
+  every such case is back to error-free data, and a clean line, a noisy
+  one and a lost packet whose timing was kept did not trigger it. That it
+  does not fire falsely is shown in simulation only (white
+  noise, some 1.2 million windows of the watch, never the two in a row it
+  takes; at worst about 2 in 1000 single windows, on lines already too
+  noisy for their rate). Our recordings of real calls end when error
+  control comes up, so they hold too little data mode to show it either
+  way, and bursty real-line noise is untested: log the restarts' cause and
+  look out for `rx_frames`.
 
 Added:
 - `V90M_CAUSE_RX_FRAMES` ("rx_frames"), appended to `v90m_cause`: the
-  cause `v90m_get_restarts` reports for such a retrain. A host that logs
+  cause `v90m_get_restarts` reports for such a retrain (not to be confused
+  with V.42's frame counter `v90m_ec_status.rx_frames`). A host that logs
   restarts sees it; a call that ends because one more retrain was past the
   limit reports it as `v90m_restarts.last` with `V90M_STOP_RETRAINS`, as
   for the other causes.
