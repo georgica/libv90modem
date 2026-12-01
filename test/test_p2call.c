@@ -389,7 +389,8 @@ int main(void)
     CHECK_NEAR(r.c.rtd, 44, 8); CHECK_NEAR(r.a.rtd, 44, 8);
     cc.io_delay = 0;
     /* slower than the turn-round leaves room for (more than 320 less the
-     * detector's and the transmitter's delays, 203 samples): our
+     * detector's and the transmitter's delays is 203, and the sending state
+     * starts one sample after theirs is heard: over 202 samples): our
      * reversal is due before we hear theirs, and goes out at once (v90d's
      * HT813 FXO: 295 samples, most of it its driver's transmit buffer) */
     clean(&s); s.io_tx = 240; s.io_rx = 55; cc.io_delay = 295;
@@ -398,7 +399,7 @@ int main(void)
            r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
     CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
     CHECK_NEAR(r.c.rtd, 44, 8);
-    CHECK_NEAR(r.a.rtd, 44 + 295 - 203, 8);     /* the answerer: our reversal as late as that */
+    CHECK_NEAR(r.a.rtd, 44 + 295 - 202, 8);     /* the answerer: our reversal as late as that */
     cc.io_delay = 0;
     /* the same at the answerer */
     clean(&s); s.aio_tx = 240; s.aio_rx = 55; ac.io_delay = 295;
@@ -407,7 +408,26 @@ int main(void)
            r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
     CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
     CHECK_NEAR(r.a.rtd, 44, 8);
-    CHECK_NEAR(r.c.rtd, 44 + 295 - 203, 8);
+    CHECK_NEAR(r.c.rtd, 44 + 295 - 202, 8);
+    ac.io_delay = 0;
+    /* the boundary, 203 samples: the reversal is due at the tick before the
+     * state that sends it begins, so 0.7.7 lost it from here; it goes out at
+     * once, one sample late at the line, the far end's round trip 1 long */
+    clean(&s); s.io_tx = 150; s.io_rx = 53; cc.io_delay = 203;
+    run(&s, &r, &ac, &cc);
+    printf("  p2call own path 203 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.c.rtd, 44, 3);
+    CHECK_NEAR(r.a.rtd, 44 + 1, 3);
+    cc.io_delay = 0;
+    clean(&s); s.aio_tx = 150; s.aio_rx = 53; ac.io_delay = 203;
+    run(&s, &r, &ac, &cc);
+    printf("  p2ans own path 203 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.a.rtd, 44, 3);
+    CHECK_NEAR(r.c.rtd, 44 + 1, 3);
     ac.io_delay = 0;
 
     /* ---- slope: pre-emphasis asked of the answerer ---- */

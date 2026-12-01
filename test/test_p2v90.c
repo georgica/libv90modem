@@ -186,7 +186,7 @@ int main(void)
     report("our own sample path 12 ms (io_delay)", &s, &r);
     check_ok(&s, &r);
 
-    /* slower than the turn-round leaves room for (203 samples): the
+    /* slower than the turn-round leaves room for (over 202 samples): the
      * reversal is due before the other's is heard, and goes out at once
      * (v90d's HT813 FXO: 295 samples) */
     s = base(); s.io = 300;
@@ -194,14 +194,30 @@ int main(void)
     report("our own sample path 37.5 ms (io_delay)", &s, &r);
     CHECK_EQ_I(r.a.state, P2L_DONE); CHECK_EQ_I(r.d.state, P2D_DONE);
     CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da, 3);
-    CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da + 300 - 203, 3);    /* our reversal as late as that */
+    CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da + 300 - 202, 3);    /* our reversal as late as that */
 
     s = base(); s.dio = 300;
     run(&s, &r);
     report("the digital modem's own path 37.5 ms", &s, &r);
     CHECK_EQ_I(r.a.state, P2L_DONE); CHECK_EQ_I(r.d.state, P2D_DONE);
     CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da, 3);
-    CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da + 300 - 203, 3);
+    CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da + 300 - 202, 3);
+
+    /* the boundary, 203 samples: 0.7.7 lost the reversal from here (it is due
+     * at the tick before the state that sends it begins); one sample late */
+    s = base(); s.io = 203;
+    run(&s, &r);
+    report("our own sample path 203 samples (io_delay)", &s, &r);
+    CHECK_EQ_I(r.a.state, P2L_DONE); CHECK_EQ_I(r.d.state, P2D_DONE);
+    CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da, 3);
+    CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da + 1, 3);
+
+    s = base(); s.dio = 203;
+    run(&s, &r);
+    report("the digital modem's own path 203 samples", &s, &r);
+    CHECK_EQ_I(r.a.state, P2L_DONE); CHECK_EQ_I(r.d.state, P2D_DONE);
+    CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da, 3);
+    CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da + 1, 3);
 
     s = base(); s.up_sr_mask = 1 << 3;
     run(&s, &r);

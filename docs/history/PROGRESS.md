@@ -7522,7 +7522,8 @@ P2L_ERR_INFO1A), 5 of 5.
 - **The fault.** A reversal is owed 40 ms after the far end's reached the
   line. Its time is set when theirs is heard: heard + TURN (320) -
   DPSK_RX_REV_DELAY (84) - DPSK_TX_DELAY (33) - io_delay, already past
-  for io_delay over 203. The states that send it had a catch-up,
+  for io_delay over 202 (at 203 it is the first tick of the sending state
+  itself, heard + 1, that is too late). The states that send it had a catch-up,
   `(p->t == 0 && p->now > p->act_at)`, but go() zeroes t and the tick's
   end counts it, so a state's first tick sees t == 1: never sent. Six such
   states: p2call V.34 REPLY1, REPLY3, V.90 A_REPLY; p2ans REPLY; p2d
@@ -7539,7 +7540,7 @@ P2L_ERR_INFO1A), 5 of 5.
   tick (t <= 1) when act_at has passed; in all six states.
 - After: the four pass (test_p2call 268 checks, test_p2v90 140). The slow
   side measures the round trip right (46 for 44; 160); the other side's is
-  long by the reversal's lateness, io_delay - 203 (139, 258), now checked.
+  long by the reversal's lateness, io_delay - 202 (139, 258), now checked.
   On the HT813 with the v90d host at 270: 5 of 5 calls connected (V.34
   28800/28800 at about 37 dB, V.90 29333 to 30666 down at 35.5 to 38.9 dB).
 - Gates (x86-64, the v90d build VM, Debian 12, PAR=4): make check (ALL
