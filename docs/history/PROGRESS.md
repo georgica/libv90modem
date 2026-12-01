@@ -8327,13 +8327,22 @@ Not done:
 - E9 to E11 (sample slips handled in place) and E10 proper (a shift
   realigned in place, the controller's >= 96 % on dup): L-sized work;
   the controller's ruling keeps E10 proper in line E for 0.8.0.
-- The A/B runs (tools/ab-run.sh, 16 seeds) of E2 and E4: not run (2 CPUs).
-- x2 Phase 4 slip (the controller's K56flex finding): x2 has the same
-  weakness (a 15 or 40 sample slip in the client's MP' / E ends
-  X2D_ERR_NO_E); the gate waits for the controller's 080-k56slip.
 
 make bearer-soak on the final tree (900 s, bits checked; base 6b0467f ->
 line E): V.34 late 25.7 M -> 32.9 M, dup 25.8 M -> 35.3 M, audiocodes
 35.4 M -> 38.4 M; V.90 loss LOST at 50 s -> up the whole call (66.1 M);
 V.90 late and dup still lost (a PCM shift, E11), drift rows as before.
 make ber-long: 56 checks, 0 failures.
+
+Since then (the controller's review, 2026-12-01): the x2 Phase 4 gate
+(ad3d67a: a slip in the client's MP held; in its MP' / E still
+X2D_ERR_NO_E, docs/limits.md); the A/B runs (16 seeds: E2 28 -> 36 of 160
+pass, B better, p = 0.008; E4 36 -> 35, no difference shown; the 7
+zero-fill cells E2 regressed: 26 -> 42 retrains of 112, ledger); and the
+fix round b625269 (I1-I5, M1-M3, M5, M8; ledger). Its cost on the soak
+(900 s, bits checked, fc2a44b -> b625269): V.34 late 32.9 M -> 28.5 M,
+dup 35.3 M -> 33.1 M, audiocodes 38.4 M -> 37.1 M; I4 (the restore held
+inside the grace) is the cause: the soak after I1-I4 alone gave the same
+figures. 0.7.8's port (no up-steps; the far end's renegotiation after a
+drop restores the ceiling too) does better on the same harness: late
+38.8 M, dup 39.8 M, audiocodes 40.4 M.
