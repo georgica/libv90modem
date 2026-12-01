@@ -495,7 +495,8 @@ exactly as in 0.7.3.
   frame on V.21(H), Table 3) instead of CRd. We listen for it from CRe's
   first sample to a CRd, stop CRe at once, and send QCA2d (Table 14, on
   V.21(L)), then the short Phase 1 as after QCA1d; with no TONEq in 2 s,
-  ANSam and V.8 (9.2.4.3). `v90m_get_qc` tells it as a QC1a of the same
+  ANSam and on by 9.2.4.1, where a QC1a and CM still get Quick Connect
+  (9.2.4.3). `v90m_get_qc` tells it as a QC1a of the same
   UQTS and P. With Quick Connect off the QC2a is heard and V.8 follows.
   Tested against the simulated caller only: no recorded call holds a V.8bis
   frame, and no known client sends QC2a.

@@ -57,6 +57,8 @@ typedef struct {
     int       qts_first;
     int32_t   tq_ms;
     int32_t   ak, ab;       /* ANSpcm: n % QC_ANSPCM_PERIOD, (n / QC_ANSPCM_PERIOD) % 24 */
+    int       v8bis;        /* begun with QCA2d after our CRe (qcd_init_v8bis): 9.2.4.3's
+                               fall-back goes on to 9.2.4.1, a QC1a still taken */
 } qcd_t;
 
 /* alaw: the law; amp: QCA1d's amplitude (as our JM's); wxyz, lapm: the

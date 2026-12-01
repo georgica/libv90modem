@@ -62,6 +62,10 @@ static int16_t tick_qc(answer_t *a, int16_t rx)
          * none gets the fallbacks of any caller without V.8 */
         a->used_v8 = 0;
         v8ans_restart_ansam(&a->v8);
+        /* after QCA2d, 9.2.4.3 sends us on per 9.2.4.1, where a QC1a is
+         * taken: the offer stays and the QC1a watch runs again (after
+         * QCA1d, V.8 as for a caller that sent none, as 0.7.4 did) */
+        if (q->v8bis) { r->aux |= V8A_QCX_OFFER; r->flags &= (uint8_t)~V8A_QC_HEARD; }
         ans_enter(a, ANS_V8); a->t = 0;
     }
     return (int16_t)v90_octet_linear(a->p2cfg.alaw, a->pcm);

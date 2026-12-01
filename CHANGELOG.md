@@ -235,7 +235,8 @@ as well, and the two are joined; a bit in `options` that is no option is
 Added, answering V.92 Quick Connect (V.92 9.2.4.2): when K56flex is offered
 and our V.8bis sends CRe, a caller's QC2a in answer to it is now taken: CRe
 stops, QCA2d goes out on V.21(L), and the short Phase 1 follows as after a
-QC1a. `v90m_get_qc` reports it as a QC1a of the same UQTS and P. With Quick
+QC1a; with no TONEq, ANSam and V.8 follow and a QC1a there is still taken
+(9.2.4.3, 9.2.4.1). `v90m_get_qc` reports it as a QC1a of the same UQTS and P. With Quick
 Connect off the QC2a is heard and V.8 follows. Checked against the
 simulated caller only (no recorded call holds a V.8bis frame).
 

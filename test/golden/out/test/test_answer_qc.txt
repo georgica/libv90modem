@@ -105,4 +105,16 @@ qc2a_k56_both
 qc2a_no_qc
   qc2a_no_qc                     QC2a heard, not taken (Quick Connect off); V.8
   qc2a_no_qc                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
-test_answer_qc: 775 checks, 0 failures
+qc2a_then_qc1a
+  QCA2d, no TONEq, ANSam; QC1a and CM: QCA1d 0x87, TONEq at 197 ms, flags 0xCF
+  qc2a_then_qc1a                 V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_onhold
+  QC2a WXYZ 1111: heard, not taken (on hold); V.8
+  qc2a_onhold                    V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_echo_6
+  CRe's echo -6 dB: QC2a taken (QCA2d, Quick Connect); V.92 data
+  qc2a_echo_6                    V.92: 50666 bit/s down, 32000 bit/s up; 152000 / 96000 bits, 0 / 0 bad
+qc2a_echo_10
+  CRe's echo -10 dB: QC2a taken (QCA2d, Quick Connect); V.92 data
+  qc2a_echo_10                   V.92: 50666 bit/s down, 34666 bit/s up; 152000 / 104000 bits, 0 / 0 bad
+test_answer_qc: 820 checks, 0 failures

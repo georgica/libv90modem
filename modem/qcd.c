@@ -83,4 +83,5 @@ void qcd_init_v8bis(qcd_t *q, int alaw, int16_t amp, int wxyz, int lapm, int lm)
     if (n > QCD_MAXBITS) n = QCD_MAXBITS;           /* (never: 104 at most) */
     for (k = 0; k < n; k++) q->bits[k] = bits[k];
     q->nbits = n;
+    q->v8bis = 1;
 }

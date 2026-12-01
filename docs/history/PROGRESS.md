@@ -8841,3 +8841,20 @@ Plan Task F9, after the calling lane's C5 (merged in int-080 c0a910c).
 - `make v8bis-scan RECS=...`: 106 recordings, 0 V.8bis frames: no QC2a in
   any recording (tools/v8bis_scan.c now marks a QC2a).
 - docs: answering.md, v92/README.md (both tables), qc-facts.md.
+
+## v080 F9 review: the fall-back after QCA2d; WXYZ 1111; CRe's echo (2026-12-01)
+
+- 9.2.4.3 after QCA2d sends us on per 9.2.4.1, where a QC1a is taken:
+  `qcd_t.v8bis` marks a short Phase 1 begun with QCA2d, and at its
+  fall-back `tick_qc` keeps V8A_QCX_OFFER (which v8ans_restart_ansam
+  clears) and clears HEARD so the QC1a watch runs again. After QCA1d the
+  fall-back is as before (0.7.4).
+- sim/v92call: `qc2a_no_toneq` (no TONEq after QCA2d only); after a
+  QCA2d short Phase 1's fall-back, QC1a then CM when `qc` is set.
+- `test_answer_qc` qc2a_then_qc1a: QCA2d, no TONEq, ANSam; then the
+  caller's QC1a and CM: QCA1d 0x87, TONEq, V.92 data, one fall-back.
+  Before the fix: QC1a not taken (QCA1d 0x00, V.8; 2 failures).
+  qc2a_onhold (WXYZ 1111): heard, not taken (ONHOLD), V.8, V.92 data.
+  qc2a_echo_6 / _10 (the hybrid's echo at 0.5 and 0.316 of our level,
+  over CRe as over everything): QC2a taken both times, V.92 data
+  (recorded, not required: a miss would be safe).
