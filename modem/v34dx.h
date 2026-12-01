@@ -115,6 +115,10 @@ enum {
 #define V34DX_UP_SYMS(sym_rate) (5 * (sym_rate))
 #define DX_UP_DROPPED  0x01         /* up_flags: a drop of ours this call: up-steps may follow */
 #define DX_UP_LAST     0x02         /* ... the last renegotiation of ours was an up-step */
+#define DX_RN_FRAMES   0x04         /* the renegotiation of ours under way is for the frames: our
+                                       receiver out of step with them (0.7.7's watch, V34UP_FRAMES;
+                                       0.8.0: a renegotiation at the same ceilings, whose B1 brings
+                                       the decoder back in step, where 0.7.7 retrained) */
 
 /* transmit signals, for tx_count[] / tx_first[] */
 enum { DXS_SIL, DXS_S, DXS_SBAR, DXS_PP, DXS_TRN, DXS_J, DXS_JP, DXS_TRN4, DXS_MP, DXS_E, DXS_DATA, DXS_N };
@@ -215,7 +219,8 @@ int     v34dx_retrain(v34dx_t *p);
  * end when its S was heard in data mode (DX_RN_S), else ours, rate_down's */
 static inline int v34dx_reneg_cev(const v34dx_t *p)
 {
-    return p->state == DX_RN_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+    return p->state == DX_RN_S ? CEV_FAR : (p->up_flags & DX_RN_FRAMES) ? CEV_FRAMES
+         : (p->up_flags & DX_UP_LAST) ? CEV_OF(WHY_OURS) : CEV_OF(WHY_RX_ERRORS);
 }
 
 /* Our transmit ceiling (bit/s, 0 = none) given the far receiver's own

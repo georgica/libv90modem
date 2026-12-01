@@ -116,6 +116,8 @@ enum {
 #define P34_UP_SYMS(sym_rate) (5 * (sym_rate))
 #define P34_UP_DROPPED 0x01
 #define P34_UP_LAST    0x02
+#define P34_RN_FRAMES  0x04     /* our Rd under way is for the frames (0.7.7's watch): a renegotiation
+                                   at the same ceiling, where 0.7.7 retrained (as v34dx's DX_RN_FRAMES) */
 
 #define P34_MAX_ECHO_DELAY 1919  /* the longest echo delay that can be given */
 #define P34_FBUF 2720       /* longest sequence (DIL descriptor) plus a next frame sync */

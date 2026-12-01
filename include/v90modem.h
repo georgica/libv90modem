@@ -717,7 +717,9 @@ typedef enum {
                                out of step with the far end's data frames (V.34's
                                and V.90's upstream: the stream moved by whole
                                symbols, a late packet played late or a clock jerk
-                               on a packet bearer), as a retrain. (Its name
+                               on a packet bearer): 0.7.7 retrained; from 0.8.0 a
+                               renegotiation at the same rates (its B1 puts the
+                               frames back), x2 retrains, K56flex ends. (Its name
                                "rx_frames" has nothing to do with V.42's frame
                                counter v90m_ec_status.rx_frames.) */
 } v90m_cause;

@@ -579,9 +579,12 @@ static void rx_symbol(v34dx_t *p)
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, DX_ERR_CARRIER); break;
-        /* out of step with the far end's frames: a retrain (11.5) starts
-         * them again with B1 */
-        case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
+        /* out of step with the far end's frames (0.7.7's watch): a
+         * renegotiation of ours at the same ceilings (11.6), whose B1 starts
+         * the decoder in step again. 0.7.7 retrained (11.5): several seconds
+         * without data where this costs about one, and a whole-packet shift
+         * of a bearer (a late or repeated packet) comes every few seconds */
+        case V34UP_FRAMES: p->up_flags |= DX_RN_FRAMES; start_reneg_tx(p); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
             if (p->state == DX_DATA && !p->in_reneg) up_watch(p);
@@ -725,6 +728,7 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
         } else if (p->tx_ready && p->up.rx_ready) {
             if (p->in_reneg) p->n_reneg++;
             p->in_reneg = 0;
+            p->up_flags = (uint8_t)(p->up_flags & ~DX_RN_FRAMES);
             enter(p, DX_DATA);
         }
         break;

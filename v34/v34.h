@@ -436,7 +436,8 @@ uint32_t v34_rx_quality(const v34_rx_t *rx);
  * encoder's 4D symbols, mapping frames or data frames (a stream that moved
  * by whole symbols: a late packet played late, a clock jerk), 0 before;
  * it stays 1 until v34_rx_init. The owner
- * recovers the way V.34 does (a retrain); nothing else in the decoder
+ * recovers with a new B1 (0.7.7: a retrain; 0.8.0: a renegotiation, see
+ * modem/v34dx.c, p34d.c); nothing else in the decoder
  * changes. See README "Resynchronisation". */
 int v34_rx_frames_lost(const v34_rx_t *rx);
 

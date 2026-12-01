@@ -277,8 +277,11 @@ trellis explains both with one cheap error event, the 4D symbols near the
 starts do. Counted over windows of 64 half data frames (1.3 s at 3200
 baud), two windows in a row out of step set `v34_rx_frames_lost()` until
 the next `v34_rx_init()`. The receivers that share `modem/v34up` see it as
-`V34UP_FRAMES`: V.34 (either role) and V.90's upstream retrain (cause
-`rx_frames`); x2 and K56flex have no retrain and go on as before.
+`V34UP_FRAMES`. V.34 (either role) and V.90's upstream retrained on it in
+0.7.7; from 0.8.0 they renegotiate at the same rates instead (11.6 / V.90
+9.6.1: its B1 starts the decoder in step again, about 1 s without data
+where a retrain cost several), cause `rx_frames`. x2 retrains (its spec X1),
+K56flex ends the call (it never retrains).
 
 Measured (`test_framewatch.c`, numbers from `make test`): every slip of 1,
 2, 3, 6, 8, 16, 32, 40, 64 and 128 symbols, dropped or inserted, is found

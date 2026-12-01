@@ -412,9 +412,10 @@ static void rx_symbol(p34d_t *p)
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
-        /* out of step with the caller's frames: a retrain (V.34 11.5,
-         * which V.90's upstream keeps) starts them again with B1 */
-        case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
+        /* out of step with the caller's frames (0.7.7's watch): our Rd at the
+         * same ceiling (9.6.1), whose B1 starts the decoder in step again
+         * (0.8.0; 0.7.7 retrained: several seconds without data) */
+        case V34UP_FRAMES: p->up_flags |= P34_RN_FRAMES; start_rd(p); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
             if (p->state == P34_DATA && !p->in_reneg) up_watch(p);
@@ -633,7 +634,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 #ifdef P34D_XID_TRACE
             fprintf(stderr, "P34 data again (reneg %d), state %d lasted %lu samples, up %d\n", p->in_reneg, (int)p->state, (unsigned long)p->t, (int)p->up_rate);
 #endif
-            p->in_reneg = 0; enter(p, P34_DATA); }
+            p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES); enter(p, P34_DATA); }
         else if (p->in_reneg && p->t > MS(T_RENEG_MS)) retrain(p, 1);
         break;
 

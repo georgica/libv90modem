@@ -8218,3 +8218,29 @@ flag ints (no struct grows).
   threshold: 1 up-step.
 - `test_p34` case 44, the same line for V.90's upstream: 28800 -> 16800
   -> 26400 in 11.4 s, no upstream error after it.
+
+## v080 E10a: the frame watch renegotiates, it does not retrain (2026-12-01; 0.7.8 candidate)
+
+The controller's priority (2026-12-01): line D's bearer test under 0.7.7's
+frame watch kept every call up but delivered less (dup 96.6 -> 49.9 %, 6
+retrains from 0; audiocodes 100 -> 83.8; late 100 -> 96.6), where a rate
+drop's renegotiation had kept data flowing. Those figures divide by the
+rates at the end, which a drop lowers: the bits checked say more.
+
+v34dx and p34d now answer `V34UP_FRAMES` with a renegotiation of ours at
+the same ceilings (DX_RN_FRAMES / P34_RN_FRAMES: cause `rx_frames`;
+v34dx_reneg_cev and answer_reneg_cev also say `ours` for an up-step of
+E4), not a retrain: its B1 restarts the decoder in step. test_bearer,
+bits checked both ways in 60 s (0.7.7 integration -> now): dup 1.73 M ->
+2.19 M, retrains 6 -> 2; late 1.81 M -> 2.14 M, 4 -> 2; ht802v2 2.99 M ->
+3.03 M, 2 -> 0; audiocodes 2.90 M -> 3.17 M, 2 -> 0; drift-100 as before.
+test_v34align: every late and jerk case still recovered.
+
+Tried and dropped: letting the error watch's first firing renegotiate at
+the same rate (a shift makes the decisions wrong before the frame watch,
+which needs two 1.3 s windows, can tell), with or without asking the frame
+watch's partial window: it kept dup at 28800 but turned drift-100 into a
+lost call (renegotiations whose B1 met a slip, retrains to the limit), or
+lost its gain when the far end's renegotiation 3 s later reset the clock.
+The target (dup >= 96 %, no retrain) needs the decoder realigned in place,
+E10's own work; the 2 retrains left are B1s that met the next shift.

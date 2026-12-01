@@ -273,7 +273,8 @@ each way with no error, no lock lost, no retrain.
   is 32 symbols at 3200 baud: the equaliser and the trellis see nothing
   wrong, only the count of mapping and data frames is off. Since 0.7.7's
   frame watch (above; [v34/README.md](../v34/README.md),
-  "Resynchronisation") all 14 recover by a retrain (cause `rx_frames`), and
+  "Resynchronisation") all 14 recover (cause `rx_frames`: a retrain in
+  0.7.7, a renegotiation at the same rates from 0.8.0), and
   `test_rideout` lists none as expected to fail. x2 and K56flex share the
   receiver and its watch but do not retrain on it: they go on as before.
   V.90's PCM downstream retrains instead, and recovers.

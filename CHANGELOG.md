@@ -67,6 +67,17 @@ to them; docs/limits.md "A packet bearer's faults"):
   gives one up-step. Each up-step is a renegotiation of ours
   (`v90m_restarts`). The calling V.90 side's own up-steps
   are unchanged.
+- V.34 (either role) and answering V.90's V.34 upstream: out of step with
+  the far end's frames (0.7.7's watch, cause `rx_frames`), a renegotiation
+  at the same rates, whose B1 puts the decoder back in step, where 0.7.7
+  retrained (several seconds without data). Line D's bearer profiles
+  (`test_bearer`, 60 s, bits checked both ways; 0.7.7's integration ->
+  now): `dup` 1.73 M -> 2.19 M (retrains 6 -> 2), `late` 1.81 M -> 2.14 M
+  (4 -> 2), `ht802v2` 2.99 M -> 3.03 M (2 -> 0), `audiocodes` 2.90 M ->
+  3.17 M (2 -> 0). Every late packet and clock jerk of `test_v34align` is
+  still caught and recovered. Not the controller's target (dup >= 96 % with
+  no retrain): each shift still costs a renegotiation of both directions;
+  that needs the decoder realigned in place (E10).
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

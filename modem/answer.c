@@ -337,7 +337,8 @@ int answer_reneg_cev(const answer_t *a)
 {
     switch (a->phase) {
     case ANS_V90:   /* the caller's S heard (P34_RENEG_S), else our Rd: rate_down's */
-        return a->p34.state == P34_RENEG_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+        return a->p34.state == P34_RENEG_S ? CEV_FAR : (a->p34.up_flags & P34_RN_FRAMES) ? CEV_FRAMES
+             : (a->p34.up_flags & P34_UP_LAST) ? CEV_OF(WHY_OURS) : CEV_OF(WHY_RX_ERRORS);
     case ANS_V92:   /* its Ru, our Rd asked for, or ours to drop the upstream */
         return a->u.v92.reneg_ours == 0 ? CEV_FAR : a->u.v92.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);
     case ANS_V34:   /* the caller's S heard (DX_RN_S), else ours: rate_down's */
