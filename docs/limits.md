@@ -323,6 +323,12 @@ a Rockwell or Lucent modem.
   never reaches Phase 4, because the call is A-law (above); with the
   recording's open-loop effects taken out offline, the fix takes its MP
   and the call reaches data at 48000/28800 (simulation and replay only).
+- **The false Tone B reversal check (0.8.0, spec K5) needs a window of
+  one 40-sample block** between 12 ms after the caller's reversal and our
+  own reversal: 191 - io_delay samples. With an `echo_delay` (our
+  io_delay) above about 151 samples (19 ms) it is off, and a reversal is
+  taken at once, as before 0.8.0. That holds for every V.34-family Phase
+  2, a K56flex retrain's included.
 - **Training lengths: SM56's by default; a real server's, experimental
   (0.8.0, `V90M_OPT_K56_REAL`).** Real servers (MICA, a Lucent ISI56128,
   Gough Lui's) send TRN1C about 16400, Js until the client speaks, TRN2A

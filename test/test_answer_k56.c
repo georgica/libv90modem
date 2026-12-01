@@ -77,6 +77,7 @@
  * 4 s into data mode): the upstream clean from 2 s after it.
  * The delays K56flex adds before our ANSam are printed (docs/limits.md). */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
 #include "test.h"
@@ -396,10 +397,11 @@ typedef struct {
     int mp_type1;           /* k56call_cfg's: its MPs of type 1 */
     int j24_late;           /* k56call_cfg's: its J24 not before this much of our silence 2 */
     /* k56call_cfg's, spec K4 */
-    int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
-    int real;               /* K3: ANS_MODE_K56_REAL, and the client checks the real profile */
+    int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max, jp_bad_j;
+    int real;               /* K3: ANS_K56_OPT_REAL, and the client checks the real profile */
+    unsigned k56_opts;      /* more answer_cfg.k56_opts (ANS_K56_OPT_*) */
     int no_trn1b;           /* K6: the client expects no TRN1B */
-    int alaw, alaw_opt;     /* K7: an A-law line (and the client); ANS_MODE_K56_ALAW */
+    int alaw, alaw_opt;     /* K7: an A-law line (and the client); ANS_K56_OPT_ALAW */
     int transcode;          /* K7: our downstream through A-law to mu-law to A-law */
 } kd_opts;
 
@@ -430,6 +432,8 @@ typedef struct {
     long e_det_at, mpa_at, b1_at; int max_seg;
     int32_t j_sil2;         /* K2: symbols of our silence 2 sent when its J24 was in, -1 none */
     long trn2b_at;          /* K4: our first TRN2B octet, -1 none */
+    int up_rn;              /* the upstream rate when the client's last S or retrain came */
+    int want_up;            /* up_want of its mask at the end (what the line gave, 0.8.0) */
     long js_at;             /* K3: our first Js octet, -1 none */
 } kd_out;
 
@@ -459,15 +463,22 @@ static void kd_default(kd_opts *k)
 /* the client behind a packet network (an ATA's jitter buffers), for the
  * next kd_call (which clears it): d samples each way, and our echo off its
  * line's hybrid a round trip late, 20 dB down; 0: the line above */
-static struct { int d, near; } KFAR;
-/* the line noise's seed. 4242 until 0.8.0's spec K2 moved every K56flex
- * call by 16 symbols: with it, the 13 -> 10 -> 12 renegotiation with
- * robbed bits 24 then had a 53-bit upstream burst in 150710 bits (the
- * carrier loop's frequency swinging to -170000 at 35.6 dB SNR). Such a
- * burst is not K2's: the 0.8.0 K1 tree has one at seed 4248 (59 bits),
- * this one at 4245 and 4246; it is an open item of line B's report */
-#define KD_SEED 4243     /* near: our echo off our own side's hybrid only (as the
+static struct { int d, near; } KFAR;     /* near: our echo off our own side's hybrid only (as the
                                            line above), the network's delay d each way (K1) */
+
+/* the line noise's seed, 4242. The environment's K56_KD_SEED replaces it
+ * for a seed sweep (tools/k56-seed-sweep.sh): the K56flex calls here must
+ * hold at other seeds too. One that did not (0.8.0's review: 11 of 25
+ * seeds lost a burst of upstream bits once K1 had moved our data against
+ * the client's upstream) was hidden for a while by moving this seed. */
+#define KD_SEED 4242
+static uint32_t kd_seed(void)
+{
+    const char *e = getenv("K56_KD_SEED");
+    return e && *e ? (uint32_t)strtoul(e, NULL, 10) : KD_SEED;
+}
+
+static int up_want(uint16_t mask);
 
 static void kd_call(const kd_opts *ko, long secs, kd_out *o)
 {
@@ -483,10 +494,10 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     o->k56_at = o->flag_at = o->quiet_at = o->end_at = o->data_at = -1;
     memset(down, 0xff, sizeof down); memset(up, 0, sizeof up); memset(dl, 0, sizeof dl);
     p23_init(&DA, 0x1234567); p23_init(&DC, 0x7654321);
-    rng_seed(&rng, KD_SEED);
+    rng_seed(&rng, kd_seed());
     memset(&ac, 0, sizeof ac);
-    ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes | (ko->real ? ANS_MODE_K56_REAL : 0)
-                                         | (ko->alaw_opt ? ANS_MODE_K56_ALAW : 0));
+    ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes);
+    ac.k56_opts = (uint8_t)(ko->k56_opts | (ko->real ? ANS_K56_OPT_REAL : 0) | (ko->alaw_opt ? ANS_K56_OPT_ALAW : 0));
     ac.getbit = kd_aget; ac.putbit = kd_aput; ac.user = NULL;
     answer_init(&A, &ac);
     if (ko->alaw) {         /* the Phase 2 defaults with the law changed (as api/v90modem.c) */
@@ -507,7 +518,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.vers = ko->vers; kc.mp_type1 = ko->mp_type1; kc.j24_late = ko->j24_late;
     kc.s_phase = ko->s_phase; kc.jp_off_bits = ko->jp_off_bits; kc.md = ko->md; kc.mp_fill = ko->mp_fill;
     kc.one_mpa = ko->one_mpa; kc.trn_after_jp = ko->trn_after_jp; kc.b1_noreset = ko->b1_noreset;
-    kc.up_max = ko->up_max;
+    kc.up_max = ko->up_max; kc.jp_bad_j = ko->jp_bad_j;
     kc.alaw = ko->alaw;
     kc.prof = ko->real ? (ko->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real) : ko->no_trn1b ? &k56tx_prof_sm56_v1 : NULL;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
@@ -563,7 +574,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
              * after it is not data); the next one is checked from data mode
              * again */
             int mv = answer_moving(&A);
-            if (K.renegs + K.retrains > rn) { rn = K.renegs + K.retrains; o->rn_at = n; kd_seg_close(o); }
+            if (K.renegs + K.retrains > rn) { rn = K.renegs + K.retrains; o->rn_at = n; o->up_rn = A.phase == ANS_K56 ? A.u.k56.up_rate : o->up; kd_seg_close(o); }
             if (K.retrains) o->rt_at = o->rn_at;
             if (A.phase == ANS_K56 && A.u.k56.state == K56D_RENEG) {
                 if (o->reneg_seen < 0) o->reneg_seen = n;
@@ -609,6 +620,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     o->error = A.u.k56.error;
     o->client_down = k56call_down_rate(&K); o->client_up = K.up_rate;
     o->mp = K.our_mp;
+    o->want_up = o->k56_at >= 0 ? up_want(ko->up_mask) : 0;
     /* our MP's upstream (hypothesis A) unless the client ignored it, or its
      * B1 was wrong (B tried in vain) */
     if (o->k56_at >= 0 && !ko->heavy_up && !ko->b1_bad) CHECK_EQ_I(A.u.k56.up_hyp, 0);
@@ -621,6 +633,19 @@ static int ref_up(uint16_t mask)
 {
     int n;
     for (n = 13; n >= 1; n--) {
+        v34_map_t m;
+        if (((mask >> (n - 1)) & 1) && v34_map_params(3200, (unsigned)(2400 * n), 0, &m) == 0) return 2400 * n;
+    }
+    return 0;
+}
+
+/* the upstream rate our engine picks from a client's mask (rate_ca 13) at
+ * 3200 baud: the highest the mask has, at most what the line gave at its MP
+ * (k56d's line_n, 0.8.0) */
+static int up_want(uint16_t mask)
+{
+    int n, top = A.u.k56.line_n < 13 ? A.u.k56.line_n : 13;
+    for (n = top; n >= 1; n--) {
         v34_map_t m;
         if (((mask >> (n - 1)) & 1) && v34_map_params(3200, (unsigned)(2400 * n), 0, &m) == 0) return 2400 * n;
     }
@@ -665,7 +690,7 @@ static void k56_data_tests(void)
     printf("\n");
     CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56);
     CHECK_EQ_I(o.down, 32000); CHECK_EQ_I(o.client_down, 32000);
-    CHECK_EQ_I(o.up, ref_up(0x3fff)); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, o.up);
+    CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.client_up, o.up);
     CHECK_EQ_I(o.mp.max_ac, 1); CHECK_EQ_I(o.mp.max_ca * 2400, o.up);
     CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
     CHECK(BALANCED(DA)); CHECK(BALANCED(DC));
@@ -689,7 +714,7 @@ static void k56_data_tests(void)
     kd_report("K56flex client, mask 0FFF, echo delay measured", &o);
     printf("     echo delay measured: %d samples\n", A.u.k56.ecd.delay);
     CHECK(A.u.k56.ecd.delay >= 0 && A.u.k56.ecd.delay <= 2);
-    CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.up, ref_up(0x0fff)); CHECK_EQ_I(o.up, V34PEER_UP);
+    CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.up, o.want_up); CHECK(o.up <= ref_up(0x0fff)); CHECK(o.up <= V34PEER_UP);
     printf("     (the same client without K56flex, sim/v34peer: %d bit/s up)\n", V34PEER_UP);
     CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
 
@@ -779,8 +804,8 @@ static void k56_data_tests(void)
     printf("     upstream hypothesis %d, %d s of data mode\n", A.u.k56.up_hyp, KH_S);
     CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56);
     CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA); CHECK_EQ_I(A.u.k56.up_hyp, 1);
-    CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, 31200); CHECK_EQ_I(o.down, 56000);
-    CHECK(DA.n >= (long)KH_S * 31200 - 31200); CHECK(DC.n >= (long)KH_S * 56000 - 56000);
+    CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.client_up, o.up); CHECK_EQ_I(o.down, 56000);
+    CHECK(DA.n >= (long)KH_S * o.up - o.up); CHECK(DC.n >= (long)KH_S * 56000 - 56000);
     CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0); CHECK(BALANCED(DA)); CHECK(BALANCED(DC));
     CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0);
 
@@ -800,6 +825,8 @@ static void k56_data_tests(void)
      * K56D_MP must not reset. Reset, the call failed as B1 at the entry;
      * kept, our B1 goes out in time and the call connects */
     kd_default(&ko); ko.rate = 1; ko.early_e = 200;
+    ko.up_mask = 0x03ff;    /* (its E before our MP: it sends the best of its mask, 24000, which
+                               is ours too: below what the line gives, 0.8.0) */
     kd_call(&ko, 60, &o);
     printf("  K56flex client, E early: E at %.3f s, data mode at %.3f s, ended %.3f s, error %d, connected %d, k56_failed %d\n",
            o.e_at / 8000.0, o.data_at / 8000.0, o.end_at / 8000.0, o.error, o.connected_once, o.k56_failed);
@@ -835,7 +862,7 @@ static void kr_call(int rate, int pad, int rbs)
     }
     CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56);
     CHECK_EQ_I(o.down, 30000 + 2000 * rate); CHECK_EQ_I(o.client_down, o.down);
-    CHECK_EQ_I(o.mp.max_ac, rate); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, o.up);
+    CHECK_EQ_I(o.mp.max_ac, rate); CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.client_up, o.up);
     CHECK_EQ_I(oct >> 6, pad); CHECK_EQ_I(n_oct, n_rob);
     CHECK_EQ_I(k56d_pad(&A.u.k56), pad); CHECK_EQ_I(k56d_rbs(&A.u.k56), oct & 0x3f);
     CHECK_EQ_I(A.u.k56.tx.pad, pad);
@@ -906,7 +933,7 @@ static void k56_type1_tests(void)
     CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56);
     CHECK_EQ_I(o.error, 0); CHECK_EQ_I(o.k56_failed, 0);
     CHECK_EQ_I(o.down, 48000); CHECK_EQ_I(o.client_down, 48000);
-    CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, o.up);
+    CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.client_up, o.up);
     CHECK_EQ_I(f->type, 1); CHECK_EQ_I(f->max_ca, 14); CHECK_EQ_I(f->max_ac, 9);
     CHECK_EQ_I(f->nonlinear, 1); CHECK_EQ_I(f->shaping, 1); CHECK_EQ_I(f->rates, 0x3fff);
     CHECK_EQ_I(f->h[0][0], 1638); CHECK_EQ_I(f->h[1][0], -1385); CHECK_EQ_I(f->h[2][0], 3953);
@@ -1038,6 +1065,10 @@ static void k56_k4_tests(void)
         CHECK_EQ_I(o.error, K56D_ERR_NO_MP); CHECK_EQ_I(o.k56_failed, 1);
         CHECK(o.trn2b_at > 0); CHECK(o.end_at - o.trn2b_at <= MS(K56D_T_MP) + 80);
     }
+    /* the last J word before J' hit by noise: J' 48 bits after the last
+     * good J, on the J24's grid (0.7.6 took it; the review of 0.8.0) */
+    kd_default(&ko); ko.rate = 9; ko.jp_bad_j = 1;
+    CHECK(k4_call(&ko, "jp_after_bad_j", &o));
     kd_default(&ko); ko.rate = 9;                   /* J' once, as it always is here */
     CHECK(k4_call(&ko, "jp_once", &o));
     kd_default(&ko); ko.rate = 9; ko.md = 20;
@@ -1060,7 +1091,7 @@ static void k56_k4_tests(void)
     }
 }
 
-/* ---- K3 (spec K3): the real-server profile, ANS_MODE_K56_REAL ----
+/* ---- K3 (spec K3): the real-server profile, ANS_K56_OPT_REAL ----
  * real_profile (r = 9, and robbed bits 24): data both ways, the client
  * finds TRN1C 16416, Js until it spoke (more than 4 words, on a word),
  * TRN2A 8320, TRN2B at least 4080, the grid; the engine says profile 1.
@@ -1096,7 +1127,7 @@ static void k56_k3_tests(void)
 
 /* ---- K6 (spec K6): no TRN1B for a version-1 MS ----
  * v1_no_trn1b: a client of version 1 alone (Rockwell-style, vers 1) that
- * expects no TRN1B, with ANS_MODE_K56_V1 and ANS_MODE_K56_V1_NO_TRN1B:
+ * expects no TRN1B, with ANS_MODE_K56_V1 and ANS_K56_OPT_V1_NO_TRN1B:
  * data both ways, no training octet wrong (TRN1B absent, the grid from
  * TRN1C). With ANS_MODE_K56_V1 alone TRN1B is sent (k56_version_tests'
  * (c)); with the new option alone nothing changes (version 2 here). */
@@ -1104,7 +1135,7 @@ static void k56_k6_tests(void)
 {
     kd_opts ko; kd_out o;
     kd_default(&ko); ko.rate = 1; ko.vers = 1; ko.no_trn1b = 1;
-    ko.modes = CL43 | ANS_MODE_K56_V1 | ANS_MODE_K56_V1_NO_TRN1B;
+    ko.modes = CL43 | ANS_MODE_K56_V1; ko.k56_opts = ANS_K56_OPT_V1_NO_TRN1B;
     kd_call(&ko, 60, &o);
     kd_report("K6: K56flex client of version 1 alone, no TRN1B", &o);
     CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.error, 0);
@@ -1112,7 +1143,7 @@ static void k56_k6_tests(void)
     CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.seg_bad[K56TX_TRN1B], 0);
     CHECK_EQ_I(A.u.k56.tx.prof->trn1b, 0);
     /* the option alone, a version-2 client: TRN1B sent */
-    kd_default(&ko); ko.rate = 1; ko.modes = CL43 | ANS_MODE_K56_V1_NO_TRN1B;
+    kd_default(&ko); ko.rate = 1; ko.modes = CL43; ko.k56_opts = ANS_K56_OPT_V1_NO_TRN1B;
     kd_call(&ko, 60, &o);
     CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(A.u.k56.tx.prof->trn1b, 1);
     /* version 1 with ANS_MODE_K56_V1 alone: TRN1B sent */
@@ -1122,7 +1153,7 @@ static void k56_k6_tests(void)
     printf("  K6: the option alone (version 2): TRN1B sent; ANS_MODE_K56_V1 alone (version 1): TRN1B sent\n");
 }
 
-/* ---- K7 (spec K7): A-law K56flex, ANS_MODE_K56_ALAW ----
+/* ---- K7 (spec K7): A-law K56flex, ANS_K56_OPT_ALAW ----
  * alaw: an A-law client: our CL's law octet A-law, its INFO1c 0x009 and
  * our INFO1a 0x005 (the client receives it), the whole training on A-law
  * codes checked by the client octet by octet through our E, then the end
@@ -1204,7 +1235,7 @@ static void k56_reneg_tests(void)
         }
         CHECK_EQ_I(o.moving_in_reneg, 0); CHECK(o.reneg_seen > 0);
         CHECK_EQ_I(o.down, 54000); CHECK_EQ_I(o.client_down, 54000); CHECK_EQ_I(o.mp.max_ac, 12);
-        CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, 31200);
+        CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.client_up, o.up);
         CHECK_EQ_I(seg_bad_sum(), 0);
         CHECK_EQ_I(K.mp_good, 16 + 2 * 8); CHECK(K.mpa_good >= 16 + 2 * 8); CHECK_EQ_I(K.mp_wrong, 0);
         CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0); CHECK_EQ_I(K.r_unasked, 0);
@@ -1242,12 +1273,13 @@ static void k56_reneg_tests(void)
      * (v34_rx_flush_before); its S 3 symbols into a frame (1001 ms) loses
      * that one too. Nothing repeated or wrong either way. */
     for (j = 0; j < 2; j++) {
-        int64_t frame = 31200 * 8 / 3200, gap;
+        int64_t frame, gap;
         kd_default(&ko); ko.reneg_ms = j ? 1001 : 1000; ko.reneg_rate = 10;
         KW = 1; memset(&KWU, 0, sizeof KWU); KWU.gen = 0x2c00;
         kd_call(&ko, 60, &o);
         KW = 0;
         gap = KWU.gap_bits;
+        frame = (int64_t)o.up_rn * 8 / 3200;           /* bits of a mapping frame */
         printf("  K56flex client renegotiates, its S %s, counter words up: %ld words, lost %" PRId64 ", again %" PRId64
                "; breaks %" PRId64 " (%" PRId64 " bits missing, the mapping frame %" PRId64 ")\n",
                j ? "3 symbols into a mapping frame" : "after its mapping frame", (long)KWU.words, KWU.lost, KWU.again,
@@ -1259,7 +1291,7 @@ static void k56_reneg_tests(void)
         CHECK_EQ_I(KWU.breaks, 1);
         if (!j) CHECK(gap >= frame - 1 && gap <= frame);
         else CHECK(gap >= frame - 1 && gap <= 2 * frame);
-        CHECK(16 * KWU.lost >= gap && 16 * KWU.lost < gap + 32);
+        CHECK(16 * KWU.lost > gap - 16 && 16 * KWU.lost < gap + 32);   /* (a word lost whole for every 16 bits missing, the rest of the gap in the words beside it) */
         CHECK_EQ_I(KWU.locked, 1);
     }
 
@@ -1268,25 +1300,27 @@ static void k56_reneg_tests(void)
      * delivered that it did not send as data (nothing inserted, the first
      * lock within a word of the start), nothing repeated, data again. The
      * plain client 20 .. 70 ms into its data (from its B1's first symbol: B1
-     * is 30 ms; ours is not out until some 67 ms after its E): up to 50 ms
-     * its S is heard before its B1 is decided (some 54 ms after its E) and
-     * nothing before it is data; from 55 ms what it sent before S comes but
-     * for the margin frame. The client ignoring our MP 60 .. 150 ms in,
+     * is 30 ms; ours is not out until some 67 ms after its E): up to 40 ms
+     * its S is heard before its B1 is decided and nothing before it is data;
+     * from 55 ms what it sent before S comes but for the margin frame; at
+     * 50 ms either, by the rate the line gave (0.8.0: at 28800 B1 is
+     * decided before it, at 26400 or 31200 after). The client ignoring our MP 60 .. 150 ms in,
      * while the stored points are caught up with (about 110 ms from the
      * retry): the margin frame lost, as without the catch-up */
     {
         static const struct { int ms, heavy, kept; } st[] = {
-            { 20, 0, 0 }, { 40, 0, 0 }, { 50, 0, 0 }, { 55, 0, 1 }, { 60, 0, 1 }, { 70, 0, 1 },
+            { 20, 0, 0 }, { 40, 0, 0 }, { 50, 0, -1 }, { 55, 0, 1 }, { 60, 0, 1 }, { 70, 0, 1 },
             { 60, 1, 1 }, { 70, 1, 1 }, { 100, 1, 1 }, { 150, 1, 1 }
         };
         for (j = 0; j < (int)(sizeof st / sizeof st[0]); j++) {
-            int64_t frame = 31200 * 8 / 3200, gap;
+            int64_t frame, gap;
             kd_default(&ko); ko.reneg_ms = st[j].ms; ko.reneg_rate = 10;
             ko.heavy_up = st[j].heavy ? K56C_HEAVY_ALWAYS : K56C_HEAVY_NONE;
             KW = 1; memset(&KWU, 0, sizeof KWU); KWU.gen = 0x2c00;
             kd_call(&ko, 60, &o);
             KW = 0;
             gap = KWU.gap_bits;
+            frame = (int64_t)o.up_rn * 8 / 3200;       /* bits of a mapping frame */
             printf("  K56flex client%s, its S %d ms into its data, counter words up: %ld words, lost %" PRId64
                    ", again %" PRId64 "; breaks %" PRId64 " (%" PRId64 " bits missing), %" PRId64 " bits before the first\n",
                    st[j].heavy ? " ignoring our MP" : "", st[j].ms, (long)KWU.words, KWU.lost, KWU.again,
@@ -1297,10 +1331,12 @@ static void k56_reneg_tests(void)
             CHECK_EQ_I(KWU.again, 0);
             CHECK(KWU.lead >= 0 && KWU.lead < 16); CHECK_EQ_I(KWU.lead_tail, 1);
             CHECK_EQ_I(KWU.locked, 1);
-            if (st[j].kept) {
+            if (st[j].kept < 0 && KWU.breaks == 0) {
+                CHECK_EQ_I(KWU.lost, 0);            /* (either way: whole, or the margin frame lost) */
+            } else if (st[j].kept) {
                 CHECK_EQ_I(KWU.breaks, 1);
                 CHECK(gap >= frame - 1 && gap <= frame);
-                CHECK(16 * KWU.lost >= gap && 16 * KWU.lost < gap + 32);
+                CHECK(16 * KWU.lost > gap - 16 && 16 * KWU.lost < gap + 32);   /* (a word lost whole for every 16 bits missing, the rest of the gap in the words beside it) */
             } else {
                 CHECK_EQ_I(KWU.breaks, 0); CHECK_EQ_I(KWU.lost, 0);
             }
@@ -1343,7 +1379,7 @@ static void k56_reneg_tests(void)
         }
         CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA);
         CHECK_EQ_I(A.u.k56.up_hyp, j ? 0 : 1); CHECK_EQ_I(A.u.k56.up_retried, j);
-        CHECK_EQ_I(o.down, 50000); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.error, 0);
+        CHECK_EQ_I(o.down, 50000); CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.error, 0);
     }
 
     /* the client gives up its renegotiation halfway through its TRN and
@@ -1371,7 +1407,7 @@ static void k56_reneg_tests(void)
     CHECK_EQ_I(o.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA); CHECK(o.data_at > 0);
     CHECK_EQ_I(K.renegs, 0); CHECK_EQ_I(K.r_unasked, 0); CHECK_EQ_I(A.u.k56.tx.reneg, 0);
     CHECK(K.data_frames >= (long)HOLD_S * 1000 - 100); CHECK_EQ_I(K.data_lost, 0);
-    CHECK(DA.n >= (long)HOLD_S * 31200 - 31200); CHECK(DC.n >= (long)HOLD_S * 56000 - 56000);
+    CHECK(DA.n >= (long)HOLD_S * o.up - o.up); CHECK(DC.n >= (long)HOLD_S * 56000 - 56000);
     CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
 }
 
@@ -1416,7 +1452,7 @@ static void kt_one(int rbs)
     CHECK(K.data_at > K.trn1b_at); CHECK_EQ_I((K.data_at - K.trn1b_at) % 24, 0);
     CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA); CHECK(answer_moving(&A));
     CHECK_EQ_I(A.connected, 1); CHECK_EQ_I(A.retraining, 0);
-    CHECK_EQ_I(o.down, 56000); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_down, 56000); CHECK_EQ_I(o.client_up, 31200);
+    CHECK_EQ_I(o.down, 56000); CHECK_EQ_I(o.up, up_want(0x3fff)); CHECK_EQ_I(o.client_down, 56000); CHECK_EQ_I(o.client_up, o.up);
     CHECK_EQ_I(A.u.k56.tx.d_rate, 13); CHECK_EQ_I(o.k56_failed, 0); CHECK_EQ_I(o.error, 0);
 }
 
@@ -1819,8 +1855,10 @@ static void k56_version_tests(void)
     CHECK_EQ_I(K.cl_ver, 0x43); CHECK_EQ_I(K.ms_ver, 0x02); CHECK_EQ_I(K.got_ack, 1); CHECK_EQ_I(K.got_nak3, 0);
     CHECK_EQ_I(A.k56, ANS_K56_AGREED | ANS_K56_CL | ANS_K56_MS | (2u << ANS_K56_VER_SHIFT));
     CHECK_EQ_I(o43.connected_once, 1); CHECK_EQ_I(o43.mod, ANS_MOD_K56);
-    CHECK_EQ_I(o43.down, o42.down); CHECK_EQ_I(o43.up, o42.up);
-    CHECK_EQ_I(o43.client_down, o42.client_down); CHECK_EQ_I(o43.client_up, o42.client_up);
+    /* (the upstream: what the line gave each call, 0.8.0: the two may
+     * fall either side of a rate step) */
+    CHECK_EQ_I(o43.down, o42.down); CHECK_EQ_I(o43.up, o43.want_up); CHECK_EQ_I(o42.up, o42.want_up);
+    CHECK_EQ_I(o43.client_down, o42.client_down); CHECK_EQ_I(o43.client_up, o43.up); CHECK_EQ_I(o42.client_up, o42.up);
     CHECK(dn43 >= DBITS); CHECK(un43 >= DBITS); CHECK(dn42 >= DBITS); CHECK(un42 >= DBITS);
     CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0); CHECK_EQ_I(seg_bad_sum(), 0);
     CHECK_EQ_I(K.js_ok, 1); CHECK_EQ_I(K.mp_good, 16); CHECK(K.mpa_good >= 16);   /* MP' held to its E + 120 ms: 16 and 6 a step (K1) */
@@ -1886,7 +1924,7 @@ static void k56_version_tests(void)
     CHECK_EQ_I(A.k56, ANS_K56_AGREED | ANS_K56_CL | ANS_K56_MS | (1u << ANS_K56_VER_SHIFT));
     CHECK(o43.k56_at > 0);
     /* the simulated client's pump is version 2's: the call as (a)'s */
-    CHECK_EQ_I(o43.mod, ANS_MOD_K56); CHECK_EQ_I(o43.down, o42.down); CHECK_EQ_I(o43.up, o42.up);
+    CHECK_EQ_I(o43.mod, ANS_MOD_K56); CHECK_EQ_I(o43.down, o42.down); CHECK_EQ_I(o43.up, o43.want_up);
     CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0); CHECK_EQ_I(seg_bad_sum(), 0);
 }
 

@@ -157,6 +157,9 @@ typedef struct {
      * b1_noreset: its scrambler not reset before B1 (the MT5634MU's);
      * up_max: its MPs' rate_ca (13 when 0) */
     int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
+    /* jp_bad_j: its last J24 before J' has a J word with one bit wrong
+     * (noise): J' then ends 48 bits after the last good J */
+    int jp_bad_j;
     /* prof (spec K3): the server's training profile it checks against
      * (TRN1C, TRN2A and TRN2B's lengths; an open Js: its S once it has 4 J
      * words, and Js taken until silence 2, ending on a J word); NULL:
@@ -263,6 +266,7 @@ typedef struct {
     int         k56_starts;         /* flagged INFO1a received (the first, then a retrain's) */
     int         md_done;            /* cfg.md: its MD sent (S, S-bar again next) */
     uint8_t     jpb[48]; int njp;   /* cfg.jp_off_bits: the bits of its J' symbols */
+    int         jbad;               /* cfg.jp_bad_j: 1 sending the bad J24, 2 sent */
 } k56call_t;
 
 /* a client that takes K56flex up: the whole V.8bis exchange, INFO1c 0x001 */

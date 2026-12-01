@@ -24,7 +24,7 @@
   API Bell 212A caller: 1 mod 9 1200/1200 bit/s (V.8 0), answerer mod 9; caller got "from the answerer", answerer got "from the caller"
   API caller with V.22 and Bell: mod 3 2400 bit/s (V.8 1)
   API x2 call: mod 10, 32000 / 24000 bit/s, SNR 38.1 dB, rtd 31, echo delay 0
-  API K56flex call: mod 11, 32000 / 31200 bit/s, SNR 38.6 dB, rtd 31, echo delay 0; retrain -4; end 4
+  API K56flex call: mod 11, 32000 / 28800 bit/s, SNR 38.1 dB, rtd 31, echo delay 0; retrain -4; end 4
   API K56flex call, the client silent in data mode: end 2
   API K56flex call, the client's renegotiations to 10 and 12: 10 events (1 4 3 2 4 3 2 4 3 5), tx_bps at RATES 50000, 54000; end 4
   API K56flex call, a renegotiation MP with rate 0: end 3

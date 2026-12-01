@@ -10,10 +10,14 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-The ABI of 0.7.6 kept: no struct changes size, `v90m_mem_size()` unchanged
-(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
-are ABI-additive over 0.7.6; the 0.8.0 release sets its own SONAME
-(`libv90modem.so.0.8` by the Makefile rule), not 0.7.6's `.so.0.7`.
+Public struct sizes change in 0.8.0 (rebuild against the new header; the
+0.8.0 release sets its own SONAME, `libv90modem.so.0.8`, by the Makefile
+rule): `v90m_cfg` gains `k56_shift` after `send_ci` (a hole on 64-bit hosts:
+80 octets there unchanged; 32-bit ARM 56 -> 60; `user` moves);
+`v90m_k56` appends four fields (20 -> 36);
+`v90m_diag` appends `sd_phase48` (16 -> 20). `v90m_mem_size()` is
+unchanged on x86-64 (106320); `V90M_MEM_SIZE` 110592. Other additions are
+ABI-additive over 0.7.6.
 
 Added, either role; nothing changes for a program that does not use it (the
 transmitted and received signal are as 0.7.6's):
@@ -30,6 +34,22 @@ transmitted and received signal are as 0.7.6's):
 - Source compatibility: a `switch` over `v90m_event` without `default` needs
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
+
+Changed, answering K56flex (0.8.0 review):
+- The upstream rate our MP asks of the client is now at most what the
+  line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a
+  bit per symbol, measured on its TRN and MP under the echo of our
+  TRN2B). Before, the highest rate of its mask, whatever the line: on the
+  simulated line (35-38 dB) 31200 where the rule gives 26400 or 28800, and
+  a trellis error event's worth of upstream bits (46 to 113) was lost now
+  and then, at some alignments of our data against its upstream (K1 moved
+  ours onto one). Simulation and own answerer only.
+- Its E is taken only with its signal there: the decisions on a silent
+  line made 20 ones now and then (a client gone silent before its E was
+  taken to have sent one, then B1 failed).
+- Its J' is taken on the J24's own grid too (24, 48 or 72 bits after the
+  last good J), as before 0.8.0's K4 change narrowed it: one J word hit by
+  noise just before J' no longer ends the training.
 
 Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
 - Our MP' is held until 120 ms after the client's E is heard, then E and

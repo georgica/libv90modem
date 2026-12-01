@@ -163,6 +163,7 @@ typedef struct {
     uint8_t    md_seen;             /* its first S (before MD) was heard */
     uint32_t   js_at;               /* cfg.real: our Js began (K56D_T_JS), CLK_NONE before */
     uint8_t    sil;                 /* silence in the line's law (0xff, A-law 0xd5) */
+    uint8_t    line_n;              /* the upstream rate (x 2400) the line gave at its MP */
     int        pad;                 /* from the J24: 0..2 */
     uint8_t    rbs;                 /* ... robbed symbols, bits 0-5 */
     int        rate;                /* the downstream rate code r, 1..13 */

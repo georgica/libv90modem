@@ -354,6 +354,7 @@ int main(int argc, char **argv)
     const char *half, *outdir, *mods = "", *at = NULL, *loop = NULL;
     int rbs = 0, down = 0, seconds = 120, kb = 4, strict = 0, err, i, to_half[2], from_half[2], said[2];
     unsigned opts = 0;          /* -o: more option bits (V90M_OPT_*) for our answerer */
+    int shift = 0;              /* -S: v90m_cfg.k56_shift */
     int step = 0, answered = 0, ec_shown = -1, pass;
     size_t rpend = 0;
     unsigned long long atd_at = 0, step_at = 0, done_at = 0;
@@ -390,12 +391,14 @@ int main(int argc, char **argv)
             kb = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-o"))
             opts = (unsigned)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "-S"))
+            shift = atoi(argv[++i]);
         else
             break;
     }
     if (argc < 3 || i != argc || rbs < 0 || rbs > 63 || down < 0 || seconds <= 0 || kb <= 0) {
         fprintf(stderr, "usage: k56-bridge HALF_SM56 OUTDIR [-m none|k56] [-a AT] [-r RBS] [-l FRAC|none] [-d DOWN] "
-                        "[-s SECONDS] [-k KB] [-n] [-o OPTS]\n");
+                        "[-s SECONDS] [-k KB] [-n] [-o OPTS] [-S SHIFT]\n");
         return 2;
     }
     if (*mods && strcmp(mods, "none") && strcmp(mods, "k56")) {
@@ -426,6 +429,7 @@ int main(int argc, char **argv)
     if (!strcmp(mods, "k56")) {
 #ifdef V90M_MOD_K56
         cfg.modulations |= V90M_MOD_K56 | opts;
+        cfg.k56_shift = shift;
 #else
         fprintf(stderr, "k56-bridge: MODS=k56: this library has no V90M_MOD_K56 yet\n");
         return 2;

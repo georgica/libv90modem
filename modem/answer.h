@@ -152,15 +152,15 @@ typedef enum {
 /* with ANS_MODE_V92: a caller's V.92 QC1a is not taken (V.8 as in 0.7.3,
  * the QC1a ignored): V90M_OPT_NO_QC */
 #define ANS_MODE_NO_QC 0x8000000u
-/* with ANS_MODE_K56 (experimental): the real-server training profile
- * (k56tx_prof_real, spec K3): V90M_OPT_K56_REAL */
-#define ANS_MODE_K56_REAL 0x10000000u
-/* with ANS_MODE_K56_V1 (experimental): a version-1 MS gets no TRN1B (spec
- * K6): V90M_OPT_K56_V1_NO_TRN1B */
-#define ANS_MODE_K56_V1_NO_TRN1B 0x20000000u
-/* with ANS_MODE_K56 (experimental): K56flex offered on an A-law line too
- * (spec K7), through Phase 2 and the training; V90M_OPT_K56_ALAW */
-#define ANS_MODE_K56_ALAW 0x40000000u
+/* answer_cfg.k56_opts (0.8.0; a field of their own, not modes' bits: the
+ * free high bits of modes belong to other options), each experimental,
+ * with ANS_MODE_K56: */
+#define ANS_K56_OPT_REAL        0x01u   /* the real-server training profile (k56tx_prof_real,
+                                           spec K3): V90M_OPT_K56_REAL */
+#define ANS_K56_OPT_V1_NO_TRN1B 0x02u   /* with ANS_MODE_K56_V1: a version-1 MS gets no TRN1B
+                                           (spec K6): V90M_OPT_K56_V1_NO_TRN1B */
+#define ANS_K56_OPT_ALAW        0x04u   /* K56flex offered on an A-law line too (spec K7), through
+                                           Phase 2 and the training: V90M_OPT_K56_ALAW */
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1
@@ -205,8 +205,9 @@ typedef struct {
                                 constellation without the G.711 quantiser's share of the noise */
     uint8_t       k56_shift; /* K56flex: our first data symbol this many symbols past the
                                 grid of 24, 0..23 (k56tx_set_shift; spec K2, experimental).
-                                (rx_linear and this share the int rx_linear was: answer_t
-                                keeps its size, 0.8.0) */
+                                (rx_linear, this and k56_opts share the int rx_linear was:
+                                answer_t keeps its size, 0.8.0) */
+    uint8_t       k56_opts;  /* ANS_K56_OPT_*: K56flex's experimental options */
     int           max_tx_code; /* INFO0d bits 33:37, the most power the caller may ask our
                                 downstream to have: -0.5 dBm0 less 0.5 dB per step, 1..31;
                                 0 = the default, ANS_MAX_TX_CODE (-12 dBm0) */

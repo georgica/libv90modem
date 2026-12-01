@@ -208,9 +208,9 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         if (cfg->modulations & V90M_OPT_V34_TX_CAP) ac.modes |= ANS_MODE_V34_TX_CAP;
         if (cfg->modulations & V90M_OPT_K56_V2_ONLY) ac.modes |= ANS_MODE_K56_V2_ONLY;
         if (cfg->modulations & V90M_OPT_K56_V1) ac.modes |= ANS_MODE_K56_V1;
-        if (cfg->modulations & V90M_OPT_K56_REAL) ac.modes |= ANS_MODE_K56_REAL;
-        if (cfg->modulations & V90M_OPT_K56_V1_NO_TRN1B) ac.modes |= ANS_MODE_K56_V1_NO_TRN1B;
-        if (cfg->modulations & V90M_OPT_K56_ALAW) ac.modes |= ANS_MODE_K56_ALAW;
+        if (cfg->modulations & V90M_OPT_K56_REAL) ac.k56_opts |= ANS_K56_OPT_REAL;
+        if (cfg->modulations & V90M_OPT_K56_V1_NO_TRN1B) ac.k56_opts |= ANS_K56_OPT_V1_NO_TRN1B;
+        if (cfg->modulations & V90M_OPT_K56_ALAW) ac.k56_opts |= ANS_K56_OPT_ALAW;
         if (cfg->modulations & V90M_OPT_NO_QC) ac.modes |= ANS_MODE_NO_QC;
         ac.getbit = cfg->getbit;
         ac.putbit = cfg->putbit;

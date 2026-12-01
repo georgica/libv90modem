@@ -738,11 +738,17 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         break;
     case SIG_J24:
         k = (int)c->sn * 2;
-        pt = v34_tmod_put(&c->tmod, (unsigned)(c->j24[k] | (c->j24[k + 1] << 1)));
+        {
+            unsigned b = (unsigned)(c->j24[k] | (c->j24[k + 1] << 1));
+            if (c->jbad == 1 && k == 4) b ^= 1;         /* cfg.jp_bad_j: a J word's bit 4 wrong */
+            pt = v34_tmod_put(&c->tmod, b);
+        }
         if (++c->sn == J24_SYMS) {
             if (c->j24_at < 0) c->j24_at = c->now;
             c->sn = 0;
-            if (c->trn2a_seen) {
+            if (c->trn2a_seen && c->cfg.jp_bad_j && c->jbad == 0) c->jbad = 1;     /* one more, bad */
+            else if (c->trn2a_seen) {
+                c->jbad = 2;
                 int b;
                 strike(c, K56C_SIL_BEFORE_MP); go_sig(c, SIG_JP);
                 /* J', jp_off_bits of the J24 continued before it */
@@ -779,7 +785,11 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
                 vc.trellis = c->our_mp.trellis; vc.expanded = c->our_mp.shaping;
                 vc.nonlinear = c->our_mp.nonlinear; vc.scrambler = V34_GPC;
                 if (!c->got_our_mpa) {          /* early E: what our MP' will ask for */
-                    vc.data_rate = 31200;     /* the client's best at 3200 baud */
+                    /* the client's best at 3200 baud that its mask allows */
+                    int b;
+                    for (b = 13; b > 1 && !((c->cfg.up_mask >> (b - 1)) & 1); b--)
+                        ;
+                    vc.data_rate = (uint16_t)(2400 * b);
                     vc.trellis = V34_TRELLIS_16; vc.expanded = 0; vc.nonlinear = 0;
                 }
                 if (c->cfg.heavy_up == K56C_HEAVY_ALWAYS || (c->cfg.heavy_up == K56C_HEAVY_FIRST && !c->renegs)) {
@@ -838,7 +848,7 @@ static void k56_begin(k56call_t *c)
         c->sig = SIG_SIL; c->sn = 0; c->mpn = 0; c->mp_ack = 0; c->mps_sent = 0;
         c->js_seen = c->trn2a_seen = 0; c->j24_at = -1; c->up_rate = 0; c->e_at = -1;
         c->rate_now = c->cfg.rate; c->rn = 0; c->rn_down = 0; c->nb = 1;
-        c->md_done = 0;
+        c->md_done = 0; c->jbad = 0;
     }
     v34_carrier(idx, i->hi_carrier, &num, &den);
     (void)v34mod_init(&c->umod, v34_symbol_rate(idx), num, den, i->preemph > 10 ? 0 : i->preemph,

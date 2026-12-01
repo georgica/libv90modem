@@ -120,13 +120,13 @@ static void x2_offer(answer_t *a)
 }
 
 /* K56flex is offered with V.34 on a mu-law line (k56 design, decision
- * 17), on an A-law line only with ANS_MODE_K56_ALAW (spec K7, its CL's law
+ * 17), on an A-law line only with ANS_K56_OPT_ALAW (spec K7, its CL's law
  * octet then A-law): then V.8bis comes first. Settled before the first
  * sample. */
 static void k56_offer(answer_t *a)
 {
     a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34)
-                     && (!a->p2cfg.alaw || (a->cfg.modes & ANS_MODE_K56_ALAW));
+                     && (!a->p2cfg.alaw || (a->cfg.k56_opts & ANS_K56_OPT_ALAW));
     if (a->t != 0 || (a->phase != ANS_V8 && a->phase != ANS_V8BIS)) return;
     if (a->k56_offered) {
         v8bis_init(&a->u.v8b, ans_msg_amp(a), V8B_NS_DEFAULT | (a->p2cfg.alaw ? V8B_NS_ALAW : 0),

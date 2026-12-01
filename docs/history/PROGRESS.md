@@ -7587,3 +7587,30 @@ and its 4-point Js, as the recording facts found); with `-R` the same to
   api/test_api, api/test_diag (new lines and counts; diag names 119 ->
   120); replay 742 identical; bench 19 identical; check-diag-names,
   check-headers.
+
+## v080 review rework, line B (2026-12-01)
+
+- Seed sweep (reviewer's harness, then `tools/k56-seed-sweep.sh`): 0.7.6
+  0 of 25 seeds with a failed check, K1 6 of 25, K2 (HEAD before the
+  rework) 11 of 25. Bisect: K1 without its 120 ms after E (MP' released
+  as E is heard) 0 of 25; K1 with the hold, every failure an upstream
+  burst (46-113 bits) at 35-38 dB SNR, 31200 up, about 2 s into data.
+  The burst depends on where our data falls against the client's
+  upstream: HEAD with `k56_shift` 0..4 lost bits on 4, 0, 0, 4 and 10 of
+  12 seeds; 0.7.6 with the client's link 37..41 samples on 0, 0, 2, 0, 2
+  of 12; halving the echo cleared it. So K1 moved our data onto a bad
+  alignment of a margin that was already thin: 31200 needs 38.2 dB by
+  V.34's own rule, the line gave 35-38 dB, and k56d took the mask's top
+  rate regardless (x2d does too; v34dx and p34d do not).
+- Fix: the upstream rate from the line (`v34up_rate_n` at the client's
+  MP). With it the seeds 4242..4266 are clean (25 of 25), and 5000..5015
+  were too after a second fix: E taken only with signal (seeds 5002,
+  5006 had a false E on a silent line). KD_SEED back to 4242.
+- J' on the J24's grid up to 72 bits (a corrupted last J: was NO_MP).
+- K56flex's experimental options moved out of `answer_cfg.modes` into
+  `answer_cfg.k56_opts` (ANS_K56_OPT_*): lines A and C take the high
+  bits of modes.
+- docs: api.md (k56_shift, the three options, sd_phase48, the v90m_k56
+  fields and the sizes), CHANGELOG header, k56 facts (Gough's server
+  starts data at 12 mod 24: k56_shift 12 first in the live A/B), limits
+  (K5 off when io_delay > about 151).

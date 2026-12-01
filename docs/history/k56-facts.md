@@ -648,6 +648,17 @@ code `k56_make_mp`] for the K56flex meanings; [doc] (V.34 Table
   satisfied; at most 16 symbols more]. 0.7 rounded silence 2 up to 8 only:
   R2 at 0, 8 or 16 mod 24. `v90m_cfg.k56_shift` (0..23, default 0) moves
   the data start that many symbols past the grid, for a live A/B [OURS].
+- **Gough Lui's server starts its data at 12 mod 24 (0.8.0 review).** Its
+  R2 lies at 0 mod 24 from TRN1B (151511 - 108815 = 42696 = 24 x 1779),
+  as K2's rule puts ours; but its first data symbol (sample 178859, the
+  shaping symbols at 178858 + 8j) is 70044 symbols after TRN1B's first:
+  **12 mod 24** from TRN1B and from R2, so **4 mod 8 from R2** [our run:
+  Gough REC, recording facts "Server timeline"]. That is spec K2's [HW]
+  "4 samples past a multiple of 8 from R2" seen in a second, independent
+  server, so the spec's "not a constant" is doubtful. SM56 needs 0 (our
+  default). The live A/B (Task 28) tries `k56_shift` 12 first (12 = 0 mod
+  6: the robbed-bit phase kept), then 0. SM56 takes 12 too [our run:
+  test-k56-sm56 SHIFT=12, RBS 0 and 24, 0.8.0: PASS, 52000 / 28800].
 - **Data start**: 1420 symbols after TRN2B ends (MP 704 + MP' 704 + E 12),
   1432 in a renegotiation (E 24). [RE: D-Modem, notes 4, 5].
 - **MP' held until the client's E (0.8.0, spec K1).** A Lucent server

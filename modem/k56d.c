@@ -24,6 +24,7 @@
 #define TRN_KNOWN      512      /* symbols of the client's TRN used as a known reference (as p34d) */
 #define E_ONES         20
 #define JP_LATE        (24 + 22)  /* J' ends at most this many bits after the last J (K4) */
+#define JP_GRID_LATE   (3 * 24)   /* ... or on the J24's grid, at most this many */
 #define MP_MASK        0x3fff   /* our MP's rate mask ("Phase 4": D-Modem's server's) */
 
 /* our echo canceller trains on our TRN1A to TRN1C, while the client is
@@ -101,11 +102,22 @@ static void up_cfg(v34_cfg_t *c, int rate, int hyp)
  * most its rate_ca and our max_up_rate, that we receive */
 static int pick_up_rate(k56d_t *d, const v34_mp_t *m)
 {
-    int n;
+    int n, line;
+    /* what the line gives the upstream, by V.34's and V.90's own rule
+     * (v34up_rate_n: 9 dB and 3 dB a bit per symbol), measured on the
+     * client's TRN and MP under the echo of our TRN2B, as data mode will
+     * have it (0.8.0: before, the highest rate of its mask, whatever the
+     * line; a rate a few dB above what the line gave lost a trellis error
+     * event's worth of bits now and then, at some alignments of our data
+     * against its upstream and not others) */
+    line = v34up_rate_n(v34up_snr_db10(d->up.rx.mse), SYM_RATE);
+    if (line < 2) line = 2;
+    d->line_n = (uint8_t)(line > 14 ? 14 : line);
     for (n = 14; n >= 1; n--) {
         v34_cfg_t c;
         if (!((m->rates >> (n - 1)) & 1) || n > m->max_ca) continue;
         if (d->cfg.max_up_rate && n * 2400 > d->cfg.max_up_rate) continue;
+        if (n > line) continue;
         up_cfg(&c, n * 2400, 0);
         if (v34_params_init(&d->up.par, &c) == 0) return n * 2400;   /* (set again at its E) */
     }
@@ -205,10 +217,13 @@ static void j_bit(k56d_t *d, int bit)
         /* J' where its 16 bits break the J24's repetition, at a symbol
          * boundary: 24 bits after the last J, or (spec K4: the MT5634MU's
          * came one symbol off) any even count from 16 to JP_LATE; an odd
-         * one is not a symbol's. Past JP_LATE the J24 has ended without a
-         * J': nothing after it (its 16-point TRN on our 4 points) is taken
-         * for one */
-        if (w == word16(v34_jprime) && dist >= 16 && dist <= JP_LATE && !(dist & 1)) {
+         * one is not a symbol's. Also on the J24's own grid, a multiple of
+         * 24 up to JP_GRID_LATE: one or two J words between (a J word hit
+         * by noise just before J', which 0.7.6 survived). Beyond that the
+         * J24 has ended without a J': nothing after it (its 16-point TRN on
+         * our 4 points) is taken for one */
+        if (w == word16(v34_jprime) && dist >= 16 && !(dist & 1)
+            && (dist <= JP_LATE || (dist % 24 == 0 && dist <= JP_GRID_LATE))) {
             /* TRN, MP, MP' and E on the 16 points our Js asked for */
             TR("K56D %.3f J'\n", d->now / 8000.0);
             d->got_jp = 1;
@@ -252,8 +267,13 @@ static void seq_bit(k56d_t *d, int bit)
     }
     int sync = seqhunt_bit(&d->sh, bit);
     if (bit) {
-        /* inside an MP a start bit breaks every run at 17 */
-        if (d->sh.ones == E_ONES && d->got_mp && !d->got_e) {
+        /* inside an MP a start bit breaks every run at 17. Only with its
+         * signal there (as v34up_watch's loss rule): the decisions on a
+         * silent line, descrambled, make 20 ones now and then (a client
+         * gone silent before its E took one for E on 2 of 16 noise seeds,
+         * 0.8.0's seed sweep) */
+        if (d->sh.ones == E_ONES && d->got_mp && !d->got_e
+            && d->up.zpw >= (int64_t)QRX_REF * QRX_REF / 8) {
             d->got_e = 1;
             d->e_at = d->now;
             TR("K56D %.3f E\n", d->now / 8000.0);
