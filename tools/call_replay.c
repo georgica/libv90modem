@@ -75,6 +75,31 @@ static void trace(const orig_t *o, long k)
         saidmk = 1;
         printf("x2 %ld marker due at %ld (body %02x)\n", k, k + (long)o->e.x2.cfg.mark_in, X2C_MARKER_BODY);
     }
+    /* K56flex: V.8bis as the responding station, and Phase 2's INFO1a */
+    if (o->k56_on) {
+        static int last_r = -1, said_res, said_1a, said_cl;
+        if (o->phase == ORIG_V8 && !o->k56_res && (int)o->e.k56r.state != last_r) {
+            last_r = (int)o->e.k56r.state;
+            printf("k56 %ld V.8bis state %d%s\n", k, last_r, last_r == V8R_GAP_CRD ? (o->e.k56r.mre ? " (MRe heard)" : " (CRe heard)") : "");
+        }
+        if (o->phase == ORIG_V8 && !o->k56_res && o->e.k56r.cl_vers >= 0 && !said_cl) {
+            said_cl = 1;
+            printf("k56 %ld the server's CL: version octet %02x\n", k, o->e.k56r.cl_vers);
+        }
+        if (o->k56_res && !said_res) {
+            said_res = 1;
+            printf("k56 %ld V.8bis result %d (our MS version %d)\n", k, o->k56_res, o->k56_ver);
+        }
+        if ((o->phase == ORIG_V34 || o->phase == ORIG_K56) && !said_1a
+            && (o->phase == ORIG_K56 || o->e.v34.p2.t_info1a >= 0)) {
+            said_1a = 1;
+            if (o->phase == ORIG_K56)
+                printf("k56 %ld INFO1a flagged K56flex (A-law %d)\n", k, o->e.k56.cfg.alaw);
+            else
+                printf("k56 %ld INFO1a offset %03x (K56flex %d, A-law %d)\n", k, (unsigned)o->e.v34.p2.info1a.freq_off & 0x3ff,
+                       k56c_info1a_k56(o->e.v34.p2.info1a.freq_off), k56c_info1a_alaw(o->e.v34.p2.info1a.freq_off));
+        }
+    }
     if (o->x2_ran) {
         /* the client's states, and what it found of the server's script */
         static const char *const st[] = { "MARK_WAIT", "MARKER", "P3", "QUIET", "P4", "MP", "START", "DATA", "RENEG",
@@ -121,12 +146,13 @@ int main(int argc, char **argv)
     oc.modes = V8_MOD_V34 | mods;
     oc.echo_delay = -1;
     oc.law = alaw ? 2 : 1;
+    if (alaw) oc.opts |= K56C_OPT_ALAW | X2C_OPT_ALAW;
     oc.getbit = nop_get; oc.putbit = nop_put; oc.user = NULL;
     orig_init(&o, &oc);
     for (k = 0; k < len; k++) {
         (void)orig_tick(&o, (int16_t)v90_octet_linear(alaw, file[k]));
         if (!told && o.v8.answer_tone != ANST_NONE) {
-            printf("tone %ld %s\n", o.v8.at_tone - 1, o.v8.answer_tone == ANST_ANSAM ? "ANSam" : "ANS");
+            printf("tone %ld %s\n", k, o.v8.answer_tone == ANST_ANSAM ? "ANSam" : "ANS");
             told = 1;
         }
         if ((int)o.phase != last) { last = (int)o.phase; printf("phase %ld %s\n", k, phase_name(last)); }

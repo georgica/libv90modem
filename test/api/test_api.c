@@ -114,8 +114,8 @@ static void test_cfg(void)
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
     v90m_destroy(m);
-    /* K56flex: answering only, with V.34, not in the defaults; its numbers
-     * appended */
+    /* K56flex: with V.34 (either role since 0.8.0), not in the defaults;
+     * its numbers appended */
     CHECK_EQ_I(V90M_MOD_K56, 0x0200);
     CHECK_EQ_I(V90M_CONN_K56FLEX, V90M_CONN_X2 + 1);
     CHECK_EQ_I(V90M_END_K56_FAILED, V90M_END_X2_FAILED + 1);
@@ -129,10 +129,11 @@ static void test_cfg(void)
     c.modulations = V90M_MOD_K56 | V90M_MOD_V90 | V90M_MOD_V21;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
-    c.modulations = V90M_MOD_K56 | V90M_MOD_V34;                        /* the calling role has none */
+    c.modulations = V90M_MOD_K56 | V90M_MOD_V34;                        /* calling: its client (0.8.0) */
     c.role = V90M_ROLE_ORIGINATE;
     err = 99; m = v90m_create(&c, &err);
-    CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
+    CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
+    v90m_destroy(m);
     c.role = V90M_ROLE_ANSWER;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);

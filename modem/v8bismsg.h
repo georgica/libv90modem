@@ -113,4 +113,15 @@ int v8bis_ms_version(const uint8_t *o, int n);
  * (bits 0 to 4: 1 to 5), 0 with none of them set */
 int v8bis_version_of(int octet);
 
+/* the calling side (0.8.0 C5): the version octet (blk[7]) of a CL's
+ * K56flex block (v8bis_cl_is_k56 passes it), found by the trees as an MS's;
+ * -1 for none, or a message that is not a CL */
+int v8bis_cl_version(const uint8_t *o, int n);
+/* our MS as the K56flex client, the real client's layout (k56-facts.md "MS
+ * test": 11 c9 80 80 81 c2, then the 9-octet block 09 b5 02 00 94 81 81
+ * <version> 47 <law>): version the one selected (1 or 2; bit 6 clear, a
+ * client's), law octet 0xe0 for mu-law, 0xc0 for A-law (line B's values,
+ * "NS block"). Returns the octet count, 16 */
+int v8bis_ms_octets(int version, int alaw, uint8_t *o);
+
 #endif

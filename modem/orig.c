@@ -75,8 +75,33 @@ static void start_v34(orig_t *o)
     c.io_delay = o->cfg.echo_delay;
     c.max_tx_rate = o->cfg.max_tx_bps; c.max_rx_rate = o->cfg.max_rx_bps;
     c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
+    /* K56flex agreed: INFO1c carries the client's flag (k56-facts.md "Phase 2") */
+    if (o->k56_res == V8R_RES_AGREED) c.k56_off = k56c_info1c_off(o->cfg.law == 2);
     v34orig_init(&o->e.v34, &c);
     o->phase = ORIG_V34; o->t = 0;
+}
+
+/* K56flex (modem/k56c.h): V.34's Phase 2 has ended with the server's flagged
+ * INFO1a; what the client needs of Phase 2 is copied before the union is
+ * given to it */
+static void start_k56(orig_t *o)
+{
+    k56c_cfg c;
+    const p2call_t *p = &o->e.v34.p2;
+    memset(&c, 0, sizeof c);
+    c.level = o->cfg.level;
+    c.alaw = k56c_info1a_alaw(p->info1a.freq_off);
+    c.opts = o->cfg.opts;
+    c.version = o->k56_ver;
+    c.rtd = p->rtd;
+    c.sym_rate = p->sym_rate;
+    c.tx_hi_carrier = p->tx_hi_carrier; c.tx_preemph = p->tx_preemph; c.tx_pwr_red = p->tx_pwr_red;
+    c.md_len = p->md_len;
+    c.max_tx_bps = o->cfg.max_tx_bps; c.max_rx_bps = o->cfg.max_rx_bps;
+    c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
+    k56c_init(&o->e.k56, &c);
+    o->k56_ran = 1;
+    o->phase = ORIG_K56; o->t = 0;
 }
 
 /* V.90 (9.2.2.1.1): INFO0a now, the 75 ms of silence after CJ being over */
@@ -267,11 +292,13 @@ static void start_bell_wait(orig_t *o)
     o->phase = ORIG_BELL; o->t = 0;
 }
 
-void orig_init(orig_t *o, const orig_cfg *cfg)
+/* V.8 as configured; k56: K56flex agreed by V.8bis, so a CM with V.34 and
+ * no PCM (a JM that selects V.90 would take the client off K56flex,
+ * k56-facts.md "Phase 2"), not an x2 client's, and no CI */
+static void v8_setup(orig_t *o, int k56)
 {
+    const orig_cfg *cfg = &o->cfg;
     v8orig_cfg vc;
-    memset(o, 0, sizeof *o);
-    o->cfg = *cfg;
     memset(&vc, 0, sizeof vc);
     vc.amp = (int16_t)(cfg->level * 181 / 128);
     vc.local.call_function = V8_CALLF_DATA;
@@ -279,7 +306,8 @@ void orig_init(orig_t *o, const orig_cfg *cfg)
     vc.local.n_mod_octets = 3;
     /* LAPM offered: the library has V.42 (V.8 6.4) */
     vc.local.has_prot = 1; vc.local.prot = V8_PROT_LAPM;
-    if (cfg->modes & ORIG_MODE_V90) {
+    if (k56) vc.local.modes = (uint16_t)(vc.local.modes | V8_MOD_V34);
+    if ((cfg->modes & ORIG_MODE_V90) && !k56) {
         /* V.90 9.1.1: the analogue modem, PCM in CM; V.34 is its upstream */
         vc.local.has_pcm = 1; vc.local.pcm = V8_PCM_ANALOG;
         vc.local.modes = (uint16_t)(vc.local.modes | V8_MOD_V34);
@@ -289,10 +317,25 @@ void orig_init(orig_t *o, const orig_cfg *cfg)
         vc.local.has_access = 1; vc.local.access = 0;
     }
     /* an x2 client's CM (spec X6): the carrier inverted after each */
-    vc.x2_cm = (cfg->modes & ORIG_MODE_X2) != 0;
-    /* CI says "a V.8 modem calls": not when only Bell is on offer */
-    vc.send_ci = cfg->send_ci && (cfg->modes & (0xFFFFu | ORIG_MODE_V90));
+    vc.x2_cm = (cfg->modes & ORIG_MODE_X2) != 0 && !k56;
+    /* CI says "a V.8 modem calls": not when only Bell is on offer, nor with
+     * K56flex offered (its V.8bis comes first: [OURS]) */
+    vc.send_ci = cfg->send_ci && (cfg->modes & (0xFFFFu | ORIG_MODE_V90)) && !o->k56_on;
     v8orig_init(&o->v8, &vc);
+}
+
+void orig_init(orig_t *o, const orig_cfg *cfg)
+{
+    memset(o, 0, sizeof *o);
+    o->cfg = *cfg;
+    /* K56flex (modem/k56c.h): V.8bis as the responding station first; on an
+     * A-law line only with its option */
+    o->k56_on = (cfg->modes & ORIG_MODE_K56) && (cfg->modes & V8_MOD_V34) && (cfg->law != 2 || (cfg->opts & K56C_OPT_ALAW));
+    v8_setup(o, 0);
+    if (o->k56_on) {
+        int vers = (cfg->opts & K56C_OPT_V1_ONLY) ? V8B_VERS_1 : (cfg->opts & K56C_OPT_V1) ? V8B_VERS_BOTH : V8B_VERS_2;
+        v8bisr_init(&o->e.k56r, (int16_t)(cfg->level * 181 / 128), vers, cfg->law == 2);
+    }
     if (cfg->modes & BELL_MODES) belltone_init(&o->btone, 0);
     o->phase = ORIG_V8;
 }
@@ -435,6 +478,21 @@ int16_t orig_tick(orig_t *o, int16_t rx)
     o->t = clk_sat_inc(o->t);
     switch (o->phase) {
     case ORIG_V8:
+        /* K56flex offered: V.8bis as the responding station while V.8 listens
+         * for its answer tone (whichever comes first) */
+        if (o->k56_on && !o->k56_res) {
+            int16_t rtx;
+            v8r_state st = v8bisr_tick(&o->e.k56r, rx, &rtx);
+            if (st == V8R_DONE) {
+                o->k56_res = o->e.k56r.result;
+                o->k56_ver = o->e.k56r.ms_ver;
+                if (o->k56_res == V8R_RES_AGREED) v8_setup(o, 1);    /* V.8 afresh, for K56flex */
+                break;
+            }
+            if (st != V8R_LISTEN && st != V8R_SEG2) { tx = rtx; (void)v8orig_tick(&o->v8, rx, &rtx); break; }
+            /* the answer tone first: no V.8bis */
+            if (o->v8.state != V8O_LISTEN) o->k56_res = V8R_RES_NO_CL;
+        }
         /* Bell offered: 2225 Hz before a 2100 Hz tone was told is a pre-V.8
          * Bell answerer */
         if ((o->cfg.modes & BELL_MODES) && o->v8.state == V8O_LISTEN && belltone_tick(&o->btone, rx)) {
@@ -527,7 +585,14 @@ int16_t orig_tick(orig_t *o, int16_t rx)
         tx = v34orig_tick(&o->e.v34, rx);
         /* x2 offered: the first Phase 2 has heard the server's reversal
          * before its L1, and its INFO0a is an x2 server's */
-        if ((o->cfg.modes & ORIG_MODE_X2) && o->e.v34.state == V34O_PHASE2 && o->e.v34.retrains == 0
+        /* K56flex agreed: the first Phase 2's INFO1a flagged it */
+        if (o->k56_res == V8R_RES_AGREED && o->e.v34.state == V34O_TRAINING && o->e.v34.connects == 0
+            && o->e.v34.retrains == 0 && k56c_info1a_k56(o->e.v34.p2.info1a.freq_off)) {
+            start_k56(o);
+            tx = 0;
+            break;
+        }
+        if ((o->cfg.modes & ORIG_MODE_X2) && o->k56_res != V8R_RES_AGREED && o->e.v34.state == V34O_PHASE2 && o->e.v34.retrains == 0
             && o->e.v34.p2.state == P2L_PROBE_RX
             && x2c_server_is_x2(&o->e.v34.p2.info0a, o->cfg.law == 2, o->cfg.opts)) {
             start_x2(o);
@@ -566,6 +631,11 @@ int16_t orig_tick(orig_t *o, int16_t rx)
             o->connected = 1; o->modulation = ORIG_MOD_X2;
             o->bitrate = o->e.x2.up_bps; o->rx_bitrate = o->e.x2.down_bps;
         } else if (!o->connected && o->t > MS(X2_TOTAL_MS)) fail(o, ORIG_END_X2_FAILED);
+        break;
+
+    case ORIG_K56:
+        tx = k56c_tick(&o->e.k56, rx);
+        if (o->e.k56.state == K56CL_ENDED) { fail(o, ORIG_END_K56_FAILED); tx = 0; break; }
         break;
 
     case ORIG_BELL: {

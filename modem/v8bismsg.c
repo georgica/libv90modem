@@ -294,3 +294,33 @@ int v8bis_ms_v8(const uint8_t *o, int n)
     if (v8bis_ms_is_k56(o, n)) return 0;
     return (first & 0x08) ? 2 : 1;
 }
+
+/* ---- the calling side (0.8.0 C5) ---- */
+
+int v8bis_cl_version(const uint8_t *o, int n)
+{
+    int p, first, sfirst;
+    if (n < 1 || (o[0] & 0x0f) != V8B_MSG_CL) return -1;
+    p = skip_field(o, n, 1, &first);          /* identification field */
+    if (p < 0) return -1;
+    p = skip_field(o, n, p, &sfirst);         /* standard information field */
+    if (p < 0 || !(first & 0x40)) return -1;  /* no NS field */
+    while (p < n) {
+        int len = o[p];
+        if (p + 1 + len > n) break;
+        if (v8bis_cl_is_k56(o + p, n - p)) return o[p + 7];
+        p += 1 + len;
+    }
+    return -1;
+}
+
+int v8bis_ms_octets(int version, int alaw, uint8_t *o)
+{
+    static const uint8_t ms[16] = {
+        0x11, 0xc9, 0x80, 0x80, 0x81, 0xc2,
+        0x09, 0xb5, 0x02, 0x00, 0x94, 0x81, 0x81, 0x02, 0x47, 0xe0 };
+    memcpy(o, ms, sizeof ms);
+    o[13] = (uint8_t)(version >= 1 && version <= 5 ? 1u << (version - 1) : 0);
+    if (alaw) o[15] = 0xc0;
+    return (int)sizeof ms;
+}

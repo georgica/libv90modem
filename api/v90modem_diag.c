@@ -68,6 +68,7 @@ static const char *const x2c_names[] = {
     N(X2C_ERR_NO_SCRIPT), N(X2C_ERR_PAD), N(X2C_ERR_NO_RECORD), N(X2C_ERR_RATE), N(X2C_ERR_NO_START),
     N(X2C_ERR_RENEG), N(X2C_ERR_RETRAIN), N(X2C_ERR_RETRAINS), N(X2C_ERR_HANGUP)
 };
+static const char *const k56c_names[] = { N(K56C_ERR_TRAIN) };
 #undef N
 
 #define FAM(t) { t, sizeof t / sizeof t[0] }
@@ -80,7 +81,8 @@ static const struct { const char *const *name; unsigned n; } fam[DG_NFAM] = {
     [DG_X2D] = FAM(x2d_names),    [DG_K56D] = FAM(k56d_names),
     [DG_P2L] = FAM(p2l_names),    [DG_V34O] = FAM(v34o_names),
     [DG_V90A] = FAM(v90a_names), [DG_ANS] = FAM(ans_names),
-    [DG_ORIG] = FAM(orig_names),   [DG_X2C] = FAM(x2c_names)
+    [DG_ORIG] = FAM(orig_names),   [DG_X2C] = FAM(x2c_names),
+    [DG_K56C] = FAM(k56c_names)
 };
 #undef FAM
 /* each table runs from 1 to its family's count (index 0 unused): one
@@ -92,6 +94,7 @@ ROWS(v92d_names, DG_COUNT_V92D) ROWS(p2n_names, DG_COUNT_P2N) ROWS(dx_names, DG_
 ROWS(v34a_names, DG_COUNT_V34A) ROWS(x2d_names, DG_COUNT_X2D) ROWS(k56d_names, DG_COUNT_K56D)
 ROWS(p2l_names, DG_COUNT_P2L) ROWS(v34o_names, DG_COUNT_V34O) ROWS(v90a_names, DG_COUNT_V90A)
 ROWS(ans_names, DG_COUNT_ANS) ROWS(orig_names, DG_COUNT_ORIG) ROWS(x2c_names, DG_COUNT_X2C)
+ROWS(k56c_names, DG_COUNT_K56C)
 #undef ROWS
 /* a family's numbers stay below the next family's base */
 typedef char dg_fits[DG_COUNT_V8 < 100 && DG_COUNT_V21 < 100 && DG_COUNT_V22 < 100 && DG_COUNT_V32 < 100
@@ -374,6 +377,10 @@ void diag_track_orig(diag_track_t *t, const orig_t *o)
         ph = x2c_phase(&o->e.x2);
         sel = V90M_CONN_X2;
         break;
+    case ORIG_K56:
+        ph = V90M_PHASE_PHASE3;         /* the server's training (modem/k56c.h) */
+        sel = V90M_CONN_K56FLEX;
+        break;
     default:
         break;
     }
@@ -500,6 +507,9 @@ int diag_err_orig(const orig_t *o, const diag_track_t *t)
         break;
     case ORIG_X2:
         if (o->e.x2.error) return C(DG_X2C, o->e.x2.error);
+        break;
+    case ORIG_K56:
+        if (o->e.k56.error) return C(DG_K56C, o->e.k56.error);
         break;
     default:
         break;

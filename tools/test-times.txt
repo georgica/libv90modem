@@ -56,6 +56,7 @@
 98.7 arm_test_orig_bell:7
 99.8 arm_test_orig_bell:8
 79.8 arm_test_orig_bell:9
+25.0 arm_test_orig_k56
 757.0 arm_test_orig_retrain
 214.8 arm_test_orig_seeds
 49.3 arm_test_orig_seeds:1
@@ -200,6 +201,7 @@
 0.0 test_noise
 1.9 test_orig
 9.1 test_orig_bell
+1.0 test_orig_k56
 18.3 test_orig_retrain
 51.2 test_orig_seeds
 7.0 test_orig_v32

@@ -51,6 +51,9 @@ typedef struct {
                            (with PCM upstream: units of 276 symbols, Table 18/V.92) */
     int v92;            /* V.92 (9.3/V.92): INFO0a bit 26; INFO1a of Table 18 (PCM upstream)
                            when INFO0d bit 27 and INFO1d bit 70 allow it */
+    /* V.34 (p2call_init) only */
+    int k56_off;        /* non-zero: INFO1c's frequency offset is this, not our measure
+                           (a K56flex client's flag, modem/k56c.h); 0.8.0 */
 } p2call_cfg;
 
 typedef enum {

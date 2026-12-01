@@ -8242,3 +8242,44 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
   not decode from an analogue capture: `X2C_ERR_NO_SCRIPT` at 105752.
 - Not done: the optional emulated I-modem run (`make test-x2-courier
   ROLE=call`; `tools/x2-peer` has no calling role yet). Parked.
+
+## v080 C5: K56flex calling, V.8bis as the responding station, V.8 and Phase 2 (2026-12-01)
+
+- `modem/v8bis.[ch]`: `v8bisr_t` / `v8bisr_init` / `v8bisr_tick`, the
+  responding station (CRe or MRe heard by a detector of its own, our CRd,
+  the CL on channel 1, our MS on channel 2, ACK(1) or a NAK). Appended:
+  the initiator's code is not touched. Review Focus 1: `v8bis_tick`,
+  `v8bis_crd_tick`, `v8bis_init` and `v8bis_ms_v8` compiled at -O2 from
+  the base and from this tree are the same instructions (objdump with the
+  addresses normalised: only their places in the object moved).
+- `modem/v8bismsg.[ch]`: `v8bis_cl_version` (a CL's block by the trees),
+  `v8bis_ms_octets` (our MS, the real client's layout).
+- `modem/k56c.[ch]` (part 1): the options, INFO1 helpers, a waiting state
+  (C6 fills it). `p2call_cfg.k56_off` / `v34orig_cfg.k56_off`: INFO1c's
+  offset in place of our measure. `orig.c`: `v8_setup` (V.8 afresh after
+  ACK(1): V.34 and no PCM, no x2 CM, no CI), the responder in the union in
+  `ORIG_V8` beside V.8's listening, `start_k56` on a flagged INFO1a of the
+  first Phase 2, `ORIG_K56`, `ORIG_MOD_K56` (11), `ORIG_END_K56_FAILED`
+  (10, `V90M_END_K56_FAILED`). API: `V90M_MOD_ORIG` takes `V90M_MOD_K56`;
+  `V90M_OPT_K56_V1` / `_ALAW` reach the client. Diag: family `DG_K56C`.
+- `test/origpair.h`: the caller / answerer pair of test_orig_x2, shared
+  with test_orig_k56 (test_orig_x2's output unchanged).
+- test_orig_k56 (25 checks): `v8bis` (agreed at 3.47 s, version 2, our
+  answerer's record says so), `crd_clipped` (our CRd's first 360 ms
+  muted: agreed), `info1c` (our INFO1c `0x001`, INFO1a flagged, the
+  answerer in `ANS_K56`, our CM without PCM or x2's inversion),
+  `no_v8bis_server` (V.34 data), `v1_only_server`. **Ruling**: the plan's
+  `v1_only_server` names `V90M_OPT_K56_V2_ONLY` for the answerer that
+  NAKs version 1; on the base that option makes our answerer offer
+  version 2 alone and acknowledge every MS (0.7.1's exchange), and it is
+  the default answerer (CL `0x43`) that sends NAK(3). Both are tested:
+  the default one NAKs our version-1 MS, then V.34; against
+  `V2_ONLY` we have no version in common and send no MS, then V.34.
+- Gough, information only (`k56-call`, `k56-call-a`): our responder takes
+  the real server's CRe (14559), its CL (version `0x42`) and its ACK(1);
+  V.8, V.34's Phase 2, and its INFO1a flagged K56flex, A-law (`0x005`) in
+  both the mu-law and the A-law file.
+- The API pin `test/api/test_api.c` "the calling role has none" (K56flex)
+  becomes "calling: its client" (same check count). `api/test_diag`'s
+  golden: 131 names in 19 families (named).
+- F9 (finish lane, QC2a during CRe) may start: `v8bis.c`'s responder is in.

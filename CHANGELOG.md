@@ -63,6 +63,25 @@ Added, calling: the x2 client (0.8.0 calling plan, spec X6). Calling with
   two a call, the third ends it (`V90M_END_RETRAIN_FAILED`). A start-up
   that fails after the marker ends `V90M_END_X2_FAILED`, as answering.
 - A-law with `V90M_OPT_X2_ALAW`, against our own answerer only.
+
+Added, calling: the K56flex client, Phase 1 and 2 (0.8.0 calling plan C5).
+Calling with `V90M_MOD_K56 | V90M_MOD_V34` is no longer `V90M_ENOTSUP`:
+- V.8bis as the responding station (`v8bisr_t` in modem/v8bis; the
+  answering side's initiating station is unchanged, instruction for
+  instruction): the server's CRe or MRe heard (its pair in 20 ms of 10 ms
+  windows, then its second segment), our CRd (1529 + 2225 Hz 400 ms, 1900
+  Hz 100 ms), its CL, our MS with the K56flex block (the real client's
+  layout; version 2, or 1 and 2 with `V90M_OPT_K56_V1`; the law octet
+  A-law on an A-law line, where K56flex is offered only with
+  `V90M_OPT_K56_ALAW`), its ACK(1). A CL offering none of our versions
+  gets no MS.
+- Then V.8 with a CM offering V.34 and no PCM (not an x2 client's, no CI),
+  and V.34's Phase 2 with INFO1c's offset `0x001` (A-law `0x009`). An
+  INFO1a flagged K56flex (offset bit 0) hands the call to the client
+  (modem/k56c; its training: below). A NAK, no CRe before the answer
+  tone, or an INFO1a without the flag: V.34 (or V.90) as before. With x2
+  offered too, K56flex by V.8bis first, then x2.
+- Diag: the family `K56C_ERR_*` (code 1900 and up).
 - Diag: the family `X2C_ERR_*` (code 1800 and up, after the families of
   0.7). Simulation against our own answerer only.
 

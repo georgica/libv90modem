@@ -1282,6 +1282,44 @@ never in the repository (k56 2, 2026-11-21).
   and a 300 Hz high pass); the bridge models both. [RE: D-Modem, code
   `netsim.cpp`; `interop_test.cpp`].
 
+## Calling side (0.8.0 calling plan)
+
+Our client's choices where the facts give the server's side only. Each is
+`[OURS]` with its reason unless tagged.
+
+- **V.8bis as the responding station.** The initiating signal is taken by
+  its pair (1375 + 2002 Hz) in 3 windows of 10 ms in a row (20 ms, as the
+  K8 detector on the other side), then its second segment (400 Hz CRe, 650
+  Hz MRe) to its end; up to 4 windows of neither across the step between
+  the two (they hold both: without them our CRe was never taken); a pair
+  that goes into 150 ms of silence is taken as ended (a muted second
+  segment). Our CRd 60 ms after it (the real client's was about 70 ms at
+  the line): the pair 400 ms, each tone at half our messages' peak, then
+  1900 Hz 100 ms at their peak.
+- **The CL and our MS.** The CL's block found by the trees, as an MS's
+  (`v8bis_cl_version`), and tested by SM56's rule (`v8bis_cl_is_k56`); our
+  versions version 2, or 1 and 2 with `V90M_OPT_K56_V1`; the highest
+  common one selected; none in common: no MS (the WebTV controller's
+  rule, "Versions"). Our MS is the real client's layout ("MS test") with
+  `o[6]` `81`, `o[7]` the version selected, `o[8]` `47`, `o[9]` `e0`
+  (mu-law) or `c0` (A-law, line B's constant). Sent 100 ms after the CL;
+  ACK(1) or a NAK awaited 2 s.
+- **V.8 after ACK(1)**: a CM with V.34 and no PCM, not an x2 client's, no
+  CI ("Phase 2": a JM selecting V.90 would take the client off K56flex).
+- **Phase 2**: INFO1c's offset `0x001`, or `0x009` on an A-law line ("Phase
+  2"); the server's INFO1a offset bit 0 is K56flex, bit 2 A-law.
+- `[our run: test_orig_k56, 2026-12-01]` against our answerer: agreed at
+  3.47 s, version 2; with our CRd's first 360 ms muted (40 ms of its pair
+  left) agreed as well; INFO1a flagged, our answerer in `ANS_K56`; our MS
+  selecting version 1 alone got NAK(3) from our default answerer (CL
+  `0x43`) and V.34 followed; against `V90M_OPT_K56_V2_ONLY` (CL `0x42`) we
+  sent no MS and V.34 followed.
+- `[our run: call-replay, Gough U/ and A/k56flex-48000_L, 2026-12-01]`
+  open loop on the real server's channel: its CRe heard at sample 14559,
+  its CL decoded (version octet `0x42`), and its ACK(1) (to the real
+  client's MS) taken as the answer to ours; V.8, V.34's Phase 2, and its
+  INFO1a flagged K56flex with A-law (offset `0x005`) in both files.
+
 ## Unsettled
 
 Not settled by any source, or settled against the spec's wording. Each with

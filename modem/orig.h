@@ -72,6 +72,8 @@
 #include "v34orig.h"
 #include "v90a.h"
 #include "x2c.h"
+#include "k56c.h"
+#include "v8bis.h"
 #include "belltone.h"
 #include "tonedet.h"
 #include "../v32/v32.h"
@@ -87,7 +89,8 @@ typedef enum {
     ORIG_V34,         /* V.34, Phase 2 to data mode, its retrains included */
     ORIG_V90,         /* V.90 analogue modem, Phase 2 to data mode */
     ORIG_BELL,        /* only Bell offered, ANSam or ANS heard: silent, waiting for a Bell answerer */
-    ORIG_X2           /* the x2 client (modem/x2c), from the server's L1 on */
+    ORIG_X2,          /* the x2 client (modem/x2c), from the server's L1 on */
+    ORIG_K56          /* the K56flex client (modem/k56c), from the server's flagged INFO1a on */
 } orig_phase;
 
 /* the modulation of a connection: the numbers of ANS_MOD_* (modem/answer.h) */
@@ -102,6 +105,7 @@ typedef enum {
 #define ORIG_MOD_BELL103  8   /* 300 bit/s FSK on Bell 103's tones, in ORIG_V21 */
 #define ORIG_MOD_BELL212A 9   /* 1200 bit/s, in ORIG_V22: V.22 begun on the Bell answer tone */
 #define ORIG_MOD_X2      10   /* x2: PCM downstream (received), V.34 upstream (sent) */
+#define ORIG_MOD_K56     11   /* K56flex: the same */
 
 /* orig_cfg.modes: V.90 as the analogue modem, next to the V8_MOD_* bits
  * (the number of ANS_MODE_V90) */
@@ -135,6 +139,8 @@ typedef enum {
                                    included) */
 #define ORIG_END_X2_FAILED  9   /* x2: the server took our marker, and the start-up did not
                                    reach data mode (no way back to V.34 after the marker) */
+#define ORIG_END_K56_FAILED 10  /* K56flex: the server flagged INFO1a, and the start-up did not
+                                   reach data mode */
 
 typedef struct {
     int           level;     /* transmit RMS, 16-bit sample units */
@@ -147,7 +153,7 @@ typedef struct {
     int           law;       /* V.34 and V.90's upstream: 1 mu-law, 2 A-law when what we send
                                 passes a G.711 codec (only codec values are sent), 0 linear */
     int           v90_table1; /* tests only: V.90 ignores what its DIL measured (Table 1 levels) */
-    unsigned      opts;      /* x2: X2C_OPT_* (from the V90M_OPT_* of a calling meaning) */
+    unsigned      opts;      /* X2C_OPT_* and K56C_OPT_* (from the V90M_OPT_* of a calling meaning) */
     v22_getbit_fn getbit;
     v22_putbit_fn putbit;
     void         *user;
@@ -159,6 +165,9 @@ typedef struct {
     int32_t    t;            /* samples in this phase (saturates) */
     int        used_v8;      /* the answerer spoke V.8 */
     int        x2_ran;       /* the x2 client ran in this call (its state stays in e.x2) */
+    /* K56flex offered (on this line); V.8bis's outcome (V8R_RES_*, 0 while
+     * it runs), the version our MS selected; the client ran */
+    int        k56_on, k56_res, k56_ver, k56_ran;
     v8orig_t   v8;
     /* the engine after V.8, by phase: one at a time, so they share memory
      * (each start_* initialises its own). ORIG_LEGACY (Annex A) runs the
@@ -168,6 +177,8 @@ typedef struct {
         v34orig_t v34;                             /* ORIG_V34 */
         v90a_t    v90;                             /* ORIG_V90 */
         x2c_t     x2;                              /* ORIG_X2 */
+        v8bisr_t  k56r;                            /* ORIG_V8 with K56flex offered: V.8bis */
+        k56c_t    k56;                             /* ORIG_K56 */
     } e;
     v21mod_t   fmod; v21demod_t fdem; arx_t uart;
     int        fbit; int32_t cd_run; int64_t cd_thresh;

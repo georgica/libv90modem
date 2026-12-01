@@ -121,6 +121,95 @@ typedef struct {
     int         result;
 } v8bis_t;
 
+/* ---- the responding station (0.8.0 calling plan C5: the K56flex client) ----
+ *
+ * The calling modem's side of the same exchange (V.8bis transaction 10 or
+ * 12; docs/history/k56-facts.md "V.8bis signals", "NS block", "Versions"):
+ *   listening for the initiator's CRe or MRe: its 1375 + 2002 Hz pair in
+ *     V8R_CRE_SPAN windows of 10 ms in a row (20 ms), then its second
+ *     segment (400 Hz CRe, 650 Hz MRe) to its end (or the pair gone into
+ *     silence for V8R_SEG2_MS: a muted second segment);
+ *   V8R_CRD_GAP_MS later our CRd: 1529 + 2225 Hz for 400 ms (each tone at
+ *     half the messages' peak), 1900 Hz for 100 ms at their peak;
+ *   the initiator's CL on V.21 channel 1 (980 / 1180 Hz), until
+ *     V8R_CL_WAIT_MS after our CRd: its K56flex block (v8bis_cl_is_k56) and
+ *     the versions it offers; none in common with ours (vers): nothing sent
+ *     (the WebTV controller's rule, "Versions"), V8R_RES_NO_COMMON;
+ *   V8R_MS_GAP_MS after it our MS on channel 2 (1650 / 1850 Hz):
+ *     v8bis_ms_octets, the highest common version selected;
+ *   the initiator's ACK(1) (V8R_RES_AGREED) or a NAK (V8R_RES_NAK) on
+ *     channel 1 within V8R_ACK_WAIT_MS of our MS, else V8R_RES_NO_ACK.
+ * Then V8R_DONE, silent: V.8 follows (the owner's). The initiator paths
+ * above are not used and do not change. */
+typedef enum {
+    V8R_LISTEN,     /* waiting for CRe / MRe */
+    V8R_SEG2,       /* its pair held: until its second segment ends */
+    V8R_GAP_CRD, V8R_CRD,
+    V8R_WAIT_CL,
+    V8R_GAP_MS, V8R_MS,
+    V8R_WAIT_ACK,
+    V8R_DONE
+} v8r_state;
+
+#define V8R_RES_NONE      0
+#define V8R_RES_AGREED    1     /* ACK(1) to our MS */
+#define V8R_RES_NAK       2     /* a NAK to our MS (nak: its octet) */
+#define V8R_RES_NO_CL     3     /* no CL, or a message other than a K56flex CL */
+#define V8R_RES_NO_COMMON 4     /* its CL offers no version of ours: no MS sent */
+#define V8R_RES_NO_ACK    5     /* nothing after our MS */
+
+#define V8R_CRE_SPAN     3      /* windows of the pair in a row: 20 ms */
+#define V8R_SEG2_MS      150    /* the pair gone, no second segment: taken as ended [OURS] */
+#define V8R_CRE_MISS     4      /* windows of neither the pair nor the second segment between them */
+#define V8R_CRD_GAP_MS   60     /* CRe's end to our CRd [OURS: the real client's was about 70] */
+#define V8R_CRD_DUAL_MS  400
+#define V8R_CRD_TONE_MS  100
+#define V8R_CL_WAIT_MS   1500   /* from our CRd's end */
+#define V8R_MS_GAP_MS    100    /* from the CL's end [OURS: the real client's about 220 at the line] */
+#define V8R_ACK_WAIT_MS  2000   /* from our MS's end */
+
+typedef struct {
+    uint32_t ph[4];
+    int32_t  re[2][4], im[2][4];
+    int64_t  pw[2];
+    int      n[2];
+    int      run;           /* windows in a row with the pair */
+    int      phase;         /* 0 looking, 1 the pair held, 2 in its second segment */
+    int      quiet;         /* windows of silence since the pair */
+    int      miss;          /* windows of neither since the pair */
+    int      mre;           /* its second segment was 650 Hz (MRe) */
+} v8bis_cre_t;
+
+typedef struct {
+    v8r_state   state;
+    int32_t     t;              /* samples in this state */
+    int16_t     amp;            /* our messages' peak */
+    int         vers;           /* the versions we take (V8B_VERS_*) */
+    int         alaw;           /* our line is A-law (our MS's law octet) */
+    int32_t     crd_mute;       /* tests: the first this many samples of our CRd's pair silent */
+    uint32_t    ph1, ph2;
+    v8bis_cre_t cre;
+    v21mod_t    mod;
+    v21demod_t  dem;
+    int64_t     squelch;
+    int         level;
+    int32_t     clk;
+    v8bis_rx_t  rx;
+    uint8_t     bits[V8B_MAXBITS];
+    int         nbits, pos;
+    uint8_t     msg[V8B_MAXOCT];
+    int         cl_vers;        /* the versions its CL offered, -1 none */
+    int         ms_ver;         /* the version our MS selected, 0 none */
+    int         nak;            /* the NAK's octet, 0 none */
+    int         mre;            /* the initiating signal was MRe */
+    int         result;
+} v8bisr_t;
+
+/* amp: our messages' peak; vers: the versions we take (V8B_VERS_2, or
+ * V8B_VERS_BOTH with V90M_OPT_K56_V1); alaw: our line's law */
+void      v8bisr_init(v8bisr_t *r, int16_t amp, int vers, int alaw);
+v8r_state v8bisr_tick(v8bisr_t *r, int16_t rx, int16_t *tx);
+
 /* amp: the peak of our messages (as v8ans' JM); ns_form: V8B_NS9 or
  * V8B_NS7; vers: the versions our CL offers (V8B_VERS_BOTH, or V8B_VERS_2
  * as the real server and 0.7.1 did; the 7-octet block offers version 1

@@ -234,6 +234,7 @@ static void analyse(p2call_t *p)
     if (p->sdr_db10 > 600) p->sdr_db10 = 600;
     if (p->sdr_db10 < 0) p->sdr_db10 = 0;
     p->info1c.freq_off = (int16_t)proberx_freq_off(&p->prx);
+    if (p->cfg.k56_off) p->info1c.freq_off = (int16_t)p->cfg.k56_off;     /* K56flex agreed */
 }
 
 /* INFO1a is in (Table 16): what our transmitter does. 0, or -1 when it asks

@@ -26,6 +26,7 @@ typedef struct {
     v34dx_getbit_fn getbit; /* data to send */
     v34dx_putbit_fn putbit; /* data received */
     void *user;
+    int k56_off;            /* K56flex agreed by V.8bis: INFO1c's offset (p2call_cfg.k56_off) */
 } v34orig_cfg;
 
 typedef enum {
