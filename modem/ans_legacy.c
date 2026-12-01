@@ -187,6 +187,7 @@ static int16_t tick_v22(answer_t *a, int16_t rx)
             a->connected = 1; a->bitrate = a->v22.bitrate;
             a->modulation = a->bitrate == 2400 ? ANS_MOD_V22BIS : a->via_bell ? ANS_MOD_BELL212A : ANS_MOD_V22;
             a->cd_run = 0;
+            if (ans_hst_xid(a)) ans_hst_xid_open(a);      /* HST through the XID may follow */
         } else if (!a->used_v8 && (a->cfg.modes & V8_MOD_V21) && a->v22.state == V22S_WAIT
                    && !a->v22.rx.carrier && a->t > MS(V22_LEGACY_MS)) {
             ans_start_v21(a);
@@ -194,9 +195,15 @@ static int16_t tick_v22(answer_t *a, int16_t rx)
             ans_fail(a, ANS_END_FAILED);
         }
     } else {
+        /* HST through the XID: our set offered, nothing decided: a carrier
+         * lost is the caller switching (its DM lost), not a loss */
+        hst_link_t *k = &a->u.hst.link;
+        int xid = ans_hst_xid(a), xopen = xid && k->xid_offered && !k->xid_commit && !k->xid_declined;
         if (a->v22.state == V22S_FAILED) ans_fail(a, ANS_END_LOST);   /* a retrain (V.22bis 6.4) that never completed */
         else if (a->v22.rx.carrier) a->cd_run = 0;
+        else if (xopen) { if (++a->cd_run >= MS(HST_XID_CD_MS)) k->xid_cd = 1; }
         else if (++a->cd_run > MS(CD_LOSS_MS)) ans_fail(a, ANS_END_LOST);
+        if (xid && a->phase == ANS_V22 && k->xid_commit) ans_start_hst_xid(a);
     }
     return tx;
 }

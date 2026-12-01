@@ -60,6 +60,16 @@
  * starts the retrain at the best agreed rate. No MNP link within 15 s ends
  * the call with ANS_END_HST_FAILED; no back carrier for 5 s in data mode,
  * ANS_END_LOST. Not heard within W: V.22bis or V.21 as without HST.
+ * HST through the XID (ANS_MODE_HST_XID too): a V.22bis call at 2400
+ * reports HST_LINK_XID to the endpoint from the CONNECTED sample (a zeroed
+ * mailbox in u.hst: V.22bis keeps its own storage); the endpoint's commit
+ * (the caller's DM after our USR set, or its carrier lost for
+ * HST_XID_CD_MS) is ANS_HST through ans_start_hst_xid: our V.22bis carrier
+ * off, HST_XID_GAP_MS of silence, the Courier's short training at 9600,
+ * the agreed back lane; connected throughout (retraining from the commit
+ * to the lane's lock), then as above with no post-LA retrain. A caller's
+ * carrier lost while our set is offered and nothing is decided is not
+ * ANS_END_LOST.
  * One sample in, one sample out. The data interface is a bit pump: getbit is
  * called for every transmitted line bit, putbit for every received one, once
  * the connection is up. Characters travel start-stop framed in that bit stream
@@ -152,6 +162,9 @@ typedef enum {
 /* with ANS_MODE_V92: a caller's V.92 QC1a is not taken (V.8 as in 0.7.3,
  * the QC1a ignored): V90M_OPT_NO_QC */
 #define ANS_MODE_NO_QC 0x8000000u
+/* with ANS_MODE_HST and ANS_MODE_HST_LINKED: HST started through the V.42
+ * XID on a V.22bis call (V90M_OPT_HST_XID; ans_hst.c ans_start_hst_xid) */
+#define ANS_MODE_HST_XID 0x10000000u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1

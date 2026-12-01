@@ -399,8 +399,19 @@ enum {
     HST_SEG_OFF,                      /* silent: before the first training, after hst_ftx_stop */
     HST_SEG_S1, HST_SEG_S2, HST_SEG_S3,
     HST_SEG_S4,                       /* the V.17 long train's scrambled ones (HST_LONG_V17) */
-    HST_SEG_DATA
+    HST_SEG_DATA,
+    HST_SEG_ACCB                      /* the Courier's training: its 4 symbols A C C B between CD
+                                       * and TRN (hst_ftx_train_courier) */
 };
+
+/* The Courier's short training, as recorded opening an HST call started by
+ * the V.42 XID (the recording report, "Forward channel"; the HST-XID spec,
+ * "The switch") [REC]: AB, CD, the 4 symbols A C C B, TRN of scrambled
+ * ones (V.32's Table 4, all 4 points from its first symbol), then data */
+#define HST_CR_AB    72
+#define HST_CR_CD     8
+#define HST_CR_MARK   4
+#define HST_CR_TRN  189
 
 typedef struct {
     v32tx_t  tx;                      /* answer = 0: GPC (hst_fwd.c) */
@@ -421,6 +432,13 @@ typedef struct {
 /* level = RMS of the line signal (16-bit sample units); getbit gives the
  * data. Silent until hst_ftx_train. */
 void    hst_ftx_init(hst_ftx_t *t, int level, v32_getbit_fn getbit, void *user);
+/* from the next symbol: the Courier's training (HST_CR_*) at `code`: AB
+ * (A B A B ... from A), CD (C D ... from C), A C C B, TRN, then data. The
+ * GPC scrambler is not reset: each AB, CD and A C C B symbol's dibit (A 00,
+ * B 01, C 11, D 10, the left digit first) is shifted into its register as
+ * line bits, so TRN's scrambler carries on from them [REC]. Never V.17's.
+ * hst_ftx_seg gives HST_SEG_S1, S2, ACCB, S3, then DATA */
+void    hst_ftx_train_courier(hst_ftx_t *t, int code);
 /* from the next symbol: the training, long or short (under HST_LONG_V17
  * always V.17's long train), then data at `code` (2..6; outside, the
  * nearest). The scrambler starts from zero; the pulses
@@ -785,6 +803,18 @@ void hst_frx_arm_train(hst_frx_t *r, int code);
  * stop [OURS] */
 #define HST_CLR_FWD_MS        30
 #define HST_CLR_BACK_MS      200
+/* HST started by the V.42 XID (the HST-XID spec, "The switch"; ans_hst.c
+ * ans_start_hst_xid): from the endpoint's commit (link.xid_commit) */
+#define HST_XID_CUT_MS     100        /* our V.22bis transmitter on at most this long after the commit,
+                                         the octet in hand finished (link.ep_idle) [REC: ~90] */
+#ifndef HST_XID_GAP_MS
+#define HST_XID_GAP_MS     935        /* silence from our V.22bis carrier's stop to our first AB [REC] */
+#endif
+#define HST_XID_BACK_MS   3000        /* no back lock this long after our first AB: HST_FAILED [OURS] */
+#define HST_XID_CD_MS       60        /* the caller's V.22bis carrier off this long, our set offered and
+                                         nothing decided: link.xid_cd [OURS] */
+#define HST_XID_OPEN_CODE    4        /* the forward channel opens at 9600 [REC], under HST_PROFILE_BM too */
+enum { HST_XS_NONE = 0, HST_XS_CUT, HST_XS_GAP, HST_XS_WAIT };
 #define HST_ONES_N   160              /* samples of scrambled ones after each training of ours
                                          (48 symbols, V.17's segment 4) before the first data
                                          bit: the far receiver enters data on them [OURS] */
@@ -905,6 +935,10 @@ typedef struct {
     int32_t       clr;                /* our cleardown: samples of ones still to send, 0 none */
     int32_t       ask_why;            /* why we asked our pending change (WHY_* of callev.h), for
                                          v90m_get_restarts when its training is counted */
+    /* HST through the V.42 XID (ans_start_hst_xid) */
+    int32_t       xid;                /* this call came from V.22bis through the XID */
+    int32_t       xs;                 /* HST_XS_*: the switch's step, NONE once the back lane is locked */
+    int32_t       xt;                 /* samples in that step */
 } hst_t;
 
 #endif

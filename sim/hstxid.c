@@ -44,7 +44,8 @@ int16_t hstxid_tick(hstxid_t *x, int16_t rx)
     case HXP_V22:
     case HXP_LAPM:
         tx = callpeer_tick(&x->cp, rx);
-        if (x->n % 8 == 0) hx_v42_tick(&x->v42, 1);
+        /* v42xid's clock (its bounds) from the V.22bis connection on */
+        if (x->n % 8 == 0 && x->cp.connected) hx_v42_tick(&x->v42, 1);
         switch (hx_v42_state(&x->v42)) {
         case HX_OFF: {
             /* its carrier stops: silent, then HST from this sample */

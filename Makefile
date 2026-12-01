@@ -168,11 +168,11 @@ TESTS    := test_g711 test_noise test_filt test_resamp test_channel test_v21 tes
             test_v34mp test_p2ans test_v34mod test_v34dx test_v34call test_answer_v34 test_answer_v32 test_answer_v90_v34 \
             test_p2_v92 test_v92call test_answer_v92 test_v92real test_answer_lin \
             test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb \
-            test_hstxid
+            test_hstxid test_ans_hstxid
 # the slowest programs, split by case: `prog --cases` prints the count, `prog N`
 # runs case N alone, no argument all of them (tools/split-check.sh); the ARM
 # runner (check-arm) runs each case as its own job
-SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcall
+SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcall test_ans_hstxid
 # the public API, against the library as it is installed
 # test_answer_hst runs as six programs from one source (-DHST_PART=k: its
 # cases shared out, none much over 30 s on x86-64; the final review's m7)
@@ -326,7 +326,7 @@ $(BUILD)/arm_test_%: test/test_%.c $(BUILD)/arm/libtest.a $(HDRS)
 	$(ARM_CC) $(T_CFLAGS) -static -o $@ $< $(BUILD)/arm/libtest.a $(LDLIBS)
 # the tests that also use v42/ (HST via the XID: the endpoint, or its HDLC
 # receiver to check the simulated Courier's bits)
-V42_TESTS := test_hstxid
+V42_TESTS := test_hstxid test_ans_hstxid
 $(addprefix $(BUILD)/test_,$(V42_TESTS:test_%=%)): $(BUILD)/test_%: test/test_%.c $(BUILD)/libtest.a $(V42_SRC) $(HDRS) $(wildcard v42/*.h)
 	$(CC) $(T_CFLAGS) -Iv42 -o $@ $< $(V42_SRC) $(BUILD)/libtest.a $(LDLIBS)
 $(addprefix $(BUILD)/arm_test_,$(V42_TESTS:test_%=%)): $(BUILD)/arm_test_%: test/test_%.c $(BUILD)/arm/libtest.a $(V42_SRC) $(HDRS) $(wildcard v42/*.h)

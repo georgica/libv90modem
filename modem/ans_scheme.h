@@ -90,5 +90,15 @@ void ans_start_k56(answer_t *a);        /* modem/ans_k56.c */
 void ans_start_hst_wait(answer_t *a);   /* modem/ans_hst.c: ANSam over, no CM, no AA */
 void ans_start_hst(answer_t *a, int det); /* the detector fired (HST_DET_450 / HST_DET_300) */
 void ans_start_qc(answer_t *a);         /* modem/ans_qc.c: V.8 took a QC1a (V8A_RES_QC) */
+/* HST through the V.42 XID (modem/ans_hst.c): the mailbox opened at V.22bis
+ * CONNECTED (zeroed, the pump's fields filled); the switch at the commit */
+void ans_hst_xid_open(answer_t *a);
+void ans_start_hst_xid(answer_t *a);
+/* this call may become HST through the XID: the three mode bits, V.22bis at 2400 */
+static inline int ans_hst_xid(const answer_t *a)
+{
+    const unsigned m = ANS_MODE_HST | ANS_MODE_HST_LINKED | ANS_MODE_HST_XID;
+    return (a->cfg.modes & m) == m && a->modulation == ANS_MOD_V22BIS;
+}
 
 #endif

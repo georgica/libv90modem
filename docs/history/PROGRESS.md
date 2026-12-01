@@ -7466,3 +7466,31 @@ texts and the recordings only.
 - Gates (x86-64): make check (-k) with test_api's ec size pin failing alone
   (not re-pinned), golden test_ec_xid.txt new, replay proof 742 identical,
   bench hashes 19 identical.
+
+## 0.8 5: the modem, from V.22bis to HST (2026-11-30)
+
+- ANS_MODE_HST_XID 0x10000000u (0x8000000 is ANS_MODE_NO_QC since 0.7.4).
+  tick_v22: the mailbox opened at V.22bis CONNECTED (ans_hst_xid_open), a
+  carrier lost while our set is offered gives xid_cd after HST_XID_CD_MS
+  (CD_LOSS_MS held then), the commit enters ANS_HST (ans_start_hst_xid).
+  answer_hst_link: XID in ANS_V22, connected, V.22bis, the three bits, not
+  declined. ans_hst.c tick_xid: CUT (V.22bis's getbit through cut_getbit:
+  ep_idle read after each of the endpoint's bits, which come 4 to a
+  symbol), GAP 935 ms, WAIT (hst_ftx_train_courier at 9600, the agreed
+  lane alone, HST_XID_BACK_MS); la_seen preset. hst_ftx_train_courier:
+  AB 72, CD 8, A C C B, TRN 189, the scrambler fed the dibits as line bits.
+- test_ans_hstxid (8 cases, 82 checks): off 27 samples after the commit,
+  first AB 7480 after that, data 910 after it, our lane locked 418 / 451 /
+  281 ms after the caller's back channel; HST_FAILED 3000 ms after the AB;
+  NO_EC 5000 ms after trained; the DM lost: commit 283 ms after its end
+  (113 ms to its carrier off, 25 ms of line, ~85 ms for our V.22bis carrier
+  detect, 60 ms); mode_off's samples and status as with no HST bit.
+- test_hst_fwd train_courier (re-recorded: its three lines and the count).
+  check-hst-bm unchanged.
+- Sim fixes found here: hstxid ticks v42xid's clock from the V.22bis
+  connection (its ODP bound ran during V.8); hstcall in xid_start mode
+  turns mnppeer's layout_rx_any off (04 01 ... read as an LR otherwise).
+- hst_t 11368 -> 11384 (x86-64), 11328 -> 11344 (ARMv7): xid, xs, xt; inside
+  answer_t's union (v92d_t 45096 / 45008): answer_t unchanged.
+- Gates (x86-64): make check (-k) with the one pin check, golden as above,
+  replay proof 742 identical, bench hashes 19 identical.
