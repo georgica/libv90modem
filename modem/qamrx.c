@@ -60,6 +60,8 @@ void qamrx_init(qamrx_t *r, int sym_rate, int car_num, int car_den)
     r->theta = 0; r->freq = 0;
     r->zr = r->zi = 0; r->nsym = 0; r->mse = 65536; r->mse_acc = (int64_t)65536 << 8;
     r->cgrow = 0;
+    r->c_hold = -1; r->glide = 0;
+    r->sure_e2 = UINT64_MAX;
 }
 
 void qamrx_sync(qamrx_t *r, int32_t delay_q8)
@@ -77,6 +79,7 @@ void qamrx_sync(qamrx_t *r, int32_t delay_q8)
     r->t_integ = 0; r->theta = 0; r->freq = 0; r->nsym = 0; r->mse = 65536;
     r->mse_acc = (int64_t)65536 << 8;
     r->cgrow = 0;
+    r->c_hold = -1; r->glide = 0;
     r->timing_on = 0; r->er = r->ei = 0;
     /* output grid: tau = t_sym0 + m * step. After the next push the evaluable
      * instant is (that sample - V34_ID); pick the first grid point not before it.
@@ -314,6 +317,7 @@ void qamrx_update(qamrx_t *r, int32_t dr, int32_t di, int flags, int mu_shift)
         /* phase error Im{z conj(d)} / |d|^2 in rad, Q16 */
         int64_t num = mul64(sub64((int64_t)r->zi * dr, (int64_t)r->zr * di), 65536);
         int32_t phi = (int32_t)((flags & QRX_DENSE) ? num / DENSE_DN : num / dn);
+        if ((flags & QRX_SURE) && e2u > r->sure_e2) phi = 0;
         if (phi > 32768) phi = 32768;
         if (phi < -32768) phi = -32768;
         r->freq = add32(r->freq, phi * 16);
@@ -323,12 +327,20 @@ void qamrx_update(qamrx_t *r, int32_t dr, int32_t di, int flags, int mu_shift)
 
     /* The equaliser can absorb any timing phase, so the timing loop alone does
      * not pin the taps in place. Every 1024 symbols nudge the sampling instant
-     * towards keeping the taps' centre of gravity in the middle; the equaliser
-     * follows. One tap of offset moves the clock by 1/100 sample. */
+     * towards keeping the taps' centre of gravity at its target; the equaliser
+     * follows. One tap of offset moves the clock by 1/100 sample. The target
+     * is the middle tap; with QRX_GLIDE it is the centroid at the first such
+     * update (c_hold), and the correction is spread over the next 1024
+     * symbols as a move of the clock on each (glide), not taken in one step. */
+    if (!(flags & QRX_GLIDE)) { r->c_hold = -1; r->glide = 0; }
+    else if (flags & QRX_TIMING) r->tnext -= r->glide;
     if ((flags & QRX_TIMING) && (r->nsym & 1023) == 0) {
-        int32_t c = qamrx_centroid(r) - QRX_CENTER * 256;
+        int32_t c = qamrx_centroid(r);
+        if ((flags & QRX_GLIDE) && r->c_hold < 0) r->c_hold = c;
+        c -= (flags & QRX_GLIDE) ? r->c_hold : QRX_CENTER * 256;
         if (c > 512) c = 512;
         if (c < -512) c = -512;
-        r->tnext -= c * 655;
+        if (flags & QRX_GLIDE) r->glide = c * 655 / 1024;
+        else r->tnext -= c * 655;
     }
 }

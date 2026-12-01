@@ -22,6 +22,13 @@
 #define QRX_DENSE   16          /* the wanted points differ in size (data mode): scale the
                                    carrier and timing errors by the mean power, not by
                                    this point's own, which makes small points shout */
+#define QRX_GLIDE   32          /* with QRX_TIMING: hold the taps' centroid where it was at the
+                                   first such update, by a small move of the clock on every
+                                   symbol, not a step every 1024: the timing loop pulls a step
+                                   back, and each step costs a burst of error (V.34 data) */
+#define QRX_SURE    64          /* with QRX_CARRIER: a point whose error passes sure_e2 does not
+                                   steer the carrier: after a small phase hit the outer points
+                                   fall in the wrong cells and would turn it further */
 
 typedef struct {
     /* configuration */
@@ -51,6 +58,10 @@ typedef struct {
     int32_t  cgrow;             /* the most any tap can have moved since the
                                    taps were last held (qamrx_update) */
     int64_t  mse_acc;           /* the same with 8 more fractional bits */
+    /* QRX_GLIDE */
+    int32_t  c_hold;            /* the centroid held, 1/256 tap; -1: none yet */
+    int32_t  glide;             /* the clock's move on each symbol, Q24 samples */
+    uint64_t sure_e2;           /* QRX_SURE: |e|^2 limit, set by the caller */
 } qamrx_t;
 
 /* sym_rate 3000 or 3200; carrier as the ratio num/den of the symbol rate

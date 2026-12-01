@@ -10,8 +10,10 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-The ABI of 0.7.7 kept: no struct changes size, `v90m_mem_size()` unchanged
-(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
+The ABI of 0.7.7 kept: no public struct changes size, `V90M_MEM_SIZE`
+110592 unchanged. `v90m_mem_size()` grows by 32 bytes (the V.34 data
+receiver's timing and carrier state, PR #22): x86-64 106352, 32-bit ARM
+106048 (0.7.7: 106320, 106016), still inside `V90M_MEM_SIZE`. The additions
 are ABI-additive over 0.7.7; the 0.8.0 release sets its own SONAME
 (`libv90modem.so.0.8` by the Makefile rule), not 0.7.7's `.so.0.7`.
 0.7.7's frame watch (below) is in, with its cause `V90M_CAUSE_RX_FRAMES`
@@ -139,6 +141,21 @@ Fixed:
   bits when every error falls in its first 3 data frames and the rest is
   clean. Not in a rate renegotiation. The cause of that initial burst is
   not yet known. Phil Pemberton, PR #20.
+- V.34 data receiver (answering and calling V.34, V.90's and x2's V.34
+  upstream; not K56flex, HST, training or V.92's PCM upstream): the
+  centring nudge no longer fights the timing loop. Every 1024 symbols it
+  stepped the sampling instant to pull the equaliser taps' centre of
+  gravity to the middle tap; on a line with an asymmetric response the taps
+  settle off centre, the step pushed the same way each time, the timing
+  loop pulled it back, and each step cost a burst of error (over a long
+  call the bursts grew until one turned into a renegotiation or a
+  retrain). In
+  data mode the centroid is now held where it was at the first update, the
+  correction spread over 1024 symbols. And after B1 a point whose error is
+  over half the points' spacing no longer steers the carrier, so a small
+  phase hit no longer grows through the outer points. Simulation, own
+  answerer and recorded calls replayed open loop only. Will Sowerbutts,
+  PR #22.
 Fixed (V.42/MNP and the API):
 - MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
   counts toward `mnp.n400`, as its T401 retransmissions do. A far end that
@@ -178,7 +195,11 @@ where 0.7.5 completed it at once and repeated it every 1.1 s.
 At V.90 9.6.1's limit, some 6 s later, three of them end as lost; the
 fourth, whose caller sends an S of its own in that time, retrains. The
 two: their decided bits end two bits sooner at a retrain, where 9.4.1's
-limit is now checked first. Every other run is identical.
+limit is now checked first. PR #22 changes only what six calls print, in
+every configuration (ab_cc_v34, ab_cl_v34, x2r1 to x2r4: the V.34
+upstream's SNR and mse within 0.8 dB, its carrier loop's frequency, and
+in x2r3 the LAPM error count at the 22 s status line, 4 for 9); their
+decided bits and exit codes are unchanged. Every other run is identical.
 
 Added (tools):
 - `make cost-check`: every cost target counted on ARMv5 under qemu and
