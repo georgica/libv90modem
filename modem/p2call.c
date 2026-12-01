@@ -308,7 +308,7 @@ int16_t p2call_tick(p2call_t *p, int16_t x)
 
     case P2L_REPLY1:
         /* 11.2.1.1.3: our reversal, 10 ms more of Tone B, silence */
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
             p->b_rev_line = p->now + DPSK_TX_DELAY;
@@ -368,7 +368,7 @@ int16_t p2call_tick(p2call_t *p, int16_t x)
         break;
 
     case P2L_REPLY3:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
+        if (REV_DUE(p)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
         if (p->t > 0 && p->now == p->act_at + TAIL) dpsktx_off(&p->tx);
         if (p->t > 0 && p->now == p->act_at + TAIL + DPSK_TX_DELAY) {
             probetx_init(&p->ptx, p->cfg.level);
@@ -623,7 +623,7 @@ static int16_t p2call_tick_v90(p2call_t *p, int16_t x)
         break;
 
     case P2L_A_REPLY:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
+        if (REV_DUE(p)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
         if (p->t > 0 && p->now == p->act_at + TAIL) dpsktx_off(&p->tx);
         if (p->t > 0 && p->now == p->act_at + TAIL + DPSK_TX_DELAY) {
             probetx_init(&p->ptx, p->cfg.level);

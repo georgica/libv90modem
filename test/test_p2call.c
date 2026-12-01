@@ -31,6 +31,7 @@ typedef struct {
     int mute_ca_from, mute_ca_to;   /* caller -> answer path dead in this window (samples) */
     int mute_ac_from, mute_ac_to;
     int io_tx, io_rx;       /* the CALLER's own sample path: delay to the line terminals and back */
+    int aio_tx, aio_rx;     /* the ANSWERER's own sample path, the same */
     int retrain;            /* both ends start in the retrain entry */
     int ans_back_ms;        /* the answerer, done, comes back with a retrain of its own after this */
     int ans_answers;        /* the answerer, done, answers our Tone B as a retrain (11.5.2.2) */
@@ -81,7 +82,7 @@ static int16_t clip16(double v) { return (int16_t)(v > 32767 ? 32767 : v < -3276
 
 static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg *cc)
 {
-    static double lca[MAXD], lac[MAXD]; static int16_t ltx[MAXD], lrx[MAXD];
+    static double lca[MAXD], lac[MAXD]; static int16_t ltx[MAXD], lrx[MAXD], atb[MAXD], arb[MAXD];
     rng_t rng;
     int16_t atx = 0, ctx = 0;
     int i, secs = s->seconds ? s->seconds : 8;
@@ -90,6 +91,7 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
 
     memset(lca, 0, sizeof lca); memset(lac, 0, sizeof lac);
     memset(ltx, 0, sizeof ltx); memset(lrx, 0, sizeof lrx);
+    memset(atb, 0, sizeof atb); memset(arb, 0, sizeof arb);
     if (s->lp_hz > 0) lp_design(s->lp_hz);
     memset(r, 0, sizeof *r);
     /* what our INFO0c says (11.5: the answerer keeps it from the first Phase 2) */
@@ -108,22 +110,27 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
     rng_seed(&rng, 2024);
     r->a_done_at = r->c_done_at = -1;
     for (i = 0; i < 8000 * secs; i++) {
-        double xa, xc, line_c;
+        double xa, xc, line_c, line_a;
         /* the caller's transmit sample reaches its line terminals io_tx samples late */
         ltx[i % MAXD] = ctx;
         line_c = ltx[(i - s->io_tx + MAXD) % MAXD];
-        lca[i % MAXD] = line_c; lac[i % MAXD] = atx;
+        /* the answerer's, aio_tx samples late */
+        atb[i % MAXD] = atx;
+        line_a = atb[(i - s->aio_tx + MAXD) % MAXD];
+        lca[i % MAXD] = line_c; lac[i % MAXD] = line_a;
         xa = s->g_ca * path(s, lca, i, s->d_ca);
         xc = s->g_ac * path(s, lac, i, s->d_ac);
         if (i >= s->mute_ca_from && i < s->mute_ca_to) xa = 0;
         if (i >= s->mute_ac_from && i < s->mute_ac_to) xc = 0;
-        xa += s->echo_a * atx + s->noise * rng_gauss(&rng);
+        xa += s->echo_a * line_a + s->noise * rng_gauss(&rng);
         xc += s->echo_c * line_c + s->noise * rng_gauss(&rng);
         /* what the caller's line terminals receive reaches it io_rx samples late */
         lrx[i % MAXD] = clip16(xc);
         if (r->c.state == P2L_L1) { r->l1_samples++; r->l1_pw += (double)ctx * ctx; }
         if (r->c.state == P2L_L2) { r->l2_samples++; r->l2_pw += (double)ctx * ctx; }
-        atx = p2ans_tick(&r->a, clip16(xa));
+        /* what the answerer's line terminals receive reaches it aio_rx samples late */
+        arb[i % MAXD] = clip16(xa);
+        atx = p2ans_tick(&r->a, arb[(i - s->aio_rx + MAXD) % MAXD]);
         if (s->ans_reinit && r->a.state != P2N_INFO0) { p2ans_init(&r->a, ac); r->a_restarts++; }
         ctx = p2call_tick(&r->c, lrx[(i - s->io_rx + MAXD) % MAXD]);
         if (r->a.state == P2N_DONE && r->a_done_at < 0) r->a_done_at = i;
@@ -381,6 +388,27 @@ int main(void)
     CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
     CHECK_NEAR(r.c.rtd, 44, 8); CHECK_NEAR(r.a.rtd, 44, 8);
     cc.io_delay = 0;
+    /* slower than the turn-round leaves room for (more than 320 less the
+     * detector's and the transmitter's delays, 203 samples): our
+     * reversal is due before we hear theirs, and goes out at once (v90d's
+     * HT813 FXO: 295 samples, most of it its driver's transmit buffer) */
+    clean(&s); s.io_tx = 240; s.io_rx = 55; cc.io_delay = 295;
+    run(&s, &r, &ac, &cc);
+    printf("  p2call own path 295 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.c.rtd, 44, 8);
+    CHECK_NEAR(r.a.rtd, 44 + 295 - 203, 8);     /* the answerer: our reversal as late as that */
+    cc.io_delay = 0;
+    /* the same at the answerer */
+    clean(&s); s.aio_tx = 240; s.aio_rx = 55; ac.io_delay = 295;
+    run(&s, &r, &ac, &cc);
+    printf("  p2ans own path 295 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.a.rtd, 44, 8);
+    CHECK_NEAR(r.c.rtd, 44 + 295 - 203, 8);
+    ac.io_delay = 0;
 
     /* ---- slope: pre-emphasis asked of the answerer ---- */
     clean(&s); s.loop = LOOP_LONG; s.nloop = 3;
