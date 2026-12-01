@@ -8324,3 +8324,18 @@ The independent review of 080-fin, I1 and I2.
   phase2, then data), or, when the caller does not answer, the call
   ending P2D_ERR_TONE_A within about 2.5 s of it. Read from status fields
   only.
+- Replay after this rework (against the F10 manifest, the same 12
+  files): pw_27_v92, usr2 and usr7 retrain within Phase 2 at their L2
+  time-out and end P2D_ERR_TONE_A 3.6 to 3.7 s later (2000 ms + 2 RTD +
+  300 ms; these calls' RTD is about 0.68 s), not 10 s later; usr1 no
+  longer retrains and ends P2D_ERR_INFO1A at 35.056 s, 2.7 s after its
+  INFO1a time-out (32.371 s, where 0.7 ended it).
+
+## F17 gate items added by the 080-fin review (2026-12-01)
+
+- I3: a live V.44 call at P3 6144 or more with a hardware modem (a
+  caller whose XID offers it, or one that leaves P3 out with P1 2048):
+  `v90m_ec_status` `v44_n8_tx` / `v44_n8_rx` 6144 or 8192 and data both
+  ways intact. Until then V.44 above 4096 is our codec against itself
+  only (docs/limits.md, "Measured in simulation only").
+- I2: the forced 9.2.1.2.5 case of the F10 rework entry above.

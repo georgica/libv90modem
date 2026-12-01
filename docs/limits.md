@@ -53,6 +53,15 @@ Each item names where it is recorded.
 
 ## Measured in simulation only
 
+- **V.44 with a history over 4096 (0.8.0) is checked against our own codec
+  only.** A caller's offer is taken up to 8192, and a P3 left out with
+  P1 2048 is taken as 6144 (Table 10's default, 3 x P1). Our encoder and
+  decoder agree with each other at 8192 (1 MiB of text and of random data,
+  `v42/test/test_v44` history_8192), and LAPM's negotiation is tested
+  against XID frames written here; no other implementation has encoded or
+  decoded a stream at 6144 or 8192 with ours, and no recorded call offered
+  one (the replay proof did not move with F11).
+  A live V.44 call at P3 6144 or more with a hardware modem is an F17 item.
 - **The V.92 answering side's noise model is about 2 dB optimistic at the
   top upstream rates.** The design of the caller's upstream constellations
   assumes less error than the residual interference of the channel
