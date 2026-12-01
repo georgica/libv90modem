@@ -88,8 +88,8 @@ static void test_cfg(void)
     v90m_destroy(m);
     v90m_cfg_default(&c); c.role = V90M_ROLE_ORIGINATE;     /* not in the calling defaults either */
     CHECK(!(c.modulations & (V90M_MOD_BELL103 | V90M_MOD_BELL212A)));
-    /* x2: answering only, with V.34, and not in the defaults; its numbers
-     * appended to the enums */
+    /* x2: with V.34 (either role since 0.8.0), and not in the defaults;
+     * its numbers appended to the enums */
     CHECK_EQ_I(V90M_MOD_X2, 0x0100);
     CHECK_EQ_I(V90M_CONN_X2, 10);
     CHECK_EQ_I(V90M_END_X2_FAILED, V90M_END_RETRAIN_FAILED + 1);
@@ -101,10 +101,11 @@ static void test_cfg(void)
     c.modulations = V90M_MOD_X2 | V90M_MOD_V90 | V90M_MOD_V21;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
-    c.modulations = V90M_MOD_X2 | V90M_MOD_V34;             /* the calling role has no x2 */
+    c.modulations = V90M_MOD_X2 | V90M_MOD_V34;             /* calling: x2's client (0.8.0) */
     c.role = V90M_ROLE_ORIGINATE;
     err = 99; m = v90m_create(&c, &err);
-    CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
+    CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
+    v90m_destroy(m);
     c.role = V90M_ROLE_ANSWER;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);

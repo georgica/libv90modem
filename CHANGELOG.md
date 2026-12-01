@@ -32,6 +32,18 @@ below says what 0.7.5 did, 0.7.6 and 0.7.7 did the same: 0.7.6's two fixes
 touch none of it, nor does 0.7.7's frame watch beyond the V.34 receiver's
 retrain on frames lost.
 
+Added, calling: the x2 client (0.8.0 calling plan, spec X6). Calling with
+`V90M_MOD_X2 | V90M_MOD_V34` is no longer `V90M_ENOTSUP`:
+- Our CM is an x2 client's: ten marks of carrier before each CM and the
+  V.21 carrier inverted after each (the I-modem's classifier needs the
+  inversion; the ten marks after each step are ours, so that a V.8
+  receiver which takes the step for a start bit spends it on them).
+- A server whose INFO0a has bit 24 (CME; bit 23 alone, symmetric x2, is a
+  digital caller's and not taken) gets our marker `4d` (high carrier,
+  index 6, 3200 baud) 170 ms after its L1 began, in place of our L1, L2
+  and INFO1c. On an A-law line only with `V90M_OPT_X2_ALAW` and the
+  server's bit 21. Any other server: V.34 (or V.90) as before.
+
 Added, answering: HST started through the V.42 XID, as a U.S. Robotics
 Courier calling a Courier starts it (`V90M_OPT_HST_XID`, off by default;
 docs/answering.md):

@@ -1141,3 +1141,27 @@ courier-emu (`tools/x2-peer/README.md`). At 0.4.0 (2026-11-20), the
 default run at PAD=0, 3 and 6: PASS each (control 33 of 33 I frames
 acknowledged in 1.22 s; after the change 0 of 615, 1 of 658 with 2 REJ,
 0 of 600); `STRICT_RENEG=1` at PAD=0: FAIL, as expected.
+
+## Calling side (0.8.0 calling plan)
+
+Our client's choices where the facts give the server's side only. Each is
+`[OURS]` with its reason unless tagged.
+
+- **Phase 1.** Our CM offers V.34 and no PCM, with the PSTN access octet
+  (as a V.34 caller of ours). Ten marks of carrier before the first CM,
+  the V.21 carrier inverted after each complete CM [spec X6, FW].
+  `[OURS]`: ten marks again after each inversion. Our own answerer's V.8
+  receiver reads the 180 degree step as a start bit and makes an `FF`
+  character of what follows (the `jm_flip` case, `modem/v8rx.h`); without
+  marks to spend on it the CM's own ten ONEs go and the next sync is not
+  taken (our answerer never answered such a CM, 2026-12-01).
+- **Phase 2, the server's INFO0a.** We take a server for x2 on bit 24
+  (CME) `[OURS]`; bit 23 only together with 24: in x2's reading bit 23
+  alone is symmetric x2 [spec 3.2, FW], a digital caller's, and we are
+  analogue. On an A-law line also bit 21 and `V90M_OPT_X2_ALAW` (spec X4).
+- `[our run: call-replay, Gough U/x2-42667_L, 2026-12-01]`: that server's
+  INFO0a has bit 24 alone (bits 21-23 clear); the rule above takes it.
+- **The marker** is sent 170 ms after the server's L1 began (D-Modem's
+  client), the start of L1 taken as the server's Tone A reversal at the
+  line plus its 10 ms of Tone A (V.34 11.2.1.1.5), on 1200 Hz DPSK at our
+  Phase 2 level.

@@ -36,7 +36,7 @@ static void nop_put(void *u, int b) { (void)u; (void)b; }
 
 static const char *phase_name(int p)
 {
-    static const char *n[] = { "V8", "LEGACY", "V22", "V21", "FAILED", "V32", "V34", "V90", "BELL" };
+    static const char *n[] = { "V8", "LEGACY", "V22", "V21", "FAILED", "V32", "V34", "V90", "BELL", "X2", "K56" };
     return p >= 0 && p < (int)(sizeof n / sizeof n[0]) ? n[p] : "?";
 }
 
@@ -62,7 +62,19 @@ static long onset_of(const uint8_t *g, long n, int alaw)
  * clients add their lines here) */
 static void trace(const orig_t *o, long k)
 {
-    (void)o; (void)k;
+    static int said0a, saidmk;
+    /* V.34's Phase 2: the server's INFO0a (bits 21-23 max_sr_diff, 24 CME) */
+    if (o->phase == ORIG_V34 && o->e.v34.state == V34O_PHASE2 && o->e.v34.p2.got0a && !said0a) {
+        const info0_t *i = &o->e.v34.p2.info0a;
+        said0a = 1;
+        printf("info0a %ld bit21 %d bit22 %d bit23 %d bit24 %d (max_sr_diff %d, cme %d)\n", k, i->max_sr_diff & 1,
+               (i->max_sr_diff >> 1) & 1, (i->max_sr_diff >> 2) & 1, i->cme, i->max_sr_diff, i->cme);
+    }
+    /* x2: the server is x2 and our marker is due (orig.c start_x2) */
+    if (o->phase == ORIG_X2 && !saidmk) {
+        saidmk = 1;
+        printf("x2 %ld marker due at %ld (body %02x)\n", k, k + (long)o->e.x2.cfg.mark_in, X2C_MARKER_BODY);
+    }
 }
 
 int main(int argc, char **argv)

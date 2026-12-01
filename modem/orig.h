@@ -71,6 +71,7 @@
 #include "async.h"
 #include "v34orig.h"
 #include "v90a.h"
+#include "x2c.h"
 #include "belltone.h"
 #include "tonedet.h"
 #include "../v32/v32.h"
@@ -85,7 +86,8 @@ typedef enum {
     ORIG_V32,         /* V.32bis / V.32, start-up and data */
     ORIG_V34,         /* V.34, Phase 2 to data mode, its retrains included */
     ORIG_V90,         /* V.90 analogue modem, Phase 2 to data mode */
-    ORIG_BELL         /* only Bell offered, ANSam or ANS heard: silent, waiting for a Bell answerer */
+    ORIG_BELL,        /* only Bell offered, ANSam or ANS heard: silent, waiting for a Bell answerer */
+    ORIG_X2           /* the x2 client (modem/x2c), from the server's L1 on */
 } orig_phase;
 
 /* the modulation of a connection: the numbers of ANS_MOD_* (modem/answer.h) */
@@ -99,6 +101,7 @@ typedef enum {
 #define ORIG_MOD_V92    7     /* PCM both ways (V.92 with PCM upstream) */
 #define ORIG_MOD_BELL103  8   /* 300 bit/s FSK on Bell 103's tones, in ORIG_V21 */
 #define ORIG_MOD_BELL212A 9   /* 1200 bit/s, in ORIG_V22: V.22 begun on the Bell answer tone */
+#define ORIG_MOD_X2      10   /* x2: PCM downstream (received), V.34 upstream (sent) */
 
 /* orig_cfg.modes: V.90 as the analogue modem, next to the V8_MOD_* bits
  * (the number of ANS_MODE_V90) */
@@ -142,6 +145,7 @@ typedef struct {
     int           law;       /* V.34 and V.90's upstream: 1 mu-law, 2 A-law when what we send
                                 passes a G.711 codec (only codec values are sent), 0 linear */
     int           v90_table1; /* tests only: V.90 ignores what its DIL measured (Table 1 levels) */
+    unsigned      opts;      /* x2: X2C_OPT_* (from the V90M_OPT_* of a calling meaning) */
     v22_getbit_fn getbit;
     v22_putbit_fn putbit;
     void         *user;
@@ -160,6 +164,7 @@ typedef struct {
         struct { v22bis_t v22; v32_t v32; } leg;   /* ORIG_LEGACY, ORIG_V22, ORIG_V32 */
         v34orig_t v34;                             /* ORIG_V34 */
         v90a_t    v90;                             /* ORIG_V90 */
+        x2c_t     x2;                              /* ORIG_X2 */
     } e;
     v21mod_t   fmod; v21demod_t fdem; arx_t uart;
     int        fbit; int32_t cd_run; int64_t cd_thresh;

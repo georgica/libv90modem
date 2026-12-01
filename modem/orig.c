@@ -35,6 +35,10 @@
 #if V21H_BPF_N != BELL103H_BPF_N
 #error "the two FSK receive band-passes share one loop"
 #endif
+/* the x2 client shares the union and is no larger than its largest member
+ * (V.90's): orig_t keeps its size. A client that grows past it is named
+ * growth of orig_t (0.8.0 plan, "Memory and ABI") */
+typedef char orig_check_x2c[sizeof(x2c_t) <= sizeof(v90a_t) ? 1 : -1];
 
 static void fail(orig_t *o, int why) { o->phase = ORIG_FAILED; o->connected = 0; o->end = why; o->t = 0; }
 
@@ -88,6 +92,28 @@ static void start_v90(orig_t *o)
     c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
     v90a_init(&o->e.v90, &c);
     o->phase = ORIG_V90; o->t = 0;
+}
+
+/* x2 (modem/x2c.h): V.34's Phase 2 has reached the server's L1 and its
+ * INFO0a is an x2 server's. The marker goes out 170 ms after that L1
+ * began: the server's Tone A reversal (t_rev2, at the line), its 10 ms of
+ * Tone A, then L1. What x2c needs of Phase 2 is copied before the union
+ * is given to it */
+static void start_x2(orig_t *o)
+{
+    x2c_cfg c;
+    const p2call_t *p = &o->e.v34.p2;
+    memset(&c, 0, sizeof c);
+    c.level = o->cfg.level;
+    c.alaw = o->cfg.law == 2;
+    c.opts = o->cfg.opts;
+    c.rtd = p->rtd;
+    c.mark_in = p->t_rev2 + 80 + X2C_MARK_MS * 8 - p->now;
+    if (c.mark_in < 0) c.mark_in = 0;
+    c.max_tx_bps = o->cfg.max_tx_bps; c.max_rx_bps = o->cfg.max_rx_bps;
+    c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
+    x2c_init(&o->e.x2, &c);
+    o->phase = ORIG_X2; o->t = 0;
 }
 
 /* why a V.90 call ended */
@@ -250,6 +276,8 @@ void orig_init(orig_t *o, const orig_cfg *cfg)
          * (0x0d, as the real V.90 / V.92 callers send it) */
         vc.local.has_access = 1; vc.local.access = 0;
     }
+    /* an x2 client's CM (spec X6): the carrier inverted after each */
+    vc.x2_cm = (cfg->modes & ORIG_MODE_X2) != 0;
     /* CI says "a V.8 modem calls": not when only Bell is on offer */
     vc.send_ci = cfg->send_ci && (cfg->modes & (0xFFFFu | ORIG_MODE_V90));
     v8orig_init(&o->v8, &vc);
@@ -485,6 +513,14 @@ int16_t orig_tick(orig_t *o, int16_t rx)
 
     case ORIG_V34:
         tx = v34orig_tick(&o->e.v34, rx);
+        /* x2 offered: the first Phase 2 has heard the server's reversal
+         * before its L1, and its INFO0a is an x2 server's */
+        if ((o->cfg.modes & ORIG_MODE_X2) && o->e.v34.state == V34O_PHASE2 && o->e.v34.retrains == 0
+            && o->e.v34.p2.state == P2L_PROBE_RX
+            && x2c_server_is_x2(&o->e.v34.p2.info0a, o->cfg.law == 2, o->cfg.opts)) {
+            start_x2(o);
+            break;
+        }
         if (o->e.v34.retrains != o->rt_seen)
             /* ours: v34dx's in data mode or Phases 3 and 4 (its why), else
              * Phase 2's own or a first S that never came */
@@ -507,6 +543,11 @@ int16_t orig_tick(orig_t *o, int16_t rx)
             o->connected = 1; o->modulation = o->e.v90.pcm ? ORIG_MOD_V92 : ORIG_MOD_V90;
             o->bitrate = v90a_tx_rate(&o->e.v90); o->rx_bitrate = v90a_rx_rate(&o->e.v90);
         } else if (!o->connected && o->t > MS(V90_TOTAL_MS)) fail(o, ORIG_END_NO_CARRIER);
+        break;
+
+    case ORIG_X2:
+        tx = x2c_tick(&o->e.x2, rx);
+        if (o->e.x2.state == X2CL_ENDED) { fail(o, ORIG_END_NO_CARRIER); tx = 0; }
         break;
 
     case ORIG_BELL: {

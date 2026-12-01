@@ -89,9 +89,9 @@ struct v90m {
  * without V.8 hears from us after 4 s), x2, K56flex and HST */
 #define V90M_MOD_DEFAULT (V90M_MOD_ALL & ~(V90M_MOD_V92 | V90M_MOD_BELL103 | V90M_MOD_BELL212A | V90M_MOD_X2 | V90M_MOD_K56 \
                                           | V90M_MOD_HST))
-/* what the calling side can do: all but x2, K56flex and HST (V.90 and V.92
- * as their analogue modem) */
-#define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
+/* what the calling side can do: all but K56flex and HST (V.90 and V.92 as
+ * their analogue modem; x2 as its client, 0.8.0) */
+#define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
                    | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW | V90M_OPT_X2_UP31200 \
@@ -111,7 +111,9 @@ typedef char v90m_check_orig[(SAME(ORIG_MOD_V21, ANS_MOD_V21) && SAME(ORIG_MOD_V
                               && SAME(ORIG_MOD_V90, ANS_MOD_V90) && SAME(ORIG_MODE_V90, ANS_MODE_V90)
                               && SAME(ORIG_MOD_V92, ANS_MOD_V92) && SAME(ORIG_MODE_V92, ANS_MODE_V92)
                               && SAME(ORIG_MOD_BELL103, ANS_MOD_BELL103) && SAME(ORIG_MODE_BELL103, ANS_MODE_BELL103)
-                              && SAME(ORIG_MOD_BELL212A, ANS_MOD_BELL212A) && SAME(ORIG_MODE_BELL212A, ANS_MODE_BELL212A)) ? 1 : -1];
+                              && SAME(ORIG_MOD_BELL212A, ANS_MOD_BELL212A) && SAME(ORIG_MODE_BELL212A, ANS_MODE_BELL212A)
+                              && SAME(ORIG_MOD_X2, ANS_MOD_X2) && SAME(ORIG_MODE_X2, ANS_MODE_X2)
+                              && SAME(ORIG_MODE_K56, ANS_MODE_K56)) ? 1 : -1];
 
 void v90m_cfg_default(v90m_cfg *cfg)
 {
@@ -134,7 +136,7 @@ static int check_cfg(const v90m_cfg *c)
     if (!(c->modulations & V90M_MOD_ALL)) return V90M_EINVAL;
     /* V.92 is V.90's start-up with PCM upstream on top, in either role */
     if ((c->modulations & V90M_MOD_V92) && !(c->modulations & V90M_MOD_V90)) return V90M_ENOTSUP;
-    /* x2's upstream is V.34, and only its server (answering) side is here */
+    /* x2's upstream is V.34, in either role */
     if ((c->modulations & V90M_MOD_X2) && !(c->modulations & V90M_MOD_V34)) return V90M_ENOTSUP;
     /* K56flex's upstream is V.34 too, and only its server side is here */
     if ((c->modulations & V90M_MOD_K56) && !(c->modulations & V90M_MOD_V34)) return V90M_ENOTSUP;
@@ -194,6 +196,9 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         oc.echo_delay = cfg->echo_delay;
         /* V.34 sends codec values, as the answering side's does */
         oc.law = cfg->alaw ? 2 : 1;
+        /* the options with a calling meaning (docs/api.md) */
+        if (cfg->modulations & V90M_OPT_X2_ALAW) oc.opts |= X2C_OPT_ALAW;
+        if (cfg->modulations & V90M_OPT_X2_UP31200) oc.opts |= X2C_OPT_UP31200;
         oc.getbit = cfg->getbit;
         oc.putbit = cfg->putbit;
         oc.user = cfg->user;

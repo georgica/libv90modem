@@ -1,0 +1,8 @@
+cm_inverted:
+  CM sent 4 times after the 10-mark lead; the carrier turned over 3 times
+marker:
+  answerer phase 13 at 3.35 s, marker 4d; caller phase 9 (x2 state 1)
+not_x2_server:
+  caller phase 6, modulation 5, 28800 bit/s up, at 8.15 s
+symmetric_only:
+test_orig_x2: 17 checks, 0 failures

@@ -8139,3 +8139,45 @@ server channels (`U/` and `A/k56flex-48000_L.g711`) are added to
 `U/x2-42667_L` it prints `onset 20000` (as `g711pair2rec.py`), our
 caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
 `replay-proof.sh` takes `JOBS` from the environment (default nproc).
+
+## v080 C2: x2 calling, Phase 1 and Phase 2 (2026-12-01)
+
+- `modem/x2c.[ch]` (part 1): `x2c_server_is_x2` (bit 24 needed, bit 23
+  alone refused `[OURS]`: we are analogue; A-law: bit 21 and
+  `X2C_OPT_ALAW`), `x2c_init` / `x2c_tick`: silent until 170 ms after
+  the server's L1 began (`t_rev2` + 10 ms of Tone A), the marker `4d` by
+  `p2ans_x2_info_frame` on 1200 Hz DPSK, 70 ms of silence, `X2C_P3`.
+- `orig.c`: `ORIG_X2` (appended to `orig_phase`), `ORIG_MOD_X2` (10, as
+  `ANS_MOD_X2`), `orig_cfg.opts`. V.34's first Phase 2 in `P2L_PROBE_RX`
+  with an x2 server's INFO0a hands the union to `x2c` (what it needs of
+  Phase 2 copied first). `x2c_t` is checked at compile time against
+  `v90a_t` (no growth of `orig_t`'s union).
+- `v8orig`: `cfg.x2_cm`. Ten marks before the first CM, the carrier
+  inverted after each complete CM. **Ruling** `[OURS]`: ten marks again
+  after each inversion. With the inversion alone our own answerer never
+  took a CM: its V.8 receiver reads the 180 degree step as a start bit and
+  makes an `FF` character of the CM's ten ONEs (the `jm_flip` case of
+  `modem/v8rx.h`, which the answering side does not set), so the next
+  sync has no preamble before it. The answering side is not changed.
+- `api`: `V90M_MOD_ORIG` takes `V90M_MOD_X2` (with `V90M_MOD_V34` as
+  before); `V90M_OPT_X2_ALAW` / `_UP31200` reach `orig_cfg.opts`.
+  `test/api/test_api.c`'s pin "the calling role has no x2" becomes
+  "calling: x2's client" (same check count). The plan named
+  `api/test_neg`; the pin is in `test_api`.
+- Diag: `ORIG_X2` is Phase 2 until the marker is out, Phase 3 after;
+  the choice `V90M_CONN_X2`. `tools/trace.c` and `tools/v90m_fields.c`
+  have no calling rows (both read the answering side only); the calling
+  phases go to the diag switch and `call-replay`.
+- `test_orig_x2` (library caller against library answerer, clean digital
+  loop): `cm_inverted` (the caller's samples against a reference V.21
+  modulator of the same bits: lead positive, the sign of each whole CM
+  the opposite of the last, 4 CMs before CJ, 3 turns), `marker`
+  (answerer `ANS_X2` at 3.35 s, its `x2_marker` 4d), `not_x2_server` (V.34
+  data, 28800 up), `symmetric_only` (the decision on made-up INFO0a: an
+  answerer that sends bit 23 alone would need a library build of its own;
+  the rule is the client's, so its function is tested). 17 checks.
+- Gough, information only (`replay-proof.sh gough-call`, set `x2-call`,
+  `U/x2-42667_L`): the server's INFO0a at sample 49877 has **bit 24 alone**
+  (max_sr_diff 0, CME 1; bits 21-23 clear, unlike the I-modem's `1 0 1 1`
+  of the facts). Our client takes it for x2: `ORIG_X2` at 56062, the
+  marker due at 57417 (body 4d). Nothing more can be said open loop.

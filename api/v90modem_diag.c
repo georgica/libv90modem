@@ -179,6 +179,13 @@ static uint8_t dx_phase(const v34dx_t *dx)
 }
 static uint8_t legacy_phase(int connected) { return connected ? V90M_PHASE_DATA : V90M_PHASE_TRAIN; }
 
+/* the x2 client (modem/x2c.h): its marker ends Phase 2 */
+static uint8_t x2c_phase(const x2c_t *c)
+{
+    if (c->state == X2CL_MARK_WAIT || c->state == X2CL_MARKER) return V90M_PHASE_PHASE2;
+    return V90M_PHASE_PHASE3;
+}
+
 /* V.92 Quick Connect taken and not given up for V.8 */
 static int qc_taken(const answer_t *a)
 {
@@ -354,6 +361,10 @@ void diag_track_orig(diag_track_t *t, const orig_t *o)
         default: ph = V90M_PHASE_PHASE2; break;
         }
         sel = o->e.v90.pcm ? V90M_CONN_V92 : V90M_CONN_V90;
+        break;
+    case ORIG_X2:
+        ph = x2c_phase(&o->e.x2);
+        sel = V90M_CONN_X2;
         break;
     default:
         break;
