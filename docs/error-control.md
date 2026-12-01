@@ -103,7 +103,7 @@ compression set in that response. The caller's DM within
 `V42EC_XID_COMMIT_MS` (3 s) of that response, or its V.22bis carrier
 lost then (the DM lost), commits the call: MNP-HST takes LAPM's place in
 the endpoint with no LR (framing mode 3, FCS-16, the streamlined
-layouts, the XID's rates; we send LTs of at most `mnp.n401` octets and
+layouts, the XID's rates, k 8 as recorded whatever `mnp.link.k` says; we send LTs of at most `mnp.n401` octets and
 take up to 256), and the data written before is kept. The modem's
 switch is `DATA_STOPPED` (`connected` stays), then `RATES` and
 `DATA_MOVING` once our training is out and the back channel heard. The

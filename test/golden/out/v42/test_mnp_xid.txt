@@ -3,4 +3,5 @@ confirm: heard after the peer's first frame (125 ms); la_rx 0 before, 1 at the n
 data: 4096 octets each way intact (78889 ms); our LTs at most 64 octets, the first N(S) 1; the peer's LTs of 200 taken (21)
 attention: 0x35, 0x36, 0x37 with N(SA) 1: orders 2 (0x35, 0x36), 0x37 refused (violations +1); every LN acknowledged
 size: mnp_t within 4096
-test_mnp_xid: 20 checks, 0 failures
+k_pinned: mnp.link.k 4 configured: k 8, first frame 05 00 08
+test_mnp_xid: 22 checks, 0 failures

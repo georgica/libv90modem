@@ -798,6 +798,7 @@ void mnp_start_xid(mnp_t *m, const mnp_cfg_t *c, const mnp_xid_t *x, const hst_l
     mnp_init(m, c);
     m->framing = m->est_framing = m->tx_framing = 3;
     m->rx_n401 = MNP_MAX_N401;
+    m->k = MNP_XID_K;                    /* the recording's, whatever cfg.k (the first LA's N(k)) */
     m->opt = 0;
     m->hst_offer = 1;
     m->hst_offer_rates = (uint8_t)(L->offer_rates & MNP_C0_RATES);

@@ -316,6 +316,31 @@ static int info_is(int via, int tf, int tr, int t1, int of, int or_, int o1, int
 }
 
 /* ===================== part 1 ===================== */
+typedef struct { uint32_t txh; int nev, ev[NEV], tx[NEV], rx[NEV]; v90m_ec_status es; v90m_hst_info hi; long got_us, got_cal, bad; } run_t;
+static int status_same(const v90m_ec_status *a, const v90m_ec_status *b)
+{
+    return a->state == b->state && a->reason == b->reason && a->protocol == b->protocol && a->hst == b->hst
+        && a->hst_rates == b->hst_rates && a->hst_back300 == b->hst_back300 && a->tx_queued == b->tx_queued
+        && a->rx_avail == b->rx_avail && a->unacked == b->unacked && a->rx_frames == b->rx_frames
+        && a->rx_frames_bad == b->rx_frames_bad && a->tx_i == b->tx_i && a->tx_i_retx == b->tx_i_retx
+        && a->rx_i == b->rx_i && a->rx_i_dropped == b->rx_i_dropped && a->t401_expiries == b->t401_expiries
+        && a->violations == b->violations && a->attn_tx == b->attn_tx && a->attn_rx == b->attn_rx;
+}
+static void keep(run_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->txh = txhash; r->nev = O.nev;
+    memcpy(r->ev, O.ev, sizeof r->ev); memcpy(r->tx, O.ev_tx, sizeof r->tx); memcpy(r->rx, O.ev_rx, sizeof r->rx);
+    v90m_ec_get_status(O.ec, &r->es);
+    v90m_ec_get_hst_info(O.ec, &r->hi);
+    r->got_us = O.r; r->got_cal = C.r; r->bad = O.bad + C.bad;
+}
+static int same_run(const run_t *a, const run_t *b)
+{
+    return a->txh == b->txh && a->nev == b->nev && !memcmp(a->ev, b->ev, sizeof a->ev) && !memcmp(a->tx, b->tx, sizeof a->tx)
+        && !memcmp(a->rx, b->rx, sizeof a->rx) && status_same(&a->es, &b->es) && a->got_us == b->got_us && a->got_cal == b->got_cal;
+}
+
 #if HSTX_PART == 0 || HSTX_PART == 1
 static void xid_rates(void)
 {
@@ -454,9 +479,24 @@ static void xid_no_set(void)
     our_cfg oc = xid_ours();
     hstxid_defaults(&xc);
     xc.v42.no_set = 1;
+    static run_t r[2];
+    int k, lapm;
     lapm_call(&xc, &oc, 0, 43u);
-    printf("xid_no_set: our response %s xid_off's; LAPM %d\n", resp_same() ? "is" : "is NOT", lapm_ok(V90M_EC_COMP_V42BIS, V90M_CONN_V22BIS));
-    bound("our response is xid_off's; LAPM with V.42 bis", resp_same() && lapm_ok(V90M_EC_COMP_V42BIS, V90M_CONN_V22BIS));
+    lapm = lapm_ok(V90M_EC_COMP_V42BIS, V90M_CONN_V22BIS);
+    printf("xid_no_set: our response %s xid_off's; LAPM %d\n", resp_same() ? "is" : "is NOT", lapm);
+    bound("our response is xid_off's; LAPM with V.42 bis", resp_same() && lapm);
+    /* the spec's anti-goal: with the option on, a call whose XID has no set
+     * is the call with it off, sample for sample (nov8_hst_same's test) */
+    for (k = 0; k < 2; k++) {
+        our_cfg o = xid_ours();
+        if (!k) o.mods &= ~V90M_OPT_HST_XID;
+        lapm_call(&xc, &o, 0, 43u);
+        keep(&r[k]);
+    }
+    printf("xid_no_set: off: %d events, on: %d events; our samples, the events and the endpoint's status %s\n",
+           r[0].nev, r[1].nev, same_run(&r[0], &r[1]) ? "the same" : "DIFFERENT");
+    bound("with the option on and off: the same samples, events and endpoint status, via none",
+          same_run(&r[0], &r[1]) && r[1].hi.via == V90M_HST_VIA_NONE && r[0].nev > 0);
 }
 
 static void xid_unlinked(void)
@@ -573,31 +613,6 @@ static void v32bis_xid(void)
           && hx_v42_state(&C.v42) == HX_LAPM_UP && s.state == V90M_EC_CONNECTED && s.protocol == V90M_EC_PROTO_LAPM);
 }
 
-typedef struct { uint32_t txh; int nev, ev[NEV], tx[NEV], rx[NEV]; v90m_ec_status es; v90m_hst_info hi; long got_us, got_cal, bad; } run_t;
-static int status_same(const v90m_ec_status *a, const v90m_ec_status *b)
-{
-    return a->state == b->state && a->reason == b->reason && a->protocol == b->protocol && a->hst == b->hst
-        && a->hst_rates == b->hst_rates && a->hst_back300 == b->hst_back300 && a->tx_queued == b->tx_queued
-        && a->rx_avail == b->rx_avail && a->unacked == b->unacked && a->rx_frames == b->rx_frames
-        && a->rx_frames_bad == b->rx_frames_bad && a->tx_i == b->tx_i && a->tx_i_retx == b->tx_i_retx
-        && a->rx_i == b->rx_i && a->rx_i_dropped == b->rx_i_dropped && a->t401_expiries == b->t401_expiries
-        && a->violations == b->violations && a->attn_tx == b->attn_tx && a->attn_rx == b->attn_rx;
-}
-static void keep(run_t *r)
-{
-    memset(r, 0, sizeof *r);
-    r->txh = txhash; r->nev = O.nev;
-    memcpy(r->ev, O.ev, sizeof r->ev); memcpy(r->tx, O.ev_tx, sizeof r->tx); memcpy(r->rx, O.ev_rx, sizeof r->rx);
-    v90m_ec_get_status(O.ec, &r->es);
-    v90m_ec_get_hst_info(O.ec, &r->hi);
-    r->got_us = O.r; r->got_cal = C.r; r->bad = O.bad + C.bad;
-}
-static int same_run(const run_t *a, const run_t *b)
-{
-    return a->txh == b->txh && a->nev == b->nev && !memcmp(a->ev, b->ev, sizeof a->ev) && !memcmp(a->tx, b->tx, sizeof a->tx)
-        && !memcmp(a->rx, b->rx, sizeof a->rx) && status_same(&a->es, &b->es) && a->got_us == b->got_us && a->got_cal == b->got_cal;
-}
-
 static void nov8_hst_same(void)
 {
     static run_t r[2];
@@ -663,7 +678,7 @@ static void block_size(void)
 int main(void)
 {
     /* the helpers each part may not use */
-    (void)v32_get; (void)v32_put; (void)ans; (void)info_is; (void)count_of; (void)index_of; (void)xid_call;
+    (void)v32_get; (void)v32_put; (void)ans; (void)info_is; (void)count_of; (void)index_of; (void)xid_call; (void)keep; (void)same_run;
 #if HSTX_PART == 0 || HSTX_PART == 1
     xid_rates();
     xid_reversal();

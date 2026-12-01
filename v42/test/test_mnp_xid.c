@@ -38,11 +38,13 @@ static int lt_max, lt_first_ns, ours_lt;
 static uint8_t peer_sent[8192], peer_got[8192], our_got[8192];
 static size_t peer_sent_n, peer_got_n, our_got_n, our_sent_n;
 
+static int rig_k;               /* > 0: our configured k (k_pinned) */
 static void rig(int peer_n401)
 {
     mnp_xid_t x;
     mnp_peer_cfg pc;
     mnp_cfg_default(&MC);
+    if (rig_k) MC.k = rig_k;
     memset(&L, 0, sizeof L);
     L.role = HST_ROLE_FWD; L.cap_up_code = 6; L.offer_rates = 0x7C; L.fwd_code = 4;
     L.tx_bps = 9600; L.rx_bps = 450;
@@ -226,6 +228,21 @@ static void size(void)
     printf("size: mnp_t within 4096\n");
 }
 
+/* k on the XID path is the recording's 8 (the caller's LA credit, [REC]),
+ * whatever mnp.link.k the host configured (the line A review's Minor 3) */
+static void k_pinned(void)
+{
+    int i;
+    rig_k = 4;
+    rig(0);
+    rig_k = 0;
+    mnp_line_restored(&M);
+    for (i = 0; i < 100; i++) step(1);
+    CHECK_EQ_I(M.k, MNP_XID_K);
+    CHECK(first_n == 3 && first[0] == 0x05 && first[1] == 0x00 && first[2] == 0x08);
+    printf("k_pinned: mnp.link.k 4 configured: k %d, first frame %02X %02X %02X\n", M.k, first[0], first[1], first[2]);
+}
+
 int main(void)
 {
     first_frame();
@@ -233,5 +250,6 @@ int main(void)
     data();
     attention();
     size();
+    k_pinned();
     T_REPORT("test_mnp_xid");
 }

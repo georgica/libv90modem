@@ -107,6 +107,9 @@
 #define MNP_TRT_MS  1000
 /* establishment T401 (`Establishment`) [OURS] */
 #define MNP_T401_EST_MS 2000
+/* HST started by the V.42 XID (mnp_start_xid): k, the caller's LA credit
+ * as recorded, whatever mnp.link.k says [REC] */
+#define MNP_XID_K   8
 /* HST: the reversal policy, backlog and the far end's time on the forward
  * channel (`Reversal`, P1:416, P1:466, D14) [PUB] */
 #define MNP_HST_BACKLOG     64
@@ -303,7 +306,7 @@ void mnp_set_rates(mnp_t *m, int tx_bps, int rx_bps);
  * the rates and the back channel's speed the XID agreed */
 typedef struct { uint8_t rates; int back300; } mnp_xid_t;
 /* MNP-HST with no LR: mnp_init(m, c), then connected at once in framing
- * mode 3 (FCS-16), k c->k, sending at most c->n401 and taking LTs up to
+ * mode 3 (FCS-16), k MNP_XID_K (8, whatever c->k), sending at most c->n401 and taking LTs up to
  * MNP_MAX_N401 (rx_n401), the HST profile agreed (x's rates and back300),
  * the streamlined layouts both ways, the pump's role, cap and epoch from
  * L; V(S) = V(R) = V(SA) = V(RA) = 1, credit k; our first frame an LA
