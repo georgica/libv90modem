@@ -70,6 +70,24 @@ docs/answering.md):
 
 Added, either role; nothing changes for a program that does not use it (the
 transmitted and received signal are as 0.7.7's):
+- V.23 (`V90M_MOD_V23`, 0x0800, either role, not in the defaults;
+  `V90M_CONN_V23` 13): a 1200 bit/s forward channel (600 in mode 1) and a
+  75 bit/s backward channel, start-stop, no error control. By default the
+  answering end sends forward (videotex); `V90M_OPT_V23_CALLER_FWD`
+  (0x40000000) turns it round, `V90M_OPT_V23_HALF` (0x20000000) makes it half
+  duplex, turned round with `v90m_v23_rts` and watched with
+  `v90m_v23_turn` (`V90M_V23_QUIET`, `_SENDING`, `_RECEIVING`); mode 1 by
+  the forward channel's rate ceiling under 1200. Chosen by V.8, or without
+  it: answering, after the answer tone when V.22 and V.21 are not offered,
+  else where their waits end (V.23 never shortens them); calling, on the
+  answerer's mark after ANS. From Matthew Harrold's `add_v23` branch: the
+  V.8 path, the receive band-passes, `test/test_v23.c` and test_orig's V.23
+  case (his start and data path were replaced). The start, the half-duplex
+  turnaround and the calling side's ear after ANS follow BinModem (ArcLamp,
+  taken with permission: `crates/datapump/src/bell202.rs`, and `v23.rs` and
+  `crates/modem/src/automode.rs` from its GitHub main). Simulation and own
+  answerer only ([limits.md](docs/limits.md), "V.23"). `v90m_mem_size()`
+  unchanged (the engine lives in the unions).
 - `v90m_get_negotiation` (`v90m_negotiation`, `v90m_basis`, `V90M_V8_*`):
   whether the far modem's V.8 menu was received, the modes and PCM bits of
   CM and JM, and the modulation the start-up is on with its reason: chosen
@@ -243,6 +261,31 @@ Added, answering K56flex:
   it; default 0. Outside 0..23: `V90M_EINVAL`. The field fills a hole of
   the struct on 64-bit hosts (`sizeof(v90m_cfg)` 80 there); on 32-bit
   ARM it grows 56 -> 60.
+
+Fixed, answering K56flex:
+- Phase 4 locks again after a slip of the client's stream. An adaptive
+  jitter buffer on a packet bearer re-times its playout and moves the
+  stream by a few samples to some 20 ms (2 to 20 ms). During the client's
+  MP and up to its E, the 2 s our Phase 4 receiver decides on 16 points,
+  that turned the carrier by the slip's length, the carrier loop's
+  frequency was driven away for good, the client's MP' and E were never
+  decoded, and the call ended `K56D_ERR_NO_E`. When a decision is far from
+  every point and the receiver's MSE is -18 dB or worse, the carrier and
+  timing loops now take the quadrant's centre in place of the 16-point
+  decision (`V34UP_GATE_LOCK`, K56flex's receiver only: x2's is as it
+  was). In lock, and on a line without a slip, nothing changes.
+- A K56flex retrain whose INFO1c flags K56flex again keeps 3200 baud
+  (`P2N_K56_KEEP`, set by the retrain only). A slip during its L1 / L2
+  made the probing measure the line at 10 dB, 2400 baud was chosen, INFO1a
+  went out without the flag, and the call ended (no way back to V.34 from
+  there). Now one bad probe no longer drops K56flex.
+- Seen live with BinModem 6.1.2 on 2026-12-01 over a rough bearer: its
+  retrain, then K56flex lost. Found and checked in simulation:
+  `k56_slip_tests` in `test_answer_k56` (6 cases: 40 samples dropped or 15
+  played again 1.5 s after the client's MP, in a first start-up and in a
+  retrain's; 80 played again or 40 dropped 300 ms into a retrain's
+  L1 / L2), each ending in K56flex at 3200 baud and 56000 down, no bad bit.
+  Simulation and own answerer only.
 
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets

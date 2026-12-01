@@ -198,7 +198,8 @@ static void options_field(void)
     v90m_cfg c; v90m_t *m; int err;
     static const uint32_t opts[] = { V90M_OPT_V34_TX_CAP, V90M_OPT_K56_V2_ONLY, V90M_OPT_K56_V1, V90M_OPT_HST_XID,
                                      V90M_OPT_NO_QC, V90M_OPT_NEG_EVENTS, V90M_OPT_X2_SERVER_RETRAIN, V90M_OPT_X2_ALAW,
-                                     V90M_OPT_X2_UP31200, V90M_OPT_K56_REAL, V90M_OPT_K56_V1_NO_TRN1B, V90M_OPT_K56_ALAW };
+                                     V90M_OPT_X2_UP31200, V90M_OPT_K56_REAL, V90M_OPT_K56_V1_NO_TRN1B, V90M_OPT_K56_ALAW,
+                                     V90M_OPT_V23_HALF, V90M_OPT_V23_CALLER_FWD };
     size_t i;
     int ok = 1;
     uint32_t h0, h1;

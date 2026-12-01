@@ -23,6 +23,8 @@ Each item names where it is recorded.
   and a U.S. Robotics 56K of 1998 have called it (README, "Tried on real
   modems"). Bell 212A answering was tried only on a test build with the
   2225 Hz tone from the start, by a modem that would also have taken V.22.
+  V.23, either role, has not been tried against a real modem (below,
+  "V.23").
 - **The V.92 answering side's own cleardown has met no real modem.** It
   sends what V.92 9.11 / 9.8.1.1.2 / 9.6.1.1.2 give (TRN2d, SUVd, on the
   caller's SUVu one CPd with drn = 0, SUVd) and is over when the caller
@@ -1180,6 +1182,98 @@ has called it yet.
   points, the tolerance taking in neighbours; the Task 22b review's Monte
   Carlo): 16 in a row, 4e-15 or less.
 
+## V.23 (either role)
+
+Added in 0.8.0, off by default (`V90M_MOD_V23`). From Matthew Harrold's
+`add_v23` branch remain the V.8 path (V.8's V.23 selection in both roles),
+the receive band-passes (`tools/gen_v21_bpf.py`, `modem/v23_bpf.h`,
+`modem/v23h_bpf.h`), `test/test_v23.c` and test_orig's V.8-then-V.23 case;
+his start and data path were replaced by `modem/v23`. Its start, its
+half-duplex turnaround (the waits' roles, the preamble, the hang, the
+fade) and its calling side's ear for a V.23 answer after ANS follow
+BinModem (by ArcLamp, taken with the author's permission):
+`crates/datapump/src/bell202.rs` (in the local checkout; its turnaround
+constants and comments) and `crates/datapump/src/v23.rs` and
+`crates/modem/src/automode.rs` (on BinModem's GitHub main, not in the
+local checkout). The clamp, the waits' lengths, the carrier detector's
+line level and drop, and the time limits are this library's.
+
+- **No real modem or terminal.** Every V.23 call so far is this library
+  against itself or against raw V.23 ends in `test/test_v23call.c`, over
+  the simulated line. No Minitel, Prestel terminal or V.23 modem has called
+  or been called. In particular a Minitel's reaction to ANSam (V.8's answer
+  tone, with its 15 Hz amplitude modulation and phase reversals) in place
+  of plain ANS is not known; the answering side sends ANSam for every call.
+- **V.8 says only "V.23" and "V.23 half duplex".** It cannot say which end
+  sends the forward channel, nor mode 1: `V90M_OPT_V23_CALLER_FWD` and the
+  mode-1 ceilings must be set alike at both ends. Turned round wrongly,
+  the call does not start (each end waits for a carrier at a mark the
+  other does not send). Mode 1 against mode 2 is not seen: the marks are
+  the same 1300 Hz, the call connects, and the forward channel's
+  characters come out wrong.
+- **A V.23 caller without V.8 waits: V.23 without V.8 is practical only on
+  a port where it is the only legacy modulation offered.**
+  With V.22 or V.21 also on offer, V.23 comes only where their waits end and the call would end: after
+  V.21's 20 s (some 28 s after the answer tone) when V.21 is offered, after
+  V.22's 30 s when it is not, so that V.23 never shortens them (tested: a
+  V.22bis caller, a V.21 caller 12 s late and a Bell 103 caller connect at
+  the same moment with V.23 on, asymmetric or half duplex, as without it).
+  A terminal must wait that long for our forward carrier; with V.23 the
+  only one of the three it comes right after the answer tone.
+- **Half duplex needs a host that drives circuit 105.** The turn is the
+  host's (`v90m_v23_rts`): there is no automatic turnaround on an empty
+  transmit queue. Without V.8 a half-duplex call is not `CONNECTED` until
+  one carrier of the far end's has brought two characters (30 s of
+  speech-like noise on the line connected nothing, tested); as a fallback
+  (V.21's or V.22's wait over, or the caller's 10 s after ANS) it starts no
+  turn before that, and it ends (`V90M_END_FAILED`) 60 s after it began
+  if the far end was never heard (a V.25 calling tone repeated for 180 s,
+  tested: ended at 61 s).
+  Once heard, a quiet line never ends a call (70 s tested): the host hangs
+  up.
+- **Half duplex and the round trip.** The receive clamp after our turn is
+  8.5 i)'s 150 ms, or `echo_delay` and 40 ms when `echo_delay` (taken as
+  the round trip) is longer; the answering end's quiet wait is the clamp,
+  `echo_delay` and 50 ms. Measured with echo 6 dB down: round trips of 40
+  to 200 ms gave every turn whole and none of our own echo read back,
+  `echo_delay` given or not. Two ends asking at once: the calling end goes
+  first and both texts arrive up to a one-way delay of 30 ms without
+  `echo_delay`; at 50 and 100 ms they collide unless `echo_delay` gives the
+  round trip. Netstalgia's V.23 lines should set `echo_delay`.
+- **Hiss and level steps.** The detector is on above about -46 dBm0 and,
+  in half duplex, 6 dB over the line's own level learnt while no carrier
+  is there; a carrier that has brought no character for 500 ms is dropped
+  6 dB under its own loudest. In hiss at -42 dBm0 (over V.23 8.4's -43 dBm
+  on threshold) the carrier was on for none of 5 s of a quiet line, no
+  character came out of it, and four turns were whole with each read 3 s
+  on. A forward level stepping 8 dB down 2 s into 600 octets of continuous
+  text lost none of them, asymmetric or half duplex. A turn that waits 10 s
+  for a quiet line while no far carrier is believed ends the call
+  `V90M_END_LOST` (tested with a 2100 Hz pulse, 5 ms in 50); the far end's
+  own long turn is waited out (an 1800-octet page, tested). Asymmetric,
+  the far carrier is lost when the energy stays under the off threshold or
+  12 dB under the carrier's last level for 400 ms: a far end going silent
+  on a line with noise at -55 to -45 dBm0 ended the call in 0.42 s.
+- **Levels and noise (simulation, `test_v23call`, 3 line seeds each, each
+  half-duplex turn read 3 s on).** Our ends send -14.5 dBm0. Received at
+  -40.5 dBm0 or more, every call carried its text; at -44.5 dBm0 (between
+  V.23 8.4's on and off thresholds) mode 1 and half duplex did and mode 2's
+  start did not; at -50.5 none (by design). Noise at each receiver, the far
+  end at -24.5 dBm0: mode 2 (1200 bit/s) carried it whole down to -40 dBm0
+  of noise, 1 of 3 at -35, none at -30; mode 1 (600 bit/s) 3 of 3 at -30;
+  half duplex 3 of 3 to -40, 2 of 3 at -35, none at -30. Our own forward
+  channel's echo as loud as what we send does not trouble the 75 bit/s
+  receiver (its band-pass is 68 dB down at 1300 Hz).
+- **A V.25 calling tone** (1300 Hz, 0.5 to 0.7 s on) is V.23's forward
+  mark: an answering end that receives the forward channel waits for 750 ms
+  of it, and 25 s of the tone did not start one (tested).
+- **No error control, no cleardown.** V.42 is not run over V.23 in any test
+  (half duplex cannot carry it); a call ends when the host stops, on the
+  far carrier's loss (asymmetric), or on the half-duplex limits above.
+- **Not in the default answering offer**, nor in the CPU and memory
+  measurements below: V.23's engine lives in the answering and calling
+  unions (no growth of `v90m_mem_size`), and it has no cost-* bench.
+
 ## Included tables (x2)
 
 x2 has no published specification. Where no rule reproduces a table, it is
@@ -1542,7 +1636,9 @@ The history of these counts:
   not QC1d, not the calling side.
 - The calling (client) side of x2 and of K56flex. Their answering (server)
   sides are there since 0.4.0 and 0.5.0 (above).
-- Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
+- Fax (V.17, V.29, V.27ter), half-duplex V.34; V.23's mode 1 forward
+  channel at 600 bit/s only by the ceilings (no V.8 way to agree it), and
+  V.23 with error control.
 - A public call for a rate renegotiation of the calling side's own: the
   analogue V.90 / V.92 modem does one by itself when its receiver needs it.
 - V.8 never falls back to Bell: a caller that has heard ANSam with a V.8
