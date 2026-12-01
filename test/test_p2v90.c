@@ -19,6 +19,7 @@ typedef struct {
     double echo;                /* each end's own signal into its receiver */
     double noise;               /* RMS at each receiver */
     int io;                     /* the analogue modem's own sample path, out and back (samples) */
+    int dio;                    /* the digital modem's, the same */
     int mute_ad_to;             /* analogue -> digital dead until this sample */
     int digital_dead_from;      /* the digital modem stops (silent) from this sample, 0 = never */
     int up_sr_mask;             /* the digital modem's INFO1d offer */
@@ -68,18 +69,18 @@ static int16_t clip16(double v) { return (int16_t)(v > 32767 ? 32767 : v < -3276
 static void run(const scen_t *s, run_t *r)
 {
     static double ba[MAXD], bd[MAXD];
-    static int16_t aio[MAXD];
+    static int16_t aio[MAXD], dib[MAXD];
     p2d_cfg dc;
     p2call_cfg ac;
     int n, dropping = 0, drops = s->drop_info1d, marks_on = 0, sent1d = 0;
     static dpsktx_t mk;
     uint8_t ones[64];
     memset(ones, 1, sizeof ones);
-    memset(ba, 0, sizeof ba); memset(bd, 0, sizeof bd); memset(aio, 0, sizeof aio);
+    memset(ba, 0, sizeof ba); memset(bd, 0, sizeof bd); memset(aio, 0, sizeof aio); memset(dib, 0, sizeof dib);
     memset(r, 0, sizeof *r);
     nz = 3;
     memset(&dc, 0, sizeof dc);
-    dc.tx_dbm0 = -12; dc.max_tx_code = 23; dc.up_sr_mask = s->up_sr_mask ? s->up_sr_mask : (1 << 3) | (1 << 4);
+    dc.tx_dbm0 = -12; dc.max_tx_code = 23; dc.io_delay = s->dio; dc.up_sr_mask = s->up_sr_mask ? s->up_sr_mask : (1 << 3) | (1 << 4);
     p2d_init(&r->d, &dc);
     if (s->v92) p2d_offer_v92(&r->d, 1);
     memset(&ac, 0, sizeof ac);
@@ -104,7 +105,9 @@ static void run(const scen_t *s, run_t *r)
         aio[n % MAXD] = clip16(xa);
         rxa = aio[(n - s->io / 2 + MAXD) % MAXD];
         prev_d = r->d.state;
-        td = (s->digital_dead_from && n >= s->digital_dead_from) ? 0 : p2d_tick(&r->d, clip16(xd));
+        /* the digital modem's: dio / 2 back, dio - dio / 2 out */
+        dib[n % MAXD] = clip16(xd);
+        td = (s->digital_dead_from && n >= s->digital_dead_from) ? 0 : p2d_tick(&r->d, dib[(n - s->dio / 2 + MAXD) % MAXD]);
         if (r->d.state == P2D_INFO1D) sent1d = 1;
         if (s->quiet_info1d && !r->d.n_recover && r->d.state == P2D_INFO1D) td = 0;
         if (r->d.state == P2D_RT_SIL && prev_d != P2D_RT_SIL) r->rt_sil++;
@@ -150,7 +153,7 @@ static void run(const scen_t *s, run_t *r)
                 dpsktx_send(&r->a.tx, bits, nb);
             }
         }
-        bd[n % MAXD] = td;
+        bd[(n + s->dio - s->dio / 2) % MAXD] = td;
         ba[(n + s->io - s->io / 2) % MAXD] = ta;         /* on the line io - io/2 samples later */
         ba[(n + 1 + s->io - s->io / 2) % MAXD] = 0;
         if (r->a.probing) r->l12_samples++;
@@ -223,6 +226,23 @@ int main(void)
     run(&s, &r);
     report("our own sample path 12 ms (io_delay)", &s, &r);
     check_ok(&s, &r);
+
+    /* slower than the turn-round leaves room for (203 samples): the
+     * reversal is due before the other's is heard, and goes out at once
+     * (v90d's HT813 FXO: 295 samples) */
+    s = base(); s.io = 300;
+    run(&s, &r);
+    report("our own sample path 37.5 ms (io_delay)", &s, &r);
+    CHECK_EQ_I(r.a.state, P2L_DONE); CHECK_EQ_I(r.d.state, P2D_DONE);
+    CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da, 3);
+    CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da + 300 - 203, 3);    /* our reversal as late as that */
+
+    s = base(); s.dio = 300;
+    run(&s, &r);
+    report("the digital modem's own path 37.5 ms", &s, &r);
+    CHECK_EQ_I(r.a.state, P2L_DONE); CHECK_EQ_I(r.d.state, P2D_DONE);
+    CHECK_NEAR(r.d.rtd, s.d_ad + s.d_da, 3);
+    CHECK_NEAR(r.a.rtd, s.d_ad + s.d_da + 300 - 203, 3);
 
     s = base(); s.up_sr_mask = 1 << 3;
     run(&s, &r);

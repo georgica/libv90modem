@@ -482,7 +482,7 @@ int16_t p2ans_tick(p2ans_t *p, int16_t x)
     }
 
     case P2N_REPLY:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
         }

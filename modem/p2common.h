@@ -13,6 +13,13 @@
 #define TONE_SEEN 160           /* 20 ms of steady carrier = tone detected */
 #define TURN 320                /* the 40 ms turn-round */
 #define TAIL 80                 /* 10 ms of tone after a reversal */
+/* A reversal we owe is due: at act_at, or at once when act_at had passed
+ * before the state that sends it began. That happens when our own sample
+ * path (io_delay) is longer than the turn-round leaves room for, TURN less
+ * DPSK_RX_REV_DELAY and DPSK_TX_DELAY: 203 samples (v90d's HT813 FXO has
+ * 295). go() zeroes t and the tick's end counts it, so a state's first
+ * tick sees t == 1. */
+#define REV_DUE(p) ((p)->now == (p)->act_at || ((p)->t <= 1 && (p)->now > (p)->act_at))
 /* L2 analysed by the answering sides, p2d and p2ans */
 #define PROBE_BLOCKS 23         /* 460 ms of L2 analysed (not to exceed 500 ms) */
 /* L2 analysed by the calling side, p2call: read from 10 ms in for 280 ms,
