@@ -316,9 +316,16 @@ int answer_snr_db10(const answer_t *a)
 int answer_rtd(const answer_t *a)
 {
     const ans_scheme_t *m;
+    int v;
     if (!a->connected) return -1;
     m = mod_scheme(a->modulation);
-    return m && m->rtd ? m->rtd(a) : -1;
+    if (!m || !m->rtd) return -1;
+    /* 0: not measured (a retrain's Phase 2 that has not, or does not,
+     * measure it): unknown, so that the status keeps the last measured
+     * (0.8.0, E15: a call read 0 after a retrain where Phase 2 had
+     * measured 3041 samples) */
+    v = m->rtd(a);
+    return v > 0 ? v : -1;
 }
 
 int answer_cleardown(answer_t *a) { return a->s->cleardown ? a->s->cleardown(a) : -1; }
@@ -391,4 +398,11 @@ int answer_hst_decided(const answer_t *a)
      * fall-back does not undo it) */
     if ((a->v8.qc.flags & V8A_QC_HEARD) && (a->v8.qc.flags & V8A_QC_ACCEPTED)) return 1;
     return a->phase != ANS_V8 && a->phase != ANS_V8BIS;
+}
+
+int answer_mp_snr_db10(const answer_t *a)
+{
+    int v = a->modulation == ANS_MOD_V90 ? (int)a->p34.snr_db10
+          : a->modulation == ANS_MOD_V34 ? (int)a->v34.dx.snr_db10 : 0;
+    return v <= 0 ? -1 : v > 600 ? 600 : v;
 }

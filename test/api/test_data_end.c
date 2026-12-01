@@ -91,6 +91,8 @@ static int16_t gone_line(int what, long n, int16_t caller)
 static long gone_ms;        /* the answerer's end, ms after the event */
 static v90m_end an_end;
 static v90m_restarts an_rs; /* the answerer's restarts as the run ended */
+static v90m_stats an_st;    /* ... its status, and the SNR its last MP was built on (E15) */
+static int an_mp_snr;
 
 /* the call to data mode in conn; one event 1 s into it; then until both
  * ends have ended (at most 60 s). While data moves, neither end reports */
@@ -143,9 +145,13 @@ static void call(const char *name, unsigned mods, v90m_conn conn, int what, v90m
         CHECK(fired); CHECK(none_while);
         an_end = s2.end;
         v90m_get_restarts(an.m, &an_rs);
+        v90m_get_stats(an.m, &an_st); an_mp_snr = v90m_get_mp_snr(an.m);
         if (what == EV_NOISE || what == EV_REORDER || what == EV_GONE_SILENT_AFTER_RD)
             printf("    the answerer ended %ld ms after the caller went; retrains %u of ours (last %s), %u the caller's\n",
                    gone_ms, an_rs.retrain_ours, v90m_cause_name(an_rs.last), an_rs.retrain_far);
+        if (what == EV_NOISE || what == EV_REORDER)
+            printf("    its status after the end: round trip %d samples, SNR %.1f dB; the SNR its last MP was built on %.1f dB\n",
+                   an_st.rtd, an_st.snr_db10 / 10.0, an_mp_snr / 10.0);
         if (what == EV_NOISY) {
             v90m_stats st; v90m_get_stats(an.m, &st);
             printf("    the answerer after %ld s: modulation %d, moving %d, %d bit/s up; retrains %u, renegotiations %u\n",
@@ -219,6 +225,9 @@ int main(void)
             CHECK_EQ_I(a.reneg_far, 0); CHECK(a.reneg_ms > 6000 && a.reneg_ms < 7000);
             CHECK_EQ_I(an_rs.retrain_ours, 1); CHECK_EQ_I(an_rs.retrain_far, 0);
             CHECK_EQ_I(an_rs.last, V90M_CAUSE_RX_LOST); CHECK_EQ_I(an_rs.last_retrain, 1);
+            /* the status after a retrain (0.8.0, E15): the round trip Phase 2
+             * measured, not 0; the SNR the last MP was built on, apart */
+            CHECK(an_st.rtd > 0); CHECK(an_mp_snr > 200);
         }
         /* the caller gone, its noise gone silent 5 s later (before 9.6.1's
          * time): our receiver's signal watch ends the call at once, with no

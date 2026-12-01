@@ -167,8 +167,19 @@ static void one(int mi, int hears, int form, int ms, int fill)
         pass = verdict == HELD && ra.retrain_ours + ra.reneg_ours + rb.retrain_ours + rb.reneg_ours == 0;
         break;
     case NOISE:
-        /* the far end came back: the call up and recovered */
+        /* the far end came back: the call up and recovered; and the
+         * hearing end's status after its retrain or renegotiation keeps
+         * the round trip Phase 2 measured (0.8.0, E15: it read 0), its
+         * SNR now apart from the one its last MP was built on */
         pass = !fr && (verdict == HELD || verdict == RECOVERED);
+        {
+            v90m_stats st; int mp;
+            v90m_get_stats(e->m, &st); mp = v90m_get_mp_snr(e->m);
+            printf("      its status: round trip %d samples, SNR %d.%d dB; its last MP's SNR %d.%d dB\n", st.rtd,
+                   st.snr_db10 / 10, st.snr_db10 % 10, mp / 10, mp < 0 ? 0 : mp % 10);
+            if (st.rtd <= 0) pass = 0;
+            if (hears == 0 && mp <= 0) pass = 0;      /* (the answerer: V.34 and V.90 report it) */
+        }
         break;
     }
     if (!pass) printf("      FAILED\n");

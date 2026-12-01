@@ -27,7 +27,7 @@
  * What a callback may do to the modem that calls it: v90m_retrain,
  * v90m_cleardown, v90m_get_state, v90m_get_stats, v90m_get_diag,
  * v90m_get_v34_cap, v90m_get_restarts, v90m_get_k56, v90m_get_qc,
- * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2 (and anything on another object: every v90m_ec_* and
+ * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_mp_snr (and anything on another object: every v90m_ec_* and
  * v90m_async_* function).
  * v90m_reset returns V90M_ESTATE and changes nothing. v90m_destroy takes effect at the end of
  * the sample under way: no event after it, the rest of the block is
@@ -544,13 +544,19 @@ typedef struct {
     v90m_conn  modulation;
     int        tx_bps, rx_bps;
     int        snr_db10;        /* receiver signal to error, 0.1 dB, 0..600; -1 = none.
+                                   What the receiver measures now (data mode's decisions):
+                                   not the figure the rate was chosen from, which is
+                                   v90m_get_mp_snr's (0.8.0); a line gone bad, or a
+                                   receiver out of step, reads low here.
                                    While connected, the engine's figure, in a retrain too;
                                    where it has none, the last measured while data moved.
                                    After the end of the call, that last value; -1 only if
                                    none was measured this call. Until v90m_reset */
     int        rtd;             /* round-trip delay measured in the handshake, samples; -1 = none
                                    (answering: V.34, V.90, V.92, x2, K56flex; calling: V.32bis,
-                                   V.34, V.90, V.92); live or kept as snr_db10 is */
+                                   V.34, V.90, V.92); live or kept as snr_db10 is. From 0.8.0
+                                   a retrain's Phase 2 that has not measured it leaves the
+                                   last measured (it read 0) */
     int        echo_delay;      /* answering V.90 / V.92 / x2 / K56flex: in use (configured
                                    or measured) by the engine running now, during a retrain
                                    or after the end the call's; samples; -1 = none, and
@@ -564,6 +570,14 @@ typedef struct {
     unsigned   reversals;       /* (appended) HST: channel reversals, this call; 0 otherwise */
 } v90m_stats;
 void     v90m_get_stats(const v90m_t *m, v90m_stats *st);
+/* (0.8.0) Our receiver's signal to error when we built our last MP, the
+ * figure our receive rate was chosen from: 0.1 dB, 0..600; -1 = none.
+ * Answering V.34 and V.90 (V.90: the upstream, measured at the end of the
+ * renegotiation's or start-up's TRN2d), calling V.34; -1 for the other
+ * modulations and before the first MP. After a retrain, the new
+ * start-up's once its MP is made. Kept until v90m_reset. Cheap. (v90m_stats
+ * keeps its size: a function of its own) */
+int      v90m_get_mp_snr(const v90m_t *m);
 
 /* Start-up diagnostics (added in 0.6.1): how far the call got, what it
  * chose, and why it ended, in either role, in one place; for a log line

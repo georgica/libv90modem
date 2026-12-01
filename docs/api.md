@@ -16,7 +16,7 @@ inside `v90m_process_*()` on the calling thread.
 What a callback may do to the modem that calls it: `v90m_retrain`,
 `v90m_cleardown`, `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 `v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`,
-`v90m_get_data_end`, `v90m_get_negotiation` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
+`v90m_get_data_end`, `v90m_get_negotiation`, `v90m_get_mp_snr` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
 `v90m_reset` returns `V90M_ESTATE` and changes nothing. `v90m_destroy`
 takes effect at the end of the sample under way: no event after it, the
 rest of the block is silence (linear 0, mu-law 0xFF, A-law 0xD5), the
@@ -248,6 +248,17 @@ it with `V90M_END_CLEARDOWN_FAR` once its carrier goes (2 s at most).
 
 `v90m_stats` grew in 0.7.0 (`reversals`, appended): rebuild against the
 new header. The V.34 transmit cap's status is `v90m_get_v34_cap` (below).
+
+`int v90m_get_mp_snr(const v90m_t *m)` (added in 0.8.0): our receiver's
+signal to error when we built our last MP, the figure our receive rate was
+chosen from; 0.1 dB, 0..600; -1 = none (modulations other than answering
+V.34 and V.90 and calling V.34; before the first MP; `m` NULL). `snr_db10`
+above is what the receiver measures now, in data mode: after a retrain or
+renegotiation, or on a line gone bad, it can read far lower than what the
+rate was built on (a call read 5.7 dB where its MP was built on 36.6 dB).
+Kept until `v90m_reset`; a function of its own, so that `v90m_stats` keeps
+its size. From 0.8.0 `rtd` keeps the last measured round trip through a
+retrain's Phase 2 that has not measured one (it read 0).
 
 ## Start-up diagnostics
 

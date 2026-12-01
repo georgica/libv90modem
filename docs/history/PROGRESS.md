@@ -8293,3 +8293,18 @@ pre-emphasis filter index 1, the minimum constellation, the non-linear
 encoder and 16-point TRN / MP / E together, at 2400, 3000 and 3200 baud
 (the rates v34dx does): data both ways at 21600 / 28800 / 31200, no error,
 5-symbol E. Pins, not fixes: our transmitter was checked against V.34.
+
+## v080 E15: the status after a retrain or renegotiation (2026-12-01)
+
+Two values the per-call status overwrote (owner, from a field analysis):
+- the round trip: a retrain's Phase 2 that had not measured it read 0
+  (c82568ab: 0 where Phase 2 had measured 3041 samples). answer_rtd and
+  orig_rtd now say "not known" for 0, and the status keeps the last
+  measured.
+- the SNR: `v90m_stats.snr_db10` is what the receiver measures now (a call
+  read 5.7 dB where its MP had been built on 36.6 dB). New, ABI-additive:
+  `v90m_get_mp_snr`, the SNR our last MP was built on (answering V.34 and
+  V.90, calling V.34; -1 otherwise); the header and docs/api.md say which
+  is which. `test_v34align`'s noise cases print both and check the round
+  trip kept; `test_data_end` checks the MP's SNR after the caller-gone
+  retrain.

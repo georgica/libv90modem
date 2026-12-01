@@ -89,6 +89,15 @@ to them; docs/limits.md "A packet bearer's faults"):
   diagnostics' names; owner's decision D-E2): we never retrain (decision
   14), and the upstream would stay garbled. A 20 ms late packet: the end
   2.5 s after it.
+- `v90m_get_mp_snr` (new, ABI-additive): our receiver's SNR when we built
+  our last MP, the figure our receive rate was chosen from (answering V.34
+  and V.90, calling V.34; -1 otherwise). `v90m_stats.snr_db10` is what the
+  receiver measures now, which after a retrain or a renegotiation, or on a
+  line gone bad, can read far lower (a call read 5.7 dB where its MP was
+  built on 36.6 dB); the header now says so.
+- `v90m_stats.rtd`: a retrain's Phase 2 that has not measured the round
+  trip no longer reads 0; the last measured stays (a call read 0 where
+  Phase 2 had measured 3041 samples).
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

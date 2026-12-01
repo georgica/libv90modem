@@ -400,6 +400,10 @@ int     answer_snr_db10(const answer_t *a);
 /* Round-trip delay of the connection as the handshake measured it, in
  * samples; -1 where the modulation does not measure one. */
 int     answer_rtd(const answer_t *a);
+/* Our receiver's SNR when our last MP was made (V.34: v34dx.snr_db10; V.90:
+ * p34d.snr_db10, at the end of TRN2d), 0.1 dB, 0..600; -1 for the other
+ * modulations or none yet (v90m_get_mp_snr; 0.8.0) */
+int     answer_mp_snr_db10(const answer_t *a);
 /* V.92, V.90 or V.34 data mode: start a retrain. Returns 0, or -1. */
 int     answer_retrain(answer_t *a);
 /* 1 while the modem carries user data in both directions: connected, not

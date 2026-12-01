@@ -573,6 +573,12 @@ void v90m_get_stats(const v90m_t *m, v90m_stats *st)
     if (st->rtd < 0) st->rtd = m->last_rtd;
 }
 
+int v90m_get_mp_snr(const v90m_t *m)
+{
+    if (!m) return -1;
+    return ORIGINATING(m) ? orig_mp_snr_db10(&m->u.o) : answer_mp_snr_db10(&m->u.a);
+}
+
 void v90m_get_diag(const v90m_t *m, v90m_diag *d)
 {
     v90m_end e;
