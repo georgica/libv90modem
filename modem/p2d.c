@@ -222,7 +222,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
         break;
 
     case P2D_REPLY1:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
             p->b_rev_line = p->now + DPSK_TX_DELAY;
@@ -280,7 +280,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
         break;
 
     case P2D_REPLY3:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
         }
