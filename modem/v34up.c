@@ -99,7 +99,11 @@ int v34up_data(v34up_t *u, int watch_dead, int watch_slow)
     v34_rx_put(&u->vrx, in, &tent);
     sent = u->par.cfg.nonlinear ? v34_nl_encode(&u->par, tent) : tent;
     v34up_scale_out(u, sent, &dr, &di);
-    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE, 13);
+    /* half the points' spacing (2 V34_ONE, which scale_out makes gain / 2):
+     * near the cell's edge, so more likely the wrong cell than noise. Not
+     * before B1 has passed: the loop is still settling from training */
+    r->sure_e2 = (uint64_t)((int64_t)u->gain * u->gain / 16);
+    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE | (u->rx_ready ? QRX_SURE : 0), 13);
     if (v34up_b1_in(u)) {
         if (u->vrx.b1_errors * 8 > u->vrx.b1_bits) return V34UP_B1_BAD;
         u->rx_ready = 1;
