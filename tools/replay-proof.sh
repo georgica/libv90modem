@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replay proof: every private recording through v90m-replay in seven flag sets
+# Replay proof: every private recording through v90m-replay in eight flag sets
 # (the K56flex ones with -K: 0.7.1's CL, as the recordings were answered; the
 # V.92 ones with -Q: a caller's QC1a not taken, as they were answered);
 # what the tool prints, the bits it decides and its exit code, hashed against
@@ -53,6 +53,9 @@ if [ "${1:-}" = --job ]; then
     # a tool from before 0.7.2 (diff), whose -k was that CL
     k56) o="${RP_K:--K}" ;;      k56-v92) o="${RP_K:--K} -9 $q" ;;
     hst) o="-H" ;;
+    # HST through the V.42 XID offered too (0.8.0): the same as hst for
+    # every caller whose XID has no USR set
+    hstx) o="-H -X" ;;
     *) exit 2 ;;
     esac
     w=$RP_OUT/$set/$rec.d
@@ -77,8 +80,8 @@ RECS=${RECS:-/home/georgica/sync-build/live-050}
 MAN=$ROOT/test/golden/replay.sha256
 RECMAN=$ROOT/test/golden/recordings.sha256
 JOBS=$(nproc 2>/dev/null || echo 4)
-SETS="base v92 x2 x2-v92 k56 k56-v92 hst"
-NSETS=7
+SETS="base v92 x2 x2-v92 k56 k56-v92 hst hstx"
+NSETS=8
 export LC_ALL=C
 mode=${1:-}
 case $mode in

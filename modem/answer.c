@@ -369,6 +369,11 @@ int answer_odp_bypass(const answer_t *a)
 hst_link_t *answer_hst_link(answer_t *a, int *state)
 {
     if (a->phase == ANS_HST) { *state = HST_LINK_ON; return &a->u.hst.link; }
+    /* a V.22bis call that may become HST through the XID, until declined */
+    if (a->phase == ANS_V22 && a->connected && ans_hst_xid(a) && !a->u.hst.link.xid_declined) {
+        *state = HST_LINK_XID;
+        return &a->u.hst.link;
+    }
     *state = a->connected || a->phase == ANS_FAILED ? HST_LINK_NONE : HST_LINK_UNDECIDED;
     return NULL;
 }

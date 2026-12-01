@@ -153,7 +153,8 @@ DEV      := $(BUILD)/$(NAME)-dev.a
 
 # ---- the simulator and the test suite ----
 SIM_SRC  := sim/g711.c sim/noise.c sim/filt.c sim/resamp.c sim/channel.c sim/v8call.c sim/callpeer.c sim/p2a.c sim/qammod.c \
-            sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c sim/x2rtc.c
+            sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c sim/x2rtc.c \
+            sim/v42xid.c sim/hstxid.c
 SIM_OBJ  := $(patsubst %.c,$(BUILD)/obj/%.o,$(SIM_SRC))
 # every modem source, and the modulations' directories
 MODEM_SRC := $(wildcard modem/*.c) \
@@ -167,16 +168,19 @@ TESTS    := test_g711 test_noise test_filt test_resamp test_channel test_v21 tes
             test_v22tx test_v22rx test_v22bis test_v14 test_answer test_info test_dpsk test_probe test_p2 test_qamrx test_ec test_ecdly test_v34train test_sres test_answer_v90 test_p34 test_pcmenc \
             test_v34mp test_p2ans test_v34mod test_v34dx test_v34call test_answer_v34 test_answer_v32 test_answer_v90_v34 \
             test_p2_v92 test_v92call test_answer_v92 test_v92real test_answer_lin \
-            test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_x2rt test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb
+            test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_x2rt test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb \
+            test_hstxid test_ans_hstxid
 # the slowest programs, split by case: `prog --cases` prints the count, `prog N`
 # runs case N alone, no argument all of them (tools/split-check.sh); the ARM
 # runner (check-arm) runs each case as its own job
-SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcall
+SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcall test_ans_hstxid
 # the public API, against the library as it is installed
 # test_answer_hst runs as six programs from one source (-DHST_PART=k: its
 # cases shared out, none much over 30 s on x86-64; the final review's m7)
 HST_PARTS := 1 2 3 4 5 6
-API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 $(addprefix test_answer_hst_,$(HST_PARTS))
+# test_answer_hst_xid likewise, three parts (-DHSTX_PART=k)
+HSTX_PARTS := 1 2 3
+API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
 SUBS     := v34 v90 v92 v42 v32
 
 .PHONY: test-x2-courier test-k56-sm56 test-fixtures test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
@@ -323,6 +327,13 @@ $(BUILD)/test_%: test/test_%.c $(BUILD)/libtest.a $(HDRS)
 	$(CC) $(T_CFLAGS) -o $@ $< $(BUILD)/libtest.a $(LDLIBS)
 $(BUILD)/arm_test_%: test/test_%.c $(BUILD)/arm/libtest.a $(HDRS)
 	$(ARM_CC) $(T_CFLAGS) -static -o $@ $< $(BUILD)/arm/libtest.a $(LDLIBS)
+# the tests that also use v42/ (HST via the XID: the endpoint, or its HDLC
+# receiver to check the simulated Courier's bits)
+V42_TESTS := test_hstxid test_ans_hstxid
+$(addprefix $(BUILD)/test_,$(V42_TESTS:test_%=%)): $(BUILD)/test_%: test/test_%.c $(BUILD)/libtest.a $(V42_SRC) $(HDRS) $(wildcard v42/*.h)
+	$(CC) $(T_CFLAGS) -Iv42 -o $@ $< $(V42_SRC) $(BUILD)/libtest.a $(LDLIBS)
+$(addprefix $(BUILD)/arm_test_,$(V42_TESTS:test_%=%)): $(BUILD)/arm_test_%: test/test_%.c $(BUILD)/arm/libtest.a $(V42_SRC) $(HDRS) $(wildcard v42/*.h)
+	$(ARM_CC) $(T_CFLAGS) -Iv42 -static -o $@ $< $(V42_SRC) $(BUILD)/arm/libtest.a $(LDLIBS)
 # x2's pad octets: a host tool (tools/x2_pad.c), not in the library; its
 # test links the tool and the G.711 codec alone
 X2PAD_SRC := tools/x2_pad.c sim/g711.c
@@ -365,6 +376,9 @@ $(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV)
 # alone; part k of its cases (HST_PARTS)
 $(BUILD)/api_test_answer_hst_%: test/api/test_answer_hst.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHST_PART=$* $(EXTRA_CPPFLAGS) $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+# HST through the V.42 XID end to end (0.8.0), part k (HSTX_PARTS)
+$(addprefix $(BUILD)/api_test_answer_hst_xid_,$(HSTX_PARTS)): $(BUILD)/api_test_answer_hst_xid_%: test/api/test_answer_hst_xid.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHSTX_PART=$* $(EXTRA_CPPFLAGS) $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the build's own dependencies: a changed header rebuilds the tools check
 # runs, the development archive's simulator objects and the API tests
 # (tools/check-deps.sh, make -n -W on them once built)
@@ -388,6 +402,8 @@ $(addprefix $(BUILD)/arm/api_,$(API_DEV_TESTS)): $(BUILD)/arm/api_%: test/api/%.
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
 $(BUILD)/arm/api_test_answer_hst_%: test/api/test_answer_hst.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHST_PART=$* $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
+$(addprefix $(BUILD)/arm/api_test_answer_hst_xid_,$(HSTX_PARTS)): $(BUILD)/arm/api_test_answer_hst_xid_%: test/api/test_answer_hst_xid.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
+	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHSTX_PART=$* $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
 $(BUILD)/api_test_%: test/api/test_%.c $(STATIC) $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -o $@ $< $(STATIC) $(DEV) $(LDLIBS)
 $(BUILD)/arm/api_test_%: test/api/test_%.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)

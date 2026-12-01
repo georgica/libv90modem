@@ -99,5 +99,9 @@ void v42ec__mnp_next(v42ec_t *e);
 /* v42_mnp.c: the HST link */
 int  v42ec__hst_hunting(const v42ec_t *e);
 int  v42ec__hst_window(v42ec_t *e, const hst_link_t *L, unsigned ms);
+/* v42_mnp.c: HST through the XID (xid_call) */
+/* xid_call: UP, committed and our forward channel up (MNP restored, once) */
+enum { V42EC_XID_NONE = 0, V42EC_XID_OPEN, V42EC_XID_COMMITTED, V42EC_XID_DECLINED, V42EC_XID_UP };
+void v42ec__xid_poll(v42ec_t *e, hst_link_t *L, unsigned ms);
 
 #endif

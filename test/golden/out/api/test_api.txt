@@ -68,4 +68,5 @@
   tx_level 16384 (the caller 16384), V.90 A-law back to back: data mode (56000 / 21600 bit/s)
   tx_level 16384, V.22 (a caller without 2400): V.22 1200 bit/s
   tx_level 16384 both, V.90 back to back: data mode, answerer end 0
-api: 1374 checks, 0 failures
+opt_hst_xid: answering with and without V90M_MOD_HST, calling (ignored): OK; a fresh endpoint's HST info: via 0, values -1, trigger 0
+api: 1394 checks, 0 failures

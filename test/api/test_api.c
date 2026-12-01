@@ -299,7 +299,11 @@ static void test_errors(void)
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         bad.role = V90M_ROLE_ORIGINATE; bad.modulations = V90M_MOD_V34 | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1;
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
-        bad = c; bad.modulations |= 0x80000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        /* 0x80000 is V90M_OPT_HST_XID (0.8.0), 0x100000 NO_QC, 0x200000
+         * NEG_EVENTS, 0x400000 to 0x8000000 0.8.0's x2 and K56flex options:
+         * the next bit up is nothing */
+        CHECK_EQ_I(V90M_OPT_HST_XID, 0x80000);
+        bad = c; bad.modulations |= 0x10000000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         /* V90M_OPT_K56_ALAW (0.8.0, spec K7): taken by an A-law answerer */
         if (c.role == V90M_ROLE_ANSWER) {
             v90m_t *k;
@@ -2471,9 +2475,9 @@ static void test_ec_mnp_cfg(void)
         /* pinned as v90m_mem_size is (x86-64 and 32-bit ARM; elsewhere the
          * check holds by construction, so every target counts the same) */
 #if defined(__x86_64__)
-        size_t expect = 50448;
+        size_t expect = 50536;
 #elif defined(__arm__)
-        size_t expect = 50200;
+        size_t expect = 50288;
 #else
         size_t expect = v90m_ec_mem_size();
 #endif
@@ -2534,6 +2538,34 @@ static void test_ec_link_hst(void)
     v90m_destroy(o);
 }
 
+
+/* ---- V90M_OPT_HST_XID and v90m_ec_get_hst_info (0.8.0) ---- */
+static void test_opt_hst_xid(void)
+{
+    v90m_cfg c; v90m_t *m; v90m_ec_cfg ec; v90m_ec_t *e; v90m_hst_info i; int err;
+    v90m_cfg_default(&c); c.modulations |= V90M_MOD_HST | V90M_OPT_HST_XID;
+    m = v90m_create(&c, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+    /* without V90M_MOD_HST it changes nothing (test_answer_hst_xid's xid_no_mod_hst) */
+    v90m_cfg_default(&c); c.modulations |= V90M_OPT_HST_XID;
+    m = v90m_create(&c, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+    /* calling: ignored */
+    v90m_cfg_default(&c); c.role = V90M_ROLE_ORIGINATE; c.modulations = V90M_MOD_V22 | V90M_MOD_V21 | V90M_OPT_HST_XID;
+    m = v90m_create(&c, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+    v90m_ec_cfg_default(&ec, 0); ec.mnp.enable = 1;
+    e = v90m_ec_create(&ec, &err); CHECK(e != NULL);
+    CHECK_EQ_I(v90m_ec_get_hst_info(NULL, &i), V90M_EINVAL);
+    CHECK_EQ_I(v90m_ec_get_hst_info(e, NULL), V90M_EINVAL);
+    memset(&i, 0x55, sizeof i);
+    CHECK_EQ_I(v90m_ec_get_hst_info(e, &i), V90M_OK);
+    CHECK_EQ_I(i.via, V90M_HST_VIA_NONE);
+    CHECK_EQ_I(i.their_flags, -1); CHECK_EQ_I(i.their_rates, -1); CHECK_EQ_I(i.their_f1, -1);
+    CHECK_EQ_I(i.our_flags, -1); CHECK_EQ_I(i.our_rates, -1); CHECK_EQ_I(i.our_f1, -1);
+    CHECK_EQ_I(i.trigger, V90M_HST_BY_NONE);
+    v90m_ec_destroy(e);
+    printf("opt_hst_xid: answering with and without V90M_MOD_HST, calling (ignored): OK; a fresh endpoint's "
+           "HST info: via %d, values -1, trigger %d\n", i.via, i.trigger);
+}
+
 int main(void)
 {
     test_cfg();
@@ -2561,5 +2593,6 @@ int main(void)
     test_cfg_ranges();
     test_ec_mnp_cfg();
     test_ec_link_hst();
+    test_opt_hst_xid();
     T_REPORT("api");
 }

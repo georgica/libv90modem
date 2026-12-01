@@ -29,8 +29,11 @@ enum {
                    * 00 C, 01 D, 11 A, 10 B */
     K_BRIDGE,     /* V.17's segment 3: 0000 0001 0001 0001 (B0 first),
                    * scrambled, differentially encoded as V.32's 4800 */
-    K_ONES        /* V.17's segment 4: scrambled ones at the rate, the
+    K_ONES,       /* V.17's segment 4: scrambled ones at the rate, the
                    * differential encoder from the bridge's first symbol */
+    K_CS,         /* the Courier's AB, A first; CD, C first; and A C C B:   */
+    K_CSBAR,      /* each symbol's Table 4 dibit shifted into the GPC       */
+    K_ACCB        /* scrambler's register as line bits [REC]               */
 };
 
 /* the bridge as v32tx's rate sequence (B0 the most significant bit) */
@@ -82,8 +85,29 @@ void hst_ftx_train(hst_ftx_t *t, int code, int long_form)
     t->left = t->len[0];
 }
 
+void hst_ftx_train_courier(hst_ftx_t *t, int code)
+{
+    static const int8_t k_cr[4] = { K_CS, K_CSBAR, K_ACCB, K_TRN };
+    int i;
+    t->code = clamp_code(code);
+    t->marks = 0;
+    for (i = 0; i < 4; i++) t->kind[i] = k_cr[i];
+    t->len[0] = HST_CR_AB; t->len[1] = HST_CR_CD; t->len[2] = HST_CR_MARK; t->len[3] = HST_CR_TRN;
+    /* the scrambler carries on (not reset); through silence, as above */
+    v32tx_set_mode(&t->tx, V32_TX_SILENCE);
+    t->seg = HST_SEG_S1;
+    t->left = t->len[0];
+}
+
 int hst_ftx_in_data(const hst_ftx_t *t) { return t->seg == HST_SEG_DATA; }
-int hst_ftx_seg(const hst_ftx_t *t) { return t->seg; }
+int hst_ftx_seg(const hst_ftx_t *t)
+{
+    if (t->kind[2] == K_ACCB) {           /* the Courier's: S3 its marker, S4 its TRN */
+        if (t->seg == HST_SEG_S3) return HST_SEG_ACCB;
+        if (t->seg == HST_SEG_S4) return HST_SEG_S3;
+    }
+    return t->seg;
+}
 
 void hst_ftx_stop(hst_ftx_t *t)
 {
@@ -152,6 +176,18 @@ static void next_symbol(hst_ftx_t *t)
         t->tx.rword = BRIDGE_WORD;
         v32tx_set_mode(&t->tx, V32_TX_RATE);
         break;
+    case K_CS:
+    case K_CSBAR:
+    case K_ACCB: {
+        static const uint8_t accb[4] = { 0, 2, 2, 1 };          /* A C C B */
+        int st = t->kind[i] == K_CS ? (pos & 1) : t->kind[i] == K_CSBAR ? 2 + (pos & 1) : accb[pos & 3];
+        /* the Courier's: the state's dibit into the scrambler as line bits,
+         * the left digit first */
+        t->tx.scr.reg = (t->tx.scr.reg << 2) | v32_abcd_label[st];
+        t->tx.abcd = st;
+        v32tx_set_mode(&t->tx, V32_TX_STATE);
+        break;
+    }
     default:     /* K_ONES */
         if (pos == 0) t->tx.abcd = ones_start(t->code - 2, t->d0);
         t->tx.rate = t->code - 2;

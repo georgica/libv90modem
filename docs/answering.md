@@ -548,7 +548,31 @@ frames; see [error-control.md](error-control.md), [api.md](api.md)'s HST
 configuration and [limits.md](limits.md), "HST (answering)" for the
 watchdogs, evidence and remaining limits. It is experimental: tested in
 simulation and against the library's own HST peer, not yet against the
-owner's real Courier, whose start-up through V.42 XID is 0.8.0 work.
+owner's real Courier.
+
+**HST through the V.42 XID** (`V90M_OPT_HST_XID`, from 0.8.0, off by
+default) is the start-up a real Courier uses calling a Courier: V.8 with
+a CM offering V.22/V.22bis only, V.22bis at 2400, V.42's detection, then
+an LAPM XID exchange whose user data subfield carries a USR "HST"
+parameter set. With the option (and `V90M_MOD_HST`, an endpoint linked)
+our XID response carries our set when the caller's has HST in its flags
+and 9600 among the rates both offer; the caller's DM then switches the
+call to HST: our V.22bis carrier off, 935 ms of silence, our forward
+channel blind with the Courier's short training at 9600, the caller's
+back channel on the agreed lane, MNP-HST with no LR. It sits beside the
+no-V.8 path above: a caller with neither CM nor AA still meets the HST
+wait, and if V.22bis follows it, the XID path is open to it too.
+
+The events of such a call: `V90M_EV_CONNECTED` (V.22bis, 2400 / 2400)
+and its `DATA_MOVING`; at the switch `DATA_STOPPED` (`connected` stays
+1, the modulation still V.22bis, `retraining` 1); once our training is
+out and the back channel locked, `RATES` (HST, 9600 / 450 or 300) and
+`DATA_MOVING`. There is no second `CONNECTED`, and the switch counts no
+retrain. A caller whose XID has no set, or that answers ours with SABME
+(LAPM then, with no compression), or a DM later than 3 s, stays a
+V.22bis call. No back channel 3 s after our first AB ends the call with
+`V90M_END_HST_FAILED` (there is no V.22bis to go back to).
+`v90m_ec_get_hst_info` tells how the call was agreed.
 
 ## Limits
 

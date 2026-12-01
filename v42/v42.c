@@ -453,6 +453,26 @@ static void hst_tx_after(v42ec_t *e, hst_link_t *L)
 static int link_live(const v42ec_t *e) { return e->link_get && !e->link_none; }
 
 /* link_poll on a live link: the per-bit callers have tested link_live */
+/* link_poll_live, the modem not (or no longer) in ANS_HST: the XID state,
+ * or nothing of the pump's is ours. Apart from the ON path, which runs at
+ * every bit of an HST call and pays nothing for the XID's tests */
+static hst_link_t *link_poll_off(v42ec_t *e, hst_link_t *L, int *state, unsigned ms)
+{
+    if (*state == HST_LINK_XID && L) {
+        /* a V.22bis call that may become HST (hst_link.h): unlinked
+         * meanwhile; committed, the pump has yet to take the switch */
+        if (!e->hst_call) v42ec__xid_poll(e, L, ms);
+        return L;
+    }
+    e->lr_cap_len = 0;
+    e->agreed_due = 0;
+    if (!e->hst_call && *state != HST_LINK_UNDECIDED) {
+        *state = HST_LINK_NONE;
+        e->link_none = 1;
+    }
+    return NULL;
+}
+
 static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 {
     hst_link_t *L;
@@ -460,16 +480,7 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 
     *state = HST_LINK_NONE;
     L = e->link_get(e->link_ctx, state);
-    if (*state != HST_LINK_ON || !L) {
-        /* not (or no longer) in ANS_HST: nothing of the pump's is ours */
-        e->lr_cap_len = 0;
-        e->agreed_due = 0;
-        if (!e->hst_call && *state != HST_LINK_UNDECIDED) {
-            *state = HST_LINK_NONE;
-            e->link_none = 1;
-        }
-        return NULL;
-    }
+    if (*state != HST_LINK_ON || !L) return link_poll_off(e, L, state, ms);
     if (e->hst_call && (!L->ep_seen || L->pre_r - e->link_r >= 0x80000000u)) {
         /* a mailbox we have not marked, or whose ring's read count has gone
          * back: a new, zeroed one, so a new call, and a host that did not
@@ -497,6 +508,16 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
             L->agreed = 1;
             L->agreed_rates = m->hst ? m->hst_rates : 0;
             L->back300 = m->hst ? m->back300 : 0;
+            if (m->hst) {
+                /* v42ec_get_hst_info: the LRs' 0xC0 */
+                e->hinfo.via = V42EC_HST_VIA_LR;
+                e->hinfo.t_flags = m->lr_c0_have ? m->lr_c0_flags : -1;
+                e->hinfo.t_rates = m->lr_c0_have ? m->lr_c0_rates : -1;
+                e->hinfo.o_flags = m->lr.have_c0 ? m->lr.c0_flags : -1;
+                e->hinfo.o_rates = m->lr.have_c0 ? m->lr.c0_rates : -1;
+                e->hinfo.t_f1 = e->hinfo.o_f1 = -1;
+                e->hinfo.by = HST_XID_BY_NONE;
+            }
         }
         mnp_hst_poll(m, L, ms, e->txr.len);
     }
@@ -969,6 +990,17 @@ int v42ec_get_break(v42ec_t *e, int *opt, int *len10ms)
 }
 
 int v42ec_state(const v42ec_t *e) { return e->state; }
+
+void v42ec_get_hst_info(const v42ec_t *e, v42ec_hst_info_t *h)
+{
+    if (e->hinfo.via == V42EC_HST_VIA_NONE) {
+        h->via = V42EC_HST_VIA_NONE;
+        h->t_flags = h->t_rates = h->t_f1 = h->o_flags = h->o_rates = h->o_f1 = -1;
+        h->by = HST_XID_BY_NONE;
+        return;
+    }
+    *h = e->hinfo;
+}
 
 void v42ec_get_status(const v42ec_t *e, v42ec_status_t *st)
 {

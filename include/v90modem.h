@@ -243,6 +243,18 @@ typedef enum {
  * the call goes on as without K56flex, V.8 then V.34 or V.90
  * (v90m_get_k56). Meant for a test number only. Calling: ignored. */
 #define V90M_OPT_K56_V1 0x40000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default.
+ * Answering, with V90M_MOD_HST and an endpoint linked (v90m_ec_link_hst):
+ * HST started through the V.42 XID, as a USR Courier calling a Courier
+ * does it (docs/answering.md): on a V.22bis call at 2400 bit/s our LAPM
+ * answers a caller's USR "HST" set in its XID with ours (and then offers
+ * no compression), and the caller's DM switches the call to HST: our
+ * V.22bis carrier off, 935 ms of silence, our HST forward channel at
+ * 9600, the caller's back channel, MNP with no LR. A caller whose XID has
+ * no such set, or that answers ours with SABME, gets LAPM as without it.
+ * Without V90M_MOD_HST or a linked endpoint it changes nothing (like
+ * V90M_OPT_K56_V1 without V90M_MOD_K56). Calling: ignored. */
+#define V90M_OPT_HST_XID 0x80000u
 /* Not a modulation (added in 0.7.4): an option bit, off by default.
  * Answering, with V90M_MOD_V92: a caller's V.92 Quick Connect request
  * (QC1a, V.92 8.2.1) is not taken; the call starts with V.8 as in 0.7.3,
@@ -252,7 +264,7 @@ typedef enum {
  * V.8, and a caller that does not complete it within 2 s gets our answer
  * tone again and V.8 (V.92 9.2.4). A safety valve per port, and what a
  * replay of a call answered by 0.7.3 or earlier needs (v90m-replay -Q).
- * 0x80000 is kept free. Calling: ignored. */
+ * Calling: ignored. */
 #define V90M_OPT_NO_QC 0x100000u
 /* An option: report V90M_EV_NEGOTIATION (v90m_get_negotiation). Off, the
  * event never comes; the report is kept either way. Both roles. */
@@ -1121,6 +1133,29 @@ int         v90m_ec_set_rates(v90m_ec_t *e, int tx_bps, int rx_bps);
  * V90M_EINVAL for e or m NULL, e with mnp.enable 0 or an originator, or m
  * calling; V90M_ESTATE once m has decided. */
 int         v90m_ec_link_hst(v90m_ec_t *e, v90m_t *m);
+/* How this call's HST was agreed (0.8.0; v90m_ec_get_hst_info): via the
+ * caller's LR (its 0xC0) or the V.42 XID (V90M_OPT_HST_XID: the USR "HST"
+ * set), the caller's 0xC0 flags and rates and 0xF1 (their_), ours (our_),
+ * and on the XID path what committed the call: the caller's DM, or its
+ * carrier lost (the DM lost). An absent value is -1; on the LR path the
+ * 0xF1 values are -1 and trigger V90M_HST_BY_NONE. Flags: bit 0 HST, bit 3
+ * the back channel at 300; rates: bit n is 2400n bit/s. */
+#define V90M_HST_VIA_NONE   0
+#define V90M_HST_VIA_LR     1
+#define V90M_HST_VIA_XID    2
+#define V90M_HST_BY_NONE    0
+#define V90M_HST_BY_DM      1
+#define V90M_HST_BY_CARRIER 2
+typedef struct {
+    int via;                          /* V90M_HST_VIA_* */
+    int their_flags, their_rates, their_f1;
+    int our_flags, our_rates, our_f1;
+    int trigger;                      /* V90M_HST_BY_* */
+} v90m_hst_info;
+/* At any time: a fresh endpoint, or a call not (yet) HST, gives via
+ * V90M_HST_VIA_NONE with every value -1 and trigger V90M_HST_BY_NONE.
+ * V90M_OK, or V90M_EINVAL for e or info NULL */
+int         v90m_ec_get_hst_info(const v90m_ec_t *e, v90m_hst_info *info);
 
 size_t      v90m_ec_write(v90m_ec_t *e, const uint8_t *data, size_t len);
 size_t      v90m_ec_write_space(const v90m_ec_t *e);

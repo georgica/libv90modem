@@ -7808,3 +7808,168 @@ and its 4-point Js, as the recording facts found); with `-R` the same to
 - Simulated A-law client: 48000 / 0 dB data, 0 bad bits both ways.
   Gough's call through k56enc's A-law path: B1 265 / 265, 16 good V.42
   frames. Its open-loop replay still ends `K56D_ERR_NO_MP` before data.
+## 0.8 1: sim, a Courier XID caller (2026-11-30)
+
+- sim/v42xid (the Courier's V.42 stage at bit level: ODP, ADP, flags, the
+  recorded XID command, our response parsed for the USR set, DM or SABME,
+  a small LAPM data phase; its own CRC-16 and HDLC), sim/hstxid (callpeer
+  with CM V.22/V.22bis, v42xid on its bits, carrier off, hstcall in
+  xid_start mode), hstcall xid_start / xid_gap_ms / idle_la_ms, mnppeer
+  xid_start / idle_la_ms, hc_frx_ab_ms (20 ms in xid_start: the 72-symbol
+  AB; 40 ms elsewhere, so test_hstcall is unchanged).
+- test_hstxid: 35 checks. The DM starts at the first flag boundary 70 ms
+  after the response (171 bits for 168), not to the bit: the peer begins
+  frames between whole flags. HX_OFF 271 bits (113 ms) after the DM.
+  frx_courier: data at code 4, 4096 PRBS bits, 0 wrong. Back channel at
+  969 ms (sample 7752), or 42 ms after our AB began.
+- Gates (x86-64): make check, golden 179 (test_hstxid.txt new), replay
+  proof 742 identical, bench hashes 19 identical.
+
+## 0.8 2: LAPM reads the caller's USR HST set and answers with ours (2026-11-30)
+
+- v42lapm_hst_allow; parse_user tracks the current set (0x40 "V44", 0xFF
+  "HST", another 0xFF closes both); ours FF FF 03 "HST" C0 02 f r [F1 01
+  x] with flags theirs & 0x0F, rates theirs & offer, no compression set;
+  hst_sent, hst_dm (a DM response in IDLE), hst_sabme.
+- test_lapm_hst: 59 checks. test_lapm, test_v42, test_v42_golden unchanged.
+- v42lapm_t 8976 -> 9024 (x86-64), 8924 -> 8972 (ARMv7, compile-only probe);
+  v90m_ec_mem_size() 50448 -> 50496 (x86-64), 50200 -> 50248 (ARMv7), within
+  V90M_EC_MEM_SIZE 51200. Not re-pinned (the central re-pin follows the
+  lines): test_api's pin check fails on that figure alone.
+- Gates (x86-64): make check (-k) with the one pin check failing, golden
+  180 but api/test_api (that line), replay proof 742 identical, bench hashes
+  19 identical.
+
+## 0.8 3: MNP-HST started with no LR (2026-11-30)
+
+- mnp_start_xid (connected at once, framing 3, the HST profile and the
+  streamlined layouts from the XID, V(S) = V(R) = V(SA) = V(RA) = 1,
+  credit 8, LA first, held until mnp_line_restored); heard; rx_n401 (256
+  here, n401 on the LR path); la_rx on the XID path once a frame is heard.
+- test_mnp_xid: 20 checks (data both ways in 78.9 s at 9600/450; the peer's
+  200-octet LTs taken; 0x35 and 0x36 with N(SA) 1 ordered once each, 0x37
+  refused). test_mnp, test_ec_mnp, test_ec_hst unchanged.
+- mnp_t 3376 -> 3384 (x86-64), 3312 -> 3324 (ARMv7); within v42ec_t's union
+  (LAPM is larger): v90m_ec_mem_size() unchanged by it.
+- Gates (x86-64): as Task 2 (the one pin check), golden test_mnp_xid.txt
+  new, replay proof 742 identical, bench hashes 19 identical.
+
+## 0.8 4: the endpoint on HST_LINK_XID (2026-11-30)
+
+- hst_link.h: HST_LINK_XID, HST_XID_BY_*, xid_cd (pump), xid_offered,
+  xid_commit, xid_declined, xid_by (endpoint). v42.h: V42EC_XID_COMMIT_MS
+  3000, v42ec_hst_info_t, v42ec_get_hst_info. v42_mnp.c: v42ec__xid_poll
+  (allow, offer, commit on DM or xid_cd within the window, decline), the
+  commit (the agreement and info, mnp_start_xid in LAPM's place, the
+  user's data kept), the window ended by the first frame heard.
+- test_ec_xid: 65 checks (commit 0 ms after the DM's end; declined 3000 ms
+  after the response; NO_EC 5001 ms after trained; 8 KiB out, 300 of them
+  written before the commit, 1 KiB in). test_ec_link, test_ec_hst,
+  test_ec_mnp, test_v42 unchanged.
+- v42ec_t +40 (x86-64 and ARMv7): v90m_ec_mem_size() 50496 -> 50536 (x86-64),
+  50248 -> 50288 (ARMv7). hst_link_t 240 -> 264 (x86-64), inside hst_t
+  (11344 -> 11368; ARMv7 11312 -> 11328), in answer_t's union: answer_t and
+  v90m_mem_size() unchanged.
+- Gates (x86-64): make check (-k) with test_api's ec size pin failing alone
+  (not re-pinned), golden test_ec_xid.txt new, replay proof 742 identical,
+  bench hashes 19 identical.
+
+## 0.8 5: the modem, from V.22bis to HST (2026-11-30)
+
+- ANS_MODE_HST_XID 0x10000000u (0x8000000 is ANS_MODE_NO_QC since 0.7.4).
+  tick_v22: the mailbox opened at V.22bis CONNECTED (ans_hst_xid_open), a
+  carrier lost while our set is offered gives xid_cd after HST_XID_CD_MS
+  (CD_LOSS_MS held then), the commit enters ANS_HST (ans_start_hst_xid).
+  answer_hst_link: XID in ANS_V22, connected, V.22bis, the three bits, not
+  declined. ans_hst.c tick_xid: CUT (V.22bis's getbit through cut_getbit:
+  ep_idle read after each of the endpoint's bits, which come 4 to a
+  symbol), GAP 935 ms, WAIT (hst_ftx_train_courier at 9600, the agreed
+  lane alone, HST_XID_BACK_MS); la_seen preset. hst_ftx_train_courier:
+  AB 72, CD 8, A C C B, TRN 189, the scrambler fed the dibits as line bits.
+- test_ans_hstxid (8 cases, 82 checks): off 27 samples after the commit,
+  first AB 7480 after that, data 910 after it, our lane locked 418 / 451 /
+  281 ms after the caller's back channel; HST_FAILED 3000 ms after the AB;
+  NO_EC 5000 ms after trained; the DM lost: commit 283 ms after its end
+  (113 ms to its carrier off, 25 ms of line, ~85 ms for our V.22bis carrier
+  detect, 60 ms); mode_off's samples and status as with no HST bit.
+- test_hst_fwd train_courier (re-recorded: its three lines and the count).
+  check-hst-bm unchanged.
+- Sim fixes found here: hstxid ticks v42xid's clock from the V.22bis
+  connection (its ODP bound ran during V.8); hstcall in xid_start mode
+  turns mnppeer's layout_rx_any off (04 01 ... read as an LR otherwise).
+- hst_t 11368 -> 11384 (x86-64), 11328 -> 11344 (ARMv7): xid, xs, xt; inside
+  answer_t's union (v92d_t 45096 / 45008): answer_t unchanged.
+- Gates (x86-64): make check (-k) with the one pin check, golden as above,
+  replay proof 742 identical, bench hashes 19 identical.
+
+## 0.8 6: API, option, diagnostics, replay (2026-11-30)
+
+- V90M_OPT_HST_XID 0x80000u (the bit 0.7.4 kept free), in V90M_OPTS; set
+  ANS_MODE_HST_XID only with HST offered (after the max_down_bps drop).
+  v90m_hst_info, V90M_HST_VIA_*, V90M_HST_BY_*, v90m_ec_get_hst_info (SAME
+  checks against v42.h and hst_link.h). The LR path fills the info from
+  the LRs' 0xC0 (mnp_t lr_c0_have, lr_c0_flags, lr_c0_rates).
+- test_api opt_hst_xid (and the "next bit up is nothing" check moved from
+  0x80000 to 0x400000); test_ec_hstlink info_lr (via 1, 0x01/0x7C both,
+  f1 -1, trigger 0). check-symbols: v90m_ec_get_hst_info is the only new
+  public function (the header's v90m_ functions against 0cf476d's);
+  check-diag-names passes.
+- v90m-replay -X (with -H), and with -F the hst-xid report. The replay
+  proof's hstx set (-H -X): 848 runs; record added 318 lines (hstx only);
+  each of the 106 hstx traces, bits files and exit codes equals its hst
+  one. None of the 106 recordings reached the XID state (none is a
+  V.22bis call at 2400), so none was offered a set.
+- The public recording (local only, sha256 02145b0f...17c6 checked):
+  `v90m-replay -s 7040 -H -X -F`: our response with the set at 5580 ms,
+  commit at the DM 5815 ms, last V.22bis sample 5817, first AB 6752
+  (935 ms on), AB 72 / CD 8 / A C C B 4 / TRN 189, the 450 lane locked at
+  7117 ms, LA 05 00 08 first (7390), LN 0x35 and 0x36 (N(SA) 1) carried
+  out at 10432 and 12364 ms, 0x37 not.
+- mnp_t 3384 -> 3392 (x86-64), 3324 -> 3328 (ARMv7): lr_c0_have,
+  lr_c0_flags, lr_c0_rates; within v42ec_t's union (LAPM is larger).
+- Gates (x86-64): make check (-k) with the one pin check, golden with
+  api/test_api.txt and api/test_ec_hstlink.txt re-recorded (new lines),
+  replay proof 848 identical, bench hashes 19 identical; test-fixtures'
+  usage check kept by writing the usage "[-B] [-H] [-M] [-F] [-X]".
+
+## 0.8 7: end to end through the API (2026-11-30)
+
+- api/test_answer_hst_xid_{1,2,3} (HSTX_PARTS, -DHSTX_PART=k): 30, 44 and
+  54 checks. Part 1: the events CONNECTED (V.22bis 2400/2400),
+  DATA_MOVING (V.22bis), DATA_STOPPED, RATES (HST 9600/450), DATA_MOVING
+  (the plan's list left out V.22bis's own DATA_MOVING); the info; the
+  caller's 0x35 and 0x36 give RATES 12000 and 14400, 0x37 nothing; data
+  never stopped; 16 KiB / 512 octets; a reversal; 300 back. Part 2: SABME
+  (LAPM, no compression, 4 KiB each way), no set, the option off,
+  unlinked, max_down 7200, V.22 at 1200, no V90M_MOD_HST. Part 3: a caller
+  without V.8 (the HST wait ran out at 650 ms, then the XID path), a
+  V.32bis caller with the set (LAPM), 0.7's caller the same with the
+  option on, blocks of 1 / 160 / 4000 the same. xid_no_cm checks that the
+  wait ran out and the XID path followed, not the plan's "HST_W_MS later
+  than with V.8" (the two calls differ by V.8 itself).
+- test_answer_hst_4 legacy_unchanged runs again with the option on: the
+  same lines.
+- The public recording's local acceptance (docs/testing.md, "HST through
+  the V.42 XID: its checks"): every line as Task 6 recorded it.
+- Gates (x86-64): make check (-k) with the one pin check, golden: the
+  three new parts, test_answer_hst_4.txt re-recorded (its repeated lines,
+  the count line), replay proof 848 identical, bench hashes 19 identical.
+
+## 0.8 8: documents (2026-11-30)
+
+- CHANGELOG "Unreleased (0.8.0)" (the section in place; the plan's
+  "0.8.0 (unreleased)" header is this one): the ABI paragraph (the
+  endpoint's size), Added (V90M_OPT_HST_XID, v90m_ec_get_hst_info,
+  v90m_hst_info, V90M_HST_*), what changes only with the option, what is
+  not changed, replay -X and the hstx set; "Simulation and the public
+  recording only".
+- hst-facts.md: Call start (the XID path's values, [REC]); LR and 0xC0
+  (the set in the XID, F1); Training (ours on the XID path, [OURS -> REC],
+  the A C C B numbering open); Recordings (hst-call.rec and
+  hst-call.lin.rec hashes in full); Unsettled (the XID rows); R2 renamed
+  "the owner's Courier calling us", with the spec's 11 questions verbatim,
+  what to try and what settles each, and the privacy line.
+- answering.md, error-control.md, api.md (the option's row, the new
+  function), limits.md (HST_XID_*, HST_CR_*, V42EC_XID_COMMIT_MS with
+  their tags; the endpoint's size).
+- The Step 1 greps each find their line; check-version 0.7.6.

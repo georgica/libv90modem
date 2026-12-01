@@ -147,6 +147,7 @@
 #include "../modem/hst_tabs.h"
 #include "../modem/hst.h"
 #include "../sim/v32line.h"
+#include "../sim/hstcall.h"
 #endif
 
 #define FS 8000
@@ -2038,6 +2039,105 @@ static void ab_loud(void)
 }
 #endif
 
+
+#ifndef HST_PROFILE_BM
+/* The Courier's short training (hst_ftx_train_courier; the recording
+ * report's "Forward channel", [REC]): AB 72 from A, CD 8 from C, A C C B,
+ * TRN 189, data from symbol 273; the scrambler not reset but carried on
+ * from the dibits of AB, CD and A C C B, so TRN descrambles to ones with
+ * them as its history; and sim/hstcall's receiver (written from the
+ * facts) reaches data on it at code 4 and decodes 4096 PRBS9 bits at 30 dB */
+typedef struct { unsigned r; } cr_prbs_t;
+static int cr_prbs(void *u)
+{
+    cr_prbs_t *p = (cr_prbs_t *)u;
+    int b = (int)(((p->r >> 8) ^ (p->r >> 4)) & 1);
+    p->r = ((p->r << 1) | (unsigned)b) & 0x1FF;
+    return b;
+}
+
+static void train_courier(void)
+{
+    static hst_ftx_t t;
+    static rec_t r;
+    static hc_frx fr;
+    static const int accb[4] = { 0, 2, 2, 1 }, lab[4] = { 0, 1, 3, 2 };
+    src_t s = { 0x1357u, 0 };
+    cr_prbs_t pr = { 0x1FF };
+    int seg[5], len[5], k, i, bad_pt = 0, idle = 0, not_ones = 0, data_at = 273;
+    uint32_t reg = 0;
+    long n, nb = 0, checked = 0, err = 0, in_data = -1;
+    uint32_t nr = 12345u;
+    uint8_t h[16] = { 0 };
+    hst_ftx_init(&t, 3000, src_bit, &s);
+    hst_ftx_train_courier(&t, 4);
+    (void)run(&t, &s, &r, data_at + 8);
+    k = seg_runs(&r, seg, len);
+    printf("train_courier, code 4:");
+    for (i = 0; i < k; i++) printf(" %s %d", seg[i] == HST_SEG_DATA ? "data" : seg[i] == HST_SEG_S1 ? "S1" :
+                                   seg[i] == HST_SEG_S2 ? "S2" : seg[i] == HST_SEG_S3 ? "S3" :
+                                   seg[i] == HST_SEG_ACCB ? "ACCB" : "?", len[i]);
+    printf("; data from symbol %d\n", data_at);
+    CHECK_EQ_I(k, 5);
+    CHECK(k == 5 && seg[0] == HST_SEG_S1 && seg[1] == HST_SEG_S2 && seg[2] == HST_SEG_ACCB
+          && seg[3] == HST_SEG_S3 && seg[4] == HST_SEG_DATA);
+    CHECK_EQ_I(len[0], 72); CHECK_EQ_I(len[1], 8); CHECK_EQ_I(len[2], 4); CHECK_EQ_I(len[3], 189);
+    for (i = 0; i < data_at; i++) idle += r.calls[i] != 0;
+    CHECK_EQ_I(idle, 0);
+    CHECK_EQ_I(r.calls[data_at], 4);
+    /* the points: A B ... from A, C D ... from C, A C C B */
+    for (i = 0; i < 84; i++) {
+        int want = i < 72 ? (i & 1) : i < 80 ? 2 + (i & 1) : accb[i - 80];
+        bad_pt += state_of(&r, i) != want;
+    }
+    /* TRN through our own GPC descrambler, the first 84 symbols' dibits as
+     * its history (line bits) */
+    for (i = 0; i < 84; i++) {
+        int q = lab[state_of(&r, i) & 3];
+        reg = ((reg << 1) | (uint32_t)(q >> 1)) & 0x7FFFFFu;
+        reg = ((reg << 1) | (uint32_t)(q & 1)) & 0x7FFFFFu;
+    }
+    for (i = 84; i < data_at; i++) {
+        int st = state_of(&r, i), q, b;
+        if (st < 0) { not_ones++; continue; }
+        q = lab[st];
+        for (b = 1; b >= 0; b--) {
+            int in = (q >> b) & 1, out = in ^ (int)((reg >> 17) & 1) ^ (int)((reg >> 22) & 1);
+            reg = ((reg << 1) | (uint32_t)in) & 0x7FFFFFu;
+            not_ones += out != 1;
+        }
+    }
+    printf("train_courier: the points (%d wrong); TRN descrambled with that history: %d bits not ones\n", bad_pt, not_ones);
+    CHECK_EQ_I(bad_pt, 0);
+    CHECK_EQ_I(not_ones, 0);
+    /* hc_frx (sim/hstcall, code 4, its AB criterion 20 ms) on it at 30 dB */
+    hst_ftx_init(&t, 3000, cr_prbs, &pr);
+    hst_ftx_train_courier(&t, 4);
+    hc_frx_init(&fr, 4);
+    hc_frx_ab_ms(&fr, 20);
+    for (n = 0; n < 4 * FS && checked < 4096; n++) {
+        double x = hst_ftx_tick(&t), u1, u2;
+        int j, nbits;
+        nr = nr * 1664525u + 1013904223u; u1 = ((nr >> 8) + 0.5) / 16777216.0;
+        nr = nr * 1664525u + 1013904223u; u2 = ((nr >> 8) + 0.5) / 16777216.0;
+        x += 3000.0 / 31.6227766 * sqrt(-2 * log(u1)) * cos(2 * PI * u2);
+        nbits = hc_frx_tick(&fr, x);
+        if (in_data < 0 && hc_frx_state(&fr) == HC_FRX_DATA) in_data = n;
+        for (j = 0; j < nbits; j++) {
+            int b = fr.bits[j], m;
+            for (m = 15; m > 0; m--) h[m] = h[m - 1];
+            h[0] = (uint8_t)b;
+            if (++nb > 300) { checked++; if (b != (h[9] ^ h[5])) err++; }
+        }
+    }
+    printf("train_courier: sim/hstcall's receiver in data after %ld samples; %ld PRBS bits checked, %ld wrong\n",
+           in_data, checked, err);
+    CHECK(in_data > 0);
+    CHECK_EQ_I(checked, 4096);
+    CHECK_EQ_I(err, 0);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     int only;
@@ -2077,7 +2177,7 @@ int main(int argc, char **argv)
         return 2;
 #endif
     }
-    only = t_case_arg(argc, argv, 26);
+    only = t_case_arg(argc, argv, 27);
 #endif
     verbose = getenv("HST_VERBOSE") != NULL;
     if (T_CASE(only, 1)) pulse_points();
@@ -2112,6 +2212,7 @@ int main(int argc, char **argv)
     if (T_CASE(only, 24)) long_drift();
     if (T_CASE(only, 25)) ab_loud();
     if (T_CASE(only, 26)) fast_paths();
+    if (T_CASE(only, 27)) train_courier();
 #endif
     T_REPORT("test_hst_fwd");
 }

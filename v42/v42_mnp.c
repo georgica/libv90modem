@@ -170,13 +170,24 @@ int v42ec__hst_hunting(const v42ec_t *e)
 
 /* An HST call, T400's place (decision 19): from the tick that sees our
  * training out, V42EC_HST_WINDOW_MS for an LR, then NO_EC (no start-stop,
- * whatever cfg.fallback says). L NULL (the modem has left ANS_HST before
- * the window began): it begins at once. A window that has run out stays
- * at 0, so a reset cannot start it again. 1 when it has ended the
+ * whatever cfg.fallback says); on the XID path for the caller's first
+ * frame (mnp.heard), there being no LR. L NULL (the modem has left ANS_HST
+ * before the window began): it begins at once. A window that has run out
+ * stays at 0, so a reset cannot start it again. 1 when it has ended the
  * endpoint. */
 int v42ec__hst_window(v42ec_t *e, const hst_link_t *L, unsigned ms)
 {
-    if (!v42ec__hst_hunting(e)) return 0;
+    int xid;
+    /* the XID's MNP, held since the commit: at the first tick that sees our
+     * forward channel's training out, its timers and frames go (once; a
+     * tick, not a bit, so that the ON path at every bit pays nothing) */
+    if (e->xid_call == V42EC_XID_COMMITTED && (!L || L->trained)) {
+        e->xid_call = V42EC_XID_UP;
+        if (e->protocol == V42EC_PROTO_MNP) mnp_line_restored(&e->l.mnp);
+    }
+    xid = e->xid_call == V42EC_XID_UP && e->protocol == V42EC_PROTO_MNP
+          && e->state == V42EC_CONNECTED && !e->l.mnp.heard;
+    if (!xid && !v42ec__hst_hunting(e)) return 0;
     if (e->hst_win < 0) {
         if (!L || L->trained) e->hst_win = V42EC_HST_WINDOW_MS;
         return 0;
@@ -185,8 +196,83 @@ int v42ec__hst_window(v42ec_t *e, const hst_link_t *L, unsigned ms)
     if (e->hst_win > 0) return 0;
     e->hst_win = 0;
     if (e->protocol == V42EC_PROTO_LAPM) v42lapm_abort(&e->l.lapm, V42LAPM_R_PROTOCOL);
+    if (xid) mnp_abort(&e->l.mnp);
     v42ec__finish(e, V42EC_R_NO_EC);
     return 1;
+}
+
+/* ------------------------------------------------- HST through the XID */
+/* the point of no return (decision 5): the agreement into the mailbox and
+ * the info, MNP-HST in LAPM's place in the union (no LR, held until our
+ * forward channel is up), the user's data kept */
+static void xid_commit(v42ec_t *e, hst_link_t *L, int by)
+{
+    v42lapm_hst_t t = e->l.lapm.hst_theirs, o = e->l.lapm.hst_ours;
+    mnp_xid_t x;
+    e->hinfo.via = V42EC_HST_VIA_XID;
+    e->hinfo.t_flags = t.c0 ? t.flags : -1; e->hinfo.t_rates = t.c0 ? t.rates : -1; e->hinfo.t_f1 = t.f1;
+    e->hinfo.o_flags = o.flags; e->hinfo.o_rates = o.rates; e->hinfo.o_f1 = o.f1;
+    e->hinfo.by = by;
+    e->xid_call = V42EC_XID_COMMITTED;
+    L->xid_by = by;
+    L->agreed = 1;
+    L->agreed_rates = o.rates;
+    L->back300 = (o.flags & 0x08) != 0;
+    L->xid_commit = 1;
+    x.rates = o.rates;
+    x.back300 = L->back300;
+    mnp_start_xid(&e->l.mnp, &e->cfg.mnp.link, &x, L);
+    if (e->tx_bps > 0) mnp_set_rates(&e->l.mnp, e->tx_bps, e->rx_bps);
+    e->protocol = V42EC_PROTO_MNP;
+    e->state = V42EC_CONNECTED;
+    e->t400 = e->t_est = -1;
+    e->hst_call = 1;
+    e->hst_win = -1;
+    e->want_hdlc = e->want_async = 0;
+    e->adp_strip = 0;
+    e->seen_resets = 0;
+    e->mnp_brk = 0;
+    e->brk_have = 0;
+    ring_reset(&e->rxr);                 /* what detection kept is not the user's */
+    e->hdlc_tx_on = 1;
+    v42hdlc_rx_init(&e->hrx);
+    v42hdlc_rx_set_fcs(&e->hrx, V42HDLC_FCS16);
+}
+
+static void xid_decline(v42ec_t *e, hst_link_t *L)
+{
+    e->xid_call = V42EC_XID_DECLINED;
+    L->xid_declined = 1;
+}
+
+/* HST_LINK_XID, every poll (hst_link.h): our set allowed, offered, then
+ * committed or declined */
+void v42ec__xid_poll(v42ec_t *e, hst_link_t *L, unsigned ms)
+{
+    v42lapm_t *l = &e->l.lapm;
+    if (e->xid_call != V42EC_XID_NONE && !L->ep_seen) {
+        /* a new, zeroed mailbox: a new call, and a host that did not reset
+         * us between the two */
+        v42ec_set_link(e, e->link_get, e->link_ctx);
+    }
+    L->ep_seen = 1;
+    e->link_r = L->pre_r;
+    if (e->xid_call == V42EC_XID_NONE) { e->xid_call = V42EC_XID_OPEN; e->xid_ms = -1; }
+    if (e->xid_call != V42EC_XID_OPEN) return;
+    /* LAPM's start left: an LR picked MNP, start-stop, the end, LAPM up */
+    if (e->protocol == V42EC_PROTO_MNP || (e->state != V42EC_DETECT && e->state != V42EC_ESTABLISH)) {
+        xid_decline(e, L);
+        return;
+    }
+    v42lapm_hst_allow(l, L->offer_rates);
+    if (l->xid_seen && !l->hst_ours.have) { xid_decline(e, L); return; }   /* our response has no set */
+    if (l->hst_sabme) { xid_decline(e, L); return; }                       /* the caller stays in LAPM */
+    if (!l->hst_sent) return;
+    if (e->xid_ms < 0) { e->xid_ms = 0; L->xid_offered = 1; }
+    e->xid_ms += (int)ms;
+    if (l->hst_dm && e->xid_ms <= V42EC_XID_COMMIT_MS) { xid_commit(e, L, HST_XID_BY_DM); return; }
+    if (L->xid_cd && e->xid_ms <= V42EC_XID_COMMIT_MS) { xid_commit(e, L, HST_XID_BY_CARRIER); return; }
+    if (e->xid_ms >= V42EC_XID_COMMIT_MS) xid_decline(e, L);
 }
 
 void v42ec_set_link(v42ec_t *e, hst_link_get_fn get, void *ctx)
@@ -209,6 +295,9 @@ void v42ec_set_link(v42ec_t *e, hst_link_get_fn get, void *ctx)
     e->link_r = 0;
     e->lr_cap_len = 0;
     e->agreed_due = 0;
+    e->xid_call = V42EC_XID_NONE;
+    e->xid_ms = -1;
+    memset(&e->hinfo, 0, sizeof e->hinfo);
 }
 
 int v42ec_linked(const v42ec_t *e) { return e->link_get != NULL; }

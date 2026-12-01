@@ -62,6 +62,13 @@
  *     0xC0 with bit 0 gets the HST profile of mnp.h (streamlined layouts,
  *     attention codes for the pump, the reversal policy), told to the
  *     pump through the mailbox; no break can be sent there.
+ *   - HST through the XID (HST_LINK_XID, hst_link.h): on a linked V.22bis
+ *     call the endpoint is the unlinked one, but LAPM may answer the
+ *     caller's USR set with ours; the caller's DM (or the pump's carrier
+ *     loss) within V42EC_XID_COMMIT_MS commits the call to HST: MNP-HST
+ *     replaces LAPM in place, with no LR (mnp_start_xid), data written
+ *     before kept; then the HST window as above, ended by the caller's
+ *     first frame.
  *   - After V42EC_DISCONNECTED keep calling v42ec_tx_bit() for a few dozen
  *     bits if the line is still up, so a final UA or DM gets out; data
  *     already received stays readable.
@@ -121,6 +128,10 @@ enum {
  * with V42EC_R_NO_EC this long after the pump says our training is out
  * (`trained`), in T400's place; no start-stop over HST (decision 19) */
 #define V42EC_HST_WINDOW_MS 5000
+/* HST through the XID (hst_link.h HST_LINK_XID): from our response with
+ * our set to the caller's DM (or the pump's carrier loss) at most this
+ * long; past it, declined (the HST-XID spec, decision 5) [OURS] */
+#define V42EC_XID_COMMIT_MS 3000
 /* the longest LR the endpoint keeps for v42ec_reset: an LI of at most 254 */
 #define V42EC_LR_CAP 255
 
@@ -186,6 +197,12 @@ typedef struct {
     uint8_t *buf; size_t size, head, len;
 } v42ec_ring_t;
 
+/* how the call's HST was agreed (v42ec_get_hst_info): via, V42EC_HST_VIA_*;
+ * the caller's 0xC0 flags and rates and 0xF1 (t_), ours (o_), -1 absent;
+ * by, HST_XID_BY_* (hst_link.h) on the XID path */
+enum { V42EC_HST_VIA_NONE = 0, V42EC_HST_VIA_LR, V42EC_HST_VIA_XID };
+typedef struct { int via, t_flags, t_rates, t_f1, o_flags, o_rates, o_f1, by; } v42ec_hst_info_t;
+
 typedef struct v42ec {
     v42ec_cfg_t cfg;
     int state, reason;
@@ -249,6 +266,11 @@ typedef struct v42ec {
     unsigned link_r;
     int lr_cap_len, lr_cap_fr, agreed_due;
     uint8_t lr_cap[V42EC_LR_CAP];
+    /* HST through the XID (HST_LINK_XID): xid_call, V42EC_XID_* (v42.c);
+     * xid_ms, ms since our set's response went (-1 not yet); hinfo, what
+     * was agreed (v42ec_get_hst_info) */
+    int xid_call, xid_ms;
+    v42ec_hst_info_t hinfo;
 } v42ec_t;
 
 /* Fill cfg with defaults for the given role: detection on, fallback on,
@@ -354,5 +376,9 @@ int    v42ec_get_break(v42ec_t *e, int *opt, int *len10ms);
 
 int    v42ec_state(const v42ec_t *e);
 void   v42ec_get_status(const v42ec_t *e, v42ec_status_t *st);
+/* how HST was agreed on this call: via V42EC_HST_VIA_NONE (none yet, or
+ * not HST) with every value -1 and by 0; else the values the exchange
+ * carried (an absent one -1) */
+void   v42ec_get_hst_info(const v42ec_t *e, v42ec_hst_info_t *h);
 
 #endif

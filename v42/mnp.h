@@ -107,6 +107,9 @@
 #define MNP_TRT_MS  1000
 /* establishment T401 (`Establishment`) [OURS] */
 #define MNP_T401_EST_MS 2000
+/* HST started by the V.42 XID (mnp_start_xid): k, the caller's LA credit
+ * as recorded, whatever mnp.link.k says [REC] */
+#define MNP_XID_K   8
 /* HST: the reversal policy, backlog and the far end's time on the forward
  * channel (`Reversal`, P1:416, P1:466, D14) [PUB] */
 #define MNP_HST_BACKLOG     64
@@ -225,6 +228,14 @@ typedef struct {
 
     int ld_due, ld_reason, ld_layout;
 
+    /* HST started by a V.42 XID (mnp_start_xid): xid; heard, a frame of the
+     * far end's has been parsed (the link's confirmation, in place of the
+     * LRs); rx_n401, the longest LT taken (n401 on the LR path; 256 here,
+     * while we send at most n401) */
+    int xid, heard, rx_n401;
+    /* the caller's LR's 0xC0 (v42ec_get_hst_info): there, its flags, rates */
+    uint8_t lr_c0_have, lr_c0_flags, lr_c0_rates;
+
     /* timers, ms left, 0 stopped; held while the line is stopped */
     int t401, t402, t404, ln_t, est_t;
     int stopped;
@@ -290,6 +301,20 @@ void mnp_release(mnp_t *m);
 void mnp_abort(mnp_t *m);
 /* our transmit and the far end's rate (bit/s): T401 and T404 again */
 void mnp_set_rates(mnp_t *m, int tx_bps, int rx_bps);
+
+/* HST started by a V.42 XID (the HST-XID spec, "MNP after the switch"):
+ * the rates and the back channel's speed the XID agreed */
+typedef struct { uint8_t rates; int back300; } mnp_xid_t;
+/* MNP-HST with no LR: mnp_init(m, c), then connected at once in framing
+ * mode 3 (FCS-16), k MNP_XID_K (8, whatever c->k), sending at most c->n401 and taking LTs up to
+ * MNP_MAX_N401 (rx_n401), the HST profile agreed (x's rates and back300),
+ * the streamlined layouts both ways, the pump's role, cap and epoch from
+ * L; V(S) = V(R) = V(SA) = V(RA) = 1, credit k; our first frame an LA
+ * (N(R) 0, N(k) k). Held as the line stopped (mnp_line_stopped: every
+ * timer held, and mnp_tx_frame gives nothing) until mnp_line_restored:
+ * the V.22bis line is going and our forward channel not yet up. la_rx
+ * goes to the mailbox once the far end's first frame has been heard. */
+void mnp_start_xid(mnp_t *m, const mnp_cfg_t *c, const mnp_xid_t *x, const hst_link_t *L);
 
 /* The HST profile. On an HST call, before mnp_accept_lr: our 0xC0 offer
  * (L->offer_rates) and the pump's state as it stands. */

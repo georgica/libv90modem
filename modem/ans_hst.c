@@ -95,7 +95,24 @@
  *    HST_CLR_BACK_MS (holding back) so that the LD's end reaches the far
  *    end, then both carriers stop: ANS_END_CLEARDOWN_OURS;
  *  - after a reversal's cut, HST_REV_TAIL symbols of ones before the
- *    forward carrier stops (V.17's turn-off under the BinModem profile). */
+ *    forward carrier stops (V.17's turn-off under the BinModem profile).
+ * HST through the V.42 XID (ANS_MODE_HST_XID; the HST-XID spec, "The
+ * switch"): at V.22bis CONNECTED the mailbox opens (ans_hst_xid_open:
+ * zeroed, our offer and cap); the endpoint's commit (link.xid_commit) is
+ * ans_start_hst_xid, the point of no return, `xs` (HST_XS_*):
+ *  - CUT: V.22bis goes on until the endpoint is between frames (ep_idle),
+ *    at most HST_XID_CUT_MS; then our carrier stops;
+ *  - GAP: HST_XID_GAP_MS of silence from that sample;
+ *  - WAIT: from its first symbol the Courier's training at 9600
+ *    (hst_ftx_train_courier), the back receivers afresh, only the agreed
+ *    lane (link.back300) heard; once the training and its HST_ONES_N ones
+ *    are out and that lane is locked: HST at 9600, tx_bps / rx_bps,
+ *    retraining 0 (DATA_MOVING; DATA_STOPPED came at the commit; no second
+ *    CONNECTED). No lock HST_XID_BACK_MS after our first AB:
+ *    ANS_END_HST_FAILED (no V.22bis to go back to).
+ * From there as above, except that there is no post-LA retrain (the rates
+ * are the XID's; la_seen preset) and the backstop counts from the commit.
+ * The switch counts no retrain. */
 #include <string.h>
 #include "ans_scheme.h"
 
@@ -148,6 +165,16 @@ static int best_code(unsigned rates)
     return 0;
 }
 
+/* a short training of ours at code (a retrain, recovery, a rate change by
+ * training, a reversal's): on a call started through the XID the
+ * Courier's short form (hst_ftx_train_courier), the only one a Courier was
+ * seen to send and take [REC]; else 0.7's short form */
+static void short_train(hst_t *h, int code)
+{
+    if (h->xid) hst_ftx_train_courier(&h->ftx, code);
+    else hst_ftx_train(&h->ftx, code, 0);
+}
+
 void ans_start_hst_wait(answer_t *a)
 {
     hst_t *h = &a->u.hst;
@@ -155,6 +182,49 @@ void ans_start_hst_wait(answer_t *a)
     memset(h, 0, sizeof *h);
     hst_det_init(&h->det);
     ans_enter(a, ANS_HST_WAIT); a->t = 0;
+}
+
+void ans_hst_xid_open(answer_t *a)
+{
+    hst_t *h = &a->u.hst;
+    int cap;
+    /* a new call for the mailbox (hst_link.h): zeroed here, never again in it */
+    memset(h, 0, sizeof *h);
+    h->link.offer_rates = rates_under(a->max_down);
+    cap = best_code(rates_under(a->max_up));
+    h->link.cap_up_code = (uint8_t)(cap ? cap : 2);
+    h->link.role = HST_ROLE_FWD;
+    h->link.fwd_code = HST_XID_OPEN_CODE;
+}
+
+/* CUT: V.22bis's bits, the endpoint's until it is between frames (its
+ * bits come 4 to a symbol: ep_idle is read after each), then marks */
+static int cut_getbit(void *u)
+{
+    answer_t *a = (answer_t *)u;
+    hst_t *h = &a->u.hst;
+    int b;
+    if (h->cut) return 1;
+    b = a->cfg.getbit(a->cfg.user) & 1;
+    if (h->link.ep_idle) h->cut = 1;
+    return b;
+}
+
+void ans_start_hst_xid(answer_t *a)
+{
+    hst_t *h = &a->u.hst;
+    h->xid = 1;
+    h->xs = HST_XS_CUT; h->xt = 0;
+    h->code = h->next = HST_XID_OPEN_CODE;
+    h->lane = h->link.back300 ? 1 : 0;
+    h->fe_t = h->fl_t = h->cy_t = -1;
+    h->since_down = MS(HST_UP_MS);
+    h->la_seen = 1;                       /* no post-LA retrain: the XID agreed the rates */
+    h->cut = 0;
+    a->v22.tx.getbit = cut_getbit; a->v22.tx.user = a;
+    a->retraining = 1;                    /* DATA_STOPPED; connected stays */
+    ans_enter(a, ANS_HST); a->t = 0;
+    a->s = &ans_hst_switch;                 /* ANS_HST's scheme for the switch: tick_hst tests nothing for it */
 }
 
 void ans_start_hst(answer_t *a, int det)
@@ -492,7 +562,7 @@ static void fwd_retrain(answer_t *a, int why)
     hst_t *h = &a->u.hst;
     h->next = h->code;
     h->ones = 0;
-    hst_ftx_train(&h->ftx, h->code, 0);
+    short_train(h, h->code);
     a->retraining = 1; ans_rt_count(a, why);
 }
 
@@ -537,7 +607,7 @@ static void rate_fwd(answer_t *a)
         if (++h->rct >= MS(HST_REV_DRAIN_MS)) {
             h->next = r;
             h->ones = 0;
-            hst_ftx_train(&h->ftx, r, 0);
+            short_train(h, r);
             a->retraining = 1; ans_rt_count(a, WHY_FAR);  /* the far end's 0x2R / 0x3R */
             h->cut = 0;
             h->rc = HST_RC_TRAIN;
@@ -634,7 +704,7 @@ static void to_fwd(answer_t *a, int rev)
     h->rev = rev; h->rt = 0;
     if (rev == HST_REV_TRAIN) {
         h->next = h->code; h->ones = 0;
-        hst_ftx_train(&h->ftx, h->code, 0);
+        short_train(h, h->code);
     }
 }
 
@@ -687,7 +757,7 @@ static void reversal(answer_t *a)
     case HST_REV_GAP:
         if (h->rt >= MS(HST_REV_GAP_MS)) {
             h->next = h->code; h->ones = 0;
-            hst_ftx_train(&h->ftx, h->code, 0);   /* short: the far receiver kept its equaliser */
+            short_train(h, h->code);   /* short: the far receiver kept its equaliser */
             h->rev = HST_REV_TRAIN; h->rt = 0;
         }
         break;
@@ -736,6 +806,65 @@ static void back_watch(answer_t *a)
 }
 
 static int16_t sat16(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+
+/* the switch from V.22bis (ans_start_hst_xid): CUT, GAP, WAIT */
+static int16_t tick_xid(answer_t *a, int16_t rx)
+{
+    hst_t *h = &a->u.hst;
+    int16_t tx;
+    int k, n;
+    switch (h->xs) {
+    case HST_XS_CUT:
+        /* the octet in hand (the endpoint's flags) finished, then off */
+        if (h->cut || h->xt >= MS(HST_XID_CUT_MS)) {
+            h->cut = 0;
+            h->xs = HST_XS_GAP; h->xt = 0;
+            /* committed by the carrier's loss (the DM lost): the gap counts
+             * from where the DM would have ended, as after a DM: the
+             * caller's carrier off after it, our carrier detect's release
+             * and cd_run (frozen since the commit) earlier */
+            if (h->link.xid_by == HST_XID_BY_CARRIER) {
+                int32_t late = a->cd_run + MS(HST_XID_CD_REL_MS + HST_XID_DM_OFF_MS);
+                h->xt = late < MS(HST_XID_GAP_MS) ? late : MS(HST_XID_GAP_MS) - 1;
+            }
+            return 0;
+        }
+        h->xt++;
+        return v22m_tick(&a->v22, rx);
+    case HST_XS_GAP:
+        if (++h->xt < MS(HST_XID_GAP_MS)) return 0;
+        /* our first AB symbol begins with this sample */
+        hst_ftx_init(&h->ftx, a->cfg.level, fwd_getbit, a);
+        hst_ftx_train_courier(&h->ftx, HST_XID_OPEN_CODE);
+        hst_det_init(&h->det);
+        h->ones = 0; h->quiet = 0;
+        h->xs = HST_XS_WAIT; h->xt = 0;
+        break;
+    default:   /* HST_XS_WAIT */
+        if (a->t > MS(HST_FAIL_MS) || ++h->xt > MS(HST_XID_BACK_MS)) { ans_fail(a, ANS_END_HST_FAILED); return 0; }
+        break;
+    }
+    /* the agreed lane alone */
+    hst_det_rx(&h->det, rx);
+    n = h->det.nb[h->lane];
+    for (k = 0; k < n; k++) a->cfg.putbit(a->cfg.user, h->det.rx[h->lane].bits[k]);
+    tx = hst_ftx_tick(&h->ftx);
+    if (!hst_ftx_in_data(&h->ftx)) h->ones = 0;
+    else {
+        h->link.trained = 1;
+        if (h->ones < HST_ONES_N) h->ones++;
+    }
+    if (h->ones >= HST_ONES_N && hst_brx_locked(&h->det.rx[h->lane])) {
+        a->modulation = ANS_MOD_HST;
+        a->bitrate = h->link.tx_bps = 2400 * h->code;
+        a->rx_bitrate = h->link.rx_bps = lane_bps(h->lane);
+        h->link.fwd_code = h->code;
+        a->retraining = 0;                /* RATES, then DATA_MOVING */
+        h->xs = HST_XS_NONE;
+        a->s = &ans_hst;                  /* the switch done: ANS_HST's own scheme */
+    }
+    return tx;
+}
 
 static int16_t tick_hst(answer_t *a, int16_t rx)
 {
@@ -786,7 +915,7 @@ static int16_t tick_hst(answer_t *a, int16_t rx)
                 if (best) {
                     h->next = best;
                     h->ones = 0;
-                    hst_ftx_train(&h->ftx, best, 0);
+                    short_train(h, best);
                     a->retraining = 1; ans_rt_count(a, WHY_OURS);
                 }
             }
@@ -873,3 +1002,7 @@ static int snr_den(const answer_t *a, int64_t *num, int64_t *den)
 }
 
 const ans_scheme_t ans_hst = { tick, cleardown, retrain, NULL, snr_den, NULL, NULL, 0 };
+/* ANS_HST from the XID commit until the back lane is locked (ans_start_hst_xid,
+ * tick_xid): the same scheme but its tick, so that tick_hst, at every sample
+ * of every HST call, tests nothing for the switch */
+const ans_scheme_t ans_hst_switch = { tick_xid, cleardown, retrain, NULL, snr_den, NULL, NULL, 0 };
