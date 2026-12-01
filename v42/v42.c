@@ -410,7 +410,7 @@ static void mnp_rx_bit(v42ec_t *e, int bit)
 }
 
 /* ----------------------------------------------------------- the HST link */
-static void rx_line(v42ec_t *e, int bit);
+static void rx_line(v42ec_t *e, int bit, int poll);
 
 /* HST, after each bit we transmit: ep_idle (between frames, at an octet
  * boundary), and rev_lna_sent once the LNA granting a reversal has gone
@@ -452,13 +452,13 @@ static void hst_tx_after(v42ec_t *e, hst_link_t *L)
 /* linked, and the modem has not decided against HST: link_poll has work */
 static int link_live(const v42ec_t *e) { return e->link_get && !e->link_none; }
 
-static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
+/* link_poll on a live link: the per-bit callers have tested link_live */
+static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 {
     hst_link_t *L;
     int b;
 
     *state = HST_LINK_NONE;
-    if (!link_live(e)) return NULL;
     L = e->link_get(e->link_ctx, state);
     if (*state != HST_LINK_ON || !L) {
         /* not (or no longer) in ANS_HST: nothing of the pump's is ours */
@@ -475,19 +475,16 @@ static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
          * back: a new, zeroed one, so a new call, and a host that did not
          * reset us between the two.
          * Start again as v42ec_reset would for a new call: nothing of the
-         * last call is kept (its window, a captured LR, its protocol) */
-        v42ec_cfg_t c = e->cfg;
-        hst_link_get_fn get = e->link_get;
-        void *ctx = e->link_ctx;
-        v42ec_init(e, &c);
-        v42ec_set_link(e, get, ctx);
+         * last call is kept (its window, a captured LR, its protocol):
+         * linking again does that (v42ec_init with our configuration) */
+        v42ec_set_link(e, e->link_get, e->link_ctx);
     }
     if (!e->hst_call) {
         e->hst_call = 1;                    /* HST to the call's end (D19) */
         e->t400 = -1;
     }
     L->ep_seen = 1;
-    while ((b = hst_pre_get(L)) >= 0) rx_line(e, b);
+    while ((b = hst_pre_get(L)) >= 0) rx_line(e, b, 0);
     e->link_r = L->pre_r;
     if (L->tx_bps > 0 && L->rx_bps > 0 && (L->tx_bps != e->tx_bps || L->rx_bps != e->rx_bps))
         (void)v42ec_set_rates(e, L->tx_bps, L->rx_bps);
@@ -504,6 +501,12 @@ static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
         mnp_hst_poll(m, L, ms, e->txr.len);
     }
     return L;
+}
+
+static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
+{
+    if (!link_live(e)) { *state = HST_LINK_NONE; return NULL; }
+    return link_poll_live(e, state, ms);
 }
 
 /* ------------------------------------------------------------ transmitter */
@@ -569,12 +572,14 @@ static int hdlc_bit(v42ec_t *e)
     return v42hdlc_tx_bit(&e->htx);
 }
 
-int v42ec_tx_bit(v42ec_t *e)
+/* v42ec_tx_bit, every case; also v42ec_tx_octets', so that it is not
+ * folded into v42ec_tx_bit's fast path (which then needs no frame) */
+static int tx_bit_full(v42ec_t *e)
 {
     hst_link_t *L = NULL;
     if (link_live(e)) {
         int ls;
-        L = link_poll(e, &ls, 0);           /* an LR in the ring is answered now */
+        L = link_poll_live(e, &ls, 0);      /* an LR in the ring is answered now */
     }
     e->tx_seen = 1;                         /* after the poll, which may start a new call */
     if (e->protocol == V42EC_PROTO_MNP) {   /* also after release: the LD */
@@ -616,12 +621,25 @@ int v42ec_tx_bit(v42ec_t *e)
     return v42det_tx_bit(&e->det_tx);
 }
 
+/* The fast path, tx_bit_full's own branch for it: LAPM's HDLC transmitter
+ * (establishing, connected, releasing, the last UA or DM), unlinked or not
+ * an HST call. The protocol is tested first: on an HST call it is MNP, and
+ * the test fails at once (HST holding pays one compare, not the rest). */
+int v42ec_tx_bit(v42ec_t *e)
+{
+    if (e->protocol != V42EC_PROTO_MNP && e->hdlc_tx_on && !link_live(e)) {
+        e->tx_seen = 1;
+        return hdlc_bit(e);
+    }
+    return tx_bit_full(e);
+}
+
 void v42ec_tx_octets(v42ec_t *e, uint8_t *buf, size_t n)
 {
     size_t i; int b;
     for (i = 0; i < n; i++) {
         unsigned o = 0;
-        for (b = 0; b < 8; b++) o |= (unsigned)v42ec_tx_bit(e) << b;
+        for (b = 0; b < 8; b++) o |= (unsigned)tx_bit_full(e) << b;
         buf[i] = (uint8_t)o;
     }
 }
@@ -642,12 +660,13 @@ static void async_char(v42ec_t *e, int c)
     if (ring_put(&e->rxr, &ch, 1) == 0) e->async_overruns++;
 }
 
-/* one line bit into the receive path: the line's (v42ec_rx_bit) or the
- * pre-connect ring's (link_poll) */
-static void rx_line(v42ec_t *e, int bit)
+/* one line bit into the receive path: the line's (v42ec_rx_bit; poll 1,
+ * the ring's bits first) or the pre-connect ring's (link_poll; poll 0) */
+static void rx_line(v42ec_t *e, int bit, int poll)
 {
     int r;
 
+    if (poll && link_live(e)) { int ls; (void)link_poll_live(e, &ls, 0); }
     bit = bit ? 1 : 0;
     if (e->protocol == V42EC_PROTO_MNP) { mnp_rx_bit(e, bit); return; }
     if (e->state != V42EC_DETECT && e->state != V42EC_ASYNC && e->state != V42EC_DISCONNECTED) {
@@ -730,11 +749,18 @@ static void rx_line(v42ec_t *e, int bit)
     }
 }
 
+/* The fast path, rx_line's own branch for it: LAPM's states with HDLC
+ * alone, unlinked or not an HST call, and a bit with fewer than five ones
+ * before it, which v42hdlc_rx_bit takes inline and which ends no frame
+ * (it returns 0). The protocol first, as in v42ec_tx_bit. */
 void v42ec_rx_bit(v42ec_t *e, int bit)
 {
-    int ls;
-    if (link_live(e)) (void)link_poll(e, &ls, 0);  /* the ring's bits came first */
-    rx_line(e, bit);
+    if (e->protocol != V42EC_PROTO_MNP && e->hrx.ones < 5 && !link_live(e)
+        && e->state != V42EC_DETECT && e->state != V42EC_ASYNC && e->state != V42EC_DISCONNECTED) {
+        (void)v42hdlc_rx_bit(&e->hrx, bit ? 1 : 0);
+        return;
+    }
+    rx_line(e, bit, 1);
 }
 
 void v42ec_rx_octets(v42ec_t *e, const uint8_t *buf, size_t n)
