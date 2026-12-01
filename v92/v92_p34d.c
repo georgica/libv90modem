@@ -107,12 +107,17 @@ static void put_data(void *user, int bit)
     if (p->b1_left > 0) {                       /* B1u: 48 data frames of ones (8.7.1) */
         if (!bit) {
             p->b1_bad++;
-            if (p->b1_left <= (V92_B1U_FRAMES - 3) * (int32_t)p->cpd.map.K) p->b1_bad_tail++;
+            if (p->b1_left <= (V92_B1U_FRAMES - V92D_B1U_HEAD) * (int32_t)p->cpd.map.K) p->b1_bad_tail++;
         }
         if (--p->b1_left == 0) {
-            /* Allow a short receiver transient at the E2u handoff only
-             * when the remaining 45 frames are entirely correct. This
-             * does not move the frame boundary or leak training bits. */
+            /* A burst of errors in the first V92D_B1U_HEAD frames of B1u is
+             * tolerated when the remaining frames are entirely correct
+             * (b1_bad_tail counts the errors after them). The cause of such
+             * an initial burst is not yet known. The descrambler's memory
+             * lets an error late in frame 3 spill into frame 4, which is
+             * then rejected, so the window is effectively slightly under 3
+             * frames. It does not move the frame boundary or leak training
+             * bits. */
             if (p->b1_bad > 8 && (p->in_reneg || p->b1_bad_tail)) fail(p, V92D_ERR_B1);
             else {
                 /* the carrier watch's reference: the power B1u came with

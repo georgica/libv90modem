@@ -108,7 +108,9 @@ enum {
 #define V92D_MAX_ECHO_DELAY 1919 /* the longest echo delay that can be given */
 #define V92D_FBUF  2752     /* longest received sequence (Ja) plus a next frame sync */
 #define V92D_B1U_LEAD 2     /* data frames of Ki = 0 passed over before B1u at most (reading 57) */
-#define V92D_UP_EST 144     /* B1u symbols the caller's gain is measured on (within the
+#define V92D_B1U_HEAD 3     /* data frames at the start of B1u in which a burst of errors is
+                               tolerated (see put_data) */
+#define V92D_UP_EST 144    /* B1u symbols the caller's gain is measured on (within the
                                255 samples the training receiver keeps) */
 #define V92D_SBUF  (324 + 17 * (V92_DSN_LZ2 + V92_DSN_LP1 + V92_MAX_LC) + 72)  /* our CPd, bits */
 
