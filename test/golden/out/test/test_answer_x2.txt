@@ -5,11 +5,11 @@
   x2 marker: ANS_X2 244 ms after our L1 began; the call ended (x2_failed 1)
   x2 markers with bits 1-3 other than 6 (7 of them): 0 taken for x2
   x2 no pad: data 32000 / 24000 bit/s; down 118512 bits 0 bad, up 100020 bits 0 bad
-     pad mode 0 in the MP and the mapper; echo delay 295; upstream SNR 36.6 dB
+     pad mode 0 in the MP and the mapper; echo delay 295; upstream SNR 36.4 dB
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
      sync 1667 frames (0 bad), records 14 (0 bad), start 680 (0 bad), data frames 4938 (0 lost)
   x2 3 dB pad: data 32000 / 24000 bit/s; down 118512 bits 0 bad, up 100020 bits 0 bad
-     pad mode 1 in the MP and the mapper; echo delay 0; upstream SNR 34.9 dB
+     pad mode 1 in the MP and the mapper; echo delay 0; upstream SNR 35.1 dB
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
      sync 1667 frames (0 bad), records 14 (0 bad), start 680 (0 bad), data frames 4938 (0 lost)
   x2 6 dB pad: data 32000 / 24000 bit/s; down 118512 bits 0 bad, up 100020 bits 0 bad
@@ -28,7 +28,7 @@
      down 1084273 bits 0 bad (76442 after the last change); up 748056 bits 0 bad (50040 after), the client's S: 264 bits lost, 0 extra; upstream SNR 35.8 dB
   x2 rate changes to 8 and 14, 3 dB pad: data 46666 then 54666 / 28800 bit/s; x2d saw the client's last S 0.020 s after it began, data again 0.92 s after it
      client saw: markers 16 + 1 (0 bad, 0 before its MP), records 20 without the acknowledge then 66 with (0 bad), ones 2 + 1362 (0 bad), data frames 36150 (0 lost)
-     down 1084273 bits 0 bad (76442 after the last change); up 748056 bits 0 bad (50040 after), the client's S: 264 bits lost, 0 extra; upstream SNR 34.7 dB
+     down 1084273 bits 0 bad (76442 after the last change); up 748056 bits 0 bad (50040 after), the client's S: 264 bits lost, 0 extra; upstream SNR 34.5 dB
   x2 rate changes to 8 and 14, 6 dB pad: data 46666 then 54666 / 28800 bit/s; x2d saw the client's last S 0.020 s after it began, data again 0.92 s after it
      client saw: markers 16 + 1 (0 bad, 0 before its MP), records 20 without the acknowledge then 66 with (0 bad), ones 2 + 1362 (0 bad), data frames 36150 (0 lost)
      down 1084273 bits 0 bad (76442 after the last change); up 748056 bits 0 bad (50040 after), the client's S: 264 bits lost, 0 extra; upstream SNR 33.6 dB
@@ -87,8 +87,8 @@
   x2 A-law without the option: x2 offered 0, the client saw an x2 server 0
   x2 A-law through a transcoder: data, end 0 (error 0) -1.00 s after the marker; 0 of 293277 octets changed on the way; the client saw TRN 0 bad, records 14 good 0 bad, data frames 0 lost of 38704; down 928896 bits 0 bad
   x2 click at 15.000 s: up 713400 bits 74 bad, 552000 bits 0 bad from 2 s after it; end 0
-  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.0 dB, up 1481580 bits 736796 bad; end 0
-  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.9 dB, up 1481400 bits 0 bad; end 0
+  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.0 dB, up 1481220 bits 475472 bad; end 0
+  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.8 dB, up 1481400 bits 0 bad; end 0
   x2, far echo 300 ms, 20 dB down:  x2 : data 32000 / 24000 bit/s; down 113928 bits 0 bad, up 100020 bits 0 bad
      pad mode 0 in the MP and the mapper; echo delay 2395; upstream SNR 37.3 dB
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
@@ -109,8 +109,8 @@
   x2_frames_clean, clean, noise 1: data, retrains ours 0, up 473400 bits 0 bad
   x2_frames_clean, clean, noise 2: data, retrains ours 0, up 473400 bits 0 bad
   x2_frames_clean, 27 dB, noise 0: data, retrains ours 0, up 473400 bits 0 bad
-  x2_frames_clean, 27 dB, noise 1: data, retrains ours 0, up 473400 bits 62 bad
-  x2_frames_clean, 27 dB, noise 2: data, retrains ours 0, up 473400 bits 98 bad
+  x2_frames_clean, 27 dB, noise 1: data, retrains ours 0, up 473400 bits 0 bad
+  x2_frames_clean, 27 dB, noise 2: data, retrains ours 0, up 473400 bits 0 bad
   x2 Phase 4 slip of 15 samples in the client's MP (at 9.589 s): data, end 0 (x2d error 0), up 473400 bits 0 bad
   x2 Phase 4 slip of 15 samples in its MP' and E (at 10.201 s): NO DATA, end 7 (x2d error 8), up 0 bits 0 bad
   x2 Phase 4 slip of 40 samples in the client's MP (at 9.589 s): data, end 0 (x2d error 0), up 473520 bits 0 bad

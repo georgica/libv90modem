@@ -84,6 +84,7 @@ int v34up_data_begin(v34up_t *u, const v34_cfg_t *c, v34_putbit_fn put, void *us
     u->mse_limit = 65536 >> (d / 30);
     u->mse_limit -= u->mse_limit * (d % 30) / 60;
     u->q_bad = u->q_dead = 0;
+    u->rx.c_hold = -1; u->rx.glide = 0;     /* QRX_GLIDE: the new data mode's centroid */
     u->quiet = 0;
     return 0;
 }
@@ -101,9 +102,15 @@ int v34up_data(v34up_t *u, int watch_dead, int watch_slow)
     v34up_scale_out(u, sent, &dr, &di);
     /* half the points' spacing (2 V34_ONE, which scale_out makes gain / 2):
      * near the cell's edge, so more likely the wrong cell than noise. Not
-     * before B1 has passed: the loop is still settling from training */
+     * before B1 has passed: the loop is still settling from training. Nor
+     * once the error has been over the rate's limit for V34UP_SURE_QBAD
+     * symbols in a row: the carrier is then out of lock, not hit (a
+     * whole-symbol shift of a bearer turns it by f_c x the shift, every
+     * point in the wrong cell), and with only sure points steering it
+     * the loop would never pull back in (0.8.0 line E, with PR #22) */
     r->sure_e2 = (uint64_t)((int64_t)u->gain * u->gain / 16);
-    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE | (u->rx_ready ? QRX_SURE : 0), 13);
+    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE
+                 | (u->rx_ready && u->q_bad < V34UP_SURE_QBAD ? QRX_SURE : 0), 13);
     if (v34up_b1_in(u)) {
         if (u->vrx.b1_errors * 8 > u->vrx.b1_bits) return V34UP_B1_BAD;
         u->rx_ready = 1;

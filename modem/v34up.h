@@ -32,6 +32,7 @@
 #define V34UP_BAD_SYMS   3200   /* for about a second */
 #define V34UP_DEAD_MSE   (65536 / 8)    /* -9 dB: nothing is being received */
 #define V34UP_LOSS_SYMS  1600   /* about half a second without signal */
+#define V34UP_SURE_QBAD  64    /* QRX_SURE off after this many symbols in a row over the limit */
 
 /* what the receiver's error says of the line, in dB x 10 */
 static inline int32_t v34up_snr_db10(int32_t mse)
@@ -112,6 +113,7 @@ static inline void v34up_hold(v34up_t *u)
 {
     u->rx_ready = 0;
     u->vrx.b1_bits = 0; u->vrx.b1_errors = 0;
+    u->rx.c_hold = -1; u->rx.glide = 0;     /* QRX_GLIDE: the centroid taken again after it */
 }
 
 /* Data mode's scaling: the equaliser's output (QRX_REF units) to the

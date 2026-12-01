@@ -467,10 +467,15 @@ static void reneg_limits(v34dx_t *p)
 }
 
 /* the receiver's error has been above what the rate needs for a second */
-static void rate_down(v34dx_t *p)
+/* one_step: when the measure leaves nothing, a step down, not a retrain (the B1 of a renegotiation
+ * undecodable: the receiver's error may be a slip's, not the line's) */
+static void rate_down(v34dx_t *p, int one_step)
 {
     int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10, p->cfg.sym_rate), cur = p->rx_rate / 2400;
     if (n >= cur) n = cur - 1;
+    /* (one_step: the measure says nothing is left, the error a slip's, it
+     * may be: a step under the B1 that failed, not a retrain) */
+    if (one_step && n < (p->cfg.sym_rate == 2400 ? 1 : 2)) n = (cur < p->line_n ? cur : p->line_n) - 1;
     if (n < (p->cfg.sym_rate == 2400 ? 1 : 2)) { retrain(p, WHY_RX_ERRORS); return; }
     /* an up-step of ours that a drop followed within the grace: the line
      * sits on the edge; wait twice as long before the next one (60 s at
@@ -660,22 +665,24 @@ static void rx_symbol(v34dx_t *p)
             printf("          V.34 B1 good: %d errors in %d bits, mse %d\n", (int)p->up.vrx.b1_errors, (int)p->up.vrx.b1_bits, (int)r->mse);
 #endif
         switch (ev) {
-        /* B1 that cannot be decoded: in a renegotiation the call was up, and
-         * a retrain may save it (the far end goes on in data mode, and hung
-         * up only once our carrier stopped) */
+        /* B1 that cannot be decoded: in a renegotiation the call was up (the
+         * far end goes on in data mode, and hung up only once our carrier
+         * stopped) */
         case V34UP_B1_BAD:
-            /* the B1 of our renegotiation at the same ceilings (DX_RN_FRAMES: for
-             * the frames, or the error watch's first answer) undecodable:
-             * the line is worse, not slipped; the drop now, the B1 it brings
-             * awaited (DX_HOLD again: the far end's S; the same B1 reads bad
-             * till then) */
-            if (p->in_reneg && ((p->up_flags & (DX_RN_FRAMES | DX_HOLD)) || (p->up_flags2 & DX_RESYNC))) {
+            /* the B1 of a renegotiation undecodable: a worse line, or a slip
+             * in it. Our own renegotiation (not an up-step's, nor the far
+             * end's: a retrain, as before): the drop now, a step under the
+             * B1 that failed, which renegotiates again; the B1 it brings
+             * awaited (DX_HOLD, v34up_hold: the old B1 is not read again). A
+             * retrain, as before, was the far more fragile answer on a
+             * slipping bearer (0.8.0 line E with PR #22); rate_down retrains
+             * when there is no lower rate */
+            if (p->in_reneg && !(p->stop_note & DX_NOTE_FAR) && (!(p->up_flags & DX_UP_LAST) || (p->up_flags & DX_RN_FRAMES) || (p->up_flags2 & DX_RESYNC))) {
                 /* (in_reneg 0 first: the drop is a renegotiation of its own,
                  * begun afresh, neg_reset) */
-                if ((p->up_flags & DX_RN_FRAMES) || (p->up_flags2 & DX_RESYNC)) {
-                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= DX_HOLD; v34up_hold(&p->up);
-                }
-            } else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);
+                p->in_reneg = 0; p->up_flags2 = 0; rate_down(p, 1); p->up_flags |= DX_HOLD; v34up_hold(&p->up);
+            }
+            else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);    /* (the far end's, or our up-step's) */
             else fail(p, DX_ERR_B1);
             break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
@@ -702,7 +709,7 @@ static void rx_symbol(v34dx_t *p)
                  * one, or long after a resync) the resync first: it is what a
                  * slip needs, and the drop would be read off a slipped decoder */
                 unsigned run = (p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
-                if (((p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RESYNC_MS)) || run >= DX_RS_RUN) rate_down(p);
+                if (((p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RESYNC_MS)) || run >= DX_RS_RUN) rate_down(p, 0);
                 else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
             }
             break;

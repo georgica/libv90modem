@@ -317,7 +317,8 @@ static void frames_reneg(p34d_t *p, int resync)
 /* The receiver's error has been above what the rate needs for a second:
  * renegotiate with a lower ceiling in MP (9.6.1.1), or retrain when there
  * is nothing lower. */
-static void rate_down(p34d_t *p)
+/* one_step: when the measure leaves nothing, a step down (as v34dx's) */
+static void rate_down(p34d_t *p, int one_step)
 {
     int32_t snr = v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10;
     int drn = v34up_rate_n(snr, p->cfg.sym_rate), now = p->up_rate / 2400;
@@ -325,6 +326,7 @@ static void rate_down(p34d_t *p)
     fprintf(stderr, "P34 rate_down: snr %d, now %d, wanted %d\n", (int)snr, now, drn);
 #endif
     if (drn >= now) drn = now - 1;
+    if (one_step && drn < 2) drn = (now < p->mp.max_rate ? now : p->mp.max_rate) - 1;   /* (as v34dx's) */
     if (drn < 2) { retrain(p, WHY_RX_ERRORS); return; }
     /* an up-step of ours that a drop followed within the grace: wait twice
      * as long before the next (60 s at most; t_rate: the up-step's) */
@@ -438,7 +440,7 @@ static void rx_symbol(p34d_t *p)
 
     case RX_SRES:
         if (sres_symbol(&p->sres, r)) {
-            if (p->in_reneg) {
+            if (p->in_reneg && !(p->stop_note & P34_NOTE_FAR) && (!(p->up_flags & P34_UP_LAST) || (p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC))) {
                 /* CP follows. 8.5.2 resets the caller's scrambler and
                  * differential encoder before the first CPt only, so here they
                  * are in a state we do not know: the descrambler finds its way
@@ -465,15 +467,17 @@ static void rx_symbol(p34d_t *p)
     case RX_DATA:
         /* the watches are off during a renegotiation */
         switch (v34up_data(&p->up, !p->in_reneg, !p->in_reneg)) {
-        /* in a renegotiation the call was up: a retrain, not its end */
+        /* in a renegotiation the call was up: not its end */
         case V34UP_B1_BAD:
-            /* our Rd at the same ceiling's B1 undecodable: the drop now (as
-             * v34dx's) */
-            if (p->in_reneg && ((p->up_flags & (P34_RN_FRAMES | P34_HOLD)) || (p->up_flags2 & P34_RESYNC))) {
-                if ((p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC)) {
-                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= P34_HOLD; v34up_hold(&p->up);
-                }
-            } else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);
+            /* the B1 of our renegotiation undecodable (a worse line, or a slip
+             * in it; not an up-step's, nor the caller's): the drop a step under
+             * it, which renegotiates again (as v34dx's; a
+             * retrain, as before, was the far more fragile answer on a slipping
+             * bearer: 0.8.0 line E with PR #22) */
+            if (p->in_reneg && !(p->stop_note & P34_NOTE_FAR) && (!(p->up_flags & P34_UP_LAST) || (p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC))) {
+                p->in_reneg = 0; p->up_flags2 = 0; rate_down(p, 1); p->up_flags |= P34_HOLD; v34up_hold(&p->up);
+            }
+            else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);    /* (the caller's, or our up-step's) */
             else fail(p, P34_ERR_B1);
             break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
@@ -492,7 +496,7 @@ static void rx_symbol(p34d_t *p)
                  * one, or long after a resync) the resync first: it is what a
                  * slip needs, and the drop would be read off a slipped decoder */
                 unsigned run = (p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
-                if (((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN) rate_down(p);
+                if (((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN) rate_down(p, 0);
                 else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
             }
             break;

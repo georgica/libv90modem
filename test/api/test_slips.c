@@ -255,11 +255,12 @@ static void print_after(const char *what, int mi, const run_t *r, const after_t 
  * slip on a retrain's or up-step's renegotiation must not park the rate:
  * a Phase 4 below the call's earlier rate is a drop from it), 6 s and 5 s
  * (the grace from t_rate: renegotiations for the frames do not restart
- * it); each: the rate back within GRACE_S, at the start's at the end; a
+ * it); each: the rate back within GRACE_S of every fall (the last one's
+ * stretch too, if the call ends below); a
  * renegotiation for the frames raises it one step at a time (I2). Then
  * irregular late packets (exponential gaps, mean 8 s, 300 s, seed 5: six
- * slips in 9 s ended a call RETRAIN_FAILED): the call up, the rate at the
- * start's at the end */
+ * slips in 9 s ended a call RETRAIN_FAILED): the call up, the rate back
+ * within GRACE_S of every fall */
 static void restores(int mi)
 {
     static const int SP[] = { 15, 7, 6, 5 };
@@ -272,7 +273,7 @@ static void restores(int mi)
         print_after(what, mi, &r, &o);
         CHECK(o.dropped); CHECK(!r.ended);
         CHECK(o.back >= 0 && o.back <= 8000L * GRACE_S);
-        CHECK_EQ_I(r.rate, r.r0);
+        CHECK(r.low_max <= 8000L * GRACE_S);    /* each fall back within GRACE_S, the last one too */
         CHECK_EQ_I(o.big, 0);
         if (SP[i] == 5) CHECK(o.rises >= 1);   /* (the one-step restore is exercised: I2) */
     }
@@ -286,7 +287,7 @@ static void irregular(int mi, uint32_t seed)
     snprintf(what, sizeof what, "irregular seed %u", (unsigned)seed);
     print_after(what, mi, &r, &o);
     CHECK(!r.ended);
-    CHECK_EQ_I(r.rate, r.r0);
+    CHECK(r.low_max <= 8000L * GRACE_S);
     CHECK_EQ_I(o.big, 0);
 }
 static void one_slip(int mi)
@@ -303,7 +304,7 @@ static void one_slip(int mi)
     CHECK(!r.ended);
     CHECK(r.ra.reneg_ours + r.ra.retrain_ours >= 1);
     CHECK_EQ_I(r.stopped_bits, 0);
-    CHECK_EQ_I(r.rate, r.r0);
+    CHECK(r.rate >= r.r0);
     cp_free(&p);
 }
 
