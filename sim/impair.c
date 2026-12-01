@@ -5,7 +5,7 @@
 
 const char *const impair_profiles[] = {
     "clean", "ht802v2-sntp", "ht802v2-wrap", "ht802v2", "audiocodes", "drift+100", "drift-100",
-    "loss", "late", "dup", NULL
+    "loss", "late", "dup", "drift+60", "drift-60", "drift+20", "ht802v2-step", NULL
 };
 
 void impair_cfg_clear(impair_cfg *c)
@@ -120,10 +120,40 @@ int16_t impair_step(impair_t *p, int16_t in)
     return out;
 }
 
+/* The profiles and what they stand for, by docs/history/bearer-facts.md's
+ * tags ([REC], [DOC], [FIELD], [GUESS]; 0.8.0 line E8):
+ *   ht802v2-sntp   an hourly clock step [FIELD], 40 samples dropped [GUESS]
+ *   ht802v2-wrap   a packet lost at each RTP sequence wrap [FIELD]
+ *   ht802v2        both, the wrap 10 s after the step
+ *   ht802v2-step   one step of N samples at `first` (nsdiald's model; "ht802v2-step:N",
+ *                  N > 0 dropped, < 0 repeated; 40 by default): the size [GUESS], swept
+ *   audiocodes     lateness spikes re-timed past 35 ms [GUESS]
+ *   drift+-100     a drop/repeat buffer at +-100 ppm: the stress bound (D-E3) [GUESS]
+ *   drift+-60      ... at the literature's usual worst, 60 ppm [DOC]
+ *   drift+20       ... near the one live path measured (-11 to -22 ppm) [REC]
+ *   loss, late, dup  one fault every 15 s [GUESS] */
 int impair_profile(impair_cfg *c, const char *name, long first)
 {
     impair_cfg_clear(c);
     if (!strcmp(name, "clean")) return 0;
+    if (!strncmp(name, "ht802v2-step", 12) && (name[12] == 0 || name[12] == ':')) {
+        long n = 40;
+        if (name[12] == ':') {
+            const char *s = name + 13;
+            int neg = *s == '-';
+            if (neg || *s == '+') s++;
+            if (*s < '0' || *s > '9') return -1;
+            for (n = 0; *s >= '0' && *s <= '9'; s++) n = n * 10 + (*s - '0');
+            if (*s || n == 0 || n > 8000) return -1;
+            if (neg) n = -n;
+        }
+        c->frame = 80;
+        c->jerk_at = first; c->jerk_period = 0; c->jerk_len = (int)n;
+        return 0;
+    }
+    if (!strcmp(name, "drift+60")) { c->slip_every = 16667; return 0; }
+    if (!strcmp(name, "drift-60")) { c->slip_every = -16667; return 0; }
+    if (!strcmp(name, "drift+20")) { c->slip_every = 50000; return 0; }
     if (!strcmp(name, "ht802v2-sntp") || !strcmp(name, "ht802v2")) {
         c->frame = 80;
         c->jerk_at = first; c->jerk_period = 8000L * 3600; c->jerk_len = 40;

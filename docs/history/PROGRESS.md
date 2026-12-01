@@ -8263,3 +8263,14 @@ with the client's frames; the call went on garbled.
   `V90M_END_LOST` with `K56D_ERR_FRAMES` (appended; its name in the
   diagnostics). `test_answer_k56` k56_frames_late: the end 2.53 s after
   the late packet; k56_frames_clean: 30 s, no end.
+
+## v080 E8: slip profiles tied to the facts (2026-12-01)
+
+`sim/impair` profiles `drift+60`, `drift-60` (the literature's usual
+worst), `drift+20` (near the one live path) and `ht802v2-step[:N]` (one
+clock step of N samples, nsdiald's model); every profile's comment tagged
+from `bearer-facts.md` ("The model and what it stands for"). No HT802v2
+figure exists (D-E3: +-100 ppm is the stress bound). `test_impair`: each
+drift profile's slips over 60 s within one of ppm x 480000 / 10^6
+(drift+-100 48/47, +-60 28, +20 9); a step moves the stream by exactly N,
+once, for +-1, 8, 40, 160.

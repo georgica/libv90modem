@@ -89,3 +89,30 @@ over VoIP.md`):
 
 A drop/repeat jitter buffer is one model of how a clock offset reaches a
 modem. It is the harshest one; a slaved path (nsdiald) has none.
+
+## The model and what it stands for (0.8.0 line E8)
+
+- `drift+100` / `drift-100` (one sample every 10000) is the stress bound
+  (owner's decision D-E3): acceptance under it is "the call stays up", not
+  "no retrain".
+- `drift+60` / `drift-60` (one every 16667) is the literature's usual worst
+  for unsynchronised gateways [DOC].
+- `drift+20` (one every 50000) is near the one live path measured (-11 to
+  -22 ppm through a far ATA) [REC]; that path did not slip (a constant
+  offset the timing loop held), so as slips it is a [GUESS] too.
+- `ht802v2-step` is one clock step of N samples at a time (nsdiald's
+  model; `ht802v2-step:N`, N > 0 dropped, < 0 repeated). The step size is
+  not known: the tests sweep 1, 8, 40 and 160 samples. `ht802v2-sntp`
+  keeps its 40.
+- A drop/repeat jitter buffer is one model of how a clock offset reaches
+  a modem. nsdiald's own path slaves its clock and does not slip [DOC], so
+  on the ISP path slips come only from the ATA's side; the tests put them
+  on the caller's side of the bearer (B), as line D does.
+- `test_impair` checks each drift profile's slips over 60 s against
+  ppm x 480000 / 10^6 (within one) and that a step moves the stream by
+  exactly N, once.
+
+Live item (for the finish plan's F17; D-E3 (b)): one V.34 call of 15
+minutes from a modem on an HT802v2 to the ISP, nsdiald's `pll_ppm` and slip
+count read from its status (nothing recorded). It re-checks this file; it
+is not a release gate.

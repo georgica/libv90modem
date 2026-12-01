@@ -111,6 +111,48 @@ static void t_slips(void)
            p.st.underruns);
 }
 
+/* the calibrated profiles (0.8.0, line E8): each drift profile's slips over
+ * 60 s, ppm x 480000 / 10^6 within one; ht802v2-step moves the stream by
+ * exactly N at its time, both ways, at 1, 8, 40 and 160 samples */
+static void t_calibrated(void)
+{
+    static const struct { const char *name; double ppm; } D[] = {
+        { "drift+100", 100 }, { "drift-100", -100 }, { "drift+60", 60 }, { "drift-60", -60 }, { "drift+20", 20 } };
+    static const int N[] = { 1, 8, 40, 160, -1, -8, -40, -160 };
+    static impair_t p; impair_cfg c; long k; int16_t o;
+    unsigned i;
+    char name[32];
+    for (i = 0; i < sizeof D / sizeof D[0]; i++) {
+        long n;
+        CHECK_EQ_I(impair_profile(&c, D[i].name, 0), 0);
+        c.depth = 4000;     /* (deep enough not to run dry or re-centre in a minute) */
+        impair_init(&p, &c);
+        k = 0;
+        run(&p, &k, 480000, &o);
+        n = D[i].ppm > 0 ? p.st.slips_drop : p.st.slips_rep;
+        printf("  %-9s 60 s: %ld slips (%.1f expected)\n", D[i].name, n, fabs(D[i].ppm) * 480000 / 1e6);
+        CHECK(fabs((double)n - fabs(D[i].ppm) * 480000 / 1e6) <= 1.0);
+    }
+    for (i = 0; i < sizeof N / sizeof N[0]; i++) {
+        long d0, d1;
+        snprintf(name, sizeof name, "ht802v2-step:%d", N[i]);
+        CHECK_EQ_I(impair_profile(&c, name, 2000), 0);
+        c.depth = 1000;
+        impair_init(&p, &c);
+        k = 0;
+        d0 = run(&p, &k, 2000, &o);
+        d1 = run(&p, &k, 400, &o);         /* (a repeat plays out a frame at a time) */
+        CHECK_EQ_I(d0 - d1, N[i]); CHECK_EQ_I(p.st.jerks, 1);
+        run(&p, &k, 8000L * 10, &o);
+        CHECK_EQ_I(p.st.jerks, 1);                  /* once */
+    }
+    printf("  ht802v2-step: the stream moved by exactly N at its time, once (N = +-1, 8, 40, 160)\n");
+    CHECK_EQ_I(impair_profile(&c, "ht802v2-step", 0), 0); CHECK_EQ_I(c.jerk_len, 40);
+    CHECK_EQ_I(impair_profile(&c, "ht802v2-step:", 0), -1);
+    CHECK_EQ_I(impair_profile(&c, "ht802v2-step:0", 0), -1);
+    CHECK_EQ_I(impair_profile(&c, "ht802v2-stepx", 0), -1);
+}
+
 static void t_jerk_spikes(void)
 {
     static impair_t p; impair_cfg c; long k = 0, i, fill = 0; int16_t o;
@@ -132,7 +174,7 @@ static void t_jerk_spikes(void)
     CHECK_EQ_I(c.loss_period, 65536L * 80); CHECK_EQ_I(c.loss_at, 80000); CHECK_EQ_I(c.jerk_period, 8000L * 3600);
     CHECK_EQ_I(impair_profile(&c, "nonesuch", 0), -1);
     for (i = 0; impair_profiles[i]; i++) CHECK_EQ_I(impair_profile(&c, impair_profiles[i], 0), 0);
-    CHECK_EQ_I(i, 10);
+    CHECK_EQ_I(i, 14);
 }
 
 static void t_bearer(void)
@@ -187,6 +229,7 @@ int main(void)
     t_late_dup();
     t_slips();
     t_jerk_spikes();
+    t_calibrated();
     t_bearer();
     t_bert();
     T_REPORT("impair");
