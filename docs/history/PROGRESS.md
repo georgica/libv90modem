@@ -8308,3 +8308,32 @@ Two values the per-call status overwrote (owner, from a field analysis):
   is which. `test_v34align`'s noise cases print both and check the round
   trip kept; `test_data_end` checks the MP's SNR after the caller-gone
   retrain.
+
+## v080 E13: line E's figures, limits and what is left (2026-12-01)
+
+Done: E1 (base, facts), E3 (Rd without S retrains once), E2 (comfort
+noise held), E4 (renegotiate back up), E10a (the frame watch renegotiates
+and restores the ceiling; the controller's priority, 0.7.8 candidates
+db05cb1 and a64af93), E6 (x2 retrains on rx_frames), E7 (K56flex ends),
+E8 (slip profiles), E12 (CALL-B2 watch, byte-identical), E14 (pins), E15
+(status round trip and the MP's SNR).
+
+Not done:
+- E5 (x2's upstream capped by the line): the client takes its ceiling
+  from our record, sent after its MP; capping our pick alone desynchronises
+  the two ends, and a record with another up_n than 12 / 13 is outside the
+  facts (our simulated client refuses it). Measured bursts on the base:
+  31200 at 33 dB, 28800 at 30 dB. Needs a facts decision.
+- E9 to E11 (sample slips handled in place) and E10 proper (a shift
+  realigned in place, the controller's >= 96 % on dup): L-sized work;
+  the controller's ruling keeps E10 proper in line E for 0.8.0.
+- The A/B runs (tools/ab-run.sh, 16 seeds) of E2 and E4: not run (2 CPUs).
+- x2 Phase 4 slip (the controller's K56flex finding): x2 has the same
+  weakness (a 15 or 40 sample slip in the client's MP' / E ends
+  X2D_ERR_NO_E); the gate waits for the controller's 080-k56slip.
+
+make bearer-soak on the final tree (900 s, bits checked; base 6b0467f ->
+line E): V.34 late 25.7 M -> 32.9 M, dup 25.8 M -> 35.3 M, audiocodes
+35.4 M -> 38.4 M; V.90 loss LOST at 50 s -> up the whole call (66.1 M);
+V.90 late and dup still lost (a PCM shift, E11), drift rows as before.
+make ber-long: 56 checks, 0 failures.

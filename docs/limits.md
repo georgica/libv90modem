@@ -289,9 +289,19 @@ each way with no error, no lock lost, no retrain.
   holds; V.22bis about 2.9 s before its receiver is back in step, no
   retrain; V.34 and V.90's upstream are not back within a second, and the
   error watch renegotiates down by the error then (28800 to 14400 or 16800
-  after one slip). **V.34 never goes back up**: a duplicated packet every
-  15 s left a 900 s call at 4800 bit/s (V.90's calling receiver has an
-  upshift; V.34 has none).
+  after one slip). Before 0.8.0 V.34 never went back up (a duplicated
+  packet every 15 s left a 900 s call at 4800 bit/s); from 0.8.0's line E4
+  V.34 and V.90's upstream renegotiate back up once the line is good again
+  (Phase 4's rule for 5 s, a grace of 10 s doubling on a flap).
+- **A whole-packet shift** (a late or repeated packet; V.34 and V.90's
+  upstream): 0.7.7's frame watch retrained; from 0.8.0 a renegotiation at
+  the same rates, restoring a ceiling a drop had lowered (`test_bearer`,
+  60 s, bits checked: dup 1.73 M -> 2.32 M, late 1.81 M -> 2.20 M;
+  `make bearer-soak`, 900 s: dup 25.8 M -> 35.3 M, late 25.7 M -> 32.9 M).
+  Each still costs about a second of data in both
+  directions; the decoder is not yet realigned in place (line E's E10, for
+  0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
+  retrains). V.90's PCM downstream retrains on a shift (E11, not done).
 - **+-100 ppm as slips** (a sample every 1.25 s): V.32bis 64 to 74 % of
   the data right, some retrains, and with +100 ppm from the start of the
   call lost after 31 s; V.22bis retrains every 4 s or so (about 35 % right);
@@ -303,10 +313,10 @@ each way with no error, no lock lost, no retrain.
 
 For a host: these say what the usual advice says, now with figures: a
 fixed jitter buffer, no packet loss concealment or comfort noise, no
-voice activity detection, no adaptive playout. The fix worth making first,
-now that the V.34 receiver notices it is out of step with its frames
-(0.7.7): a V.90 calling receiver that holds through comfort noise as it
-holds through silence.
+voice activity detection, no adaptive playout. Since 0.8.0 the V.90
+calling receiver holds through comfort noise as through silence (E2); what
+is left is the sample slip (line E9 to E11: not done in 0.8.0's line E so
+far) and the shift realigned in place.
 
 ## Data across a rate renegotiation or cleardown (no error control)
 

@@ -66,6 +66,17 @@ long: `make bearer-soak` (900 s a profile) and `make ber-long` (10^6 bits
 each way over noise, echo and a clock offset, never losing lock). What they
 show is in [limits.md](limits.md), "A packet bearer's faults".
 
+From 0.8.0 (line E): the profiles name what they stand for
+(`docs/history/bearer-facts.md`; `drift+-60`, `drift+20`, `ht802v2-step:N`
+added, `test_impair` checks their slip counts); `test_v90arx_robust`
+holds 10 to 60 ms of fill on a 2 km line with the fill on the network side
+(`test/v90link.h` `dfill`) and checks that no window of a live downstream
+looks like fill; `test_v34dx` and `test_p34` renegotiate back up after a
+drop and do not flap on an edge; `test_answer_x2` and `test_answer_k56`
+shift the client's upstream by a late packet in data mode (x2 retrains,
+K56flex ends); `test_data_end` covers a caller gone after an unanswered
+Rd (one retrain, then lost).
+
 `tools/ab-run.sh A B` compares two builds on the same faults: each trial
 (`build/bearer-trial MOD PROFILE SEED`) on both, alternately, then the pass
 rates, the trials that differ and McNemar's exact p (`git:REF` for a base
