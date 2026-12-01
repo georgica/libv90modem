@@ -8077,3 +8077,50 @@ HT802v2 (its hourly SNTP jerk).
   Gates (x86-64): make check, golden 176 identical (call_loop's version
   line updated), replay proof 742 identical, bench hashes 19 identical,
   check-version 0.7.7, check-soname .so.0.7.
+
+## v080 E1: base re-measured; the bearer facts (2026-12-01)
+
+Line E (bearer robustness) starts on 6b0467f, the 0.8.0 integration
+(lines A to D merged with main / 0.7.7), branch `080-e`. Gates on the base
+(x86-64): make check, golden 193 identical, replay proof 848 runs identical
+(742 + the hstx sets), bench hashes 19 identical, check-headers and
+check-diag-names clean.
+
+Line D's matrices again, on this base (there is no line D review):
+- `api/test_rideout` (128 cases): V.32bis held 32; V.22bis held 30,
+  recovered 2; V.34 held 16, recovered 16; V.90 held 12, recovered 20;
+  GARBLED 0, LOST 0 everywhere. The 14 V.34 / V.90 late-packet cases that
+  line D listed as XFAIL (Bug A) recover by 0.7.7's frame watch; the merge
+  emptied the list, so none shows as an unexpected pass.
+- `api/test_bearer` (60 s, share delivered right; LOST = call ended):
+
+  | profile | V.32bis | V.22bis | V.34 | V.90 |
+  |---|---|---|---|---|
+  | clean | 99.9 | 99.9 | 99.9 | 99.9 |
+  | loss | 99.7 | 99.3 | 99.8 | LOST at 50 s (Bug B) |
+  | late | 99.3 | 95.7 | 96.6, 16800/14400 | LOST at 50 s |
+  | dup | 99.8 | 99.3 | 49.9 | LOST at 50 s |
+  | drift+100 | LOST at 31 s | 40.5 | no start-up | no start-up |
+  | drift-100 | 64.5 | 30.2 | 10.9 | no start-up |
+  | ht802v2 | 99.8 | 99.7 | 86.5 | 87.1 |
+  | audiocodes | 99.8 | 99.7 | 83.8 | 75.3 |
+
+- `make bearer-soak` (900 s): V.34 late 47.5, dup 62.6 (stuck at 16800 up),
+  drift-100 LOST at 78 s, ht802v2-sntp 99.2, audiocodes 65.4; V.90 loss,
+  late and dup LOST at 50 s, audiocodes LOST at 208 s, ht802v2-sntp 97.0;
+  V.32bis drift-100 73.8; V.22bis drift +-100 35.1 / 33.3.
+- `make ber-long`: 56 checks, every modulation both ways >= 10^6 bits, 0
+  errors.
+
+Line E's acceptance list is what still fails: V.90 `loss`, `late`, `dup`
+(Bug B; `late` is a shift, E11's), and the `drift+-100` rows.
+
+The Rd-without-S regression reproduces on the base: `api/test_v34align`
+"V.90 answerer hears 3000 ms noise" ends LOST (`V90M_STOP_SIGNAL` in
+`reneg_mp`, 6087 ms into our renegotiation; the caller never registered
+it). On 0.7.7 that call recovered.
+
+`docs/history/bearer-facts.md` is new: each fact the bearer model rests on,
+tagged [REC], [DOC], [FIELD] or [GUESS]. No measured HT802v2 clock offset
+or step size exists; the 40-sample SNTP jerk and the +-100 ppm slip rate
+are guesses (D-E3: +-100 ppm is the stress bound).
