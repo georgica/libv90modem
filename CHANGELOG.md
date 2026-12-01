@@ -78,6 +78,11 @@ Added, answering K56flex:
   (J words in our Js), all 0 until K56flex's start-up ran in the call. For
   the host's log of a live A/B.
 - `v90m-replay -R`: with `-k`, `V90M_OPT_K56_REAL`.
+- `V90M_OPT_K56_V1_NO_TRN1B` (EXPERIMENTAL, spec K6; with
+  `V90M_OPT_K56_V1`): a client whose MS selected version 1 gets the
+  training without TRN1B (R1, TRN1A, TRN1C, Js), the grid of 24 counted
+  from TRN1C (our choice). For the live WebTV test only; alone it changes
+  nothing.
 - `v90m_cfg.k56_shift` (EXPERIMENTAL): our first data symbol this many
   symbols (0..23) past that grid, for a live A/B with a client found off
   it; default 0. Outside 0..23: `V90M_EINVAL`. The field fills a hole of

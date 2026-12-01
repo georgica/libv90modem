@@ -39,6 +39,7 @@
   API K56flex versions, version 1 alone, V90M_OPT_K56_V1: offered 3, exchanged 1, chosen 1, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 1, js_words 4
   API K56flex versions, version 1 alone, both options: offered 2, exchanged 0, chosen 0, declined 0, agreed 0; V.34; profile 0, law 0, trn1b 0, js_words 0
   API K56flex versions, SM56, V90M_OPT_K56_REAL: offered 3, exchanged 1, chosen 2, declined 0, agreed 1; K56flex; profile 1, law 0, trn1b 1, js_words 92
+  API K56flex versions, version 1 alone, V90M_OPT_K56_V1 and _V1_NO_TRN1B: offered 3, exchanged 1, chosen 1, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 0, js_words 4
   V.34 cap off, box B's shape: V.34 31200 bit/s to it; projection 28800, its MP 31200, capped 0
   V.34 cap on, box B's shape: V.34 28800 bit/s to it; projection 28800, its MP 31200, capped 1
   V.22bis, the line silent 2 s into data mode: answerer end 2
@@ -67,4 +68,4 @@
   tx_level 16384 (the caller 16384), V.90 A-law back to back: data mode (56000 / 21600 bit/s)
   tx_level 16384, V.22 (a caller without 2400): V.22 1200 bit/s
   tx_level 16384 both, V.90 back to back: data mode, answerer end 0
-api: 1354 checks, 0 failures
+api: 1372 checks, 0 failures

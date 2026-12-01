@@ -1457,6 +1457,7 @@ static void k56_ver_call(int vers, unsigned opts, v90m_k56 *k, v90m_conn *conn)
     k56call_default(&kc, 3000);
     kc.rate = 1; kc.vers = vers;
     if (opts & V90M_OPT_K56_REAL) kc.prof = &k56tx_prof_real;
+    if ((opts & V90M_OPT_K56_V1_NO_TRN1B) && vers == 1) kc.prof = &k56tx_prof_sm56_v1;
     kc.getbit = ones_get; kc.putbit = bits_put;
     k56call_init(&kc_, &kc);
     memset(down, 0xff, sizeof down);
@@ -1503,6 +1504,8 @@ static void test_k56_versions(void)
         { 1, V90M_OPT_K56_V1, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX, "version 1 alone, V90M_OPT_K56_V1", 0, 1, 4 },
         { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, both options", 0, 0, 0 },
         { 0, V90M_OPT_K56_REAL, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, V90M_OPT_K56_REAL", 1, 1, -1 },
+        { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V1_NO_TRN1B, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX,
+          "version 1 alone, V90M_OPT_K56_V1 and _V1_NO_TRN1B", 0, 0, 4 },
     };
     v90m_k56 k;
     unsigned j;

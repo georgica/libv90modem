@@ -155,6 +155,9 @@ typedef enum {
 /* with ANS_MODE_K56 (experimental): the real-server training profile
  * (k56tx_prof_real, spec K3): V90M_OPT_K56_REAL */
 #define ANS_MODE_K56_REAL 0x10000000u
+/* with ANS_MODE_K56_V1 (experimental): a version-1 MS gets no TRN1B (spec
+ * K6): V90M_OPT_K56_V1_NO_TRN1B */
+#define ANS_MODE_K56_V1_NO_TRN1B 0x20000000u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1

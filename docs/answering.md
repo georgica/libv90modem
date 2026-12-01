@@ -304,6 +304,14 @@ version 1 alone) dropped it so, and connected in V.34 at 28800 at best
   this section); expect `V90M_END_K56_FAILED` as one outcome. The
   simulated client trains with it, but its pump is version 2's whatever it
   selects.
+- **`V90M_OPT_K56_V1_NO_TRN1B` (0.8.0, experimental, with
+  `V90M_OPT_K56_V1`):** a version-1 selection gets our training without
+  TRN1B: R1, TRN1A, TRN1C, Js. A Lucent server left TRN1B out for a
+  client that asked for K56flex by INFO1c alone, and sent it after a
+  version-2 MS (`docs/history/k56-facts.md`, spec K6); nothing says what
+  a version-1 MS gets. The grid of 24 is then counted from TRN1C's first
+  symbol, our choice. For the live WebTV test only; alone it changes
+  nothing. `v90m_k56.trn1b` says whether TRN1B went out.
 - **`V90M_OPT_K56_V2_ONLY`:** our CL offers version 2 alone (0x42) and
   every selection is acknowledged: 0.7.1's exchange, for a port whose
   clients turn out to mind 0x43 (none is known; Lucent-chip clients are

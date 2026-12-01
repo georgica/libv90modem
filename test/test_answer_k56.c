@@ -398,6 +398,7 @@ typedef struct {
     /* k56call_cfg's, spec K4 */
     int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
     int real;               /* K3: ANS_MODE_K56_REAL, and the client checks the real profile */
+    int no_trn1b;           /* K6: the client expects no TRN1B */
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -498,7 +499,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.s_phase = ko->s_phase; kc.jp_off_bits = ko->jp_off_bits; kc.md = ko->md; kc.mp_fill = ko->mp_fill;
     kc.one_mpa = ko->one_mpa; kc.trn_after_jp = ko->trn_after_jp; kc.b1_noreset = ko->b1_noreset;
     kc.up_max = ko->up_max;
-    kc.prof = ko->real ? &k56tx_prof_real : NULL;
+    kc.prof = ko->real ? (ko->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real) : ko->no_trn1b ? &k56tx_prof_sm56_v1 : NULL;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
     k56call_init(&K, &kc);
     o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = -1;
@@ -1080,6 +1081,34 @@ static void k56_k3_tests(void)
     CHECK_EQ_I(o.error, K56D_ERR_NO_S); CHECK_EQ_I(o.k56_failed, 1);
     CHECK(o.js_at > 0); CHECK(o.end_at - o.js_at <= MS(K56D_T_JS) + 80); CHECK(o.end_at - o.js_at >= MS(K56D_T_JS));
     CHECK_EQ_I(o.max_seg, K56TX_JS);
+}
+
+/* ---- K6 (spec K6): no TRN1B for a version-1 MS ----
+ * v1_no_trn1b: a client of version 1 alone (Rockwell-style, vers 1) that
+ * expects no TRN1B, with ANS_MODE_K56_V1 and ANS_MODE_K56_V1_NO_TRN1B:
+ * data both ways, no training octet wrong (TRN1B absent, the grid from
+ * TRN1C). With ANS_MODE_K56_V1 alone TRN1B is sent (k56_version_tests'
+ * (c)); with the new option alone nothing changes (version 2 here). */
+static void k56_k6_tests(void)
+{
+    kd_opts ko; kd_out o;
+    kd_default(&ko); ko.rate = 1; ko.vers = 1; ko.no_trn1b = 1;
+    ko.modes = CL43 | ANS_MODE_K56_V1 | ANS_MODE_K56_V1_NO_TRN1B;
+    kd_call(&ko, 60, &o);
+    kd_report("K6: K56flex client of version 1 alone, no TRN1B", &o);
+    CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.error, 0);
+    CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
+    CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.seg_bad[K56TX_TRN1B], 0);
+    CHECK_EQ_I(A.u.k56.tx.prof->trn1b, 0);
+    /* the option alone, a version-2 client: TRN1B sent */
+    kd_default(&ko); ko.rate = 1; ko.modes = CL43 | ANS_MODE_K56_V1_NO_TRN1B;
+    kd_call(&ko, 60, &o);
+    CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(A.u.k56.tx.prof->trn1b, 1);
+    /* version 1 with ANS_MODE_K56_V1 alone: TRN1B sent */
+    kd_default(&ko); ko.rate = 1; ko.vers = 1; ko.modes = CL43 | ANS_MODE_K56_V1;
+    kd_call(&ko, 60, &o);
+    CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(A.u.k56.tx.prof->trn1b, 1);
+    printf("  K6: the option alone (version 2): TRN1B sent; ANS_MODE_K56_V1 alone (version 1): TRN1B sent\n");
 }
 
 static void k56_reneg_tests(void)
@@ -1817,6 +1846,7 @@ int main(void)
     k56_k2_tests();
     k56_k4_tests();
     k56_k3_tests();
+    k56_k6_tests();
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();

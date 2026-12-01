@@ -7503,3 +7503,18 @@ agreed at 4.955 s, INFO1c `0x009` (A-law) taken as plain V.34, FAILED at
 - Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
   (new and extended lines, counts); replay 742 identical; bench 19
   identical (the option is off).
+
+## v080 13: K6, no TRN1B for a version-1 MS (2026-11-30)
+
+Spec K6, plan Task 13. `k56tx_prof_sm56_v1`, `k56tx_prof_real_v1` (trn1b
+0: TRN1A then TRN1C, k56tx_sym 0 at TRN1C, `alt` from it);
+`k56d_cfg.no_trn1b` from `ans_k56` (both options and the MS's version 1);
+`ANS_MODE_K56_V1_NO_TRN1B`, `V90M_OPT_K56_V1_NO_TRN1B` (0x1000000). Sim:
+`cfg.prof` with trn1b 0 (the grid and the J octet's robbed cycle from
+TRN1C). Tests: `test_k56tx` `no_trn1b` (both profiles; did not build
+before); `test_answer_k56` K6 (a version-1 client with both options:
+data, no training octet wrong; each option alone: TRN1B sent);
+`test_api` (version 1, both options: K56flex, trn1b 0).
+- Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
+  (new lines, counts); replay 742 identical (the `-1` runs too: the option
+  is off); bench 19 identical.

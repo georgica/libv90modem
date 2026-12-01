@@ -20,4 +20,6 @@ k56tx
   sil2_grid: 72 J times: 0 with R2 off the grid of 24
   data_shift 0 .. 23: 0 off
   profile_real: TRN1C 16416, Js 5408 (169 words), silence 2 12304, TRN2A 8320, TRN2B 4508, data at sym 57144
-k56tx: 146 checks, 0 failures
+  no_trn1b (SM56): TRN1B 0 symbols, sym 0 at TRN1C's first, data at sym 41976
+  no_trn1b (real): TRN1B 0 symbols, sym 0 at TRN1C's first, data at sym 43008
+k56tx: 154 checks, 0 failures

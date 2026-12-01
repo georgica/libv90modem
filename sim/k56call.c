@@ -472,7 +472,12 @@ static void down_octet(k56call_t *c, uint8_t r)
             if (d == 0 || k != (int)((c->hist >> 24) & 1)) bad(c);
             add_sum(c, m[k], pos);
         }
-        if (++c->dn == K56TX_TRN1A_N) { go_seg(c, K56TX_TRN1B); c->alt = 0; c->trn1b_at = c->line_n + 1; }
+        if (++c->dn == K56TX_TRN1A_N) {
+            /* spec K6: without TRN1B, TRN1C at once and the grid from it */
+            go_seg(c, prof_of(c)->trn1b ? K56TX_TRN1B : K56TX_TRN1C);
+            c->alt = 0; c->trn1b_at = c->line_n + 1;
+            if (!prof_of(c)->trn1b) c->tknown = 0;
+        }
         break;
     }
     case K56TX_TRN1B:
@@ -847,7 +852,7 @@ static void rt_begin(k56call_t *c)
 
 static int16_t k56_tick(k56call_t *c, uint8_t octet)
 {
-    if (c->dseg == K56TX_TRN1B && c->dn == 0) set_octet(c);
+    if ((c->dseg == K56TX_TRN1B || (c->dseg == K56TX_TRN1C && !prof_of(c)->trn1b)) && c->dn == 0) set_octet(c);
     c->sent = octet;
     down_octet(c, arrive(c, octet));
     if (v34mod_due(&c->umod)) {

@@ -48,7 +48,8 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     memset(d, 0, sizeof *d);
     d->cfg = *cfg;
     if (d->cfg.echo_delay > K56D_MAX_ECHO_DELAY) d->cfg.echo_delay = K56D_MAX_ECHO_DELAY;
-    k56tx_init_prof(&d->tx, cfg->real ? &k56tx_prof_real : &k56tx_prof_sm56);
+    k56tx_init_prof(&d->tx, cfg->real ? (cfg->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real)
+                                      : cfg->no_trn1b ? &k56tx_prof_sm56_v1 : &k56tx_prof_sm56);
     k56tx_set_shift(&d->tx, cfg->shift);
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);

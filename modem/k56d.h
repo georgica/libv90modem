@@ -86,6 +86,7 @@ typedef struct {
     int hi_carrier;         /* the client's carrier (INFO1a bit 25, our choice): 1 high */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
     int max_down_rate;      /* downstream ceiling in bit/s; 0 = 56000 */
+    int no_trn1b;           /* no TRN1B (spec K6: a version-1 MS, the option) */
     int real;               /* the real-server training profile (k56tx_prof_real, spec K3):
                                Js until its S is heard and K56D_JS_HOLD more */
     int md_ms;              /* the client's MD (INFO1c's, x 35 ms): its upstream is S, S-bar,

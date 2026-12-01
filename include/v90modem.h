@@ -260,6 +260,14 @@ typedef enum {
  * until a hardware client has connected with it (docs/limits.md).
  * Calling: ignored. */
 #define V90M_OPT_K56_REAL 0x800000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_OPT_K56_V1: a client whose MS
+ * selected K56flex version 1 gets the training without TRN1B (R1, TRN1A,
+ * TRN1C, Js; spec K6: a Lucent server left TRN1B out for a client that
+ * asked by INFO1c alone). The data's grid of 24 then counts from TRN1C's
+ * first symbol, our choice: no source says where such a client counts
+ * from. For a live WebTV test only. Alone it changes nothing. Calling:
+ * ignored. */
+#define V90M_OPT_K56_V1_NO_TRN1B 0x1000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {

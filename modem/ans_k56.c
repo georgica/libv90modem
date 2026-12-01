@@ -60,6 +60,9 @@ void ans_start_k56(answer_t *a)
     c.shift = a->cfg.k56_shift;
     c.md_ms = a->v34.p2.md_len * 35;
     c.real = (a->cfg.modes & ANS_MODE_K56_REAL) != 0;
+    /* spec K6: no TRN1B when the MS selected version 1, with both options */
+    c.no_trn1b = (a->cfg.modes & ANS_MODE_K56_V1) && (a->cfg.modes & ANS_MODE_K56_V1_NO_TRN1B)
+                 && ((a->k56 & ANS_K56_VER_MASK) >> ANS_K56_VER_SHIFT) == 1;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     ans_enter(a, ANS_K56); a->t = 0; a->pcm = 0xff;
     if (a->v34.p2.sym_rate != 3200 || k56d_init(&a->u.k56, &c) != 0) ans_fail(a, ANS_END_K56_FAILED);

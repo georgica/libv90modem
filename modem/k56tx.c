@@ -24,6 +24,8 @@
 
 const k56tx_prof k56tx_prof_sm56 = { K56TX_TRN1C_N, K56TX_TRN2A_N, K56TX_TRN2B_MIN, 0, 1 };
 const k56tx_prof k56tx_prof_real = { 16416, 8320, 4080, 1, 1 };
+const k56tx_prof k56tx_prof_sm56_v1 = { K56TX_TRN1C_N, K56TX_TRN2A_N, K56TX_TRN2B_MIN, 0, 0 };
+const k56tx_prof k56tx_prof_real_v1 = { 16416, 8320, 4080, 1, 0 };
 
 static const uint8_t trn1b_mag[8] = { 0x40, 0x41, 0x4b, 0x4c, 0x50, 0x51, 0x50, 0x51 };
 /* pad 0..2: 2 bits a symbol (d0 + 2 d1), 1 bit a symbol */
@@ -54,7 +56,13 @@ static void enter(k56tx_t *t, int seg)
     case K56TX_R1:
     case K56TX_R2:    t->len = K56TX_R_N; break;
     case K56TX_TRN1A: t->len = K56TX_TRN1A_N; break;
-    case K56TX_TRN1B: t->len = K56TX_TRN1B_N; t->alt = 0; break;
+    case K56TX_TRN1B:
+        if (!t->prof->trn1b) {              /* spec K6: TRN1C at once, its first symbol sym 0 */
+            enter(t, K56TX_TRN1C);
+            t->alt = 0;
+            return;
+        }
+        t->len = K56TX_TRN1B_N; t->alt = 0; break;
     case K56TX_TRN1C: t->len = t->prof->trn1c_n; break;
     case K56TX_JS:    t->len = t->prof->js_open ? -1 : K56TX_JS_N; t->js_end = 0; break;
     case K56TX_SIL2:  t->len = t->j_in ? sil2_len(t, 0) : -1; break;

@@ -44,6 +44,12 @@ typedef struct {
 } k56tx_prof;
 extern const k56tx_prof k56tx_prof_sm56;    /* { 8448, 16336, 2048, 0, 1 } */
 extern const k56tx_prof k56tx_prof_real;    /* { 16416, 8320, 4080, 1, 1 } */
+/* the same without TRN1B (spec K6: a version-1 MS, V90M_OPT_K56_V1_NO_TRN1B):
+ * R1, TRN1A, TRN1C, Js; the grid of 24 (and the robbed-bit cycle) counts
+ * from TRN1C's first symbol (k56tx_sym 0 there; [OURS]: no source says
+ * where such a client counts from) */
+extern const k56tx_prof k56tx_prof_sm56_v1;
+extern const k56tx_prof k56tx_prof_real_v1;
 
 /* segment lengths in symbols */
 #define K56TX_SIL1_N      512

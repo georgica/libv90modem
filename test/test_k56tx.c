@@ -803,6 +803,35 @@ static void test_profile_real(void)
     CHECK(t.prof == &k56tx_prof_sm56);
 }
 
+/* K6 (spec K6): a profile without TRN1B (a version-1 MS, the option): R1,
+ * TRN1A, TRN1C, Js; k56tx_sym is 0 at TRN1C's first symbol (the grid of 24
+ * counts from it); TRN1C still the scrambled ones; the data on the grid */
+static void test_no_trn1b(void)
+{
+    static const k56tx_prof *pr[2] = { &k56tx_prof_sm56_v1, &k56tx_prof_real_v1 };
+    int k;
+    for (k = 0; k < 2; k++) {
+        static k56tx_t t;
+        drive_out out;
+        seg_rec rec[K56TX_ORACLE_NSEG];
+        uint32_t xs = 1;
+        int32_t trn1b = 0, c0 = -1, guard;
+        k56tx_init_prof(&t, pr[k]);
+        for (guard = 0; guard < 60000 && k56tx_segment(&t) != K56TX_JS; guard++) {
+            trn1b += k56tx_segment(&t) == K56TX_TRN1B;
+            if (k56tx_segment(&t) == K56TX_TRN1C && c0 < 0) c0 = k56tx_sym(&t);
+            (void)k56tx_tick(&t);
+        }
+        if (pr[k]->js_open) k56tx_js_end(&t, 0);
+        memset(rec, 0, sizeof rec);
+        drive(&t, 0x00, 12000, 3000, &xs, rec, 0, &out);
+        printf("  no_trn1b (%s): TRN1B %d symbols, sym %d at TRN1C's first, data at sym %d\n",
+               k ? "real" : "SM56", (int)trn1b, (int)c0, (int)out.data_sym);
+        CHECK_EQ_I(trn1b, 0); CHECK_EQ_I(c0, 0); CHECK_EQ_I(out.data_sym % 24, 0);
+        CHECK_EQ_I(pr[k]->trn1b, 0);
+    }
+}
+
 int main(void)
 {
     printf("k56tx\n");
@@ -821,5 +850,6 @@ int main(void)
     test_sil2_grid();
     test_data_shift();
     test_profile_real();
+    test_no_trn1b();
     T_REPORT("k56tx");
 }
