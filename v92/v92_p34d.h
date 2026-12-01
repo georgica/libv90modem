@@ -199,7 +199,8 @@ typedef struct {
     uint32_t   on_win;              /* the decisions' watch (v92_p34d.c, on_watch): in bits 0:9
                                        the symbols of this window within a quarter of the
                                        spacing of their point, 10:25 one bit per window of the
-                                       last 16, 1 = off the points, 26 a window has begun */
+                                       last 16, 1 = off the points, 26 a window has begun,
+                                       27:31 how many of those 16 are off (on_bad; 0.8.0) */
     int32_t    q_bad; uint32_t bad_seen;
     int        rate_drops;          /* our rate drops so far (a count) */
     /* loss of the upstream signal in data mode, 10 ms blocks */

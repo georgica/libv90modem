@@ -8274,3 +8274,13 @@ figure exists (D-E3: +-100 ppm is the stress bound). `test_impair`: each
 drift profile's slips over 60 s within one of ppm x 480000 / 10^6
 (drift+-100 48/47, +-60 28, +20 9); a step moves the stream by exactly N,
 once, for +-1, 8, 40, 160.
+
+## v080 E12: CALL-B2's watch, one table lookup a symbol (2026-12-01)
+
+Audit 2's final review, Minor 1: v92d's base_step and on_watch each looked
+up the decision's constellation (cidx[i % 12]) again through v92_lc and
+v92_point, and on_bad counted the 16 windows' bits every tick. Now the row
+(points and LC) is looked up once a symbol and passed to both, and the
+count of windows off the points is made once as a window closes and kept
+in on_win's bits 27:31. Byte-identical: every golden, the replay proof
+and the bench hashes the same.
