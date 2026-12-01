@@ -122,18 +122,29 @@ static void half(void)
     printf("  caller got \"%s\", answerer got \"%s\"\n", cl.got, an.got);
     CHECK(!strcmp(cl.got, to_cl)); CHECK(!strcmp(an.got, to_an));
     {
-        /* the caller goes away: 60 s of nothing ends the half-duplex call,
-         * and then there is no turn to ask for */
+        /* a heard call stays up however long nobody sends (a page read) */
         v90m_state sa;
         int16_t at, z = 0;
         for (k = 0; k < 8000L * 61; k++) v90m_process_linear(an.m, &z, &at, 1);
         v90m_get_state(an.m, &sa);
-        printf("  the caller silent 61 s: answerer end %d\n", sa.end);
-        CHECK_EQ_I(sa.end, V90M_END_LOST);
-        CHECK_EQ_I(v90m_v23_rts(an.m, 1), V90M_ESTATE);
-        CHECK_EQ_I(v90m_v23_turn(an.m), V90M_ESTATE);
+        printf("  the caller silent 61 s after it was heard: answerer connected %d, end %d\n", sa.connected, sa.end);
+        CHECK_EQ_I(sa.connected, 1); CHECK_EQ_I(sa.end, V90M_END_NONE);
     }
     close_ends();
+    {
+        /* a caller without V.8 that is never heard: 60 s of nothing in V.23
+         * half duplex ends the call, and then there is no turn to ask for */
+        v90m_state sa;
+        int16_t at, z = 0;
+        CHECK_EQ_I(open_end(&an, V90M_ROLE_ANSWER, V90M_MOD_V23 | V90M_OPT_V23_HALF, 0, 0), V90M_OK);
+        for (k = 0; k < 8000L * 75; k++) v90m_process_linear(an.m, &z, &at, 1);
+        v90m_get_state(an.m, &sa);
+        printf("  a silent caller without V.8: answerer connected %d, end %d after 75 s\n", sa.connected, sa.end);
+        CHECK_EQ_I(sa.connected, 0); CHECK_EQ_I(sa.end, V90M_END_FAILED);
+        CHECK_EQ_I(v90m_v23_rts(an.m, 1), V90M_ESTATE);
+        CHECK_EQ_I(v90m_v23_turn(an.m), V90M_ESTATE);
+        v90m_destroy(an.m); v90m_async_destroy(an.a);
+    }
 }
 
 int main(void)

@@ -56,6 +56,11 @@
 #define V23_TURN_WAIT_MS     10000
 /* half duplex: energy over the on threshold this long makes the line busy */
 #define V23_BUSY_MS              2
+/* half duplex without V.8: characters one carrier brings before the far
+ * end counts as heard; and a carrier that brought one in the last this
+ * many ms is not dropped for a step down in its level */
+#define V23_HEARD_CHARS          2
+#define V23_CHAR_HELD_MS       500
 #if V23_BPF_N != V23H_BPF_N
 #error "the two V.23 receive band-passes share one loop"
 #endif
@@ -137,6 +142,7 @@ void v23_init(v23_t *v, const v23_cfg *cfg)
     v->th_off = v23dem_energy_of(&v->dem, V23_CD_OFF_AMP);
     v->floor = 0; v->loudest = 0;
     v->cd_on = v->cd_off = v->cd_drop = 0; v->carrier = 0; v->mark_run = 0; v->lv = 7;
+    v->since_char = MS(60000); v->chars = 0;
     v->held = 0; v->t = 0; v->end = V23_END_NONE;
     v->fbit = 1; v->rts = 0;
     /* the clamp and the quiet waits (v23.h) */
@@ -207,21 +213,25 @@ static void detect(v23_t *v, int level, int64_t e, int quiet_here)
     if (v->floor * 2 > off) off = v->floor * 2;
     if (e >= on) { if (v->cd_on < MS(60000)) v->cd_on++; v->cd_off = 0; }
     else if (e < off) { if (v->cd_off < MS(60000)) v->cd_off++; v->cd_on = 0; }
-    else v->cd_on = 0;
+    else { v->cd_on = 0; v->cd_off = 0; }
     if (v->cd_off == 0 && level) { if (v->mark_run < MS(60000)) v->mark_run++; } else v->mark_run = 0;
     if (v->carrier) {
         /* the loudest falls by half in some 1.4 s (a level that drifts is followed) */
         v->loudest = e > v->loudest ? e : v->loudest - (v->loudest >> 14);
-        if (e * 4 < v->loudest) { if (v->cd_drop < MS(60000)) v->cd_drop++; } else v->cd_drop = 0;
+        /* (a carrier that brings characters is no hiss: a step down in its
+         * level, 8 dB at a mid-call switch, keeps it) */
+        if (e * 4 < v->loudest && v->since_char > MS(V23_CHAR_HELD_MS)) { if (v->cd_drop < MS(60000)) v->cd_drop++; }
+        else v->cd_drop = 0;
         if (v->cd_off >= MS(V23_CD_OFF_MS) || v->cd_drop >= MS(V23_CD_OFF_MS)) v->carrier = 0;
     } else {
         if (v->cd_on >= MS(V23_CD_ON_MS) && v->mark_run >= MS(V23_CD_MARK_MS)) {
-            v->carrier = 1; v->loudest = e; v->cd_drop = 0;
+            v->carrier = 1; v->loudest = e; v->cd_drop = 0; v->chars = 0;
         } else if (quiet_here) {
             /* the line's own level while no carrier is believed there:
-             * its mean energy over some 128 ms (a far carrier is believed
-             * within 20 ms, before it can count for much) */
-            v->floor += (e - v->floor) >> 10;
+             * slow to rise (some 512 ms: a far carrier's 20 ms before it is
+             * believed moves it little), a little quicker to fall (256 ms) */
+            if (e > v->floor) v->floor += (e - v->floor) >> 12;
+            else v->floor -= (v->floor - e) >> 11;
         }
     }
 }
@@ -236,9 +246,13 @@ static int turn_tick(v23_t *v)
         /* counted only while there is something to send, and the line has
          * nothing on it over the detector's on threshold for 2 ms */
         v->quiet = v->carrier || v->cd_on >= MS(V23_BUSY_MS) || !v->rts ? 0 : v->quiet + 1;
-        if (v->rts && (!v->cfg.listen_first || v->connected)) {
+        /* the wait for a quiet line counts only while no far carrier is
+         * believed: the far end's own long turn (a page) is waited out,
+         * a line busy with something else that never ends is not */
+        if (!v->rts || v->carrier || (v->cfg.listen_first && !v->connected)) v->turn_wait = 0;
+        else {
             if (++v->turn_wait > MS(V23_TURN_WAIT_MS)) return -1;
-        } else v->turn_wait = 0;
+        }
         if (v->rts && (!v->cfg.listen_first || v->connected) && v->quiet >= v->quiet_wait) {
             v->turn = V23T_PREAMBLE; v->turn_t = 0; v->turn_wait = 0;
         }
@@ -301,9 +315,12 @@ int16_t v23_tick(v23_t *v, int16_t rx)
     if (half) {
         if (turn_tick(v) < 0) { fail(v, V23_END_LOST); return 0; }
         live = v->turn == V23T_QUIET && v->since_own >= v->clamp;
-        /* nothing from the far end for V23_IDLE_MS while we are quiet */
+        /* nothing from the far end for V23_IDLE_MS while we are quiet, and
+         * it was never heard */
         if (v->turn == V23T_QUIET && !v->carrier) {
-            if (++v->idle > MS(V23_IDLE_MS)) { fail(v, v->connected ? V23_END_LOST : V23_END_NO_CARRIER); return 0; }
+            /* only while the far end has not been heard: once it has, a
+             * user reading a page may be quiet for as long as he likes */
+            if (!v->connected && ++v->idle > MS(V23_IDLE_MS)) { fail(v, V23_END_NO_CARRIER); return 0; }
         } else if (v->carrier) v->idle = 0;
     } else {
         live = 1;
@@ -314,8 +331,13 @@ int16_t v23_tick(v23_t *v, int16_t rx)
      * under the squelch (and the fading far carrier's last samples) and
      * while clamped */
     c = arx_tick(&v->uart, live && v->carrier && v->cd_off == 0 ? level : 1);
+    if (v->since_char < MS(60000)) v->since_char++;
     if (c >= 0) {
-        v->connected = 1;           /* half duplex: the far end is heard */
+        v->since_char = 0;
+        /* half duplex without V.8: the far end is heard once one carrier
+         * has brought V23_HEARD_CHARS characters (a lone character decoded
+         * from noise or speech is not it) */
+        if (++v->chars >= V23_HEARD_CHARS) v->connected = 1;
         v->cfg.putbit(v->cfg.user, 0);
         for (i = 0; i < 8; i++) v->cfg.putbit(v->cfg.user, (c >> i) & 1);
         v->cfg.putbit(v->cfg.user, 1);

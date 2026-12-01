@@ -27,10 +27,12 @@
  *
  * Half duplex is in data mode at once, but connected (v23_t.connected)
  * only once the far end has been heard: at once after V.8 (cfg.v8), else
- * on the first character received. With cfg.listen_first (a no-V.8
+ * once one carrier has brought two characters (a lone character decoded
+ * from noise or speech is not it). With cfg.listen_first (a no-V.8
  * fallback that heard nothing yet) no turn of ours starts before that.
- * Nothing heard from the far end for V23_IDLE_MS while we are quiet ends
- * the call (V23_END_NO_CARRIER before it was heard, V23_END_LOST after).
+ * Nothing heard for V23_IDLE_MS (60 s) while we are quiet, and never
+ * heard, ends the call (V23_END_NO_CARRIER); once heard, a quiet line
+ * never ends it (a user reading a page).
  *
  * Turnaround (half duplex; the timings after BinModem's bell202.rs and
  * v23.rs, see v23.c): with v23_rts on and the line quiet (no energy over
@@ -44,13 +46,17 @@
  * the answering end (which defers) the clamp, the round trip and 50 ms
  * more, so that the far end's first characters come after our clamp and
  * two ends that ask at once do not both start. A turn that cannot start
- * for V23_TURN_WAIT_MS (the line never quiet) ends the call V23_END_LOST.
+ * for V23_TURN_WAIT_MS (10 s) while no far carrier is believed (the line
+ * busy with something else) ends the call V23_END_LOST; the far end's own
+ * turn, however long, is waited out.
  *
  * The carrier detector (circuit 109): on once the energy has been over the
  * on threshold (about -46 dBm0, and 6 dB over the line's own level while
  * no carrier was there) for 10 ms and at mark for 10 ms; off once under
  * the off threshold (3 dB lower, or 3 dB over that line level) or 6 dB
- * under the carrier's own loudest for 10 ms.
+ * under the carrier's own loudest for 10 ms, the last only when it has
+ * brought no character for 500 ms (a step down in a data carrier's level
+ * keeps it).
  *
  * Data: start-stop characters on the line, 8 data bits and one stop bit (a
  * Minitel's 7 bits with even parity cross the same way, the parity as the
@@ -130,6 +136,8 @@ typedef struct {
     int32_t    cd_on, cd_off;      /* samples the energy has been above / below the detector's
                                       thresholds (far carrier: carrier) */
     int32_t    cd_drop;            /* samples the energy has been 6 dB under the carrier's loudest */
+    int32_t    since_char;         /* samples since the last character received */
+    int        chars;              /* characters received in this carrier (half duplex: heard) */
     int        carrier;            /* the far carrier is there (circuit 109) */
     int32_t    turn_t, quiet, since_own;
     int32_t    idle;               /* half duplex: samples quiet with no far carrier */

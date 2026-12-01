@@ -34,13 +34,15 @@ static int16_t clip(double x) { long q = lrint(x); return (int16_t)(q > 32767 ? 
 /* the calling side: the library's caller, a raw V.23 end, a pre-V.8 V.22bis
  * caller (sim/callpeer), a pre-V.8 V.21 or Bell 103 caller that sends its
  * mark from c_after_ms on, or a V.25 calling tone (1300 Hz, 0.6 s on, 1.8 s
- * off) until c_after_ms and a raw V.23 end from then on */
-enum { C_ORIG, C_RAW, C_V22, C_V21, C_B103, C_CT };
+ * off) until c_after_ms and a raw V.23 end from then on; speech-like noise;
+ * a 2100 Hz pulse (5 ms in 50) with a raw end listening */
+enum { C_ORIG, C_RAW, C_V22, C_V21, C_B103, C_CT, C_SPEECH, C_PULSE };
 enum { A_ANSWER, A_RAW_ANS, A_SILENT };
 static int ckind, akind, a_ans_ms;
 static unsigned g_seed = 7;
 static long g_delay = 80;           /* one way, samples */
 static long c_after_ms;
+static double a_gain = 1.0;         /* the raw answering end's level on the line */
 static callpeer_t CP;
 static v21mod_t CM;
 static long a_n;
@@ -69,7 +71,7 @@ static double peer(void *u, double rx)
     case A_RAW_ANS:
         /* V.25: the answer tone, 75 ms of silence, then the V.23 end */
         if (a_n < MS(a_ans_ms + 75)) { (void)v23_tick(&PA, 0); PA.t = 0; return ans(a_n, a_ans_ms); }
-        return v23_tick(&PA, r);
+        return a_gain * v23_tick(&PA, r);
     default: return 0;
     }
 }
@@ -89,6 +91,19 @@ static int16_t caller_tick(int16_t rx)
             return fmod(t, 2.4) < 0.6 ? clip(3000 * sin(TWO_PI * 1300 * t)) : 0;
         }
         return v23_tick(&PC, rx);
+    case C_SPEECH: {
+        /* speech-like: hiss in syllables of some 200 ms, 4 a second, at
+         * about -20 dBm0 */
+        static uint32_t s = 12345;
+        double env = 0.5 + 0.5 * sin(TWO_PI * 4 * t);
+        s = s * 1103515245u + 12345u;
+        (void)rx;
+        return clip(env * env * 9000.0 * ((double)(s >> 16 & 0x7fff) / 16384.0 - 1.0));
+    }
+    case C_PULSE:
+        /* 2100 Hz, 5 ms in every 50: busy now and then, never a carrier */
+        (void)rx;
+        return (now % MS(50)) < MS(5) ? clip(8000 * sin(TWO_PI * 2100 * t)) : 0;
     default:     return v23_tick(&PC, rx);
     }
 }
@@ -115,7 +130,7 @@ static void raw_cfg(v23_cfg *c, int plan, int start, int answering, int mode1, v
 static void begin(const v32line_cfg *lc)
 {
     v32line_init(&L, lc);
-    now = 0; c_rx = 0; a_n = 0;
+    now = 0; c_rx = 0; a_n = 0; a_gain = 1.0;
 }
 
 static void run(long samples)
@@ -591,21 +606,6 @@ static void hiss(void)
     printf("  four turns: %d whole (each read 3 s on), %d more characters\n", right, own);
     CHECK_EQ_I(right, 4); CHECK_EQ_I(own, 0);
     g_tail_ms = 500;
-    /* a line that is never quiet: the turn gives up and the call ends */
-    {
-        half_start(-55, 300, 10, 0);
-        v14_write(&c_dte, (const uint8_t *)up_text, (int)strlen(up_text));
-        v23_rts(&PA, 1);                                  /* the answerer holds the line */
-        v14_write(&a_dte, (const uint8_t *)down_text, (int)strlen(down_text));
-        for (k = 0; k < 400; k++) { run(MS(10)); if (PA.turn == V23T_SEND) break; }
-        v23_rts(&PC, 1);
-        for (k = 0; k < MS(13000) && PC.state != V23S_FAILED; k++) {
-            run(1);
-            if (v14_tx_pending(&a_dte) < 4) v14_write(&a_dte, (const uint8_t *)down_text, (int)strlen(down_text));
-        }
-        printf("  the far end never stops: our turn waited %.1f s, state %d, end %d\n", k / (double)FS, PC.state, PC.end);
-        CHECK_EQ_I(PC.state, V23S_FAILED); CHECK_EQ_I(PC.end, V23_END_LOST);
-    }
 }
 
 /* the end of a turn: a request to send in its hang resumes it */
@@ -631,6 +631,119 @@ static void hang_resume(void)
     n = v14_read(&a_dte, got, (int)sizeof got - 1); got[n] = 0;
     printf("  the answerer got \"%s\"\n", (char *)got);
     CHECK(n == 4 && !memcmp(got, "abcd", 4));
+}
+/* ------------------------------------------------------------------
+ * the reviewer's probes: a level step in continuous text, the far end's
+ * long page while we hold RTS, a heard call quiet for 70 s, a line busy
+ * with something that is no carrier, speech to a half-duplex answerer */
+static uint8_t big[4000];
+static int top_up(v14_t *d, int q, int total)
+{
+    if (q < total && v14_tx_pending(d) < 200) { int m = total - q < 200 ? total - q : 200; q += v14_write(d, big + q, m); }
+    return q;
+}
+
+static void probes(void)
+{
+    static uint8_t got[8192];
+    v32line_cfg lc;
+    v23_cfg c;
+    int k, n, step, half;
+    for (k = 0; k < (int)sizeof big; k++) big[k] = (uint8_t)('A' + k % 26);
+
+    printf("600 octets of continuous text, the forward channel's level 8 dB down at 2 s into them:\n");
+    for (half = 0; half < 2; half++)
+        for (step = 0; step < 2; step++) {
+            int q, bad = 0;
+            line_cfg(&lc, 10, -60, 12);
+            v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+            raw_cfg(&c, half ? V23_HALF : V23_SEND_BWD, V23_START_LISTEN, 0, 0, &c_dte); v23_init(&PC, &c); ckind = C_RAW;
+            raw_cfg(&c, half ? V23_HALF : V23_SEND_FWD, V23_START_MARK, 1, 0, &a_dte); v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+            for (k = 0; k < 5000 && !(PC.connected && PA.connected); k++) run(MS(1));
+            run(MS(300));
+            q = top_up(&a_dte, 0, 600);
+            if (half) v23_rts(&PA, 1);
+            n = 0;
+            for (k = 0; k < 7000; k++) {
+                if (step && k == 2000) a_gain = 0.4;
+                q = top_up(&a_dte, q, 600);
+                if (half && q >= 600 && v14_tx_pending(&a_dte) == 0) v23_rts(&PA, 0);
+                run(MS(1));
+                n += v14_read(&c_dte, got + n, (int)sizeof got - n);
+            }
+            for (k = 0; k < n && k < 600; k++) if (got[k] != big[k]) bad++;
+            bad += n < 600 ? 600 - n : n - 600;
+            printf("  %s, %s: the caller got %d of 600, %d wrong or missing\n", half ? "half duplex" : "asymmetric",
+                   step ? "8 dB step" : "no step", n, bad);
+            CHECK_EQ_I(n, 600); CHECK_EQ_I(bad, 0);
+        }
+
+    printf("half duplex: the far end's page of 1800 octets (15 s) while we hold RTS with a key queued\n");
+    {
+        int q, sent = 0;
+        line_cfg(&lc, 10, -60, 12);
+        v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+        raw_cfg(&c, V23_HALF, V23_START_LISTEN, 0, 0, &c_dte); v23_init(&PC, &c); ckind = C_RAW;
+        raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte); v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+        run(MS(300));
+        q = top_up(&a_dte, 0, 1800); v23_rts(&PA, 1);
+        for (k = 0; k < 500; k++) { run(MS(1)); q = top_up(&a_dte, q, 1800); }
+        v14_write(&c_dte, (const uint8_t *)"X", 1); v23_rts(&PC, 1);
+        n = 0;
+        for (k = 0; k < 20000 && PC.state != V23S_FAILED; k++) {
+            run(MS(1)); q = top_up(&a_dte, q, 1800);
+            if (q >= 1800 && v14_tx_pending(&a_dte) == 0) v23_rts(&PA, 0);
+            if (!sent && v14_tx_pending(&c_dte) == 0) { v23_rts(&PC, 0); sent = 1; }
+            n += v14_read(&c_dte, got + n, (int)sizeof got - n);
+        }
+        k = v14_read(&a_dte, got + n, 8);
+        printf("  our state %d, end %d; we got %d of 1800; then our key reached the far end: %d\n", PC.state, PC.end, n,
+               k == 1 && got[n] == 'X');
+        CHECK(PC.state != V23S_FAILED); CHECK_EQ_I(n, 1800); CHECK(k == 1 && got[n] == 'X');
+    }
+
+    printf("half duplex: a call heard both ways, then 70 s with nobody sending (a page being read)\n");
+    {
+        int m;
+        line_cfg(&lc, 10, -60, 12);
+        v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+        raw_cfg(&c, V23_HALF, V23_START_LISTEN, 0, 0, &c_dte); c.v8 = 0; v23_init(&PC, &c); ckind = C_RAW;
+        raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte); c.v8 = 0; v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+        run(MS(300));
+        (void)half_turn(&PA, &a_dte, &c_dte, down_text, 0, &m);
+        (void)half_turn(&PC, &c_dte, &a_dte, up_text, 0, &m);
+        printf("  heard: caller %d, answerer %d\n", PC.connected, PA.connected);
+        CHECK_EQ_I(PC.connected, 1); CHECK_EQ_I(PA.connected, 1);
+        run(MS(70000));
+        printf("  after 70 s quiet: caller state %d, answerer state %d\n", PC.state, PA.state);
+        CHECK(PC.state != V23S_FAILED); CHECK(PA.state != V23S_FAILED);
+        CHECK(half_turn(&PA, &a_dte, &c_dte, down_text, 0, &m));
+    }
+
+    printf("half duplex: a line busy now and then (2100 Hz, 5 ms in 50) and never a carrier, RTS held\n");
+    {
+        line_cfg(&lc, 10, -60, 300);
+        v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+        ckind = C_PULSE;
+        raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte); v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+        v14_write(&a_dte, (const uint8_t *)down_text, (int)strlen(down_text)); v23_rts(&PA, 1);
+        for (k = 0; k < MS(13000) && PA.state != V23S_FAILED; k++) run(1);
+        printf("  our turn waited %.1f s: state %d, end %d\n", k / (double)FS, PA.state, PA.end);
+        CHECK_EQ_I(PA.state, V23S_FAILED); CHECK_EQ_I(PA.end, V23_END_LOST);
+    }
+
+    printf("half duplex without V.8 (the answerer's V.23 alone): 30 s of speech on the line\n");
+    {
+        long conn = 0;
+        line_cfg(&lc, 10, -60, 12);
+        v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+        ckind = C_SPEECH;
+        start_answer(V8_MOD_V23HD, ANS_V23_OPT_HALF);
+        for (k = 0; k < 36; k++) { run(MS(1000)); if (A.connected) conn = 1; }
+        n = v14_read(&a_dte, got, (int)sizeof got);
+        printf("  connected %ld, characters out of it %d, answerer phase %d\n", conn, n, A.phase);
+        CHECK_EQ_I(conn, 0);
+    }
 }
 /* ------------------------------------------------------------------
  * the engine alone, two raw ends with no V.8 (the start as after an
@@ -712,6 +825,7 @@ int main(void)
     half_line();
     hiss();
     hang_resume();
+    probes();
     sweeps();
     T_REPORT("v23call");
 }
