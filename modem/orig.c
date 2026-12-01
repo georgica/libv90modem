@@ -10,6 +10,12 @@
 #define FS 8000
 #define MS(ms) ((int32_t)(ms) * 8)
 
+/* orig_cfg.modes: every ORIG_MODE_* is one bit of its own, above the
+ * V8_MOD_* bits; a new one goes in both lists */
+#define ORIG_MODES_OR (ORIG_MODE_V90 | ORIG_MODE_V92 | ORIG_MODE_BELL103 | ORIG_MODE_BELL212A)
+#define ORIG_MODES_SUM ((unsigned long long)ORIG_MODE_V90 + ORIG_MODE_V92 + ORIG_MODE_BELL103 + ORIG_MODE_BELL212A)
+typedef char orig_modes_distinct[ORIG_MODES_SUM == ORIG_MODES_OR && !(ORIG_MODES_OR & 0xFFFFu) ? 1 : -1];
+
 #define LEGACY_MS      10000   /* after ANS: how long to wait for V.22bis or V.21 */
 #define V22_TOTAL_MS   30000   /* give up on a V.22bis start-up */
 #define V21_WAIT_MS    20000
@@ -203,15 +209,19 @@ static void start_v21(orig_t *o)
  * channel (a videotex terminal) and receive the forward one; with
  * ORIG_V23_OPT_REV the other way round. We listen first: the answerer's
  * carrier at mark for 450 ms, then ours (modem/v23.h). */
-static void start_v23(orig_t *o, int half)
+static void start_v23(orig_t *o, int half, int listen_first)
 {
     v23_cfg c;
     c.plan = half ? V23_HALF : (o->cfg.v23_opts & ORIG_V23_OPT_REV) ? V23_SEND_FWD : V23_SEND_BWD;
     c.start = V23_START_LISTEN;
     c.answering = 0;
     c.mode1 = (o->cfg.v23_opts & ORIG_V23_OPT_600) != 0;
+    c.v8 = o->used_v8;
+    c.listen_first = listen_first;
     c.amp = (int16_t)(o->cfg.level * 181 / 128);
     c.wait = MS(V23_WAIT_MS);
+    /* the line's round trip, where the host gave one (echo_delay) */
+    c.rt = o->cfg.echo_delay > 0 ? o->cfg.echo_delay : 0;
     c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
     v23_init(&o->e.v23, &c);
     o->connected = 0;
@@ -435,13 +445,13 @@ static int16_t tick_legacy(orig_t *o, int16_t rx)
          * answerer silent until it has something to say) ANS gone */
         int heard = tonedet_tick(&o->t2100, rx);
         if (!half) {
-            if (heard && o->t2100.blocks >= V23_TONE_BLOCKS) { start_v23(o, 0); return tx; }
+            if (heard && o->t2100.blocks >= V23_TONE_BLOCKS) { start_v23(o, 0, 0); return tx; }
         } else {
             if (o->t2100.blocks > 0) o->bell_run = 0;
             else if (o->bell_run < MS(60000)) o->bell_run++;
             /* nothing else offered: at once; else once the others had their time */
             if ((!(o->cfg.modes & (V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21)) && o->bell_run >= MS(V23_ANS_GONE_MS))
-                || o->t > MS(LEGACY_MS)) { start_v23(o, 1); return tx; }
+                || o->t > MS(LEGACY_MS)) { start_v23(o, 1, o->t > MS(LEGACY_MS)); return tx; }
         }
     }
     if (o->t > MS(LEGACY_MS)) fail(o, ORIG_END_NO_CARRIER);
@@ -497,8 +507,8 @@ int16_t orig_tick(orig_t *o, int16_t rx)
                 o->phase = ORIG_V32; o->t = 0;
             }
             else if (o->v8.selected == 4 && (o->cfg.modes & V8_MOD_V22)) start_v22(o);
-            else if (o->v8.selected == 10 && (o->cfg.modes & V8_MOD_V23)) start_v23(o, 0);
-            else if (o->v8.selected == 11 && (o->cfg.modes & V8_MOD_V23HD)) start_v23(o, 1);
+            else if (o->v8.selected == 10 && (o->cfg.modes & V8_MOD_V23)) start_v23(o, 0, 0);
+            else if (o->v8.selected == 11 && (o->cfg.modes & V8_MOD_V23HD)) start_v23(o, 1, 0);
             else if (o->v8.selected == 12 && (o->cfg.modes & V8_MOD_V21)) start_v21(o);
             else fail(o, ORIG_END_NO_COMMON);      /* a modulation not built yet */
             break;

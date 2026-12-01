@@ -16,24 +16,41 @@
  *
  * The start, both asymmetric ways: the end that raises its carrier first
  * (V23_START_MARK: the answering end, after its answer tone or V.8) sends
- * its mark and waits for the far carrier at mark for V23_MARK_HELD_MS; the
- * other end (V23_START_LISTEN) waits silent for the far carrier at mark for
- * V23_CARRIER_HELD_MS (circuit 109 OFF to ON during call establishment,
- * 300 to 700 ms: Table 3/V.23), then sends its own mark and is connected
- * once the far mark has held V23_MARK_HELD_MS more. Mark only: ANS and
- * ANSam (2100 Hz) are mode 2's space, so the answer tone is no carrier.
- * Half duplex is connected at once (nothing to hear before the far end has
- * something to say).
+ * its mark and waits for the far carrier at mark for 200 ms (750 ms when
+ * it receives the forward channel, longer than a V.25 calling tone's
+ * 1300 Hz burst, 0.5 to 0.7 s); the other end (V23_START_LISTEN) waits
+ * silent for the far carrier at mark for 450 ms (circuit 109 OFF to ON
+ * during call establishment, 300 to 700 ms: Table 3/V.23), then sends its
+ * own mark and is connected once the far mark has held 200 ms more. Mark
+ * only: ANS and ANSam (2100 Hz) are mode 2's space, so the answer tone is
+ * no carrier. No far carrier within cfg.wait: V23_END_NO_CARRIER.
  *
- * Turnaround (half duplex; the timings ported from BinModem, see v23.c):
- * with v23_rts on and the line quiet for V23_QUIET_CALLING_MS (the calling
- * end) or V23_QUIET_ANSWERING_MS (the answering end, which defers), our
- * carrier comes up at mark for V23_PREAMBLE_MS (circuit 105 to 106, 20 to
- * 40 ms with no echo protection, Table 3/V.23); then getbit is called once
- * per bit until v23_rts goes off; V23_HANG_MS more of mark, the carrier
- * fades out over V23_FADE_MS, and our receiver stays clamped to mark for
- * V23_CLAMP_MS after it (8.5 i), optional; shorter than its 150 ms, see
- * v23.c).
+ * Half duplex is in data mode at once, but connected (v23_t.connected)
+ * only once the far end has been heard: at once after V.8 (cfg.v8), else
+ * on the first character received. With cfg.listen_first (a no-V.8
+ * fallback that heard nothing yet) no turn of ours starts before that.
+ * Nothing heard from the far end for V23_IDLE_MS while we are quiet ends
+ * the call (V23_END_NO_CARRIER before it was heard, V23_END_LOST after).
+ *
+ * Turnaround (half duplex; the timings after BinModem's bell202.rs and
+ * v23.rs, see v23.c): with v23_rts on and the line quiet (no energy over
+ * the detector's on threshold) for the quiet wait, our carrier comes up at
+ * mark for 30 ms (circuit 105 to 106, 20 to 40 ms with no echo protection,
+ * Table 3/V.23); then getbit is called once per bit until v23_rts goes
+ * off; 20 ms more of mark (v23_rts on again in it: the turn goes on), the
+ * carrier fades out over 20 ms, and our receiver stays clamped to mark
+ * after it for the clamp: 150 ms (8.5 i), or the round trip (cfg.rt) and
+ * 40 ms when that is longer. The quiet waits: the calling end the clamp,
+ * the answering end (which defers) the clamp, the round trip and 50 ms
+ * more, so that the far end's first characters come after our clamp and
+ * two ends that ask at once do not both start. A turn that cannot start
+ * for V23_TURN_WAIT_MS (the line never quiet) ends the call V23_END_LOST.
+ *
+ * The carrier detector (circuit 109): on once the energy has been over the
+ * on threshold (about -46 dBm0, and 6 dB over the line's own level while
+ * no carrier was there) for 10 ms and at mark for 10 ms; off once under
+ * the off threshold (3 dB lower, or 3 dB over that line level) or 6 dB
+ * under the carrier's own loudest for 10 ms.
  *
  * Data: start-stop characters on the line, 8 data bits and one stop bit (a
  * Minitel's 7 bits with even parity cross the same way, the parity as the
@@ -59,6 +76,7 @@ typedef struct {
     int32_t  mi[V23_MAXWIN], mq[V23_MAXWIN], si[V23_MAXWIN], sq[V23_MAXWIN];
     int32_t  smi, smq, ssi, ssq;
     int64_t  energy;          /* mark + space correlator power of the last sample */
+    int64_t  mark;            /* ... the mark correlator's share of it */
 } v23dem_t;
 void    v23dem_init(v23dem_t *d, int f_mark, int f_space, int baud);
 /* one sample in; the line level, 1 mark, 0 space */
@@ -83,10 +101,16 @@ typedef void (*v23_putbit_fn)(void *user, int bit);
 typedef struct {
     int           plan;      /* V23_SEND_FWD, V23_SEND_BWD, V23_HALF */
     int           start;     /* V23_START_MARK or V23_START_LISTEN (asymmetric) */
-    int           answering; /* half duplex: the answering end defers at a turn */
+    int           answering; /* the answering end: it defers at a turn, and as V23_START_MARK
+                                receiving the forward channel it needs 750 ms of mark */
     int           mode1;     /* the forward channel in mode 1 (600 baud, 1300 / 1700 Hz) */
+    int           v8;        /* chosen by V.8: half duplex is connected at once */
+    int           listen_first; /* half duplex: no turn of ours before the far end is heard */
     int           amp;       /* transmit peak amplitude */
-    int32_t       wait;      /* samples to wait for the far carrier before V23_END_NO_CARRIER */
+    int32_t       wait;      /* asymmetric: samples to wait for the far carrier before
+                                V23_END_NO_CARRIER */
+    int32_t       rt;        /* the round trip to the far end and back, samples, if known
+                                (0: not): sizes the clamp and the quiet waits */
     v23_getbit_fn getbit;
     v23_putbit_fn putbit;
     void         *user;
@@ -105,9 +129,15 @@ typedef struct {
     int32_t    mark_run;           /* samples at mark with energy over the off threshold */
     int32_t    cd_on, cd_off;      /* samples the energy has been above / below the detector's
                                       thresholds (far carrier: carrier) */
+    int32_t    cd_drop;            /* samples the energy has been 6 dB under the carrier's loudest */
     int        carrier;            /* the far carrier is there (circuit 109) */
     int32_t    turn_t, quiet, since_own;
+    int32_t    idle;               /* half duplex: samples quiet with no far carrier */
+    int32_t    turn_wait;          /* half duplex: samples v23_rts has waited for a quiet line */
+    int32_t    clamp, quiet_wait;  /* half duplex: the clamp and our quiet wait (v23.h) */
     int64_t    th_on, th_off;      /* the detector's thresholds (hysteresis) */
+    int64_t    floor;              /* the line's energy while no carrier is there (smoothed) */
+    int64_t    loudest;            /* the carrier's loudest energy, falling slowly */
     v21mod_t   mod;
     v23dem_t   dem;
     arx_t      uart;

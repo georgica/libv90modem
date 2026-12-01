@@ -166,6 +166,8 @@ static uint8_t v8_choice(int sel, unsigned modes)
     case 1:  return (modes & V8_MOD_V34) ? V90M_CONN_V34 : V90M_CONN_NONE;
     case 3:  return (modes & V8_MOD_V32) ? V90M_CONN_V32BIS : V90M_CONN_NONE;
     case 4:  return (modes & V8_MOD_V22) ? V90M_CONN_V22BIS : V90M_CONN_NONE;
+    case 10: return (modes & V8_MOD_V23) ? V90M_CONN_V23 : V90M_CONN_NONE;
+    case 11: return (modes & V8_MOD_V23HD) ? V90M_CONN_V23 : V90M_CONN_NONE;
     case 12: return (modes & V8_MOD_V21) ? V90M_CONN_V21 : V90M_CONN_NONE;
     default: return V90M_CONN_NONE;
     }
@@ -204,6 +206,12 @@ void neg_track_answer(neg_track_t *t, const answer_t *a, uint8_t sel)
         on = (uint8_t)a->fsk_mod;
         why = !a->used_v8 && !a->connected && a->fsk_mod == ANS_MOD_V21 && !answer_v21_mark(a) ? V90M_BASIS_TRYING : got;
         break;
+    case ANS_V23:
+        /* a caller without V.8: our offer until it has been heard (its
+         * carrier held, or half duplex its first character) */
+        on = V90M_CONN_V23;
+        why = !a->used_v8 && !a->connected ? V90M_BASIS_TRYING : got;
+        break;
     case ANS_HST_WAIT:
         on = V90M_CONN_HST; why = V90M_BASIS_TRYING;
         break;
@@ -227,6 +235,13 @@ void neg_track_orig(neg_track_t *t, const orig_t *o, uint8_t sel)
     case ORIG_V8:
         on = o->v8.selected ? v8_choice(o->v8.selected, o->cfg.modes) : V90M_CONN_NONE;
         why = on != V90M_CONN_NONE ? V90M_BASIS_V8 : V90M_BASIS_NONE;
+        break;
+    case ORIG_V23:
+        /* after V.8, its JM; after ANS, the answerer's mark heard, or half
+         * duplex our start on its silence until it has been heard */
+        on = V90M_CONN_V23;
+        why = o->used_v8 ? V90M_BASIS_V8
+            : o->e.v23.cfg.plan == V23_HALF && !o->connected ? V90M_BASIS_TRYING : V90M_BASIS_HEARD;
         break;
     case ORIG_LEGACY: case ORIG_BELL:
         on = V90M_CONN_NONE; why = V90M_BASIS_NONE;

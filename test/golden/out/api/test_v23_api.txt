@@ -1,10 +1,11 @@
 V.8, the videotex way: data at 3.45 s; caller V.23 75/1200, answerer V.23 1200/75; V.8 1
   caller got "page 1 of the service", answerer got "3615 CODE"
-V.8, the caller sends forward: data at 3.45 s; caller V.23 1200/75, answerer V.23 75/1200; V.8 1
+V.8, the caller sends forward: data at 4.00 s; caller V.23 1200/75, answerer V.23 75/1200; V.8 1
   caller got "page 1 of the service", answerer got "3615 CODE"
 V.8, mode 1: data at 3.45 s; caller V.23 75/600, answerer V.23 600/75; V.8 1
   caller got "page 1 of the service", answerer got "3615 CODE"
 half duplex: data at 2.77 s, V.23 1200/1200
   the caller's turn: caller 1, answerer 2
   caller got "page 1 of the service", answerer got "3615 CODE"
-v23_api: 80 checks, 0 failures
+  the caller silent 61 s: answerer end 2
+v23_api: 83 checks, 0 failures

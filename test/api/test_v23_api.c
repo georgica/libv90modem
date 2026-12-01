@@ -105,7 +105,7 @@ static void half(void)
     CHECK_EQ_I(v90m_v23_turn(cl.m), V90M_V23_QUIET);
     v90m_async_write(cl.a, (const uint8_t *)to_an, strlen(to_an));
     CHECK_EQ_I(v90m_v23_rts(cl.m, 1), V90M_OK);
-    step(8000 / 10);
+    step(8000 / 5);             /* the calling end's 150 ms of quiet and 30 ms of mark */
     t = v90m_v23_turn(an.m);
     printf("  the caller's turn: caller %d, answerer %d\n", v90m_v23_turn(cl.m), t);
     CHECK_EQ_I(v90m_v23_turn(cl.m), V90M_V23_SENDING); CHECK_EQ_I(t, V90M_V23_RECEIVING);
@@ -121,6 +121,18 @@ static void half(void)
     cl.got[cl.n] = an.got[an.n] = 0;
     printf("  caller got \"%s\", answerer got \"%s\"\n", cl.got, an.got);
     CHECK(!strcmp(cl.got, to_cl)); CHECK(!strcmp(an.got, to_an));
+    {
+        /* the caller goes away: 60 s of nothing ends the half-duplex call,
+         * and then there is no turn to ask for */
+        v90m_state sa;
+        int16_t at, z = 0;
+        for (k = 0; k < 8000L * 61; k++) v90m_process_linear(an.m, &z, &at, 1);
+        v90m_get_state(an.m, &sa);
+        printf("  the caller silent 61 s: answerer end %d\n", sa.end);
+        CHECK_EQ_I(sa.end, V90M_END_LOST);
+        CHECK_EQ_I(v90m_v23_rts(an.m, 1), V90M_ESTATE);
+        CHECK_EQ_I(v90m_v23_turn(an.m), V90M_ESTATE);
+    }
     close_ends();
 }
 

@@ -60,15 +60,16 @@
  * no 2400 bit/s, no retrain. Bell 103: 300 bit/s FSK, mark 1270 / space 1070
  * Hz out, 2225 / 2025 Hz in, start-stop as V.21.
  *
- * V.23 (V8_MOD_V23, or V8_MOD_V23HD with ORIG_V23_OPT_HALF): after V.8's
- * V.23 (duplex or half duplex), or after ANS when V.23 is on offer: the
- * answerer's mark held 300 ms (1300 Hz; 390 Hz with ORIG_V23_OPT_REV,
- * where we send forward), or, half duplex, ANS gone 100 ms with nothing
- * else on offer (else at LEGACY_MS, which would otherwise end the call).
+ * V.23 (V8_MOD_V23, or V8_MOD_V23HD with ORIG_V23_OPT_HALF in v23_opts):
+ * after V.8's V.23 (duplex or half duplex), or after ANS when V.23 is on
+ * offer: the answerer's mark held 300 ms (1300 Hz; 390 Hz with
+ * ORIG_V23_OPT_REV, where we send forward), or, half duplex, ANS gone 100
+ * ms with nothing else on offer (else at LEGACY_MS, which would otherwise
+ * end the call; then no turn of ours before the answerer is heard).
  * ORIG_V23 runs modem/v23 in e.v23: silent until the answerer's carrier
  * has held mark 450 ms, then ours; data 200 ms later. ORIG_END_NO_CARRIER
  * if that takes over 20 s, ORIG_END_LOST once the carrier has been gone
- * 400 ms in data mode.
+ * 400 ms in data mode; half duplex as modem/v23.h says.
  *
  * Data: a bit pump, as in modem/answer.h. V.21 carries start-stop characters
  * (handed on as start, 8 data, stop bits); V.22bis, V.32bis and V.34 a
@@ -217,6 +218,8 @@ typedef struct {
     int        rt_seen, rt_ours_seen, rt_ours, v22_why;
     uint32_t   v22_at;       /* ... and where it began (ev's clock) */
 } orig_t;
+/* V.23's engine shares the union with the others, and fits in it */
+typedef char orig_v23_size_check[sizeof(v23_t) <= sizeof(v90a_t) ? 1 : -1];
 
 void    orig_init(orig_t *o, const orig_cfg *cfg);
 int16_t orig_tick(orig_t *o, int16_t rx);

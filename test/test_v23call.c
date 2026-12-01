@@ -8,12 +8,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include <stdlib.h>
 #include "test.h"
 #include "../modem/v23.h"
 #include "../modem/orig.h"
 #include "../modem/answer.h"
 #include "../modem/v14.h"
 #include "v32line.h"
+#include "callpeer.h"
 
 #define FS 8000
 #define TWO_PI 6.283185307179586
@@ -29,10 +31,18 @@ static int16_t clip(double x) { long q = lrint(x); return (int16_t)(q > 32767 ? 
  * The line: the library's caller (O) or a raw V.23 terminal (PC) on the
  * calling side; on the answering side the library's answerer (A) or a
  * pre-V.8 answerer (ANS, then a raw V.23 end PA). */
-enum { C_ORIG, C_RAW };
+/* the calling side: the library's caller, a raw V.23 end, a pre-V.8 V.22bis
+ * caller (sim/callpeer), a pre-V.8 V.21 or Bell 103 caller that sends its
+ * mark from c_after_ms on, or a V.25 calling tone (1300 Hz, 0.6 s on, 1.8 s
+ * off) until c_after_ms and a raw V.23 end from then on */
+enum { C_ORIG, C_RAW, C_V22, C_V21, C_B103, C_CT };
 enum { A_ANSWER, A_RAW_ANS, A_SILENT };
 static int ckind, akind, a_ans_ms;
 static unsigned g_seed = 7;
+static long g_delay = 80;           /* one way, samples */
+static long c_after_ms;
+static callpeer_t CP;
+static v21mod_t CM;
 static long a_n;
 static orig_t O; static answer_t A;
 static v23_t PC, PA;
@@ -64,12 +74,29 @@ static double peer(void *u, double rx)
     }
 }
 
-static int16_t caller_tick(int16_t rx) { return ckind == C_ORIG ? orig_tick(&O, rx) : v23_tick(&PC, rx); }
+static int16_t caller_tick(int16_t rx)
+{
+    int done;
+    double t = (double)now / FS;
+    switch (ckind) {
+    case C_ORIG: return orig_tick(&O, rx);
+    case C_V22:  return callpeer_tick(&CP, rx);
+    case C_V21: case C_B103:
+        return now < MS(c_after_ms) ? 0 : v21mod_tick(&CM, 1, &done);
+    case C_CT:
+        if (now < MS(c_after_ms)) {
+            (void)v23_tick(&PC, rx); PC.t = 0;
+            return fmod(t, 2.4) < 0.6 ? clip(3000 * sin(TWO_PI * 1300 * t)) : 0;
+        }
+        return v23_tick(&PC, rx);
+    default:     return v23_tick(&PC, rx);
+    }
+}
 
 static void line_cfg(v32line_cfg *lc, double loss, double noise, double echo_db)
 {
     memset(lc, 0, sizeof *lc);
-    lc->mulaw = 1; lc->seed = g_seed; lc->delay = 80;
+    lc->mulaw = 1; lc->seed = g_seed; lc->delay = (int)g_delay;
     lc->loss_db = loss;
     lc->noise_a_dbm0 = lc->noise_c_dbm0 = noise;
     lc->near_db = lc->c_near_db = echo_db;
@@ -81,7 +108,7 @@ static void raw_cfg(v23_cfg *c, int plan, int start, int answering, int mode1, v
 {
     memset(c, 0, sizeof *c);
     c->plan = plan; c->start = start; c->answering = answering; c->mode1 = mode1;
-    c->amp = 4243; c->wait = (int32_t)MS(30000);
+    c->amp = 4243; c->wait = (int32_t)MS(60000); c->v8 = 1;
     c->getbit = v14_getbit; c->putbit = v14_putbit; c->user = dte;
 }
 
@@ -96,9 +123,9 @@ static void run(long samples)
     while (samples-- > 0) { c_rx = v32line_tick(&L, caller_tick(c_rx), peer, NULL); now++; }
 }
 
-static int c_connected(void) { return ckind == C_ORIG ? O.connected : PC.connected; }
+static int c_connected(void) { return ckind == C_ORIG ? O.connected : ckind == C_V22 ? CP.connected : PC.connected; }
 static int a_connected(void) { return akind == A_ANSWER ? A.connected : PA.connected; }
-static int c_failed(void) { return ckind == C_ORIG ? O.phase == ORIG_FAILED : PC.state == V23S_FAILED; }
+static int c_failed(void) { return ckind == C_ORIG ? O.phase == ORIG_FAILED : ckind == C_RAW || ckind == C_CT ? PC.state == V23S_FAILED : 0; }
 
 static double to_data(long max_ms)
 {
@@ -206,19 +233,25 @@ static void v8_calls(void)
 static v23_t *c_eng(void) { return ckind == C_ORIG ? &O.e.v23 : &PC; }
 static v23_t *a_eng(void) { return akind == A_ANSWER ? &A.u.v23 : &PA; }
 
-/* one turn: `from` raises RTS, sends its text, drops RTS after the last
- * bit has been taken; what the other end got */
+static long g_tail_ms = 500;
+/* one turn: `from` raises RTS, sends its text, drops RTS once the last bit
+ * has been taken; then g_tail_ms more are read (what the other end got,
+ * junk after the text included) */
 static int half_turn(v23_t *from, v14_t *fdte, v14_t *tdte, const char *text, long ms, int *gotn)
 {
-    uint8_t got[256]; int n = 0, k, sent = 0;
+    uint8_t got[512]; int n = 0, sent = 0;
+    long k, left = -1;
+    (void)ms;
     v14_write(fdte, (const uint8_t *)text, (int)strlen(text));
     v23_rts(from, 1);
-    for (k = 0; k < ms; k++) {
+    for (k = 0; k < 10000 && left != 0; k++) {
         run(MS(1));
-        if (!sent && (v14_tx_pending(fdte) == 0)) { v23_rts(from, 0); sent = 1; }
+        if (!sent && (v14_tx_pending(fdte) == 0)) { v23_rts(from, 0); sent = 1; left = g_tail_ms; }
+        else if (left > 0) left--;
         n += v14_read(tdte, got + n, (int)sizeof got - 1 - n);
     }
     *gotn = n;
+    if (getenv("V23_SHOW")) { int i; printf("      got (%d):", n); for (i = 0; i < n; i++) printf(" %02x", got[i]); printf(" [carrier %d floor %lld th %lld]\n", from->carrier, (long long)from->floor, (long long)from->th_on); }
     return n == (int)strlen(text) && !memcmp(got, text, strlen(text));
 }
 
@@ -285,10 +318,12 @@ static void no_v8(void)
     v23_cfg c;
     double t;
     int c_ok, a_ok;
-    static const struct { const char *what; unsigned modes; } menus[] = {
-        { "V.23 alone", V8_MOD_V23 },
-        { "V.22bis, V.22 and V.23: V.23 after 8 s of V.22", V8_MOD_V22 | V8_MOD_V23 },
-        { "V.22, V.21 and V.23: V.21 offered 3 s, then V.23", V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23 },
+    static const struct { const char *what; unsigned modes, opts; int plan, mode1; } menus[] = {
+        { "V.23 alone", V8_MOD_V23, 0, V23_SEND_BWD, 0 },
+        { "V.22bis, V.22 and V.23: V.23 after V.22's 30 s", V8_MOD_V22 | V8_MOD_V23, 0, V23_SEND_BWD, 0 },
+        { "V.22, V.21 and V.23: V.23 after 8 s of V.22 and V.21's 20 s", V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23, 0, V23_SEND_BWD, 0 },
+        { "V.23 alone, turned round (the terminal sends forward)", V8_MOD_V23, ANS_V23_OPT_REV, V23_SEND_FWD, 0 },
+        { "V.23 alone, mode 1", V8_MOD_V23, ANS_V23_OPT_600, V23_SEND_BWD, 1 },
     };
     unsigned i;
 
@@ -296,13 +331,13 @@ static void no_v8(void)
     line_cfg(&lc, 10, -45, 12);
     for (i = 0; i < sizeof menus / sizeof menus[0]; i++) {
         v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-        raw_cfg(&c, V23_SEND_BWD, V23_START_LISTEN, 0, 0, &c_dte);
+        raw_cfg(&c, menus[i].plan, V23_START_LISTEN, 0, menus[i].mode1, &c_dte);
         v23_init(&PC, &c); ckind = C_RAW;
-        start_answer(menus[i].modes, 0);
+        start_answer(menus[i].modes, menus[i].opts);
         t = to_data(40000);
         printf("  %s: data at %.2f s, answerer %d/%d bit/s, V.8 %d\n", menus[i].what, t, A.bitrate, A.rx_bitrate, A.used_v8);
         CHECK(t > 0); CHECK_EQ_I(A.modulation, ANS_MOD_V23); CHECK_EQ_I(A.used_v8, 0);
-        exchange("text", 3000, &c_ok, &a_ok, 0);
+        exchange("text", menus[i].plan == V23_SEND_FWD ? 8000 : 3000, &c_ok, &a_ok, 0);
         CHECK(c_ok); CHECK(a_ok);
     }
     begin(&lc);
@@ -311,24 +346,38 @@ static void no_v8(void)
     run(MS(36000));
     printf("  a silent caller, V.23 alone: answerer phase %d, end %d after 36 s\n", A.phase, A.end);
     CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(A.end, ANS_END_FAILED);
+    {
+        /* half duplex as a fallback hears nothing and says nothing: it is
+         * never connected, and it ends */
+        long k, conn = 0;
+        begin(&lc);
+        ckind = C_RAW; memset(&PC, 0, sizeof PC); PC.state = V23S_FAILED;
+        start_answer(V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23HD, ANS_V23_OPT_HALF);
+        for (k = 0; k < 130; k++) { run(MS(1000)); if (A.connected) conn = 1; }
+        printf("  a silent caller, V.22, V.21 and V.23 half duplex: connected %ld, answerer phase %d, end %d after 130 s\n",
+               conn, A.phase, A.end);
+        CHECK_EQ_I(conn, 0); CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(A.end, ANS_END_FAILED);
+    }
 
     printf("the library's caller calls a pre-V.8 V.23 service (ANS, then 1300 Hz)\n");
     {
-        static const struct { const char *what; unsigned modes; } cm[] = {
-            { "V.23 alone", V8_MOD_V23 },
-            { "V.22, V.21 and V.23", V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23 },
-            { "V.32bis, V.22, V.21 and V.23", V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23 },
+        static const struct { const char *what; unsigned modes, opts; int plan, mode1; } cm[] = {
+            { "V.23 alone", V8_MOD_V23, 0, V23_SEND_FWD, 0 },
+            { "V.22, V.21 and V.23", V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23, 0, V23_SEND_FWD, 0 },
+            { "V.32bis, V.22, V.21 and V.23", V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21 | V8_MOD_V23, 0, V23_SEND_FWD, 0 },
+            { "V.23 alone, turned round (390 Hz)", V8_MOD_V23, ORIG_V23_OPT_REV, V23_SEND_BWD, 0 },
+            { "V.23 alone, mode 1", V8_MOD_V23, ORIG_V23_OPT_600, V23_SEND_FWD, 1 },
         };
         for (i = 0; i < sizeof cm / sizeof cm[0]; i++) {
             v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
-            start_orig(cm[i].modes, 0);
-            raw_cfg(&c, V23_SEND_FWD, V23_START_MARK, 1, 0, &a_dte);
+            start_orig(cm[i].modes, cm[i].opts);
+            raw_cfg(&c, cm[i].plan, V23_START_MARK, 1, cm[i].mode1, &a_dte);
             v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 3300;
             t = to_data(30000);
             printf("  %s: data at %.2f s, caller %d/%d bit/s, modulation %d, V.8 %d\n", cm[i].what, t, O.bitrate, O.rx_bitrate,
                    O.modulation, O.used_v8);
             CHECK(t > 0); CHECK_EQ_I(O.modulation, ORIG_MOD_V23); CHECK_EQ_I(O.used_v8, 0);
-            exchange("text", 3000, &c_ok, &a_ok, 0);
+            exchange("text", cm[i].plan == V23_SEND_BWD ? 8000 : 3000, &c_ok, &a_ok, 0);
             CHECK(c_ok); CHECK(a_ok);
         }
     }
@@ -337,14 +386,16 @@ static void no_v8(void)
     v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
     start_orig(V8_MOD_V23HD, ORIG_V23_OPT_HALF);
     raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte);
+    c.v8 = 0;
     v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 3300;
-    t = to_data(30000);
-    printf("    data at %.2f s, %d/%d bit/s\n", t, O.bitrate, O.rx_bitrate);
-    CHECK(t > 0); CHECK(t < 4.0);
+    while (now < MS(6000) && O.phase != ORIG_V23) run(8);
+    printf("    in V.23 at %.2f s, connected %d (nothing heard yet), %d/%d bit/s\n", now / (double)FS, O.connected,
+           O.e.v23.tx_bps, O.e.v23.rx_bps);
+    CHECK_EQ_I(O.phase, ORIG_V23); CHECK(now < MS(4000)); CHECK_EQ_I(O.connected, 0);
     {
         int n, ok = half_turn(&PA, &a_dte, &c_dte, down_text, 700, &n);
-        printf("    the service sends: the caller got %d of %d\n", n, (int)strlen(down_text));
-        CHECK(ok);
+        printf("    the service sends: the caller got %d of %d, connected %d\n", n, (int)strlen(down_text), O.connected);
+        CHECK(ok); CHECK_EQ_I(O.connected, 1);
         ok = half_turn(&O.e.v23, &c_dte, &a_dte, up_text, 400, &n);
         printf("    the caller sends: the service got %d of %d\n", n, (int)strlen(up_text));
         CHECK(ok);
@@ -360,6 +411,228 @@ static void no_v8(void)
 }
 
 /* ------------------------------------------------------------------
+ * V.23 offered must not shorten what the answerer offers others: callers
+ * without V.8 against an answerer without V.23, with V.23, and with V.23
+ * half duplex: the same modulation at the same time */
+static void others_kept(void)
+{
+    v32line_cfg lc;
+    static const struct { const char *what; int kind; long after_ms; unsigned modes; int want; } callers[] = {
+        { "a V.22bis caller", C_V22, 0, V8_MOD_V22 | V8_MOD_V21, ANS_MOD_V22BIS },
+        { "a V.21 caller whose mark comes 12 s late", C_V21, 12000, V8_MOD_V22 | V8_MOD_V21, ANS_MOD_V21 },
+        { "a Bell 103 caller whose mark comes 2 s late", C_B103, 2000, V8_MOD_V22 | V8_MOD_V21 | ANS_MODE_BELL103, ANS_MOD_BELL103 },
+        { "a V.21 caller, 6 s late, V.21 alone with V.23", C_V21, 6000, V8_MOD_V21, ANS_MOD_V21 },
+    };
+    static const struct { const char *what; unsigned modes, opts; } with[] = {
+        { "no V.23", 0, 0 }, { "V.23", V8_MOD_V23, 0 }, { "V.23 half duplex", V8_MOD_V23HD, ANS_V23_OPT_HALF },
+    };
+    unsigned i, j;
+    printf("callers without V.8 against an answerer with V.23 on: as without it\n");
+    line_cfg(&lc, 10, -50, 12);
+    for (i = 0; i < sizeof callers / sizeof callers[0]; i++) {
+        double t0 = -1;
+        for (j = 0; j < sizeof with / sizeof with[0]; j++) {
+            double t;
+            v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+            ckind = callers[i].kind; c_after_ms = callers[i].after_ms;
+            if (ckind == C_V22) callpeer_init(&CP, 0, 0, 1, 3000);
+            else if (ckind == C_V21) v21mod_init(&CM, V21L_MARK, V21L_SPACE, FS, 300, 4243);
+            else v21mod_init(&CM, BELL103_O_MARK, BELL103_O_SPACE, FS, 300, 4243);
+            start_answer(callers[i].modes | with[j].modes, with[j].opts);
+            while (now < MS(40000) && !A.connected && A.phase != ANS_FAILED) run(8);
+            t = A.connected ? now / (double)FS : -1;
+            printf("  %s, %s: modulation %d at %.2f s\n", callers[i].what, with[j].what, A.modulation, t);
+            CHECK_EQ_I(A.modulation, callers[i].want);
+            if (j == 0) t0 = t; else CHECK(t == t0);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------
+ * a V.25 calling tone (1300 Hz, V.23's forward mark) before the call
+ * proper is no V.23 forward carrier to an answerer that receives it */
+static void calling_tone(void)
+{
+    v32line_cfg lc;
+    v23_cfg c;
+    long k, conn = 0;
+    int c_ok, a_ok;
+    double t;
+    printf("a V.25 calling tone (1300 Hz, 0.6 s on, 1.8 s off) to an answerer that receives forward\n");
+    line_cfg(&lc, 10, -50, 12);
+    v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+    raw_cfg(&c, V23_SEND_FWD, V23_START_LISTEN, 0, 0, &c_dte);
+    v23_init(&PC, &c); ckind = C_CT; c_after_ms = 100000;
+    start_answer(V8_MOD_V23, ANS_V23_OPT_REV);
+    for (k = 0; k < 25; k++) { run(MS(1000)); if (A.connected) conn = 1; }
+    printf("  the tone alone for 25 s: answerer connected %ld, phase %d\n", conn, A.phase);
+    CHECK_EQ_I(conn, 0);
+    v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+    raw_cfg(&c, V23_SEND_FWD, V23_START_LISTEN, 0, 0, &c_dte);
+    v23_init(&PC, &c); ckind = C_CT; c_after_ms = 7000;
+    start_answer(V8_MOD_V23, ANS_V23_OPT_REV);
+    t = to_data(30000);
+    printf("  the tone for 7 s, then the terminal: data at %.2f s\n", t);
+    CHECK(t > 7.0);
+    exchange("text", 8000, &c_ok, &a_ok, 0);
+    CHECK(c_ok); CHECK(a_ok);
+}
+
+/* ------------------------------------------------------------------
+ * half duplex on a line with echo and delay (a SIP leg's round trip), and
+ * two ends that ask at once; raw ends after the start (as after V.8) */
+static void half_start(double noise, double echo, long one_way_ms, int tell_rt)
+{
+    v32line_cfg lc;
+    v23_cfg c;
+    long saved = g_delay;
+    g_delay = MS(one_way_ms) > 0 ? MS(one_way_ms) : 1;
+    line_cfg(&lc, 10, noise, echo);
+    g_delay = saved;
+    v14_init(&c_dte); v14_init(&a_dte); begin(&lc);
+    raw_cfg(&c, V23_HALF, V23_START_LISTEN, 0, 0, &c_dte);
+    if (tell_rt) c.rt = (int32_t)(2 * MS(one_way_ms));
+    v23_init(&PC, &c); ckind = C_RAW;
+    raw_cfg(&c, V23_HALF, V23_START_MARK, 1, 0, &a_dte);
+    if (tell_rt) c.rt = (int32_t)(2 * MS(one_way_ms));
+    v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
+    run(MS(200));
+}
+
+/* a turn each way, three times; octets right at the far end, and what the
+ * sender read back of its own (its echo taken for the far end's) */
+static void echo_turns(long one_way_ms, int tell_rt, int *right, int *own)
+{
+    int k, n;
+    uint8_t junk[512];
+    *right = 0; *own = 0;
+    half_start(-55, 6, one_way_ms, tell_rt);
+    for (k = 0; k < 3; k++) {
+        if (half_turn(&PC, &c_dte, &a_dte, up_text, 0, &n)) *right += 1;
+        *own += v14_read(&c_dte, junk, (int)sizeof junk);
+        if (half_turn(&PA, &a_dte, &c_dte, down_text, 0, &n)) *right += 1;
+        *own += v14_read(&a_dte, junk, (int)sizeof junk);
+    }
+}
+
+static void half_line(void)
+{
+    static const long rtt[] = { 40, 60, 80, 100, 140, 200 };
+    static const long owd[] = { 0, 10, 30, 50, 100 };
+    unsigned i;
+    int right, own;
+    long saved_tail = g_tail_ms;
+
+    printf("half duplex, echo 6 dB down at each end, a round trip of (turns right of 6, octets read back from our own echo):\n");
+    for (i = 0; i < sizeof rtt / sizeof rtt[0]; i++) {
+        g_tail_ms = 500 + rtt[i];
+        echo_turns(rtt[i] / 2, 0, &right, &own);
+        printf("  %3ld ms: round trip not told %d, %d", rtt[i], right, own);
+        /* 8.5 i)'s 150 ms clamp holds our echo out up to a round trip of
+         * 110 ms (150 less the 40 ms of our fade and the detector) */
+        if (rtt[i] <= 100) { CHECK_EQ_I(right, 6); CHECK_EQ_I(own, 0); }
+        echo_turns(rtt[i] / 2, 1, &right, &own);
+        printf("; told (echo_delay) %d, %d\n", right, own);
+        CHECK_EQ_I(right, 6); CHECK_EQ_I(own, 0);
+    }
+    printf("half duplex, both ends ask at once, one-way delay (both texts whole; the calling end's first):\n");
+    for (i = 0; i < sizeof owd / sizeof owd[0]; i++) {
+        int t;
+        for (t = 0; t < 2; t++) {
+            uint8_t cg[512], ag[512]; int nc = 0, na = 0, cdone = 0, adone = 0, first = 0;
+            long k;
+            half_start(-55, 12, owd[i], t);
+            v14_write(&c_dte, (const uint8_t *)up_text, (int)strlen(up_text));
+            v14_write(&a_dte, (const uint8_t *)down_text, (int)strlen(down_text));
+            v23_rts(&PC, 1); v23_rts(&PA, 1);
+            for (k = 0; k < 4000; k++) {
+                run(MS(1));
+                if (!first && PC.turn != V23T_QUIET) first = 1;
+                if (!first && PA.turn != V23T_QUIET) first = 2;
+                if (!cdone && v14_tx_pending(&c_dte) == 0) { v23_rts(&PC, 0); cdone = 1; }
+                if (!adone && v14_tx_pending(&a_dte) == 0) { v23_rts(&PA, 0); adone = 1; }
+                nc += v14_read(&c_dte, cg + nc, (int)sizeof cg - 1 - nc);
+                na += v14_read(&a_dte, ag + na, (int)sizeof ag - 1 - na);
+            }
+            {
+                int ok = nc == (int)strlen(down_text) && !memcmp(cg, down_text, strlen(down_text))
+                         && na == (int)strlen(up_text) && !memcmp(ag, up_text, strlen(up_text));
+                printf("  %3ld ms, delay %s: %s first, both whole %d\n", owd[i], t ? "told" : "not told",
+                       first == 1 ? "caller" : first == 2 ? "answerer" : "nobody", ok);
+                /* the answering end defers by the round trip and 50 ms:
+                 * not told, a one-way delay up to 20 ms is covered */
+                if (t || owd[i] <= 10) { CHECK(ok); CHECK_EQ_I(first, 1); }
+            }
+        }
+    }
+    g_tail_ms = saved_tail;
+}
+
+/* hiss over V.23's on threshold: no carrier latched on it, no characters
+ * made of it, and turns still go */
+static void hiss(void)
+{
+    long k, on = 0, n;
+    int right = 0, own, i;
+    uint8_t junk[512];
+    printf("half duplex in hiss at -42 dBm0 (over the -43 dBm on threshold), the far end at -24.5 dBm0:\n");
+    half_start(-42, 300, 10, 0);
+    for (k = 0; k < MS(5000); k++) { run(1); on += PC.carrier; }
+    n = v14_read(&c_dte, junk, (int)sizeof junk) + v14_read(&a_dte, junk, (int)sizeof junk);
+    printf("  5 s of a quiet line: the carrier on %ld %% of it, %ld characters out of the hiss\n", on * 100 / MS(5000), n);
+    CHECK(on * 100 / MS(5000) < 5); CHECK_EQ_I(n, 0);
+    g_tail_ms = 3000;
+    for (i = 0; i < 2; i++) {
+        int m;
+        right += half_turn(&PC, &c_dte, &a_dte, up_text, 0, &m);
+        right += half_turn(&PA, &a_dte, &c_dte, down_text, 0, &m);
+    }
+    own = v14_read(&c_dte, junk, (int)sizeof junk) + v14_read(&a_dte, junk, (int)sizeof junk);
+    printf("  four turns: %d whole (each read 3 s on), %d more characters\n", right, own);
+    CHECK_EQ_I(right, 4); CHECK_EQ_I(own, 0);
+    g_tail_ms = 500;
+    /* a line that is never quiet: the turn gives up and the call ends */
+    {
+        half_start(-55, 300, 10, 0);
+        v14_write(&c_dte, (const uint8_t *)up_text, (int)strlen(up_text));
+        v23_rts(&PA, 1);                                  /* the answerer holds the line */
+        v14_write(&a_dte, (const uint8_t *)down_text, (int)strlen(down_text));
+        for (k = 0; k < 400; k++) { run(MS(10)); if (PA.turn == V23T_SEND) break; }
+        v23_rts(&PC, 1);
+        for (k = 0; k < MS(13000) && PC.state != V23S_FAILED; k++) {
+            run(1);
+            if (v14_tx_pending(&a_dte) < 4) v14_write(&a_dte, (const uint8_t *)down_text, (int)strlen(down_text));
+        }
+        printf("  the far end never stops: our turn waited %.1f s, state %d, end %d\n", k / (double)FS, PC.state, PC.end);
+        CHECK_EQ_I(PC.state, V23S_FAILED); CHECK_EQ_I(PC.end, V23_END_LOST);
+    }
+}
+
+/* the end of a turn: a request to send in its hang resumes it */
+static void hang_resume(void)
+{
+    uint8_t got[256]; int n = 0;
+    long k;
+    printf("half duplex: RTS again in the hang (20 ms of mark after the data) resumes the turn\n");
+    half_start(-55, 12, 10, 0);
+    v14_write(&c_dte, (const uint8_t *)"ab", 2);
+    v23_rts(&PC, 1);
+    for (k = 0; k < 2000 && !(v14_tx_pending(&c_dte) == 0); k++) run(MS(1));
+    v23_rts(&PC, 0);
+    for (k = 0; k < 400 && PC.turn != V23T_HANG; k++) run(1);
+    CHECK_EQ_I(PC.turn, V23T_HANG);
+    v14_write(&c_dte, (const uint8_t *)"cd", 2);
+    v23_rts(&PC, 1);
+    run(MS(5));
+    CHECK_EQ_I(PC.turn, V23T_SEND);
+    for (k = 0; k < 2000 && !(v14_tx_pending(&c_dte) == 0); k++) run(MS(1));
+    v23_rts(&PC, 0);
+    run(MS(500));
+    n = v14_read(&a_dte, got, (int)sizeof got - 1); got[n] = 0;
+    printf("  the answerer got \"%s\"\n", (char *)got);
+    CHECK(n == 4 && !memcmp(got, "abcd", 4));
+}
+/* ------------------------------------------------------------------
  * the engine alone, two raw ends with no V.8 (the start as after an
  * answer tone): receive levels, the backward channel under our own
  * forward channel's echo, and noise, each a call with text both ways */
@@ -373,7 +646,14 @@ static int sweep_call(double loss, double noise, double echo, int mode1, int hal
     raw_cfg(&c, half ? V23_HALF : V23_SEND_BWD, V23_START_LISTEN, 0, mode1, &c_dte); v23_init(&PC, &c); ckind = C_RAW;
     raw_cfg(&c, half ? V23_HALF : V23_SEND_FWD, V23_START_MARK, 1, mode1, &a_dte); v23_init(&PA, &c); akind = A_RAW_ANS; a_ans_ms = 0;
     if (to_data(5000) < 0) return 0;
-    if (half) return half_turn(&PA, &a_dte, &c_dte, down_text, 700, &n1) && half_turn(&PC, &c_dte, &a_dte, up_text, 400, &n2);
+    if (half) {
+        /* each turn read 3 s on: nothing but the text comes out */
+        int ok;
+        g_tail_ms = 3000;
+        ok = half_turn(&PA, &a_dte, &c_dte, down_text, 0, &n1) && half_turn(&PC, &c_dte, &a_dte, up_text, 0, &n2);
+        g_tail_ms = 500;
+        return ok;
+    }
     exchange("", 3000, &c_ok, &a_ok, 1);
     return c_ok && a_ok;
 }
@@ -427,6 +707,11 @@ int main(void)
     v8_calls();
     half_duplex();
     no_v8();
+    others_kept();
+    calling_tone();
+    half_line();
+    hiss();
+    hang_resume();
     sweeps();
     T_REPORT("v23call");
 }

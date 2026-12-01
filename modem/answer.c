@@ -10,6 +10,17 @@
  * ans_k56.c, ans_hst.c, ans_qc.c. */
 
 #define MS(ms) ((int32_t)(ms) * 8)
+
+/* answer_cfg.modes: every ANS_MODE_* is one bit of its own, above the
+ * V8_MOD_* bits (the low 16): their sum is their OR only when no two share
+ * a bit. A new one goes in both lists. */
+#define ANS_MODES_OR (ANS_MODE_V90 | ANS_MODE_V92 | ANS_MODE_BELL103 | ANS_MODE_BELL212A | ANS_MODE_X2 | ANS_MODE_K56 \
+                      | ANS_MODE_HST | ANS_MODE_HST_LINKED | ANS_MODE_V34_TX_CAP | ANS_MODE_K56_V2_ONLY | ANS_MODE_K56_V1 \
+                      | ANS_MODE_NO_QC | ANS_MODE_X2_SERVER_RT | ANS_MODE_X2_ALAW | ANS_MODE_HST_XID)
+#define ANS_MODES_SUM ((unsigned long long)ANS_MODE_V90 + ANS_MODE_V92 + ANS_MODE_BELL103 + ANS_MODE_BELL212A + ANS_MODE_X2 \
+                       + ANS_MODE_K56 + ANS_MODE_HST + ANS_MODE_HST_LINKED + ANS_MODE_V34_TX_CAP + ANS_MODE_K56_V2_ONLY \
+                       + ANS_MODE_K56_V1 + ANS_MODE_NO_QC + ANS_MODE_X2_SERVER_RT + ANS_MODE_X2_ALAW + ANS_MODE_HST_XID)
+typedef char ans_modes_distinct[ANS_MODES_SUM == ANS_MODES_OR && !(ANS_MODES_OR & 0xFFFFu) ? 1 : -1];
 /* The backstop of the phases before data mode (spec D5), above the limits
  * of their engines: a phase that runs longer ends the call. Far above a
  * normal Phase 2 (3 to 5 s), and the inner limits fire first. */
@@ -215,7 +226,7 @@ void ans_start_no_cm(answer_t *a)
 {
     if (a->cfg.modes & V8_MOD_V22) ans_start_v22(a);
     else if (a->cfg.modes & V8_MOD_V21) ans_start_v21(a);
-    else if (a->cfg.modes & ANS_V23_MODES) ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0);  /* a bare V.23 terminal */
+    else if (a->cfg.modes & ANS_V23_MODES) ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0, 0);  /* a bare V.23 terminal */
     else ans_fail(a, ANS_END_FAILED);
 }
 
@@ -253,8 +264,8 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     else if (a->v8.selected == 1 && (a->cfg.modes & V8_MOD_V34)) ans_start_v34(a);
     else if (a->v8.selected == 3 && (a->cfg.modes & V8_MOD_V32)) ans_start_v32(a);
     else if (a->v8.selected == 4) ans_start_v22(a);
-    else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a, 0);
-    else if (a->v8.selected == 11 && (a->cfg.modes & V8_MOD_V23HD)) ans_start_v23(a, 1);
+    else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a, 0, 0);
+    else if (a->v8.selected == 11 && (a->cfg.modes & V8_MOD_V23HD)) ans_start_v23(a, 1, 0);
     else if (a->v8.selected == 12) ans_start_v21(a);
     else ans_fail(a, ANS_END_NO_COMMON);               /* nothing in common */
     return tx;

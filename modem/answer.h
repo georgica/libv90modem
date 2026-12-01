@@ -60,16 +60,19 @@
  * starts the retrain at the best agreed rate. No MNP link within 15 s ends
  * the call with ANS_END_HST_FAILED; no back carrier for 5 s in data mode,
  * ANS_END_LOST. Not heard within W: V.22bis or V.21 as without HST.
- * V.23 (V8_MOD_V23, and V8_MOD_V23HD with ANS_V23_OPT_HALF; not in the
- * API's defaults): chosen by V.8 (V.23 duplex, or half duplex), or for a
- * caller without V.8: at once after ANSam when it is the only legacy
- * modulation offered, after V.22's 8 s of silence when V.21 is not
- * offered, after 3 s of V.21 without a carrier when it is. ANS_V23 runs
- * modem/v23 in u.v23: our forward channel at mark from the start (or the
- * backward one, ANS_V23_OPT_REV), the caller's carrier at mark held 200
- * ms before data; ANS_END_FAILED if none comes in 30 s, ANS_END_LOST once
- * it has been gone 400 ms in data mode. Half duplex is in data mode at
- * once and turned round by v23_rts.
+ * V.23 (V8_MOD_V23, and V8_MOD_V23HD with ANS_V23_OPT_HALF in v23_opts;
+ * not in the API's defaults): chosen by V.8 (V.23 duplex, or half duplex),
+ * or for a caller without V.8: at once after ANSam when it is the only
+ * legacy modulation offered, else where the others' waits end and the call
+ * would end (after V.21's 20 s, or V.22's 30 s when V.21 is not offered):
+ * V.23 never shortens them. ANS_V23 runs modem/v23 in u.v23: our forward
+ * channel at mark from the start (or the backward one, ANS_V23_OPT_REV),
+ * the caller's carrier at mark held 200 ms (750 ms when it is the forward
+ * channel: over a V.25 calling tone's burst) before data; ANS_END_FAILED if
+ * none comes in 30 s, ANS_END_LOST once it has been gone 400 ms in data
+ * mode. Half duplex is in data mode at once, connected when the caller is
+ * heard (after V.8 at once), turned round by v23_rts; as a fallback it
+ * starts no turn before the caller is heard (modem/v23.h).
  * HST through the XID (ANS_MODE_HST_XID too): a V.22bis call at 2400
  * reports HST_LINK_XID to the endpoint from the CONNECTED sample (a zeroed
  * mailbox in u.hst: V.22bis keeps its own storage); the endpoint's commit

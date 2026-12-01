@@ -1,7 +1,11 @@
 /* See v23.h. The start (who raises a carrier first, held at mark before
  * it is believed) and the half-duplex turnaround (quiet waits, preamble,
- * hang, fade, clamp) are ported from BinModem (crates/datapump/src/v23.rs,
- * by ArcLamp, with the author's permission) into fixed point. */
+ * hang, fade) follow BinModem (by ArcLamp, taken with the author's
+ * permission): crates/datapump/src/v23.rs on its GitHub main (not in the
+ * local checkout, ext/BinModem) and crates/datapump/src/bell202.rs, whose
+ * turnaround constants and comments v23.rs repeats; written here in fixed
+ * point. The clamp, the waits sized to the round trip, the detector's
+ * line level and the time limits are ours. */
 #include "v23.h"
 #include "sintab.h"
 #include "v23_bpf.h"
@@ -15,6 +19,9 @@
 #define V23_CARRIER_HELD_MS 450
 /* the far end at mark this long more before data may flow */
 #define V23_MARK_HELD_MS    200
+/* ... and for an answering end that receives the forward channel: longer
+ * than a V.25 calling tone's burst of 1300 Hz (0.5 to 0.7 s, V.25 5.2.1) */
+#define V23_CT_GUARD_MS     750
 /* the received line signal detector: on above -43 dBm, off below -48 dBm,
  * at least 2 dB of hysteresis (8.4); a peak amplitude of 110 is about -46
  * dBm0 (as V.21's, modem/ans_legacy.c), off 3 dB below that. Circuit 109
@@ -31,22 +38,24 @@
 #define V23_CD_MARK_MS       10
 /* asymmetric data mode: the far carrier gone this long ends the call */
 #define V23_LOSS_MS         400
-/* half duplex (BinModem's timings): the quiet before a turn, the calling
- * end and the answering end, which defers; circuit 105 to 106 with no
- * protection against line echoes, 20 to 40 ms (Table 3/V.23 a): mark
- * before the first bit; mark held after the last; the fade (V.23 has no
- * turn-off tone: the far receiver sees the level fall while its
- * discriminator still reads mark); and our receiver held at mark after our
- * carrier is gone. 8.5 i) makes that clamp optional and gives it 150 +/- 25
- * ms; a far end starts its turn 45 ms after ours at the earliest (15 ms of
- * quiet and 30 ms of mark), so it is held only long enough for our own
- * echo to die away */
-#define V23_QUIET_CALLING_MS    15
-#define V23_QUIET_ANSWERING_MS  60
+/* half duplex: circuit 105 to 106 with no protection against line echoes,
+ * 20 to 40 ms (Table 3/V.23 a): mark before the first bit; mark held after
+ * the last; the fade (V.23 has no turn-off tone: the far receiver sees the
+ * level fall while its discriminator still reads mark) (BinModem's); our
+ * receiver held at mark after our carrier is gone, 8.5 i)'s 150 ms (or the
+ * round trip and 40 ms: v23.h); the answering end's quiet wait over the
+ * calling end's (the clamp) by the round trip and this much */
 #define V23_PREAMBLE_MS         30
 #define V23_HANG_MS             20
 #define V23_FADE_MS             20
-#define V23_CLAMP_MS            30
+#define V23_CLAMP_MS           150
+#define V23_DEFER_MS            50
+/* half duplex: nothing from the far end this long while we are quiet ends
+ * the call; a turn that waits this long for a quiet line ends it too */
+#define V23_IDLE_MS          60000
+#define V23_TURN_WAIT_MS     10000
+/* half duplex: energy over the on threshold this long makes the line busy */
+#define V23_BUSY_MS              2
 #if V23_BPF_N != V23H_BPF_N
 #error "the two V.23 receive band-passes share one loop"
 #endif
@@ -73,7 +82,7 @@ void v23dem_init(v23dem_t *d, int f_mark, int f_space, int baud)
     for (i = 0; i < V23_MAXWIN; i++) d->mi[i] = d->mq[i] = d->si[i] = d->sq[i] = 0;
     d->smi = d->smq = d->ssi = d->ssq = 0;
     d->wpos = 0;
-    d->energy = 0;
+    d->energy = 0; d->mark = 0;
 }
 
 int v23dem_tick(v23dem_t *d, int16_t xin)
@@ -90,7 +99,7 @@ int v23dem_tick(v23dem_t *d, int16_t xin)
     d->pmark += d->dmark; d->pspace += d->dspace;
     mp = (int64_t)d->smi * d->smi + (int64_t)d->smq * d->smq;
     sp = (int64_t)d->ssi * d->ssi + (int64_t)d->ssq * d->ssq;
-    d->energy = mp + sp;
+    d->energy = mp + sp; d->mark = mp;
     return mp > sp;
 }
 
@@ -107,6 +116,7 @@ static int receives_fwd(const v23_t *v) { return v->cfg.plan != V23_SEND_FWD; }
 void v23_init(v23_t *v, const v23_cfg *cfg)
 {
     int i, fb, sends_fwd;
+    int32_t rt = cfg->rt > 0 ? cfg->rt : 0;
     v->cfg = *cfg;
     fb = cfg->mode1 ? 600 : 1200;
     sends_fwd = cfg->plan != V23_SEND_BWD;
@@ -125,23 +135,29 @@ void v23_init(v23_t *v, const v23_cfg *cfg)
     v->bpos = 0;
     v->th_on = v23dem_energy_of(&v->dem, V23_CD_ON_AMP);
     v->th_off = v23dem_energy_of(&v->dem, V23_CD_OFF_AMP);
-    v->cd_on = v->cd_off = 0; v->carrier = 0; v->mark_run = 0; v->lv = 7;
+    v->floor = 0; v->loudest = 0;
+    v->cd_on = v->cd_off = v->cd_drop = 0; v->carrier = 0; v->mark_run = 0; v->lv = 7;
     v->held = 0; v->t = 0; v->end = V23_END_NONE;
     v->fbit = 1; v->rts = 0;
-    v->turn = V23T_QUIET; v->turn_t = 0; v->quiet = 0; v->since_own = MS(V23_CLAMP_MS);
+    /* the clamp and the quiet waits (v23.h) */
+    v->clamp = MS(V23_CLAMP_MS) > rt + MS(40) ? MS(V23_CLAMP_MS) : rt + MS(40);
+    v->quiet_wait = cfg->answering ? v->clamp + rt + MS(V23_DEFER_MS) : v->clamp;
+    v->turn = V23T_QUIET; v->turn_t = 0; v->quiet = 0; v->since_own = v->clamp;
+    v->idle = 0; v->turn_wait = 0;
     v->tx_bps = sends_fwd ? fb : 75;
     v->rx_bps = receives_fwd(v) ? fb : 75;
     v->connected = 0;
-    if (cfg->plan == V23_HALF) { v->state = V23S_DATA; v->connected = 1; }
+    if (cfg->plan == V23_HALF) { v->state = V23S_DATA; v->connected = cfg->v8 != 0; }
     else v->state = cfg->start == V23_START_LISTEN ? V23S_LISTEN : V23S_MARK;
 }
 
+/* a request to send in the hang resumes the turn (v23_tick) */
 void v23_rts(v23_t *v, int on) { v->rts = on != 0; }
 
 int v23_turn(const v23_t *v)
 {
     if (v->turn != V23T_QUIET) return 1;
-    return v->carrier && v->since_own >= MS(V23_CLAMP_MS) ? 2 : 0;
+    return v->carrier && v->since_own >= v->clamp ? 2 : 0;
 }
 
 /* the receive band-pass: keeps our own channel's echo out (asymmetric),
@@ -162,13 +178,18 @@ static void enter(v23_t *v, int state) { v->state = state; v->t = 0; v->held = 0
 /* the start, the far carrier held at mark (V23S_LISTEN, V23S_MARK) */
 static void start_tick(v23_t *v, int level)
 {
-    /* at mark it counts; at space (the answer tone, 2100 Hz, is mode 2's
+    /* an answering end that receives the forward channel needs more than a
+     * V.25 calling tone's burst of 1300 Hz (0.5 to 0.7 s) */
+    int32_t mark_held = v->cfg.answering && receives_fwd(v) ? MS(V23_CT_GUARD_MS) : MS(V23_MARK_HELD_MS);
+    /* at mark (three quarters of the energy and more in the mark
+     * correlator: a tone between the two, as V.21's 1650 Hz is, does not
+     * count) it counts; at space (the answer tone, 2100 Hz, is mode 2's
      * space) it counts down eight times as fast; gone, from nothing */
     if (!v->carrier) v->held = 0;
-    else if (level) { if (v->held < MS(60000)) v->held++; }
+    else if (level && v->dem.mark >= v->dem.energy - (v->dem.energy >> 2)) { if (v->held < MS(60000)) v->held++; }
     else v->held = v->held > 8 ? v->held - 8 : 0;
     if (v->state == V23S_LISTEN && v->held >= MS(V23_CARRIER_HELD_MS)) { enter(v, V23S_MARK); return; }
-    if (v->state == V23S_MARK && v->held >= MS(V23_MARK_HELD_MS)) {
+    if (v->state == V23S_MARK && v->held >= mark_held) {
         enter(v, V23S_DATA);
         v->connected = 1;
         arx_init(&v->uart, V23_FS, v->rx_bps);
@@ -176,17 +197,51 @@ static void start_tick(v23_t *v, int level)
     }
 }
 
-/* half duplex: our turn (v23.h) */
-static void turn_tick(v23_t *v)
+/* the carrier detector (v23.h) on the line level and the correlators'
+ * energy e */
+static void detect(v23_t *v, int level, int64_t e, int quiet_here)
 {
-    int32_t wait = v->cfg.answering ? MS(V23_QUIET_ANSWERING_MS) : MS(V23_QUIET_CALLING_MS);
+    int64_t on = v->th_on, off = v->th_off;
+    /* 6 dB over the line's own level for on, 3 dB over it for off */
+    if (v->floor * 4 > on) on = v->floor * 4;
+    if (v->floor * 2 > off) off = v->floor * 2;
+    if (e >= on) { if (v->cd_on < MS(60000)) v->cd_on++; v->cd_off = 0; }
+    else if (e < off) { if (v->cd_off < MS(60000)) v->cd_off++; v->cd_on = 0; }
+    else v->cd_on = 0;
+    if (v->cd_off == 0 && level) { if (v->mark_run < MS(60000)) v->mark_run++; } else v->mark_run = 0;
+    if (v->carrier) {
+        /* the loudest falls by half in some 1.4 s (a level that drifts is followed) */
+        v->loudest = e > v->loudest ? e : v->loudest - (v->loudest >> 14);
+        if (e * 4 < v->loudest) { if (v->cd_drop < MS(60000)) v->cd_drop++; } else v->cd_drop = 0;
+        if (v->cd_off >= MS(V23_CD_OFF_MS) || v->cd_drop >= MS(V23_CD_OFF_MS)) v->carrier = 0;
+    } else {
+        if (v->cd_on >= MS(V23_CD_ON_MS) && v->mark_run >= MS(V23_CD_MARK_MS)) {
+            v->carrier = 1; v->loudest = e; v->cd_drop = 0;
+        } else if (quiet_here) {
+            /* the line's own level while no carrier is believed there:
+             * its mean energy over some 128 ms (a far carrier is believed
+             * within 20 ms, before it can count for much) */
+            v->floor += (e - v->floor) >> 10;
+        }
+    }
+}
+
+/* half duplex: our turn (v23.h); 0, or -1 when the turn could not start */
+static int turn_tick(v23_t *v)
+{
     if (v->turn_t < MS(60000)) v->turn_t++;
     switch (v->turn) {
     case V23T_QUIET:
         if (v->since_own < MS(60000)) v->since_own++;
-        /* counted only while there is something to send */
-        v->quiet = v->carrier || !v->rts ? 0 : v->quiet + 1;
-        if (v->rts && v->quiet >= wait) { v->turn = V23T_PREAMBLE; v->turn_t = 0; }
+        /* counted only while there is something to send, and the line has
+         * nothing on it over the detector's on threshold for 2 ms */
+        v->quiet = v->carrier || v->cd_on >= MS(V23_BUSY_MS) || !v->rts ? 0 : v->quiet + 1;
+        if (v->rts && (!v->cfg.listen_first || v->connected)) {
+            if (++v->turn_wait > MS(V23_TURN_WAIT_MS)) return -1;
+        } else v->turn_wait = 0;
+        if (v->rts && (!v->cfg.listen_first || v->connected) && v->quiet >= v->quiet_wait) {
+            v->turn = V23T_PREAMBLE; v->turn_t = 0; v->turn_wait = 0;
+        }
         break;
     case V23T_PREAMBLE:
         if (v->turn_t >= MS(V23_PREAMBLE_MS)) {
@@ -199,7 +254,11 @@ static void turn_tick(v23_t *v)
         }
         break;
     case V23T_HANG:
-        if (v->turn_t >= MS(V23_HANG_MS)) { v->turn = V23T_FADE; v->turn_t = 0; }
+        if (v->rts) {
+            /* asked again before the carrier went: the turn goes on */
+            v->turn = V23T_SEND; v->turn_t = 0; v->mod.baud_acc = 0;
+            v->fbit = v->cfg.getbit(v->cfg.user) & 1;
+        } else if (v->turn_t >= MS(V23_HANG_MS)) { v->turn = V23T_FADE; v->turn_t = 0; }
         break;
     case V23T_FADE:
         if (v->turn_t >= MS(V23_FADE_MS)) { v->turn = V23T_QUIET; v->turn_t = 0; v->quiet = 0; v->since_own = 0; }
@@ -207,11 +266,14 @@ static void turn_tick(v23_t *v)
     default:            /* V23T_SEND: bit by bit, in v23_tick */
         break;
     }
+    return 0;
 }
+
+static void fail(v23_t *v, int why) { v->end = why; v->state = V23S_FAILED; v->connected = 0; }
 
 int16_t v23_tick(v23_t *v, int16_t rx)
 {
-    int level, c, i, done, live;
+    int level, c, i, done, live, half = v->cfg.plan == V23_HALF;
     int16_t out = 0;
     int64_t e;
 
@@ -224,44 +286,42 @@ int16_t v23_tick(v23_t *v, int16_t rx)
     v->lv = (v->lv << 1 | level) & 7;
     level = (v->lv & 1) + ((v->lv >> 1) & 1) + ((v->lv >> 2) & 1) >= 2;
     e = v->dem.energy;
-    if (e >= v->th_on) { if (v->cd_on < MS(60000)) v->cd_on++; v->cd_off = 0; }
-    else if (e < v->th_off) { if (v->cd_off < MS(60000)) v->cd_off++; v->cd_on = 0; }
-    if (v->cd_off == 0 && level) { if (v->mark_run < MS(60000)) v->mark_run++; } else v->mark_run = 0;
-    if (!v->carrier && v->cd_on >= MS(V23_CD_ON_MS) && v->mark_run >= MS(V23_CD_MARK_MS)) v->carrier = 1;
-    else if (v->carrier && v->cd_off >= MS(V23_CD_OFF_MS)) v->carrier = 0;
+    /* the line's own level is learnt in half duplex only, quiet and past
+     * the clamp (nothing of ours comes back); an asymmetric start hears
+     * the answer tone and the far carrier before it is believed */
+    detect(v, level, e, half && v->turn == V23T_QUIET && v->since_own >= v->clamp);
 
     if (v->state != V23S_DATA) {
         start_tick(v, level);
-        if (v->state != V23S_DATA && v->t > v->cfg.wait) {
-            v->end = V23_END_NO_CARRIER; v->state = V23S_FAILED;
-            return 0;
-        }
+        if (v->state != V23S_DATA && v->t > v->cfg.wait) { fail(v, V23_END_NO_CARRIER); return 0; }
         if (v->state == V23S_MARK || v->state == V23S_DATA) out = v21mod_tick(&v->mod, 1, &done);
         return out;
     }
 
-    if (v->cfg.plan == V23_HALF) {
-        turn_tick(v);
-        live = v->turn == V23T_QUIET && v->since_own >= MS(V23_CLAMP_MS);
+    if (half) {
+        if (turn_tick(v) < 0) { fail(v, V23_END_LOST); return 0; }
+        live = v->turn == V23T_QUIET && v->since_own >= v->clamp;
+        /* nothing from the far end for V23_IDLE_MS while we are quiet */
+        if (v->turn == V23T_QUIET && !v->carrier) {
+            if (++v->idle > MS(V23_IDLE_MS)) { fail(v, v->connected ? V23_END_LOST : V23_END_NO_CARRIER); return 0; }
+        } else if (v->carrier) v->idle = 0;
     } else {
         live = 1;
-        if (v->cd_off > MS(V23_LOSS_MS)) {
-            v->end = V23_END_LOST; v->state = V23S_FAILED; v->connected = 0;
-            return 0;
-        }
+        if (v->cd_off > MS(V23_LOSS_MS)) { fail(v, V23_END_LOST); return 0; }
     }
 
     /* received characters, handed on as start-stop bits; held at mark
      * under the squelch (and the fading far carrier's last samples) and
      * while clamped */
-    c = arx_tick(&v->uart, live && v->carrier && e >= v->th_off ? level : 1);
+    c = arx_tick(&v->uart, live && v->carrier && v->cd_off == 0 ? level : 1);
     if (c >= 0) {
+        v->connected = 1;           /* half duplex: the far end is heard */
         v->cfg.putbit(v->cfg.user, 0);
         for (i = 0; i < 8; i++) v->cfg.putbit(v->cfg.user, (c >> i) & 1);
         v->cfg.putbit(v->cfg.user, 1);
     }
 
-    if (v->cfg.plan != V23_HALF) {
+    if (!half) {
         out = v21mod_tick(&v->mod, v->fbit, &done);
         if (done) v->fbit = v->cfg.getbit(v->cfg.user) & 1;
         return out;

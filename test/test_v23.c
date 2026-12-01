@@ -3,6 +3,7 @@
  * at 75 baud; calling side is the reverse). */
 #include "test.h"
 #include "../modem/v21.h"
+#include "../modem/v23.h"
 #include "../modem/async.h"
 #include "../sim/g711.h"
 
@@ -21,14 +22,29 @@ static double goertzel(const int16_t *x, int n, double f, int fs)
     return s1 * s1 + s2 * s2 - c * s1 * s2;
 }
 
+/* modem/v23's correlator over nsamp samples, one level taken each baud
+ * period (as v21demod_run does for V.21's) */
+static int dem_run(v23dem_t *d, const int16_t *in, int nsamp, uint8_t *bits, int maxbits, int baud)
+{
+    uint32_t acc = 0;
+    int n, nb = 0;
+    for (n = 0; n < nsamp && nb < maxbits; n++) {
+        int lvl = v23dem_tick(d, in[n]);
+        acc += (uint32_t)baud;
+        if (acc >= FS) { acc -= FS; bits[nb++] = (uint8_t)lvl; }
+    }
+    return nb;
+}
+
 /* Frame bytes as start/stop characters, modulate at the given baud, then
- * demodulate per sample into the async receiver, exactly as tick_v23 does.
+ * demodulate per sample (modem/v23's correlator) into the async receiver,
+ * as the V.23 engine does.
  * Returns the number of characters recovered into out. */
 static int arx_roundtrip(int mark, int space, int baud, const uint8_t *msg, int nmsg, uint8_t *out)
 {
     static uint8_t frame[2048];
     static int16_t wav[MAXS];
-    v21mod_t mod; v21demod_t dem; arx_t rx;
+    v21mod_t mod; v23dem_t dem; arx_t rx;
     int nb = 0, ns, j, k, got = 0;
 
     for (j = 0; j < 16; j++) frame[nb++] = 1;            /* idle mark: let the demod settle */
@@ -41,10 +57,10 @@ static int arx_roundtrip(int mark, int space, int baud, const uint8_t *msg, int 
 
     v21mod_init(&mod, mark, space, FS, baud, 8192);
     ns = v21mod_run(&mod, frame, nb, wav, MAXS);
-    v21demod_init(&dem, mark, space, FS, baud);
+    v23dem_init(&dem, mark, space, baud);
     arx_init(&rx, FS, baud);
     for (j = 0; j < ns; j++) {
-        int c = arx_tick(&rx, v21demod_tick(&dem, wav[j]));
+        int c = arx_tick(&rx, v23dem_tick(&dem, wav[j]));
         if (c >= 0 && got < nmsg) out[got++] = (uint8_t)c;
     }
     return got;
@@ -105,7 +121,7 @@ int main(void)
     {
         static uint8_t tx[160], rx[400];
         static int16_t wav[MAXS];
-        v21mod_t mod; v21demod_t dem;
+        v21mod_t mod; v23dem_t dem;
         uint32_t s = 7;
         int n, nbits, best_err, off;
 
@@ -115,8 +131,8 @@ int main(void)
 
         v21mod_init(&mod, V23H_MARK, V23H_SPACE, FS, 1200, 8192);
         ns = v21mod_run(&mod, tx, nbits, wav, MAXS);
-        v21demod_init(&dem, V23H_MARK, V23H_SPACE, FS, 1200);
-        n = v21demod_run(&dem, wav, ns, rx, 400);
+        v23dem_init(&dem, V23H_MARK, V23H_SPACE, 1200);
+        n = dem_run(&dem, wav, ns, rx, 400, 1200);
         CHECK_NEAR((double)n, (double)nbits, 3.0);
 
         best_err = 1 << 30;
@@ -133,7 +149,7 @@ int main(void)
     {
         static uint8_t tx[80], rx[200];
         static int16_t wav[MAXS];
-        v21mod_t mod; v21demod_t dem;
+        v21mod_t mod; v23dem_t dem;
         uint32_t s = 42;
         int n, nbits, best_err, off;
 
@@ -143,8 +159,8 @@ int main(void)
 
         v21mod_init(&mod, V23L_MARK, V23L_SPACE, FS, 75, 8192);
         ns = v21mod_run(&mod, tx, nbits, wav, MAXS);
-        v21demod_init(&dem, V23L_MARK, V23L_SPACE, FS, 75);
-        n = v21demod_run(&dem, wav, ns, rx, 200);
+        v23dem_init(&dem, V23L_MARK, V23L_SPACE, 75);
+        n = dem_run(&dem, wav, ns, rx, 200, 75);
         CHECK_NEAR((double)n, (double)nbits, 3.0);
 
         best_err = 1 << 30;
@@ -161,7 +177,7 @@ int main(void)
     {
         static uint8_t tx[160], rx[400];
         static int16_t wav[MAXS];
-        v21mod_t mod; v21demod_t dem;
+        v21mod_t mod; v23dem_t dem;
         uint32_t s = 99;
         int n, nbits, best_err, off, j;
 
@@ -173,8 +189,8 @@ int main(void)
         ns = v21mod_run(&mod, tx, nbits, wav, MAXS);
         for (j = 0; j < ns; j++) wav[j] = (int16_t)ulaw_to_linear(linear_to_ulaw(wav[j]));
 
-        v21demod_init(&dem, V23H_MARK, V23H_SPACE, FS, 1200);
-        n = v21demod_run(&dem, wav, ns, rx, 400);
+        v23dem_init(&dem, V23H_MARK, V23H_SPACE, 1200);
+        n = dem_run(&dem, wav, ns, rx, 400, 1200);
         best_err = 1 << 30;
         for (off = 0; off <= 4; off++) {
             int err = 0;
@@ -191,12 +207,12 @@ int main(void)
         static uint8_t out[32];
         int n, k;
 
-        /* forward channel, 1200 baud (as the answering side receives) */
+        /* forward channel, 1200 baud (as the calling side receives it) */
         n = arx_roundtrip(V23H_MARK, V23H_SPACE, 1200, msg, (int)sizeof msg, out);
         CHECK_EQ_I(n, (int)sizeof msg);
         for (k = 0; k < n; k++) CHECK_EQ_I(out[k], msg[k]);
 
-        /* backward channel, 75 baud (as the calling side receives) */
+        /* backward channel, 75 baud (as the answering side receives it) */
         n = arx_roundtrip(V23L_MARK, V23L_SPACE, 75, msg, (int)sizeof msg, out);
         CHECK_EQ_I(n, (int)sizeof msg);
         for (k = 0; k < n; k++) CHECK_EQ_I(out[k], msg[k]);
