@@ -999,6 +999,16 @@ Courier settles", verbatim, questions 1 to 11; 12 from the line A review), each 
    matter?
    Try: test builds with `-DHST_XID_GAP_MS=n` for n in 700, 935, 1200.
    Settled by: the cut's back-channel start against our first AB.
+   With the DM lost (the commit by its carrier's loss, some 280 ms late),
+   our gap is counted from where the DM would have ended: shortened by
+   `cd_run`, our V.22bis carrier detect's release (`HST_XID_CD_REL_MS`,
+   85 ms, measured) and the recorded 113 ms from DM to carrier off
+   (`HST_XID_DM_OFF_MS`), so our AB comes some 0.85 s after its carrier
+   off, as after a DM [OURS]. Shortened by the first two alone (145 ms)
+   it came at 0.96 s, on the caller's own back-channel start, and the
+   simulated caller missed it. Try: a DM lost on purpose (a test build
+   that drops its first DM response, or a line hit at the DM). Settled
+   by: its back channel and first LA after our AB, or not.
 6. The N401 it sends on MNP-HST (64, 128, 244?), and the longest it
    accepts: can we raise ours from 64?
    Try: a long file from it; a test build with `mnp.n401` 128. Settled

@@ -275,12 +275,18 @@ static void dm_lost(void)
     c.v42.lose_dm = 1;
     call(&R, xid_modes(), &c, MS(40000), 2048, 128, 0);
     dm_end = X.off_at - MS(113);          /* its carrier off is 113 ms after the DM's end */
-    printf("dm_lost: the DM's end (its carrier off - 113 ms) at %ld; commit by %d at %ld (%ld ms on); data %zu / %zu\n",
-           dm_end, R.by, R.commit, (R.commit - dm_end) / 8, R.to_c, R.from_c);
+    printf("dm_lost: the DM's end (its carrier off - 113 ms) at %ld; commit by %d at %ld (%ld ms on); our first AB "
+           "%ld ms after its carrier off; data %zu / %zu\n",
+           dm_end, R.by, R.commit, (R.commit - dm_end) / 8, (R.ab - X.off_at) / 8, R.to_c, R.from_c);
     CHECK_EQ_I(R.by, HST_XID_BY_CARRIER);
     /* its carrier off 113 ms after the DM, 25 ms of line, our V.22bis
      * carrier detect's release (some 85 ms), then HST_XID_CD_MS */
     CHECK(R.commit > dm_end && R.commit - dm_end <= MS(113 + 25 + 100 + HST_XID_CD_MS));
+    /* the gap counted from where the DM would have ended (cd_run, our
+     * carrier detect's release, its 113 ms to carrier off): our first AB
+     * some 0.85 s after its carrier off, as after a DM (the recording:
+     * 0.89 s), ahead of its back channel on its 969 ms timer; not 1.1 s */
+    CHECK(R.ab - X.off_at >= MS(800) && R.ab - X.off_at <= MS(900));
     CHECK(R.ok_to); CHECK(R.ok_from);
     CHECK_EQ_I(R.mod, ANS_MOD_HST);
 }

@@ -813,6 +813,13 @@ void hst_frx_arm_train(hst_frx_t *r, int code);
 #define HST_XID_BACK_MS   3000        /* no back lock this long after our first AB: HST_FAILED [OURS] */
 #define HST_XID_CD_MS       60        /* the caller's V.22bis carrier off this long, our set offered and
                                          nothing decided: link.xid_cd [OURS] */
+#define HST_XID_CD_REL_MS   85        /* our V.22bis receiver's carrier detect drops this long after the
+                                         caller's carrier has gone (measured, test_ans_hstxid dm_lost) [OURS] */
+#define HST_XID_DM_OFF_MS  113        /* the caller's carrier off after its DM's end [REC]. A commit by the
+                                         carrier's loss (the DM lost) comes this, the release above and
+                                         cd_run after where the DM would have ended: the gap is that much
+                                         shorter, so that our AB comes where it does after a DM, ahead of
+                                         the caller's back channel on its 969 ms timer [OURS] */
 #define HST_XID_OPEN_CODE    4        /* the forward channel opens at 9600 [REC], under HST_PROFILE_BM too */
 enum { HST_XS_NONE = 0, HST_XS_CUT, HST_XS_GAP, HST_XS_WAIT };
 #define HST_ONES_N   160              /* samples of scrambled ones after each training of ours

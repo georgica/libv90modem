@@ -30,7 +30,7 @@ docs/answering.md):
   theirs & ours, 0xF1 echoed) and, in that response, no compression set.
   The caller's DM within 3 s (or its carrier lost for 60 ms, the DM lost)
   switches the call: our V.22bis carrier off at the end of the octet in
-  hand, 935 ms of silence, the Courier's short training at 9600 (AB 72,
+  hand, 935 ms of silence (after a lost DM counted from where the DM would have ended), the Courier's short training at 9600 (AB 72,
   CD 8, A C C B, TRN 189, the scrambler carried on from AB and CD), the
   agreed back channel (450, or 300 with flags bit 3), MNP-HST with no LR
   (the caller's first frame confirms it), then the 0.7 HST engine (rate

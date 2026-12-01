@@ -818,6 +818,14 @@ static int16_t tick_xid(answer_t *a, int16_t rx)
         if (h->cut || h->xt >= MS(HST_XID_CUT_MS)) {
             h->cut = 0;
             h->xs = HST_XS_GAP; h->xt = 0;
+            /* committed by the carrier's loss (the DM lost): the gap counts
+             * from where the DM would have ended, as after a DM: the
+             * caller's carrier off after it, our carrier detect's release
+             * and cd_run (frozen since the commit) earlier */
+            if (h->link.xid_by == HST_XID_BY_CARRIER) {
+                int32_t late = a->cd_run + MS(HST_XID_CD_REL_MS + HST_XID_DM_OFF_MS);
+                h->xt = late < MS(HST_XID_GAP_MS) ? late : MS(HST_XID_GAP_MS) - 1;
+            }
             return 0;
         }
         h->xt++;

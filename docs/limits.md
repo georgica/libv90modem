@@ -561,7 +561,10 @@ has called it yet.
   set-bearing response to the DM or that carrier loss, past it declined.
   The carrier trigger comes some 280 ms after a lost DM on the test line
   (the caller's 113 ms, the line, our V.22bis carrier detect's ~85 ms,
-  then 60). Our back lane locked 280 to 450 ms after the caller's back
+  then 60); the gap is then counted from where the DM would have ended
+  (shorter by `cd_run`, `HST_XID_CD_REL_MS` 85 ms [OURS, measured] and
+  `HST_XID_DM_OFF_MS` 113 ms [REC]): our AB 848 ms after the caller's
+  carrier off, as after a DM (849). Our back lane locked 280 to 450 ms after the caller's back
   channel began in simulation (0.7's receiver; the recording's 450 lane
   locked 295 ms after its start in replay). Measured against
   `sim/hstxid` and the public recording only.
