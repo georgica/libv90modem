@@ -171,7 +171,7 @@ typedef struct {
     int32_t    m_b1u;               /* symbol number of the first B1u symbol */
     int        rx_on;
     int32_t    b1_left;             /* bits of B1u still to come */
-    int32_t    b1_bad;
+    int16_t    b1_bad, b1_bad_tail; /* at most 48 frames × 72 bits */
     int        b1_sym;              /* samples of the first data frame taken, -1: it has been judged */
     int        b1_zero, b1_leads;   /* ... those with Ki = 0; data frames passed over before B1u */
     int        tx_ready, rx_ready;

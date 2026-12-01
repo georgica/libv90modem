@@ -61,7 +61,13 @@ static void load_frame(v92a_t *p, int which, int ack)
 static int enc_get(void *u)
 {
     v92a_t *p = (v92a_t *)u;
-    if (p->b1_bits > 0) { if (--p->b1_bits == 0) p->tx_ready = 1; return 1; }     /* B1u: ones (8.7.1) */
+    if (p->b1_bits > 0) {                                                       /* B1u: ones (8.7.1) */
+        int k = p->cpd.map.K;
+        long i = V92_B1U_FRAMES * k - p->b1_bits;
+        if (--p->b1_bits == 0) p->tx_ready = 1;
+        return !(p->cfg.b1u_zero_frame == i / k + 1 &&
+                 p->cfg.b1u_zero_reneg == (p->renegs > 0) && i % k < 12);
+    }
     return p->cfg.getbit ? p->cfg.getbit(p->cfg.user) : 1;
 }
 
