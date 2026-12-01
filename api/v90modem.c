@@ -678,10 +678,12 @@ void v90m_get_k56(const v90m_t *m, v90m_k56 *k)
          * fields as we saw it */
         const orig_t *o = &m->u.o;
         if (!o->k56_on || !o->k56_res) return;
-        k->offered = o->e.k56r.vers;
+        /* (from the configuration: the union holds V.34's or V.90's engine
+         * once V.8bis is over, unless the client ran) */
+        if (o->k56_res != V8R_RES_NO_CL)
+            k->offered = (o->cfg.opts & K56C_OPT_V1_ONLY) ? 1 : (o->cfg.opts & K56C_OPT_V1) ? 3 : 2;
         if (o->k56_ran) {
             const k56c_t *c = &o->e.k56;
-            k->offered = (o->cfg.opts & K56C_OPT_V1_ONLY) ? 1 : (o->cfg.opts & K56C_OPT_V1) ? 3 : 2;
             k->profile = c->trn1c_n > 12000;
             k->trn1b = c->trn1b;
             k->js_words = c->js_words;
@@ -733,7 +735,7 @@ void v90m_get_x2(const v90m_t *m, v90m_x2 *x)
         x->marker = X2C_MARKER_BODY;                 /* the marker we sent */
         x->retrains_far = c->retrains - c->retrains_ours; x->retrains_ours = c->retrains_ours;
         x->rec_w0 = c->rec_w0; x->rec_w1 = c->rec_w1;     /* the server's record, as received */
-        x->asked_index = c->state >= X2CL_MP ? (c->reneg_up ? c->new_index : c->index) : 0;
+        x->asked_index = c->mp_ever ? (c->reneg_up ? c->new_index : c->index) : 0;
         x->up_bps = c->up_n * 2400;
         return;
     }

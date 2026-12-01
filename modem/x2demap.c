@@ -78,6 +78,7 @@ int x2demap_frame(x2demap_t *d, const uint8_t oct[X2MAP_N], uint8_t *bits)
         uint8_t o = d->alaw ? (uint8_t)(oct[i] ^ 0x2A) : oct[i];
         lv[i] = x2demap_level(d, i, o, &e2);
         d->err2 += e2; d->nerr++;
+        if (d->nerr >= (1 << 24)) { d->err2 >>= 1; d->nerr >>= 1; }     /* a mean, not a wrap */
     }
     return x2map_unframe(&d->m, lv, bits);
 }

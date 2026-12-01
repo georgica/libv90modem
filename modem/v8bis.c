@@ -420,7 +420,7 @@ v8r_state v8bisr_tick(v8bisr_t *r, int16_t rx, int16_t *tx)
         break;
     case V8R_WAIT_ACK:
         n = r_listen_tick(r, rx);
-        if (n == 1 && r->msg[0] == 0x14) { r->result = V8R_RES_AGREED; r_go(r, V8R_DONE); }
+        if (n == 1 && (r->msg[0] & 15) == V8B_MSG_ACK1) { r->result = V8R_RES_AGREED; r_go(r, V8R_DONE); }
         else if (n == 1 && (r->msg[0] & 15) >= 8 && (r->msg[0] & 15) <= 11) {
             r->nak = r->msg[0]; r->result = V8R_RES_NAK; r_go(r, V8R_DONE);
         } else if (n != 0 || r->t >= MS(V8R_ACK_WAIT_MS)) {

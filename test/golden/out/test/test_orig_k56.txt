@@ -51,4 +51,7 @@ r60:
 r14_no_opt:
   15 asked, no option at the answerer: caller phase 10 k56c 2 err 0 ds 5 us 10, 56000 down / 28800 up; answerer 15 k56d 4 err 0 56000/28800; frames caller 433/0 bad, answerer 231/0 bad; pad 0 rbs 00 rate 15; 18.71 s
     in 2000 ms of data: caller got 394 good / 0 bad, answerer 203 good / 0 bad
-test_orig_k56: 135 checks, 0 failures
+lost_56000:
+  the server silent at 56000: caller phase 4 k56c 3 err 7 ds 5 us 0, 56000 down / 28800 up; answerer 15 k56d 4 err 0 56000/28800; frames caller 198/0 bad, answerer 136/0 bad; pad 0 rbs 00 rate 13; 17.78 s
+    ended 0.264 s after the silence began
+test_orig_k56: 140 checks, 0 failures

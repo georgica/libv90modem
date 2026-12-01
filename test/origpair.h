@@ -114,6 +114,7 @@ typedef struct {
     long sw_at, sw_done, rec_at;
     int sw_got_e;
     long data_at, mute_until;
+    long dn_mute_from, dn_mute_to;      /* the server's octets silent from .. to (samples; 0 none) */
 } link_t;
 static link_t L;
 /* the caller's samples as sent, for the V.8 checks */
@@ -188,6 +189,7 @@ static inline void step(void)
     if (LC.rbs && ((LC.rbs >> (n % 6)) & 1)) d |= 1;
     if (LC.corrupt_rstart && A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_START && A.u.x2.tx.again && (n & 1))
         d ^= 0x80;
+    if (L.dn_mute_to && n >= L.dn_mute_from && n < L.dn_mute_to) d = LC.alaw ? 0xd5 : 0xff;
     L.down[n & (DL - 1)] = d;
     v = (double)v90_octet_linear(LC.alaw, L.down[(n - LC.d_ac) & (DL - 1)]);
     if (LC.noise > 0) v += 3772.0 * pow(10.0, -LC.noise / 20) * gauss();

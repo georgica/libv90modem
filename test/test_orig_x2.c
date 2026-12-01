@@ -320,6 +320,52 @@ static void alaw_transcoded(void)
     }
 }
 
+/* review I2: the server silent in data mode at index 14 (silence decodes
+ * as frames there): our retrain on the downstream's level */
+static void lost_index14(void)
+{
+    long at;
+    lc_reset(); LC.max_rx = 54666;
+    start(X2A, X2O, 0, 0);
+    CHECK(to_data(40000)); run(3000); CHECK(to_data(10000));
+    CHECK_EQ_I(O.e.x2.index, 14);
+    at = L.n; L.dn_mute_from = at; L.dn_mute_to = at + 8000L * 2;
+    while (L.n < at + 8000L * 2 && O.e.x2.retrains_ours == 0) step();
+    report("the server silent at index 14");
+    printf("    our retrain %.3f s after the silence began\n", (L.n - at) / 8000.0);
+    CHECK_EQ_I(O.e.x2.retrains_ours, 1);
+    CHECK(L.n - at < 8000L * 1);
+}
+
+/* review I3: the waits that orig's 60 s guard does not bound once a call
+ * has been connected, checked on the engine alone: a retrain's L1 that
+ * never ends, an MP that never gets its acknowledged record */
+static void bounded_waits(void)
+{
+    static x2c_t c;
+    x2c_cfg cfg;
+    long k;
+    uint32_t ph = 0;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.level = 3000;
+    x2c_init(&c, &cfg);
+    c.state = X2CL_RT; c.rt = X2CL_RT_L1; c.rt_at = c.now; c.connected = 1;
+    dpskrx_init(&c.rx, DPSK_FC_B);         /* (rt_start's, which this skips) */
+    for (k = 0; k < 8000L * 30 && c.state != X2CL_ENDED; k++) {
+        ph += 0x0CCCCCCDu;                              /* 500 Hz, loud: an L1 that never stops */
+        (void)x2c_tick(&c, (int16_t)(8000.0 * sin((double)ph / 4294967296.0 * 6.283185307179586)));
+    }
+    printf("  an endless L1: ended after %.2f s, error %d\n", k / 8000.0, c.error);
+    CHECK_EQ_I(c.error, X2C_ERR_RETRAIN);
+    CHECK(k < 8000L * 16);
+    x2c_init(&c, &cfg);
+    c.state = X2CL_MP; c.t_mp = c.now; c.recs = 1; c.connected = 1;
+    for (k = 0; k < 8000L * 30 && c.state != X2CL_ENDED; k++) (void)x2c_tick(&c, 0);
+    printf("  records without the acknowledge: ended after %.2f s, error %d\n", k / 8000.0, c.error);
+    CHECK_EQ_I(c.error, X2C_ERR_NO_RECORD);
+    CHECK(k < 8000L * 13);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(void); } cases[] = {
@@ -329,6 +375,7 @@ int main(int argc, char **argv)
         { "up28800_default", up28800_default }, { "up31200", up31200 }, { "record_switch", record_switch },
         { "our_retrain", our_retrain }, { "server_retrain", server_retrain }, { "retrain_third", retrain_third },
         { "reneg_bad_b1", reneg_bad_b1 }, { "alaw", alaw }, { "alaw_transcoded", alaw_transcoded },
+        { "lost_index14", lost_index14 }, { "bounded_waits", bounded_waits },
     };
     int ncases = (int)(sizeof cases / sizeof cases[0]), only = t_case_arg(argc, argv, ncases), i;
     for (i = 0; i < ncases; i++) {

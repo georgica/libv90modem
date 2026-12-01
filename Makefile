@@ -187,7 +187,7 @@ SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcal
 HST_PARTS := 1 2 3 4 5 6
 # test_answer_hst_xid likewise, three parts (-DHSTX_PART=k)
 HSTX_PARTS := 1 2 3
-API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_v34align test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
+API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_v34align test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 test_call_pcm $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
 SUBS     := v34 v90 v92 v42 v32
 
 .PHONY: test-x2-courier test-k56-sm56 test-fixtures test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
@@ -377,7 +377,7 @@ API_INC := -Iinclude -Itest -Isim -Imodem -Iv90 -Iv92 -Iv34
 # the HST link against the simulator's callers; test_v34align: the
 # receivers' frame alignment over a packet bearer's faults (sim/impair,
 # sim/bert, test/callpair.h)
-API_DEV_TESTS := test_reneg test_restarts test_data_end test_v34align test_qc test_mnp_call test_ec_hstlink test_rideout test_bearer
+API_DEV_TESTS := test_reneg test_restarts test_data_end test_v34align test_qc test_mnp_call test_ec_hstlink test_rideout test_bearer test_call_pcm
 $(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the HST answering branch against sim/hstcall and the legacy callers,

@@ -334,7 +334,8 @@ typedef enum {
  * (K56flex)"), mu-law only, 60000 not behind a 3 dB pad. Answering: a
  * client's MP that asks code 14 or 15 is served it (without the option,
  * 56000, as before). Calling: our MP asks up to 60000 where the line and
- * our measure allow. */
+ * our measure allow. NEVER set it on a line real clients call: it serves
+ * private tables that no other modem has. */
 #define V90M_OPT_K56_58_60 0x10000000u
 
 /* the modulation of a connection (v90m_state.modulation) */

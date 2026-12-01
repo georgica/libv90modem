@@ -442,10 +442,18 @@ delivered).
   apart. Upstream 28800, or 31200 with `V90M_OPT_X2_UP31200` when the
   server's record (F37C) allows N 13 and our measure of the line (the
   downstream TRN's spread) gives it.
-- **Retrains**: ours (`v90m_retrain`, a downstream that loses more than 1
-  frame in 8 over 250 ms, or a rate change's start more than 1 in 8 wrong)
-  and the server's Tone B, answered; two a call, the third ends it, as the
-  answering side counts them.
+- **Retrains**: ours (`v90m_retrain`; a downstream that loses more than 1
+  frame in 8 over 250 ms, or goes quiet, under RMS 64, for 250 ms: at
+  indices 8 and 14 a silent line decodes as valid frames; or a rate
+  change's start more than 1 in 8 wrong) and the server's Tone B,
+  answered; two a call, the third ends it, as the answering side counts
+  them. Every wait is bounded also after the first data mode (a retrain's
+  exchange 15 s in all, our MP to our E 12 s).
+- **One reading on both sides of the test.** The client's reading of the
+  script (its segment places, the record parser, the rate change's
+  marker) was written from the same facts as our test peer
+  `sim/x2call`; a misreading of the facts would sit in both, and the
+  answerer-against-client tests would not see it.
 - **A-law: opt-in (`V90M_OPT_X2_ALAW`), our own answerer only** (D-C1). An
   A to mu to A transcoder simulated through linear leaves the call at
   48000 with no frame lost, as on the answering side (above).
@@ -456,9 +464,10 @@ delivered).
   client (`modem/k56c`, 0.8.0) is tested against the library's own
   answerer in simulation (test_orig_k56) and open loop on one real server
   recording (Gough's `k56flex-48000`, information only: our V.8bis takes
-  its CRe, CL and ACK(1) and its INFO1a flags K56flex, A-law; our
-  receiver then finds its R1 but not its Js in the analogue capture and
-  ends `K56C_ERR_TRAIN`).
+  its CRe, CL and ACK(1) and its INFO1a flags K56flex, A-law; on the
+  A-law file our receiver then finds its R1, its Js (`0x8990`) and its R2
+  where the recording's facts put them, but not TRN2A's end, and ends
+  `K56C_ERR_MARK`).
 - **A digital (4-wire) path only**, as x2's client (above): the octets
   as the codec gives them, no echo canceller, equaliser or timing
   recovery.
@@ -468,8 +477,10 @@ delivered).
 - **Not implemented**: our rate renegotiation (the facts' client side:
   S 128, S-bar 16, TRN, MP until the server's MP) and our retrain (Tone B
   after silence); a server's renegotiation or retrain is not answered, and
-  a downstream that loses more than 1 frame in 8 over 250 ms ends the
-  call (`V90M_END_LOST`). The plan's `reneg_down` and `client_retrain`
+  a downstream that loses more than 1 frame in 8 over 250 ms, or goes
+  quiet (under RMS 64) for 250 ms, ends the call (`V90M_END_LOST`). The
+  level test is needed: at 52000 and 56000 at 0 dB, and at 58000 and
+  60000, a silent line decodes as valid frames. The plan's `reneg_down` and `client_retrain`
   are parked with them.
 - **A-law: opt-in (`V90M_OPT_K56_ALAW`), our own answerer only** (D-C1):
   MICA's data sign (1 negative), as the answering side; a decoder with

@@ -21,7 +21,8 @@ static const int32_t pad_gain[3] = { 32768, 23198, 16423 };
 #define R_N      288
 #define TRN1A_N  16368
 #define TRN1B_N  8448
-#define J_WORD   0x89b0u        /* Js and our J24: 16 points asked */
+#define J_WORD   0x89b0u        /* our J24, and a Js asking 16 points */
+#define J_WORD4  0x8990u        /* a Js asking 4 points (a real server's, K3) */
 #define JP_WORD  0x899fu        /* J' */
 
 /* our bounds and choices [OURS] (k56c.h) */
@@ -41,6 +42,7 @@ static const int32_t pad_gain[3] = { 32768, 23198, 16423 };
 #define T_E_MS    8000
 
 enum { U_SIL, U_S, U_SBAR, U_PP, U_TRN, U_J24, U_JP, U_TRN16, U_MP, U_E, U_DATA };
+typedef char k56c_check_phase4[U_TRN16 == K56C_US_PHASE4 ? 1 : -1];
 enum { D_SIL1, D_TRAIN1, D_SIL2, D_TRAIN2, D_P4, D_DATA };
 
 static void end(k56c_t *c, int err) { c->error = err; c->state = K56CL_ENDED; c->us = U_SIL; }
@@ -54,12 +56,12 @@ int32_t k56c_dmin(int rate, int pad)
     b = k56_bios_any(rate, pad);
     n = k56_rate(rate)->M[pad] << (k56_rate(rate)->u - 1);
     for (k = 0; k < n; k++) {
-        int32_t a = v90_ucode_linear(0, b[k]), e, j;
+        int32_t a = k56dec_level(pad, b[k]), e, j;
         e = 2 * a;                          /* against its mirror */
         for (j = 0; j < n; j++) {
             int32_t g;
             if (j == k) continue;
-            g = v90_ucode_linear(0, b[j]) - a;
+            g = k56dec_level(pad, b[j]) - a;
             if (g < 0) g = -g;
             if (g > 0 && g < e) e = g;
         }
@@ -146,6 +148,7 @@ static void start_up_data(k56c_t *c)
     vc.symbol_rate = SYM; vc.data_rate = (uint16_t)(c->far_mp.max_ca * 2400);
     vc.trellis = c->far_mp.trellis; vc.expanded = c->far_mp.shaping; vc.nonlinear = c->far_mp.nonlinear;
     vc.scrambler = V34_GPC;
+    if (c->far_mp.type) memcpy(vc.h, c->far_mp.h, sizeof vc.h);    /* a Type 1 MP's precoder */
     if (!c->far_mp.max_ca || v34_params_init(&c->tpar, &vc) != 0) { end(c, K56C_ERR_MP); return; }
     v34_tx_init(&c->vtx, &c->tpar, c->cfg.getbit, c->cfg.user);
     c->tx_dg = (int32_t)v34_gain_q14(c->tpar.energy_tx_q8);
@@ -191,17 +194,20 @@ static void tx_symbol(k56c_t *c, int32_t *re, int32_t *im)
     case U_JP:
         k = (int)c->un * 2;
         pt = v34_tmod_put(&c->tmod, (JP_WORD >> k) & 3u);
-        if (++c->un >= 8) { v34_tmod_set_points(&c->tmod, 16); ugo(c, U_TRN16); }
+        if (++c->un >= 8) { if (c->p4_16) v34_tmod_set_points(&c->tmod, 16); ugo(c, U_TRN16); }
         break;
     case U_TRN16:
-        pt = v34_tmod_trn(&c->tmod); g = c->g16;
+        pt = v34_tmod_trn(&c->tmod);
+        if (c->p4_16) g = c->g16;
         if (++c->un >= P4_TRN) { build_mp(c, 0); ugo(c, U_MP); }
         break;
     case U_MP: {
         unsigned b = 0;
-        for (k = 0; k < 4; k++) b |= (c->mpn + k < V34_MP0_BITS ? (unsigned)c->mpbits[c->mpn + k] : 0u) << k;
-        pt = v34_tmod_put(&c->tmod, b); g = c->g16;
-        c->mpn += 4;
+        int bps = c->p4_16 ? 4 : 2;
+        for (k = 0; k < bps; k++) b |= (c->mpn + k < V34_MP0_BITS ? (unsigned)c->mpbits[c->mpn + k] : 0u) << k;
+        pt = v34_tmod_put(&c->tmod, b);
+        if (c->p4_16) g = c->g16;
+        c->mpn += bps;
         if (c->mpn >= V34_MP0_BITS) {
             /* MP until the server's MP, then MP' until its MP' (V.34
              * 11.4.1.2.2), then E */
@@ -211,8 +217,10 @@ static void tx_symbol(k56c_t *c, int32_t *re, int32_t *im)
         break;
     }
     case U_E:
-        pt = v34_tmod_put(&c->tmod, 15u); g = c->g16;       /* 20 ones */
-        if (++c->un >= 5) start_up_data(c);
+        /* 20 ones: 5 symbols on 16 points, 10 on 4 */
+        pt = v34_tmod_put(&c->tmod, c->p4_16 ? 15u : 3u);
+        if (c->p4_16) g = c->g16;
+        if (++c->un >= (c->p4_16 ? 5 : 10)) start_up_data(c);
         break;
     default:    /* U_DATA: B1, then data */
         if (!v34_tx_in_b1(&c->vtx)) c->tx_ready = 1;
@@ -257,16 +265,18 @@ static void p4_bit(k56c_t *c, int bit)
 {
     if (c->mpbn > 0) {
         c->mpb[c->mpbn++] = (uint8_t)bit;
-        if (c->mpbn == V34_MP0_BITS) {
+        /* Type 0 (88 bits) or Type 1 (188, a real server's: "Phase 4") */
+        if (c->mpbn == V34_MP0_BITS || c->mpbn == V34_MP1_BITS) {
             v34_mp_t m;
-            if (v34_mp_parse(c->mpb, c->mpbn, &m) == V34_MP0_BITS && m.type == 0) {
+            int r = v34_mp_parse(c->mpb, c->mpbn, &m);
+            if (r == c->mpbn) {
                 if (!c->got_mp) {
                     if (!m.max_ac || !m.max_ca || !m.rates) { end(c, K56C_ERR_MP); return; }
                     c->far_mp = m; c->got_mp = 1;
                 }
                 if (m.ack) c->got_mpa = 1;
             }
-            c->mpbn = 0;
+            if (r != V34_MP_SHORT) c->mpbn = 0;
         }
     }
     if (seqhunt_bit(&c->sh, bit) && c->mpbn == 0) {
@@ -363,7 +373,8 @@ static void symbol_in(k56c_t *c, uint8_t oct, int16_t rx)
         if (!((c->s - c->grid0) & 1)) {
             int bit = v90_descramble_gpa(&c->dscr, (oct & 0x80) ? 1 : 0);
             c->jw = (c->jw >> 1) | ((unsigned)bit << 15);
-            if (c->jw == J_WORD && c->us == U_SIL) {
+            if ((c->jw == J_WORD || c->jw == J_WORD4) && c->us == U_SIL) {
+                c->p4_16 = c->jw == J_WORD;
                 c->js_from = c->s - 30;             /* its first word's 16 even symbols */
                 c->trn1c_n = c->js_from - c->trn1c_at;
                 js_found(c); c->ds = D_SIL2; c->quiet = 0;
@@ -375,24 +386,31 @@ static void symbol_in(k56c_t *c, uint8_t oct, int16_t rx)
     case D_SIL2:
         /* Js runs on (a real server's, until our S), then silence 2, then R2 */
         if (silent && c->sil == 1 && !c->js_words) c->js_words = (int)((c->s - c->js_from + 16) / 32);
-        if (!silent && c->quiet >= SIL_ARM) { c->r2_at = c->s; c->r2_seen = 1; c->ds = D_TRAIN2; c->ones = c->zeros = 0; }
+        if (!silent && c->quiet >= SIL_ARM) {
+            c->r2_at = c->s; c->r2_seen = 1; c->ds = D_TRAIN2;
+            c->dscr2[0] = c->dscr2[1] = c->dscr;
+            c->ones2[0] = c->ones2[1] = c->zeros2[0] = c->zeros2[1] = 0;
+        }
         else if (c->js_at >= 0 && c->now - c->js_at > MS(T_R2_MS)) { end(c, K56C_ERR_R2); return; }
         c->quiet = silent ? c->quiet + 1 : 0;
         return;
     case D_TRAIN2:
         rel = c->s - c->r2_at;
         if (rel < R_N) return;
-        /* TRN2A and MARK: their even signs, 16 ones then 16 zeros */
-        if (!((rel - R_N) & 1)) {
-            int bit = v90_descramble_gpa(&c->dscr, (oct & 0x80) ? 1 : 0);
-            if (bit) { if (c->zeros) c->ones = 0; c->zeros = 0; if (c->ones < 64) c->ones++; }
-            else if (c->ones >= 16 && ++c->zeros == 16) {
+        /* TRN2A and MARK: their even signs, 16 ones then 16 zeros; the odd
+         * ones watched alike, for an R2 found a symbol off */
+        {
+            int p = (int)((rel - R_N) & 1);
+            int bit = v90_descramble_gpa(&c->dscr2[p], (oct & 0x80) ? 1 : 0);
+            if (bit) { if (c->zeros2[p]) c->ones2[p] = 0; c->zeros2[p] = 0; if (c->ones2[p] < 64) c->ones2[p]++; }
+            else if (c->ones2[p] >= 16 && ++c->zeros2[p] == 16) {
+                c->dscr = c->dscr2[p];
                 c->trn2b_at = c->s + 2;             /* MARK's last symbol is odd */
                 c->ds = D_P4;
                 memset(&c->sh, 0, sizeof c->sh); c->mpbn = 0;
                 return;
             }
-            else if (c->ones < 16) c->ones = 0;
+            else if (c->ones2[p] < 16) c->ones2[p] = 0;
         }
         if (c->now - c->r2_at > MS(T_MARK_MS)) end(c, K56C_ERR_MARK);
         return;
@@ -418,6 +436,15 @@ int16_t k56c_tick(k56c_t *c, int16_t rx)
     c->now = clk_sat_inc(c->now);
     c->t = clk_sat_inc(c->t);
     if (c->state == K56CL_ENDED) return 0;
+    /* the downstream's level in data mode: 250 ms under RMS 64 is its loss */
+    if (c->ds == D_DATA && c->data_at >= 0) {
+        c->q_pw += (int32_t)rx * rx;
+        if (++c->q_n == 80) {
+            c->q_blocks = c->q_pw < (int64_t)80 * 64 * 64 ? c->q_blocks + 1 : 0;
+            c->q_pw = 0; c->q_n = 0;
+            if (c->q_blocks >= 25) { end(c, K56C_ERR_CARRIER); return 0; }
+        }
+    }
     symbol_in(c, oct, rx);
     c->s++;
     if (c->state == K56CL_ENDED) return 0;

@@ -149,7 +149,6 @@ static void start_x2(orig_t *o)
 static int x2_end(const orig_t *o)
 {
     switch (o->e.x2.error) {
-    case X2C_ERR_HANGUP: return ORIG_END_HANGUP;
     case X2C_ERR_RETRAIN: case X2C_ERR_RETRAINS: return o->connected ? ORIG_END_RETRAIN : ORIG_END_X2_FAILED;
     default: return o->connected ? ORIG_END_LOST : ORIG_END_X2_FAILED;
     }

@@ -8420,3 +8420,42 @@ x86-64, -j2, each commit's snapshot (golden = make check + compare):
   (environment noise) but k56 +0.046 % (C7's code 1..15 accessors in
   k56enc / k56tx); x2 and x2v42 -0.001 % to +0.001 %; V.42 and HST 0;
   the caller benches V.90 / V.92 +0.003 %, Bell -0.17 % to -0.24 %.
+
+## v080 calling lane: the review's fix round (2026-12-01)
+
+- I1: `v90m_get_k56` when calling read `e.k56r.vers` from the union after
+  V.34 / V.90 had taken it (offered 22 against a V.90 answerer). `offered`
+  now comes from the configuration (0 when no V.8bis came). New API
+  program `test_call_pcm` (43 checks): a V.34|V.90|K56flex caller against
+  a V.90 and a V.34 answerer (all of `v90m_k56` 0), against a K56flex
+  answerer (offered 2, chosen 2, agreed 1, TRN1B, 4 J words, 56000 /
+  31200), and x2 both ends (32000 / 28800, our marker 0x4d, index 1).
+- I2: a lost downstream at the top rates (silence decodes as frames there)
+  is now told by its level: 250 ms under RMS 64 in data mode ends K56flex
+  (`K56C_ERR_CARRIER`) and starts x2's retrain. `lost_56000`: the server
+  silent at 56000, the call ends `V90M_END_LOST` 0.264 s later;
+  `lost_index14`: silent at index 14, our retrain 0.262 s later.
+- I3: x2's retrain exchange is bounded in all (15 s; L1's end had no
+  bound), and our MP to our E (12 s; only the first record was).
+  `bounded_waits` (on the engine): an endless L1 ends `X2C_ERR_RETRAIN`
+  at 15.00 s, records never acknowledged `X2C_ERR_NO_RECORD` at 12.00 s.
+- I4: the K56flex client takes Js `0x8990` (its Phase 4 then on 4 points)
+  and Type 1 MPs (188 bits; their coefficients become our precoder), and
+  watches MARK on both sign parities. Gough's A-law K56flex file now gives
+  Js at 134638 and R2 at 151504 (the recording facts' places), then no
+  TRN2A end, `K56C_ERR_MARK`; the U file still no Js. k56-facts.md and
+  limits.md corrected ("its signs do not descramble" was wrong: our J word
+  was).
+- M1: the shared reading of the x2 script with `sim/x2call` written in
+  limits.md and the ledger. M2: unused x2c fields and `X2C_ERR_PAD` /
+  `_HANGUP` removed (diag names 137 -> 135). M3: `best_index`'s noise is
+  since data mode began (documented); `x2demap.nerr` halves with `err2`
+  at 2^24, no wrap. M4: `k56c_dmin` on levels as they arrive behind the
+  pad (`k56dec_level`). M5: the responder takes ACK(1) by its type
+  (responder only; the initiator untouched). M6: `V90M_OPT_K56_58_60`:
+  never on a line real clients call (header, api.md). M8: `asked_index` 0
+  until our first MP. M9: `K56C_US_PHASE4` / `k56c_in_phase4` in place of
+  the 7 in diag.
+- Goldens: test_orig_x2 (162 checks; the error numbers after the removed
+  ones move by one), test_orig_k56 (140), api/test_diag (135 names), new
+  api/test_call_pcm.

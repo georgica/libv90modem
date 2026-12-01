@@ -1370,9 +1370,15 @@ Our client's choices where the facts give the server's side only. Each is
   flipped: B1 fails, no data, `V90M_END_K56_FAILED`.
 - `[our run: call-replay, Gough U/ and A/k56flex-48000_L, 2026-12-01]`
   the training on the real server's channel: R1 found about 700 symbols
-  after its INFO1a (the facts' "about 637 incl. delay"); no Js found in
-  10 s (an analogue capture, not the octets sent: its signs do not
-  descramble), `K56C_ERR_TRAIN`, in both files.
+  after its INFO1a (the facts' "about 637 incl. delay"). **Corrected
+  (0.8.0 review, I4):** that run took Js only as `0x89b0`; Gough's server
+  sends `0x8990` (4-point, facts-x2k56-recordings.md) and a Type 1 MP.
+  Taking `0x8990` (our Phase 4 then on 4 points) and Type 1 MPs, the A/
+  file gives Js at sample 134638 and R2 at 151504, as the recording facts
+  have them; TRN2A / MARK's 16 ones and 16 zeros are then not found
+  (watching both sign parities), `K56C_ERR_MARK`. The U/ file (the A-law
+  server re-coded to mu-law, read as mu-law) still gives no Js:
+  `K56C_ERR_TRAIN`. The signs do descramble; it was our J word.
 - `[our run: call-replay, Gough U/ and A/k56flex-48000_L, 2026-12-01]`
   open loop on the real server's channel: its CRe heard at sample 14559,
   its CL decoded (version octet `0x42`), and its ACK(1) (to the real

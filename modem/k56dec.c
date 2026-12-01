@@ -31,6 +31,11 @@ static uint8_t arrive(uint8_t o, int pad, int robbed)
     return robbed ? (uint8_t)(o | 1) : o;
 }
 
+int32_t k56dec_level(int pad, int m)
+{
+    return v90_octet_linear(0, arrive((uint8_t)(0xff - (m & 0x7f)), pad, 0));
+}
+
 void k56dec_init(k56dec_t *d, int rate, int pad, uint8_t rbs, int alaw, int sign_neg)
 {
     const uint8_t *bios;

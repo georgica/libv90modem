@@ -23,16 +23,21 @@
  *                (or not: spec K6; told by its six levels against TRN1C's
  *                one), TRN1C (the pad, from its one level 0x4f against
  *                the pads' gains; our measure of the line from its
- *                spread), Js (its even signs descrambled, GPA, until 0x89b0)
+ *                spread), Js (its even signs descrambled, GPA, until 0x89b0,
+ *                or 0x8990: a real server's to a client that asked by
+ *                INFO1c alone, k56-facts.md K3; then our Phase 4 is on 4
+ *                points)
  *                -> our upstream: S, S-bar, PP, TRN (4000 symbols, 4
  *                points, GPC), J24 (0x89b0 and the octet: robbed symbols,
  *                pad) until its R2; then J', TRN (1280, 16 points), MP
- *                (type 0: our upstream, our rate code, mask, asymmetric)
+ *                (type 0: our upstream, our rate code, mask, asymmetric; on
+ *                16 points after Js 0x89b0, 4 after 0x8990)
  *                until its MP, MP' until its MP', E
  *                silence 2, R2, TRN2A and MARK (16 descrambled ones, then
  *                16 zeros), TRN2B, MP, MP', E (two scrambled bits a symbol
- *                on the pad's 4 levels): its MP by its frame sync and
- *                CRC; its E as 24 ones in a row after its MP: the data
+ *                on the pad's 4 levels): its MP, Type 0 or Type 1 (a real
+ *                server's, all-zero coefficients; taken as our precoder), by
+ *                its frame sync and CRC; its E as 24 ones in a row after its MP: the data
  *                start, wherever it falls on the grid (spec K2, Review
  *                Focus 2)
  *   K56CL_START  B1 down (6 frames of ones, through k56dec) and up
@@ -48,10 +53,13 @@
  * (calling)").
  *
  * Our rate code: the highest under max_rx_bps whose constellation's
- * levels are 8 sigma of TRN1C's spread apart [OURS]; our upstream at most
- * what that measure of the line gives (v34up_rate_n), as the server caps
- * its own. Not here (docs/limits.md): our rate renegotiation and our
- * retrain; a server's renegotiation or retrain ends the call.
+ * levels, as they arrive behind the pad, are 8 sigma of TRN1C's spread
+ * apart [OURS]; our upstream at most what that measure of the line gives
+ * (v34up_rate_n), as the server caps its own. In data mode a downstream
+ * quiet (under RMS 64) for 250 ms ends the call (K56C_ERR_CARRIER: at the
+ * top rates silence decodes as frames, so the frame watch alone misses
+ * it). Not here (docs/limits.md): our rate renegotiation and our retrain;
+ * a server's renegotiation or retrain ends the call.
  *
  * One linear sample in, one out, 8 kHz. Fixed point, no allocation. */
 #ifndef V90D_MODEM_K56C_H
@@ -104,7 +112,8 @@ enum {
     K56C_ERR_MP,                /* no MP from the server within 8 s of TRN2B, or one we cannot use */
     K56C_ERR_E,                 /* no E from the server within 8 s of its MP */
     K56C_ERR_B1,                /* the server's B1 decoded wrong (more than 1 bit in 8) */
-    K56C_ERR_CARRIER            /* in data mode, more than 1 frame in 8 lost over 250 ms */
+    K56C_ERR_CARRIER            /* in data mode, more than 1 frame in 8 lost over 250 ms, or the
+                                   downstream quiet for 250 ms */
 };
 
 typedef struct {
@@ -122,6 +131,8 @@ typedef struct {
     int32_t     g16;
     v34_params_t tpar; v34_tx_t vtx; int32_t tx_dg;
     int         tx_ready, up_bps;
+    int         p4_16;              /* the server's Js was 0x89b0: our Phase 4 on 16 points (0x8990: 4) */
+    int64_t     q_pw; int32_t q_n, q_blocks;    /* the downstream's level in data mode (its loss) */
     /* ---- downstream ---- */
     int         ds;                 /* downstream part (k56c.c D_*) */
     int32_t     s;                  /* symbols received since x2c_init */
@@ -138,9 +149,10 @@ typedef struct {
     uint8_t     octet;              /* our J24's: robbed symbols, pad << 6 */
     v90_scr_t   dscr;               /* the training's GPA, descrambling */
     unsigned    jw;                 /* Js: the last 16 descrambled even bits */
-    int         ones, zeros;        /* TRN2A / MARK */
+    v90_scr_t   dscr2[2];           /* TRN2A / MARK: descrambling the even and the odd signs, */
+    int         ones2[2], zeros2[2];    /* ... for an R2 start a symbol off ([OURS]: an analogue capture) */
     seqhunt_t   sh;
-    uint8_t     mpb[V34_MP0_BITS]; int mpbn;
+    uint8_t     mpb[V34_MP_MAX_BITS]; int mpbn;     /* the server's MP: Type 0 or Type 1 */
     v34_mp_t    far_mp;
     int         got_mp, got_mpa;
     k56dec_t    dec;
@@ -160,10 +172,14 @@ static inline int k56c_info1a_k56(int off) { return (off & 1) != 0; }
 static inline int k56c_info1a_alaw(int off) { return (off & 4) != 0; }
 void    k56c_init(k56c_t *c, const k56c_cfg *cfg);
 int16_t k56c_tick(k56c_t *c, int16_t rx);
+/* our upstream is in its Phase 4 (J' sent: TRN, MP, MP', E, data) */
+#define K56C_US_PHASE4 7        /* k56c.c's U_TRN16, checked there */
+static inline int k56c_in_phase4(const k56c_t *c) { return c->us >= K56C_US_PHASE4; }
 /* 1 while user data moves both ways */
 static inline int k56c_moving(const k56c_t *c) { return c->state == K56CL_DATA; }
-/* the levels' smallest spacing, linear, of rate code rate (1..13) behind pad
- * (0..2): our rate rule's */
+/* the levels' smallest spacing, linear, of rate code rate (1..15) as they
+ * arrive behind pad (0..2; the pad model of modem/k56dec): our rate rule's;
+ * 0 for none */
 int32_t k56c_dmin(int rate, int pad);
 
 #endif

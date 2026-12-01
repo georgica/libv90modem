@@ -52,6 +52,10 @@
 #define RENEG_AFTER_MS 2000     /* our rate change this far into data mode */
 #define WATCH_FRAMES 333        /* 250 ms of frames: more than 1 in 8 wrong is our retrain */
 #define RT_GAP_MS   75          /* the server's L1 ended: our marker this much later */
+#define T_RT_ALL_MS 15000       /* a retrain's whole exchange, from its start to our marker's end */
+#define T_MP_ALL_MS 12000       /* our first MP to our E (an acknowledged record) */
+#define QUIET_PW    ((int64_t)80 * 64 * 64)     /* a 10 ms block under RMS 64: quiet */
+#define QUIET_BLOCKS 25         /* 250 ms of them in data mode: the downstream is lost */
 #define L1_ON ((int64_t)40 * 300 * 300)     /* a 5 ms block louder than RMS 300: L1 */
 
 enum { U_SIL, U_S, U_SBAR, U_PP, U_TRN, U_J, U_TRN4, U_MP, U_E, U_DATA };
@@ -212,6 +216,7 @@ static void tx_symbol(x2c_t *c, int32_t *re, int32_t *im)
         if (++c->un >= (c->reneg_up ? P4_TRN4 : P4_TRN)) {
             c->up_mask = up_mask(c);
             build_mp(c, 0);
+            c->mp_ever = 1;
             if (c->reneg_up) c->t_rr = c->now;
             else { c->t_mp = c->now; go(c, X2CL_MP); }
             ugo(c, U_MP);
@@ -510,6 +515,8 @@ static void rt_start(x2c_t *c, int answering)
 static int16_t rt_tick(x2c_t *c, int16_t rx)
 {
     int ev = dpskrx_tick(&c->rx, rx);
+    /* every step has its own bound but L1's end: the whole exchange too */
+    if (c->now - c->rt_at > MS(T_RT_ALL_MS)) { end(c, X2C_ERR_RETRAIN); return 0; }
     switch (c->rt) {
     case X2CL_RT_SIL:
         if (c->t >= MS(70)) { dpsktx_on(&c->mk); c->rt_ta = c->now; c->rt = X2CL_RT_TONEA; c->t = 0; }
@@ -628,6 +635,16 @@ int16_t x2c_tick(x2c_t *c, int16_t rx)
         rt_start(c, 1);
         return c->state == X2CL_RT ? rt_tick(c, rx) : 0;
     }
+    /* the downstream's level in data mode (a quiet line decodes as frames
+     * at the top rates): 250 ms under RMS 64 is our retrain */
+    if (c->ds == D_DATA && (c->state == X2CL_DATA || c->state == X2CL_RENEG)) {
+        c->q_pw += (int32_t)rx * rx;
+        if (++c->q_n == 80) {
+            c->q_blocks = c->q_pw < QUIET_PW ? c->q_blocks + 1 : 0;
+            c->q_pw = 0; c->q_n = 0;
+            if (c->q_blocks >= QUIET_BLOCKS) { c->q_blocks = 0; rt_start(c, 0); return c->state == X2CL_RT ? rt_tick(c, rx) : 0; }
+        }
+    } else { c->q_pw = 0; c->q_n = 0; c->q_blocks = 0; }
     octet_in(c, oct, rx);
     if (c->state == X2CL_ENDED || c->state == X2CL_RT) return 0;
     /* our MP' then E, once the MP under way ends (tx_symbol) */
@@ -637,7 +654,8 @@ int16_t x2c_tick(x2c_t *c, int16_t rx)
         break;
     case X2CL_MP:
         if (c->e_sent) go(c, X2CL_START);
-        else if (c->recs == 0 && c->t_mp >= 0 && c->now - c->t_mp > MS(T_REC_MS)) end(c, X2C_ERR_NO_RECORD);
+        else if (c->t_mp >= 0 && ((c->recs == 0 && c->now - c->t_mp > MS(T_REC_MS)) || c->now - c->t_mp > MS(T_MP_ALL_MS)))
+            end(c, X2C_ERR_NO_RECORD);
         break;
     case X2CL_START:
         if (c->ds == D_DATA && c->tx_ready) {

@@ -39,7 +39,7 @@ server_retrain:
   after the server's retrain: caller phase 9 x2 7 err 0, 32000 down / 28800 up; answerer 13 x2d 5 err 0 32000/28800; frames caller 419/1 bad, answerer 419/1 bad; 22.97 s
     in 3000 ms of data: caller got 338 good / 0 bad, answerer 304 good / 0 bad
 retrain_third:
-  the third retrain: caller phase 4 x2 -1 err 8, 32000 down / 28800 up; answerer 13 x2d 5 err 0 32000/28800; frames caller 336/2 bad, answerer 447/8 bad; 30.67 s
+  the third retrain: caller phase 4 x2 -1 err 7, 32000 down / 28800 up; answerer 13 x2d 5 err 0 32000/28800; frames caller 336/2 bad, answerer 447/8 bad; 30.67 s
 reneg_bad_b1:
   after the bad start: caller phase 9 x2 7 err 0, 48000 down / 28800 up; answerer 13 x2d 5 err 0 48000/28800; frames caller 896/1 bad, answerer 845/6 bad; 27.45 s
     in 2000 ms of data: caller got 338 good / 0 bad, answerer 203 good / 0 bad
@@ -49,4 +49,10 @@ alaw:
 alaw_transcoded:
   A-law transcoded: caller phase 9 x2 7 err 0, 48000 down / 28800 up; answerer 13 x2d 5 err 0 48000/28800; frames caller 8040/0 bad, answerer 4977/1 bad; 60.00 s
     still up: 337 good / 0 bad frames down
-test_orig_x2: 153 checks, 0 failures
+lost_index14:
+  the server silent at index 14: caller phase 9 x2 9 err 0, 54666 down / 28800 up; answerer 13 x2d 5 err 0 54666/28800; frames caller 272/0 bad, answerer 341/1 bad; 14.25 s
+    our retrain 0.262 s after the silence began
+bounded_waits:
+  an endless L1: ended after 15.00 s, error 6
+  records without the acknowledge: ended after 12.00 s, error 2
+test_orig_x2: 162 checks, 0 failures

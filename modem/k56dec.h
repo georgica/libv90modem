@@ -27,6 +27,9 @@ typedef struct {
  * 0), alaw; sign_neg: a data sign bit of 1 is a negative level (A-law's
  * sense; the tests flip it) */
 void k56dec_init(k56dec_t *d, int rate, int pad, uint8_t rbs, int alaw, int sign_neg);
+/* the linear magnitude (16-bit scale) at which mu-law magnitude index m
+ * arrives behind pad (0..2; the model above) */
+int32_t k56dec_level(int pad, int m);
 /* the bits a frame carries: k56enc_bits */
 int  k56dec_bits(const k56dec_t *d);
 /* one frame of K56ENC_N octets as received. Returns the bit count (scrambled

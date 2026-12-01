@@ -65,12 +65,14 @@
  *
  * Our choices where the facts give the server's side only (`[OURS]`): the
  * start-up asks index 1; 2 s into data mode a rate change to the highest
- * index whose levels sit 4 sigma of the decision noise apart (about 1 in
- * 10^4 at worst) within the ceilings (the record's, max_rx_bps), once a
- * data mode; 31200 up only with X2C_OPT_UP31200 and the line's measure
+ * index whose levels sit 4 sigma of the decision noise (measured since that
+ * data mode began) apart (about 1 in 10^4 at worst) within the ceilings
+ * (the record's, max_rx_bps), once a data mode; 31200 up only with X2C_OPT_UP31200 and the line's measure
  * (v34up_rate_n on the TRN's spread); more than 1 in 8 frames of the
- * downstream wrong over 250 ms in data mode, or of a rate change's start
- * segment, is our retrain; at most X2C_RT_MAX retrains a call, either
+ * downstream wrong over 250 ms in data mode, a downstream quiet (under RMS
+ * 64) for 250 ms in data mode (at the top rates silence decodes as frames),
+ * or more than 1 in 8 frames of a rate change's start segment wrong, is our
+ * retrain; at most X2C_RT_MAX retrains a call, either
  * side's, one more ends it. Every wait is bounded (X2C_ERR_*).
  *
  * One linear sample in, one out, 8 kHz. Fixed point, no allocation. */
@@ -114,14 +116,14 @@ typedef enum {
 enum {
     X2C_OK = 0,
     X2C_ERR_NO_SCRIPT,          /* no preamble within 6 s of our J, or its J words wrong */
-    X2C_ERR_PAD,                /* the levels A fit no pad of the three */
-    X2C_ERR_NO_RECORD,          /* no good record within 6 s of our MP */
+    X2C_ERR_NO_RECORD,          /* no good record within 6 s of our MP, or no acknowledged one
+                                   (so no E of ours) within 12 s of it */
     X2C_ERR_RATE,               /* no upstream rate the record allows */
     X2C_ERR_NO_START,           /* no start segment within 3 s of our E */
     X2C_ERR_RENEG,              /* our rate change not back in data mode within 6 s */
-    X2C_ERR_RETRAIN,            /* a retrain's exchange failed (no Tone B, reversal or L1 in time) */
-    X2C_ERR_RETRAINS,           /* one retrain more than X2C_RT_MAX was due */
-    X2C_ERR_HANGUP              /* we hung up (x2c_hangup) */
+    X2C_ERR_RETRAIN,            /* a retrain's exchange failed (no Tone B, reversal or L1 in time,
+                                   or the whole exchange past 15 s) */
+    X2C_ERR_RETRAINS            /* one retrain more than X2C_RT_MAX was due */
 };
 
 /* the client's side of a retrain's exchange (the analogue role of V.90
@@ -149,6 +151,7 @@ typedef struct {
     int       up_n;             /* the upstream rate in use, 2400 bit/s units */
     uint16_t  up_mask;          /* the rates our MP offers, bit n - 1 for n x 2400 */
     int       tx_ready;         /* B1 is out: our data goes up */
+    int       mp_ever;          /* an MP of ours has gone out in this call */
     /* ---- downstream ---- */
     int       ds;               /* downstream part (x2c.c D_*) */
     int32_t   k;                /* octets since the preamble's first */
@@ -180,9 +183,8 @@ typedef struct {
     int       reneg_tried;      /* this data mode's rate change has been decided */
     int       new_index;        /* the index our rate change asks */
     int32_t   w_frames, w_bad;  /* the data's watch: frames, wrong, this window */
-    int64_t   w_err2; int32_t w_n;  /* decision noise over the last 2 s of data (for the rate) */
-    int64_t   n_err2; int32_t n_n;  /* ... the window being filled */
-    int32_t   n_win;            /* its octets so far */
+    int64_t   q_pw; int32_t q_n, q_blocks;  /* the downstream's level in data mode: 10 ms
+                                   blocks, and quiet ones in a row (its loss) */
     long      data_frames, data_bad;    /* the whole call's data frames down, and wrong ones */
     /* ---- retrains ---- */
     x2cl_rt_state rt;            /* the exchange's step */

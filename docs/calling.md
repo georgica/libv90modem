@@ -83,8 +83,8 @@ recovery, and have been run against our answerer only
   client: the server's training, our upstream, data. A NAK, no V.8bis, or
   an INFO1a without the flag: V.34 as before. A start-up that fails after
   the flagged INFO1a ends `V90M_END_K56_FAILED`. Our own rate
-  renegotiation and retrain are not there: a downstream lost ends the
-  call (`V90M_END_LOST`).
+  renegotiation and retrain are not there: a downstream lost (frames
+  wrong, or quiet for 250 ms) ends the call (`V90M_END_LOST`).
 - With both offered, K56flex by V.8bis first, then x2 by its CM and marker.
 - The options with a calling meaning: `V90M_OPT_X2_ALAW` and
   `V90M_OPT_K56_ALAW` (offer the client on an A-law line),

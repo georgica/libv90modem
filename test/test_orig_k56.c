@@ -272,6 +272,26 @@ static void r14_no_opt(void)
     CHECK_EQ_I(O.e.k56.rate, 15);
 }
 
+/* review I2: the server silent in data mode at 56000 (silence decodes as
+ * frames at the top rates): the client ends on the downstream's level */
+static void lost_56000(void)
+{
+    long at;
+    lc_reset();
+    start(K56A, K56O, 0, 0);
+    if (!to_data(60000)) { report("lost_56000"); CHECK(0); return; }
+    run(1000);
+    at = L.n; L.dn_mute_from = at; L.dn_mute_to = at + 8000L * 10;
+    while (L.n < at + 8000L * 5 && O.phase != ORIG_FAILED) step();
+    report("the server silent at 56000");
+    printf("    ended %.3f s after the silence began\n", (L.n - at) / 8000.0);
+    CHECK_EQ_I(O.rx_bitrate, 56000);
+    CHECK_EQ_I(O.phase, ORIG_FAILED);
+    CHECK_EQ_I(O.end, ORIG_END_LOST);
+    CHECK_EQ_I(O.e.k56.error, K56C_ERR_CARRIER);
+    CHECK(L.n - at < 8000L * 1);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(void); } cases[] = {
@@ -280,6 +300,7 @@ int main(int argc, char **argv)
         { "data_52000", data_52000 }, { "rbs24", rbs24 }, { "pad6", pad6 }, { "real_profile", real_profile },
         { "v1_no_trn1b", v1_no_trn1b }, { "shift_any", shift_any }, { "rt250", rt250 }, { "alaw", alaw },
         { "alaw_sign_wrong", alaw_sign_wrong }, { "r58", r58 }, { "r60", r60 }, { "r14_no_opt", r14_no_opt },
+        { "lost_56000", lost_56000 },
     };
     int ncases = (int)(sizeof cases / sizeof cases[0]), only = t_case_arg(argc, argv, ncases), i;
     for (i = 0; i < ncases; i++) {
