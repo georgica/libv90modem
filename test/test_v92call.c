@@ -65,6 +65,7 @@ typedef struct {
     long up_bits, up_bad, down_bits, down_bad;
     long up_bits2, up_bad2;     /* upstream after the last (re)start */
     int peak;                   /* where the channel peak ended up, 1/256 sample */
+    long su2_count;             /* symbols from the first Su's start to the second's end (-1: none) */
     double power;
     long ticks;
 } out_t;
@@ -83,6 +84,8 @@ static void run(const scen_t *s, out_t *o)
     int i, k, a_starts = 0, d_rx = 0, cpd_run = 0, cpd_more = 0;
     v90tx_sig_t psig = V90TX_SILENCE, qsig = V90TX_NONE;
     int nseq = 0;
+    long su_cnt = -1;
+    v92a_ustate su_prev = VA_SIL0;
     uint32_t punits = 0;
     long sink0_n = 0, sink0_bad = 0;
 
@@ -116,7 +119,8 @@ static void run(const scen_t *s, out_t *o)
     v92a_init(&a, &ac);
     a.phase = s->phase0;
 
-    memset(o, 0, sizeof *o); o->d_data_at = -1; o->reneg_at = -1; o->retrain_at = -1; o->cpd_on_suvu = -1;
+    memset(o, 0, sizeof *o); o->d_data_at = -1; o->reneg_at = -1; o->retrain_at = -1; o->cpd_on_suvu = -1; o->su2_count = -1;
+    su_cnt = -1; su_prev = VA_SIL0;
     for (i = 0; i < s->seconds * 8000; i++) {
         double amp, frac;
         int valid, ms = i / 8, ev = (i % 8) == 0;
@@ -152,6 +156,13 @@ static void run(const scen_t *s, out_t *o)
         }
         dl_o[i % MAXD] = oct;
         valid = v92a_tick(&a, s->deaf_ms && ms >= s->deaf_ms ? idle : dl_o[(i - s->d_down + MAXD) % MAXD], &amp, &frac);
+        /* su2_boundary's own count: the symbols the caller sent from its first
+         * Su on (after the tick that entered VA_SU1) to the last of its second
+         * Su (the tick that left it for VA_SUBAR2), counted here */
+        if (a.us == VA_SU1 && su_prev != VA_SU1 && su_cnt < 0) su_cnt = 0;
+        else if (su_cnt >= 0 && valid) su_cnt++;
+        if (a.us == VA_SUBAR2 && su_prev == VA_SU2 && o->su2_count < 0) o->su2_count = su_cnt;
+        su_prev = a.us;
         if (s->mute_ms && ms >= s->mute_ms) valid = 0;
         if (s->ru_ms && ms >= s->ru_ms) valid = 0;
         rx = v92chan_tick(&ch, oct, valid, amp, frac);
@@ -204,14 +215,16 @@ static void report(const scen_t *s, const out_t *o)
 /* su2_boundary (V.92 9.5.2.1, Figures 10 and 11; 0.6.0 queue 9): the
  * caller's second Su ends, and the Su-bar after Jp begins, on a 12-symbol
  * boundary from the first Su's start (144 + 24 symbols, then the second
- * Su's own, the half symbol of 9.5.2.1.7 aside), every call to data */
+ * Su's own, the half symbol of 9.5.2.1.7 aside), every call to data;
+ * counted by the harness from the symbols the caller sends (run, su_cnt),
+ * not from the sim's own state */
 static int su2_n, su2_bad, su2_frac_n;
 static unsigned su2_fracs[64];
-static void su2_note(void)
+static void su2_note(const out_t *o)
 {
     int k;
     su2_n++;
-    if ((144 + 24 + a.su2_syms) % 12 != 0) su2_bad++;
+    if (o->su2_count < 168 || o->su2_count % 12 != 0) su2_bad++;
     for (k = 0; k < su2_frac_n && su2_fracs[k] != (unsigned)a.jp.frac; k++) ;
     if (k == su2_frac_n && su2_frac_n < 64) su2_fracs[su2_frac_n++] = (unsigned)a.jp.frac;
 }
@@ -241,7 +254,7 @@ static void check_good(const scen_t *s, const out_t *o)
     CHECK(o->down_bits > 3 * 8000 * 38 / 6); CHECK_EQ_I(o->down_bad, 0);
     CHECK(o->up_bits > 3 * 24000); CHECK_EQ_I(o->up_bad, 0);
     CHECK_EQ_I(d.dec.bad_frames, 0);
-    su2_note();
+    su2_note(o);
 }
 
 /* our cleardown's signals as 9.8.1.1.2 and 9.6.1.1.2 give them: data, Rd,

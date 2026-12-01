@@ -8374,3 +8374,13 @@ The 080-fin review, Minor 4.
   alone, the CM, and V.21(L) runs of 60 ms of marks between 20 ms of
   spaces at -9 to -43 dBm0: 0 false TONEq in 216 runs. toneq_under_echo
   as before (0 of 432 late, the latest 114 ms).
+
+## v080 F6 review rework (2026-12-01)
+
+The 080-fin review, Minor 5: su2_boundary read the sim's own record,
+set where the sim's own condition held, so it could not fail. It now
+counts the caller's symbols in the harness (test_v92call's run: from
+the tick that enters VA_SU1 to the one that leaves VA_SU2) and needs at
+least 168 and a multiple of 12; the sim's `su2_syms` is gone. With the
+sim put back to its 6-symbol rule for the check: 1 of 47 calls off,
+FAIL; with the 12-symbol rule: 0 of 47.
