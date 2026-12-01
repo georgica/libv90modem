@@ -527,7 +527,7 @@ int main(int argc, char **argv)
     /* 9.4.1's limit is from INFO1a, before Ri too: directly at the
      * engine, waiting for the first S with its clock past the limit.
      * Before audit 2 the watch began at Ri and this was no retrain */
-    if (T_CASE(only, 42)) {
+    if (T_CASE(only, 36)) {
         static p34d_t d0; p34d_cfg c0;
         memset(&c0, 0, sizeof c0);
         c0.sym_rate = 3200; c0.car_num = 3; c0.car_den = 5; c0.uinfo = 91;
@@ -555,7 +555,7 @@ int main(int argc, char **argv)
      * TRN2d's (a caller whose B1 came at a rate nothing could decode any
      * more lost the call, V.34 the same, 2026-11-28) */
     s.a_reneg_ms = 1000; s.snr2_ms = 1000; s.snr2_db = 28; s.seconds = 6;
-    if (T_CASE(only, 36)) {
+    if (T_CASE(only, 37)) {
         run(&s, &o); report("caller renegotiates as the line drops to 28 dB", &s, &o);
         printf("    back in data mode %.0f ms after the request; up after: %ld bits, %ld bad\n",
                (o.d_data2_at - o.ev_at) / 8.0, o.up_bits2, o.up_bad2);
@@ -573,7 +573,7 @@ int main(int argc, char **argv)
      * no sooner than the caller's answer can, and the caller's S, which
      * answers our Rd, is not taken for a renegotiation of its own */
     s.d_down = s.d_up = 1200; s.d_reneg_ms = 1000; s.seconds = 6;
-    if (T_CASE(only, 37)) {
+    if (T_CASE(only, 38)) {
         run(&s, &o); report("we renegotiate, 300 ms round trip", &s, &o);
         printf("    back in data mode %.0f ms after the request; the caller's own renegotiations seen %d\n",
                (o.d_data2_at - o.ev_at) / 8.0, o.far_renegs);
@@ -598,7 +598,7 @@ int main(int argc, char **argv)
                                              "the caller gone, noise RMS 8000", "the caller gone, a reorder tone" };
         int g;
         for (g = 0; g < 4; g++) {
-            if (!T_CASE(only, 38 + g)) continue;
+            if (!T_CASE(only, 39 + g)) continue;
             s.gone_ms = 1000; s.gone_rms = lv[g]; s.seconds = 20;
             run(&s, &o); report(what[g], &s, &o);
             printf("    call ended %.2f s after the caller went, rate lowered %d time(s)\n", (o.d_end_at - o.ev_at) / 8000.0, o.d->rate_drops);
