@@ -556,7 +556,11 @@ A V.92 Quick Connect that is taken ("Quick Connect" above) stands in V.8's
 place with no CM or JM: `far_menu` stays 0 although `v90m_state.used_v8` is
 1, and `trying` reads `V.90`, and `V.92` once a Phase 3 with PCM upstream
 has begun (without PCM upstream it stays `V.90`), with `V90M_BASIS_QC`. One
-that falls back goes on to V.8, whose menus are told as for any caller.
+that falls back goes on to V.8, whose menus are told as for any caller;
+but one that gets no TONEq and then no CM keeps `used_v8` at 1 in 0.7.8
+(`modem/ans_qc.c`), so for it `basis` reads `V90M_BASIS_V8` where the
+V.22bis fallback is on, not `V90M_BASIS_TRYING`, and the Bell 212A and V.21
+fallbacks are skipped (fixed in 0.8.0).
 
 ## Control calls
 

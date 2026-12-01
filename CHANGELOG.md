@@ -8,7 +8,7 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## 0.7.8 (unreleased)
+## 0.7.8 (2026-12-01)
 
 Three changes: a fix for answering K56flex over a packet bearer (VoIP),
 from the 0.8.0 robustness work; a negotiation report by Matthew Harrold
@@ -60,8 +60,10 @@ Fixed, answering K56flex:
   bit.
 
 Fixed, Phase 2:
-- Phase 2 (V.34 and V.90, either end) no longer fails when
-  `v90m_cfg.echo_delay` is over 202 samples (25 ms). Each end owes a
+- Phase 2 no longer fails on the calling side (V.34 and V.90) and the V.34
+  answerer when `v90m_cfg.echo_delay` is over 202 samples (25 ms); the V.90
+  answerer is never given a delay through the API, so it is not affected.
+  Each end owes a
   reversal 40 ms after the far end's reached the line; with our own path
   that long, ours is already due when theirs is heard, and the code meant
   to send it at once never did. The call ended in Phase 2 (calling V.34:

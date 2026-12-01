@@ -112,7 +112,8 @@ modem to its echo starting back: the driver's buffering, both ways. It is
   -1 is taken as 0 (`modem/orig.c`, `modem/v90a.c`). Set it to the
   driver's delay when it is known. `v90m_stats.echo_delay` is always -1
   when calling.
-- Phase 2 (either end, when given a delay) takes it off its round-trip
+- Phase 2 (the calling side, V.34 and V.90, and the V.34 answerer, when given
+  a delay; the V.90 answerer is never given one through the API) takes it off its round-trip
   measure and sends its reversals that much early. Over 202 samples (the
   40 ms turn-round less the reversal detector's and the transmitter's
   delays is 203, and the state that sends it starts one sample after the far

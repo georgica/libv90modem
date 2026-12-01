@@ -270,6 +270,19 @@ static void test_errors(void)
         /* the K56flex version options (0.7.2): option bits too; calling: ignored;
          * the next bit up is nothing */
         CHECK_EQ_I(V90M_OPT_K56_V2_ONLY, 0x20000); CHECK_EQ_I(V90M_OPT_K56_V1, 0x40000);
+        /* the negotiation report (0.7.8): the event's value and the option's bit
+         * are ABI; its struct is seven 4-octet fields (pinned on x86-64 and
+         * 32-bit ARM, elsewhere by construction, so that every target prints
+         * the same count of checks) */
+        CHECK_EQ_I(V90M_EV_NEGOTIATION, 6); CHECK_EQ_I(V90M_OPT_NEG_EVENTS, 0x200000);
+        {
+#if defined(__x86_64__) || defined(__arm__)
+            size_t expect = 28;
+#else
+            size_t expect = sizeof(v90m_negotiation);
+#endif
+            CHECK_EQ_I(sizeof(v90m_negotiation), expect);
+        }
         bad = c; bad.modulations = V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.role = V90M_ROLE_ANSWER; bad.modulations |= V90M_MOD_K56 | V90M_MOD_V34 | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1;
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);

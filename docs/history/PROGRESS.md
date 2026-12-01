@@ -7506,7 +7506,7 @@ HT802v2 (its hourly SNTP jerk).
   line updated), replay proof 742 identical, bench hashes 19 identical,
   check-version 0.7.7, check-soname .so.0.7.
 
-## 0.7.8: Phase 2's reversal behind a slow own path (unreleased)
+## 0.7.8: Phase 2's reversal behind a slow own path (2026-12-01)
 
 v90d's dial-out modem on a Grandstream HT813 (its FXO, an Si3050, calling
 v90d's answerer on an HT801 over an analogue line). The driver's buffering
@@ -7550,3 +7550,17 @@ P2L_ERR_INFO1A), 5 of 5.
   EXTRA_CPPFLAGS=-Wno-unused-but-set-variable: it stops on
   v34/test/test_bench.c's `volatile int acc` otherwise, unchanged code);
   replay proof not run (its recordings are not on that machine).
+
+## 0.7.8: K56flex Phase 4 across a slip of the client's stream (2026-12-01)
+
+BinModem 6.1.2 over a rough bearer, 2026-12-01: its retrain, then K56flex
+lost. An adaptive jitter buffer moves the client's stream by a few samples
+to some 20 ms during its MP up to its E; our Phase 4 receiver, deciding on
+16 points, turned the carrier by the slip, the carrier loop was driven
+away for good and the call ended K56D_ERR_NO_E. Now, when a decision is
+far from every point and the MSE is -18 dB or worse, the carrier and
+timing loops take the quadrant's centre (V34UP_GATE_LOCK, K56flex's
+receiver only); a retrain whose INFO1c flags K56flex keeps 3200 baud
+(P2N_K56_KEEP) so that one bad probe in a slip's L1 / L2 no longer drops
+it. k56_slip_tests in test_answer_k56: six cases, each ending in K56flex
+at 3200 baud and 56000 down, no bad bit. Simulation and own answerer only.

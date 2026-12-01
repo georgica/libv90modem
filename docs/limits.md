@@ -1259,8 +1259,16 @@ CPU"); 0.5.0's in brackets:
   sending state starts one sample after the far end's is heard), makes the
   reversals we owe in Phase 2 late at the line by the difference, and the
   far end's round-trip measure as long (0.7.8; before it, Phase 2 failed;
-  `test/test_p2call.c`, `test/test_p2v90.c`). Seen on a real line with
-  v90d's answerer only (an HT813's FXO, 295 samples).
+  `test/test_p2call.c`, `test/test_p2v90.c`). It applies to the calling
+  side (V.34 and V.90) and the V.34 answerer; the V.90 answerer is never
+  given a delay through the API (`modem/answer.c` fixes its `io_delay` at
+  0). Seen on a real line with v90d's dial-out on an HT813's FXO (295
+  samples), against v90d's answerer on an HT801.
+- A V.92 Quick Connect fallback that gets no TONEq and then no CM keeps
+  `v90m_state.used_v8` at 1 (`modem/ans_qc.c`): the negotiation report
+  (`v90m_get_negotiation`) then gives the V.22bis fallback the basis
+  `V90M_BASIS_V8` instead of `V90M_BASIS_TRYING`, and the Bell 212A and
+  V.21 fallbacks are skipped. As in 0.7.7; fixed in 0.8.0.
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay
   -1) reaches about 3510 samples (439 ms) after the sample is sent; a far
   echo later than that is not cancelled. With a round trip over 128 ms it
