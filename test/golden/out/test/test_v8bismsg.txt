@@ -1,1 +1,3 @@
-test_v8bismsg: 440515 checks, 0 failures
+qc2a
+  QC2a 2D 2A: WXYZ 5 P 1; every WXYZ and P; QCA2a, QC2d, NAK(4) refused; QCA2d 96 bits framed
+test_v8bismsg: 440533 checks, 0 failures

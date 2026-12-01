@@ -96,4 +96,13 @@ k56_ms_v8_rev2
 k56_agreed
   k56 0x27, QC1a heard (0xA4) and not taken, the CM's JM
   k56_agreed                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
-test_answer_qc: 715 checks, 0 failures
+qc2a_after_cre
+  qc2a_after_cre                 QCA2d 2D E2 heard by the caller, QTS at 1.218 s, TONEq at 197 ms
+  qc2a_after_cre                 V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_k56_both
+  qc2a_k56_both                  QCA2d 2D E2 heard by the caller, QTS at 1.485 s, TONEq at 197 ms
+  qc2a_k56_both                  V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_no_qc
+  qc2a_no_qc                     QC2a heard, not taken (Quick Connect off); V.8
+  qc2a_no_qc                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+test_answer_qc: 775 checks, 0 failures
