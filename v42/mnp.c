@@ -3,6 +3,7 @@
  * docs/history/hst-facts.md, by section, tagged there. */
 #include <string.h>
 #include "mnp.h"
+#include "v42_util.h"
 
 /* establishment LD reasons (Table A.5); 4, retries out, and 255, the
  * user's, in the data phase (`MNP frames`) */
@@ -10,10 +11,6 @@
 #define LD_CONST1   2
 #define LD_RETRY    4
 #define LD_USER   255
-
-static int imin(int a, int b) { return a < b ? a : b; }
-
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* a timer in ms: 1 when it runs out on this tick */
 static int timer_run(int *t, int ms)
@@ -55,17 +52,24 @@ int mnp_brk_of_ln(int ln_type)
     }
 }
 
+/* Lb, Lf by framing; Llt, Lla by layout (A.7.5.1; `MNP frames`), shared by
+ * the public formula and HST's extra LT ahead of its LA (MNP-R1) */
+static void frame_parts(int framing, int layout, uint64_t *lb, uint64_t *lf, uint64_t *llt, uint64_t *lla)
+{
+    *lb = framing == 2 ? 10u : 8u; *lf = framing == 2 ? 7u : 4u;
+    switch (layout) {
+    case MNP_LAYOUT_OPT: *llt = 3; *lla = 4; break;
+    case MNP_LAYOUT_STREAM: *llt = 2; *lla = 3; break;
+    default: *llt = 5; *lla = 8; break;
+    }
+}
+
 int mnp_t401_ms(int framing, int layout, int k, int n401, int tx_bps, int rx_bps, int floor_ms)
 {
-    /* Lb, Lf by framing; Llt, Lla by layout (A.7.5.1; `MNP frames`) */
-    uint64_t lb = framing == 2 ? 10u : 8u, lf = framing == 2 ? 7u : 4u, llt, lla;
+    uint64_t lb, lf, llt, lla;
     uint64_t tx = (uint64_t)clampi(tx_bps, 75, 10000000), rx = (uint64_t)clampi(rx_bps, 75, 10000000);
     uint64_t kk = (uint64_t)clampi(k, 1, 255), n = (uint64_t)clampi(n401, 1, 65535), num, den, ms;
-    switch (layout) {
-    case MNP_LAYOUT_OPT: llt = 3; lla = 4; break;
-    case MNP_LAYOUT_STREAM: llt = 2; lla = 3; break;
-    default: llt = 5; lla = 8; break;
-    }
+    frame_parts(framing, layout, &lb, &lf, &llt, &lla);
     /* 2 x ((k/2) Lb (Lf + Llt + N401) / tx + Lb (Lf + Lla) / rx) in ms,
      * over the common denominator tx rx, rounded up */
     num = 1000u * (kk * lb * (lf + llt + n) * rx + 2u * lb * (lf + lla) * tx);
@@ -80,10 +84,12 @@ int mnp_t401_ms(int framing, int layout, int k, int n401, int tx_bps, int rx_bps
  * receive is the back channel */
 static int hst_t401_extra(const mnp_t *m)
 {
-    uint64_t lb = m->framing == 2 ? 10u : 8u, lf = m->framing == 2 ? 7u : 4u;
-    uint64_t llt = m->layout == MNP_LAYOUT_STREAM ? 2u : m->layout == MNP_LAYOUT_OPT ? 3u : 5u;
-    uint64_t rx = (uint64_t)clampi(m->rx_bps, 75, 10000000), bits = lb * (lf + llt + (uint64_t)m->n401);
-    int lat = m->rx_bps <= 300 ? MNP_HST_LAT_300_MS : m->rx_bps <= 450 ? MNP_HST_LAT_450_MS : 0;
+    uint64_t lb, lf, llt, lla, rx, bits;
+    int lat;
+    frame_parts(m->framing, m->layout, &lb, &lf, &llt, &lla);
+    rx = (uint64_t)clampi(m->rx_bps, 75, 10000000);
+    bits = lb * (lf + llt + (uint64_t)m->n401);
+    lat = m->rx_bps <= 300 ? MNP_HST_LAT_300_MS : m->rx_bps <= 450 ? MNP_HST_LAT_450_MS : 0;
     return (int)((bits * 1000u + rx - 1u) / rx) + lat;
 }
 

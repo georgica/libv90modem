@@ -72,6 +72,34 @@ static size_t ring_get(v42ec_ring_t *r, uint8_t *p, size_t n)
     return n;
 }
 
+/* the user's data for one uncompressed frame of at most room octets, up to
+ * an in-sequence break still to send (LAPM and MNP alike) */
+static size_t take_user(v42ec_t *e, uint8_t *info, size_t room)
+{
+    size_t n, limit = e->txr.len;
+    if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
+    if (limit > room) limit = room;
+    n = ring_get(&e->txr, info, limit);
+    if (e->brk_tx_pend) e->brk_tx_after -= n;
+    return n;
+}
+
+/* ----------------------------------------------------------------- breaks */
+/* a break received, for the user once everything received before it is
+ * in the user's buffer (an in-sequence one) or at once */
+static void brk_up(v42ec_t *e, int opt, int len10ms)
+{
+    e->brk_have = 1; e->brk_opt = opt; e->brk_len = len10ms;
+    e->brk_after = opt == V42_BRK_NONDESTRUCTIVE_INSEQ ? e->rxr.len : 0;
+}
+
+/* an in-sequence break to send, after the data already written */
+static void brk_pend_inseq(v42ec_t *e, int opt, int len10ms)
+{
+    e->brk_tx_pend = 1; e->brk_tx_opt = opt; e->brk_tx_len = len10ms;
+    e->brk_tx_after = e->txr.len;
+}
+
 /* ------------------------------------------------------------------ setup */
 void v42ec_cfg_default(v42ec_cfg_t *cfg, int originator)
 {
@@ -408,10 +436,8 @@ static void sync(v42ec_t *e)
      * user's buffer */
     if (!e->brk_have && v42lapm_rx_avail(&e->l.lapm, &p) == 0
         && !dec_pending(e)
-        && v42lapm_get_break(&e->l.lapm, &e->brk_opt, &e->brk_len)) {
-        e->brk_have = 1;
-        e->brk_after = e->brk_opt == V42_BRK_NONDESTRUCTIVE_INSEQ ? e->rxr.len : 0;
-    }
+        && v42lapm_get_break(&e->l.lapm, &e->brk_opt, &e->brk_len))
+        brk_up(e, e->brk_opt, e->brk_len);
 }
 
 /* -------------------------------------------------------------------- MNP */
@@ -517,8 +543,7 @@ static void mnp_sync(v42ec_t *e)
     while (!e->brk_have && mnp_rx_avail(m, &p) == 0 && mnp_get_ln(m, &code)) {
         int opt = mnp_brk_of_ln(code);
         if (opt < 0) continue;
-        e->brk_have = 1; e->brk_opt = opt; e->brk_len = 0;
-        e->brk_after = opt == V42_BRK_NONDESTRUCTIVE_INSEQ ? e->rxr.len : 0;
+        brk_up(e, opt, 0);
     }
 }
 
@@ -531,12 +556,9 @@ static void feed_mnp(v42ec_t *e)
 
     if (room > 0) {
         uint8_t info[MNP_MAX_N401];
-        size_t n, limit = e->txr.len;
+        size_t n;
         if (m->framing == 3 && room > HDLC_MAX_LT) room = HDLC_MAX_LT;
-        if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
-        if (limit > (size_t)room) limit = (size_t)room;
-        n = ring_get(&e->txr, info, limit);
-        if (e->brk_tx_pend) e->brk_tx_after -= n;
+        n = take_user(e, info, (size_t)room);
         if (n > 0) (void)mnp_send(m, info, (int)n);
     }
     if (e->brk_tx_pend && e->brk_tx_after == 0 && mnp_send_ln(m, MNP_LN_INSEQ) == 0)
@@ -800,10 +822,11 @@ static void feed_lapm(v42ec_t *e)
 
     if (room > 0) {
         uint8_t info[V42_MAX_N401];
-        size_t n = 0, limit = e->txr.len;
+        size_t n = 0;
 
-        if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
         if (e->comp_tx) {
+            size_t limit = e->txr.len;
+            if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
             for (;;) {
                 size_t avail, c;
                 const uint8_t *p = ring_peek(&e->txr, &avail);
@@ -821,9 +844,7 @@ static void feed_lapm(v42ec_t *e)
                 && ops(e)->flush(e, info, (size_t)room, &n))
                 e->enc_dirty = 0;
         } else {
-            if (limit > (size_t)room) limit = (size_t)room;
-            n = ring_get(&e->txr, info, limit);
-            if (e->brk_tx_pend) e->brk_tx_after -= n;
+            n = take_user(e, info, (size_t)room);
         }
         if (n > 0) v42lapm_send(&e->l.lapm, info, (int)n);
     }
@@ -1195,9 +1216,7 @@ int v42ec_send_break(v42ec_t *e, int opt, int len10ms)
         int ln = mnp_ln_of_brk(opt);
         if (ln < 0 || m->ln_code >= 0 || m->hst) return -1;   /* HST: LN codes are attention */
         if (ln == MNP_LN_INSEQ) {
-            /* after the data already written; feed_mnp() hands it on */
-            e->brk_tx_pend = 1; e->brk_tx_opt = opt; e->brk_tx_len = len10ms;
-            e->brk_tx_after = e->txr.len;
+            brk_pend_inseq(e, opt, len10ms);       /* feed_mnp() hands it on */
             return 0;
         }
         if (mnp_send_ln(m, ln) != 0) return -1;
@@ -1213,10 +1232,8 @@ int v42ec_send_break(v42ec_t *e, int opt, int len10ms)
         return 0;
     }
     if (opt == V42_BRK_NONDESTRUCTIVE_INSEQ) {
-        /* goes after the data already written; feed_lapm() hands it on */
         if (e->l.lapm.brk_tx != 0) return -1;
-        e->brk_tx_pend = 1; e->brk_tx_opt = opt; e->brk_tx_len = len10ms;
-        e->brk_tx_after = e->txr.len;
+        brk_pend_inseq(e, opt, len10ms);           /* feed_lapm() hands it on */
         return 0;
     }
     if (v42lapm_send_break(&e->l.lapm, opt, len10ms) != 0) return -1;

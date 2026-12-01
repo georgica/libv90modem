@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <string.h>
 #include "v42_lapm.h"
+#include "v42_util.h"
 
 #if V42_MAX_K < V42_DEFAULT_K || V42_MAX_K > 127
 #error "V42_MAX_K must be 15..127"
@@ -56,8 +57,6 @@ static uint8_t rsp_addr(const v42lapm_t *l) { return l->originator ? 0x01 : 0x03
 #define V44_MIN_P3   512
 #define V44_DEF_P1   1024
 #define V44_DEF_P2   255
-
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 void v42lapm_cfg_default(v42lapm_cfg_t *c)
 {
@@ -407,8 +406,6 @@ static int comp_values_bad(const xid_t *x)
     return (x->p1 >= 0 && x->p1 < 512) || (x->p2 >= 0 && (x->p2 < 6 || x->p2 > 250));
 }
 
-static int mini(int a, int b) { return a < b ? a : b; }
-
 /* The V.44 parameter set as a user data subfield (V.44 Table A.1). C0 is
  * 0: negotiation is by XID only (7.4.1). */
 static int build_v44(uint8_t *p, int p0, int p1t, int p1r, int p2t, int p2r, int p3t, int p3r)
@@ -445,15 +442,15 @@ static void v44_take(v42lapm_t *l, const xid_t *x)
 {
     int p1t = x->v44_p1t >= 0 ? x->v44_p1t : V44_DEF_P1;
     int p1r = x->v44_p1r >= 0 ? x->v44_p1r : V44_DEF_P1;
-    int p3t = x->v44_p3t >= 0 ? x->v44_p3t : mini(3 * p1t, 65535);
-    int p3r = x->v44_p3r >= 0 ? x->v44_p3r : mini(3 * p1r, 65535);
+    int p3t = x->v44_p3t >= 0 ? x->v44_p3t : imin(3 * p1t, 65535);
+    int p3r = x->v44_p3r >= 0 ? x->v44_p3r : imin(3 * p1r, 65535);
 
-    l->v44_n2_rx = mini(p1t, l->cfg.v44_p1_rx);
-    l->v44_n2_tx = mini(p1r, l->cfg.v44_p1_tx);
-    l->v44_n7_rx = mini(x->v44_p2t >= 0 ? x->v44_p2t : V44_DEF_P2, l->cfg.v44_p2_rx);
-    l->v44_n7_tx = mini(x->v44_p2r >= 0 ? x->v44_p2r : V44_DEF_P2, l->cfg.v44_p2_tx);
-    l->v44_n8_rx = mini(p3t, l->cfg.v44_p3_rx);
-    l->v44_n8_tx = mini(p3r, l->cfg.v44_p3_tx);
+    l->v44_n2_rx = imin(p1t, l->cfg.v44_p1_rx);
+    l->v44_n2_tx = imin(p1r, l->cfg.v44_p1_tx);
+    l->v44_n7_rx = imin(x->v44_p2t >= 0 ? x->v44_p2t : V44_DEF_P2, l->cfg.v44_p2_rx);
+    l->v44_n7_tx = imin(x->v44_p2r >= 0 ? x->v44_p2r : V44_DEF_P2, l->cfg.v44_p2_tx);
+    l->v44_n8_rx = imin(p3t, l->cfg.v44_p3_rx);
+    l->v44_n8_tx = imin(p3r, l->cfg.v44_p3_tx);
 }
 
 static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
@@ -477,8 +474,8 @@ static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
             with_comp = 1;
             l->comp_rx = (x.p0 & 1) && l->cfg.comp_rx;
             l->comp_tx = (x.p0 & 2) && l->cfg.comp_tx;
-            l->comp_n2 = mini(x.p1 >= 0 ? x.p1 : 512, l->cfg.comp_p1);
-            l->comp_n7 = mini(x.p2 >= 0 ? x.p2 : 6, l->cfg.comp_p2);
+            l->comp_n2 = imin(x.p1 >= 0 ? x.p1 : 512, l->cfg.comp_p1);
+            l->comp_n7 = imin(x.p2 >= 0 ? x.p2 : 6, l->cfg.comp_p2);
         }
         l->v44_tx = l->v44_rx = 0;
         if (x.v44) {
@@ -549,8 +546,8 @@ static void rx_xid_resp(v42lapm_t *l, const uint8_t *info, int len)
         /* "the lower value shall be selected ... in both DCEs" (V.42 bis
          * 5.1; V.44 7.4 the same, v44_take): a value answered above ours
          * is not an error, ours is taken */
-        l->comp_n2 = mini(x.p1 >= 0 ? x.p1 : 512, l->cfg.comp_p1);
-        l->comp_n7 = mini(x.p2 >= 0 ? x.p2 : 6, l->cfg.comp_p2);
+        l->comp_n2 = imin(x.p1 >= 0 ? x.p1 : 512, l->cfg.comp_p1);
+        l->comp_n7 = imin(x.p2 >= 0 ? x.p2 : 6, l->cfg.comp_p2);
     }
     l->v44_tx = l->v44_rx = 0;
     if (x.v44 && (x.v44_p0 < 0 || x.v44_p0 > 0)) {
