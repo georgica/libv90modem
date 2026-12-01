@@ -50,6 +50,7 @@ typedef struct {
     int       nbits, pos;
     int16_t   amp;
     tonedet_t tq;
+    tonedet_less_t tql;     /* our ANSpcm's echo, out of tq's power (ANS-B2) */
     int32_t   hold;
     int       qts_first;
     int32_t   tq_ms;

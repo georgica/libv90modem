@@ -8103,3 +8103,37 @@ audit §6 items of this lane live on the base:
 - The calling side's echo delay (F8, dropped by D-F1): `modem/v90a.c` 40
   and 41 (`echo_delay` clamped to 0 .. `V90A_ECDL - 1`).
 - x2 on a noisy line (F12): `docs/limits.md` 114.
+
+## v080 F2: ANS-B2, TONEq heard under the echo of our ANSpcm (2026-12-01)
+
+Plan Task F2; audit R8 (ANS-B2).
+- `modem/tonedet`: `tonedet_tick_less` with a `tonedet_less_t` (56
+  bytes) beside the watch: the input through a 2100 Hz notch (zeros on
+  the unit circle, poles at 0.9, Q15) before the 980 Hz watch, and a
+  block in which the echo's sign turns (the input's 2100 Hz sums by
+  quarter block jump by at least half their size, with the echo over
+  half the block's power) neither counts nor ends the run. `tonedet_tick`
+  is unchanged (the same code, the hold off). `qcd_t` gains the
+  `tonedet_less_t` (inside answer_t's union, under its check).
+- First tries, measured with the new test: the echo's power taken off
+  the block's power (by half block) left 6 of 432 runs late (QTS's echo,
+  see below) and then 1 (cross terms of echo and TONEq at -30 dBm0
+  under a -6 dB echo); the notch alone left the blocks of ANSpcm's
+  reversals breaking the run.
+- `test_qcsig` toneq_under_echo: modem/qcd against its own octets back as
+  the hybrid's echo (-6, -12, -20 dB; 5, 60, 300 ms), mu-law, TONEq at
+  -9, -16, -23, -30 dBm0 from six places counted from the echo of
+  ANSpcm's first sample, LM 0 and 3: before 144 of 432 runs missed or
+  late, after 0, the latest 114 ms (pass: 150). toneq_no_false (Review
+  Focus 1): the echo alone and a V.8 CM at -9, -20, -32, -43 dBm0 under
+  it (-3 to -20 dB, every LM, each delay): 0 false of 240, before and
+  after.
+- `test_answer_qc` toneq_echo_0.7 and toneq_echo_1.0: the simulated QC
+  caller with the hybrid's echo at 0.7 and 1.0: before, the fallback to
+  V.8 (W.back 29070, one QC fallback); after, TONEq at 197 ms, V.92 data.
+- docs/limits.md: the bound restated.
+- Gates (x86-64): make check pass (headers 117 alone, diag names 121);
+  golden: test_qcsig and test_answer_qc new lines and counts, 191
+  others identical; replay proof 848 runs identical (no recorded QC1a
+  call's TONEq moved); bench hashes 19 identical. check-ubsan and
+  cost-check on this commit's snapshot: in the F6 entry.

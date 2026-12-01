@@ -39,7 +39,7 @@ uint8_t qcd_tick(qcd_t *q, int16_t rx)
     case QCD_QTS:                                   /* 8.3.6: QTS's first symbol is data frame interval 0 */
         q->qts_first = q->n == 0;
         o = qc_qts_octet(q->alaw, q->ucode, (int)q->n);
-        if (++q->n >= QCD_QTS_SYMS) { q->state = QCD_ANSPCM; q->n = q->ak = q->ab = 0; tonedet_init(&q->tq, TONEDET_980); q->hold = 0; }
+        if (++q->n >= QCD_QTS_SYMS) { q->state = QCD_ANSPCM; q->n = q->ak = q->ab = 0; tonedet_init(&q->tq, TONEDET_980); tonedet_less_init(&q->tql); q->hold = 0; }
         break;
     case QCD_ANSPCM:
         /* 9.2.4.3: no TONEq during the 2 s after QCA1d; a run of 980 Hz
@@ -53,7 +53,7 @@ uint8_t qcd_tick(qcd_t *q, int16_t rx)
         q->n++;
         /* tonedet says so on the last sample of each block: the run is
          * its count of blocks */
-        (void)tonedet_tick(&q->tq, rx);
+        (void)tonedet_tick_less(&q->tq, &q->tql, rx);
         if (q->tq.blocks >= TONEDET_BLOCKS) {
             /* the run began TONEDET_BLOCKS blocks ago */
             if (q->hold == 0) q->tq_ms = (q->since_qca - TONEDET_BLOCK * TONEDET_BLOCKS) / 8;

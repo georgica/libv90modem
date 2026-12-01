@@ -6,5 +6,9 @@ qts
 anspcm
   0 of 2408 entries differ from sim/qca
 tonedet980
+toneq_under_echo
+  432 runs, 0 not within 150 ms; the latest 114 ms
+toneq_no_false
+  240 runs, 0 false TONEq
 table19
-test_qcsig: 140 checks, 0 failures
+test_qcsig: 143 checks, 0 failures

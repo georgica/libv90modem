@@ -14,6 +14,8 @@
  *   - Review Focus 2: no TONEq, a caller deaf to QCA1d (its CM's 980 Hz
  *     marks are not TONEq), TONEq late (1.90 s: taken) and too late (2.10
  *     s): ANSam again 2 s after QCA1d, V.8, V.92 data;
+ *   - ANS-B2: TONEq under the echo of our ANSpcm at 0.7 and 1.0 (it was
+ *     missed there before 0.8.0): taken, V.92 data;
  *   - v92_off and ANS_MODE_NO_QC: the QC1a heard, not taken, JM;
  *   - k56_clears_qc: an agreed K56flex client is never offered QC;
  *   - short Phase 2 (9.4.1): Table 18 with DIL N = 0 (and sooner to data
@@ -83,6 +85,7 @@ typedef struct {
     unsigned modes; int alaw;
     int lapm, pcm_up, deaf, no_toneq, toneq_delay_ms;
     int no_qc;                      /* the caller sends no QC1a */
+    double echo;                    /* the hybrid's echo (linear gain; 0: 0.1) */
     int short_p2, t19, sr, hi;      /* INFO0a bit 27; Table 19's INFO1a, its bits 34:36, 33 */
     int dil_n, mute_pcm, no_rev;    /* the caller's DIL-segments; faults */
     const uint8_t *bis; int nbis;   /* its V.8bis MS (sent on our CRe); NULL: CRe ignored */
@@ -124,7 +127,7 @@ static void start(const qscen *s)
     cc.short_t19 = s->t19; cc.short_sr = s->sr; cc.short_hi = s->hi; cc.short_no_rev = s->no_rev;
     cc.dil_n = s->dil_n; cc.mute_pcm = s->mute_pcm;
     cc.qc_deaf = s->deaf; cc.qc_no_toneq = s->no_toneq; cc.toneq_delay_ms = s->toneq_delay_ms;
-    cc.echo_gain = 0.1; cc.echo_delay = 21;
+    cc.echo_gain = s->echo > 0 ? s->echo : 0.1; cc.echo_delay = 21;
     cc.v8bis_ms = s->bis; cc.v8bis_ms_len = s->nbis;
     cc.getbit = p_get; cc.putbit = p_put; cc.user = &UC;
     v92call_init(&C, &cc);
@@ -348,6 +351,24 @@ static void late_toneq(void)
 }
 
 /* not taken: the QC1a heard, the CM's JM */
+/* ANS-B2 (audit R8): TONEq under the hybrid's echo of our ANSpcm at a
+ * linear gain of 0.7 (3 dB down) and 1.0, which hid it before 0.8.0 (the
+ * call fell back to V.8): taken in short Phase 1, no fallback, V.92 data */
+static void toneq_echo(const char *name, double echo)
+{
+    qscen s;
+    printf("%s\n", name);
+    scen(&s, V92); s.echo = echo;
+    start(&s);
+    CHECK_EQ_I(to_data(30000), 1);
+    CHECK_EQ_I(W.back, -1);
+    CHECK(W.toneq > W.qca_last);
+    CHECK_EQ_I(C.qc_fallbacks, 0);
+    CHECK(tq_ms() > 0 && tq_ms() <= 2000);
+    printf("  %-30s echo %.1f: TONEq at %d ms, taken %ld samples after QCA1d\n", name, echo, tq_ms(), W.toneq - W.qca_last);
+    data_ok(name, ANS_MOD_V92);
+}
+
 static void not_taken(const char *name, unsigned modes, int mod)
 {
     qscen s;
@@ -618,6 +639,8 @@ int main(void)
     fallback("deaf", 1, 0, 0);
     late_toneq();
     fallback("too_late", 0, 0, 2100 - 1416 / 8);
+    toneq_echo("toneq_echo_0.7", 0.7);
+    toneq_echo("toneq_echo_1.0", 1.0);
     qc_full(1);
     not_taken("v92_off", BASE, ANS_MOD_V90);
     not_taken("no_qc_option", V92 | ANS_MODE_NO_QC, ANS_MOD_V92);

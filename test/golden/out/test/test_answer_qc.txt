@@ -24,6 +24,12 @@ late_toneq
 too_late
   ANSam again 16000 samples after QCA1d's end; JM, Phase 2; flags 0x8B
   too_late                       V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+toneq_echo_0.7
+  toneq_echo_0.7                 echo 0.7: TONEq at 197 ms, taken 2975 samples after QCA1d
+  toneq_echo_0.7                 V.92: 50666 bit/s down, 29333 bit/s up; 152000 / 88000 bits, 0 / 0 bad
+toneq_echo_1.0
+  toneq_echo_1.0                 echo 1.0: TONEq at 197 ms, taken 2975 samples after QCA1d
+  toneq_echo_1.0                 V.92: 50666 bit/s down, 26666 bit/s up; 152000 / 80000 bits, 0 / 0 bad
 alaw
   alaw                           QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 610 samples after ANSpcm
   alaw                           INFO0d bit 26 1, full Phase 2; connected 7.762 s after answering
@@ -90,4 +96,4 @@ k56_ms_v8_rev2
 k56_agreed
   k56 0x27, QC1a heard (0xA4) and not taken, the CM's JM
   k56_agreed                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
-test_answer_qc: 691 checks, 0 failures
+test_answer_qc: 715 checks, 0 failures

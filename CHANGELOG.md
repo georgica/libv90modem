@@ -84,6 +84,16 @@ transmitted and received signal are as 0.7.7's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Changed, answering V.92 Quick Connect (ANS-B2, audit R8): TONEq is heard
+under the hybrid's echo of our own ANSpcm. The watch listens through a
+2100 Hz notch, and the 10 ms block in which the echo's sign turns
+(every 451.5 ms) neither counts toward TONEq nor breaks its run. In the
+simulator a TONEq 14 dB under the echo is taken within 114 ms; with the
+hybrid's echo at 0.7 and 1.0 of our level, where the call used to fall
+back to V.8 about 2 s later, Quick Connect now goes on. Nothing but 980
+Hz counts: no false TONEq on the echo alone or a V.8 CM under it. The
+replay proof's runs are identical.
+
 Changed, answering K56flex (0.8.0 review):
 - The upstream rate our MP asks of the client is now at most what the
   line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a

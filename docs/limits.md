@@ -621,11 +621,22 @@ From 0.7.4.
   within 9.2.4.3, which asks for TONEq during the 2 s and leaves the
   rest to ANSam and V.8.
 - **TONEq under a strong echo of our ANSpcm.** The echo is at 2100 Hz and
-  can only hide the caller's 980 Hz, never imitate it. In the simulator,
-  with the hybrid's echo at a linear gain of 0.1, 0.3 and 0.5 (6 dB down)
-  TONEq is taken; at 0.7 (3 dB down) and 1.0 it is missed, and the call
-  falls back cleanly to V.8 and still reaches V.92 data, about 2 s later.
-  How loud a real line's echo of our ANSpcm is has not been measured.
+  can only hide the caller's 980 Hz, never imitate it. Since 0.8.0 the
+  TONEq watch hears through a notch at 2100 Hz, and the block in which
+  the echo's sign turns (every 451.5 ms at the line's delay) neither
+  counts nor breaks TONEq's run (`modem/tonedet.h`, `tonedet_tick_less`).
+  In the simulator (`test_qcsig` toneq_under_echo) TONEq at -9 to -30
+  dBm0 under the echo at -6, -12 and -20 dB of ANSpcm (LM 0 and 3),
+  delays 5, 60 and 300 ms, begun at six places against the turns, is
+  taken within 114 ms of its start (432 runs; before, 144 of them were
+  missed); in the whole call (`test_answer_qc`) the hybrid's echo at a
+  linear gain of 0.7 and 1.0, which hid TONEq before, no longer does.
+  The bound left: a TONEq under an echo louder than 0 dB of our ANSpcm,
+  or one that begins before the echo of ANSpcm's first sample reaches us
+  (no caller answering ANSpcm can), is not tested. Nothing but 980 Hz
+  makes a block count: no false TONEq on the echo alone, nor on a V.8 CM
+  at -9 to -43 dBm0 under it (-3 to -20 dB, every LM; 240 runs). How
+  loud a real line's echo of our ANSpcm is has not been measured.
 - **Short Phase 2's recovery takes 2500 ms** from our Tone B reversal,
   with no Tone A reversal or no INFO1a we can serve, before the full
   Phase 2 begins (9.4.1.2.2, 9.4.1.2.3). Our reversal comes 50 ms after we
