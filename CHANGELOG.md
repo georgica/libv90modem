@@ -94,6 +94,14 @@ back to V.8 about 2 s later, Quick Connect now goes on. Nothing but 980
 Hz counts: no false TONEq on the echo alone or a V.8 CM under it. The
 replay proof's runs are identical.
 
+Changed, answering V.90 / V.92 Phase 2 (V.90 9.2.1.2.5 and 9.2.1.2.6):
+where Phase 2 used to fail, it now retrains within itself (70 ms of
+silence, Tone B, and on from the Tone A reversal; counted with the
+9.2.1.2.3 recoveries, at most 4): when no Tone A follows our L2, and when
+no INFO1a comes and the caller then sends Tone A or INFOMARKSa. With
+neither within 2 s and a round trip of INFO1a's time-out, Phase 2 ends
+with the same error as before (`P2D_ERR_INFO1A`), that much later.
+
 Changed, answering K56flex (0.8.0 review):
 - The upstream rate our MP asks of the client is now at most what the
   line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a

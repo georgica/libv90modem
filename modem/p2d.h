@@ -41,6 +41,8 @@ typedef enum {
     P2D_SHORT_REV,      /* Tone A heard, Tone B >= 50 ms: reverse it, 10 ms more, then silence */
     P2D_SHORT_WAIT_REV, /* silent; waiting for the caller's Tone A reversal (RTDEd) */
     P2D_SHORT_INFO1A,   /* silent; INFO1a of Table 18 or 19/V.92 */
+    P2D_RT_SIL,         /* a retrain within Phase 2 (9.2.1.2.5, 9.2.1.2.6; 9.5.1.1 and
+                           9.5.1.2): 70 ms of silence, then Tone B and WAIT_REV1 */
     P2D_NSTATES         /* the count, not a state: a new state goes above it
                            (tools/trace.c's p2n[] is checked against it) */
 } p2d_state;
@@ -54,7 +56,10 @@ enum { P2D_OK = 0, P2D_ERR_INFO0 = 1, P2D_ERR_REV, P2D_ERR_TONE_A, P2D_ERR_INFO1
  * never twice (WAIT_REV2 -> RECOVER -> WAIT_REV1 ...). Far above a normal
  * Phase 2 (3 to 5 s). */
 #define P2D_EXCHANGE_MS 20000   /* from p2d_init / p2d_init_retrain to P2D_DONE */
-#define P2D_MAX_RECOVER 4       /* entries into P2D_RECOVER (9.2.1.2.3); the next one fails */
+#define P2D_INFO1A_LISTEN_MS 2000 /* 9.2.1.2.6: after INFO1a's time-out, Tone A or INFOMARKSa
+                                   listened for this long plus a round trip */
+#define P2D_MAX_RECOVER 4       /* entries into P2D_RECOVER (9.2.1.2.3) and P2D_RT_SIL
+                                   (9.2.1.2.5, 9.2.1.2.6); the next one fails */
 /* INFO0a again once the INFO0 exchange is behind us (9.2.1.2.1): from
  * WAIT_REV2 or RECOVER, or after our INFO1d (a caller that has lost it and
  * starts Phase 2 over); each takes us back to INFO0 with INFO0d, bit 28 set */
@@ -71,7 +76,7 @@ typedef struct {
     int       error;
     int32_t   now, t;               /* sample clock; samples in the current state */
     int32_t   t_x;                  /* samples in this Phase 2 (P2D_EXCHANGE_MS) */
-    int       n_recover;            /* entries into P2D_RECOVER (P2D_MAX_RECOVER) */
+    int       n_recover;            /* entries into P2D_RECOVER and P2D_RT_SIL (P2D_MAX_RECOVER) */
     int32_t   level;
     dpsktx_t  tx; dpskrx_t rx;
     probetx_t ptx; proberx_t prx;

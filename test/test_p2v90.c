@@ -33,10 +33,21 @@ typedef struct {
                                    this state, until it has gone back to INFO0 once */
     int v92;                    /* both ends V.92, PCM upstream allowed (Table 17 / 18/V.92) */
     const info1a_t *info1a;     /* the analogue modem sends this INFO1a instead of its own */
+    int mute_first_in;          /* != 0: analogue -> digital dead while the digital modem is in
+                                   this state before its first retrain within Phase 2 */
+    int quiet_info1d;           /* the digital modem's first INFO1d lost; the caller does not
+                                   start over (9.2.2.2.4) */
+    int a_rt_ms;                /* the caller, done with Phase 2 while the digital modem waits
+                                   for INFO1a, retrains (Tone A, 9.5.2.1) this many ms later */
+    int marks;                  /* the caller sends INFOMARKSa from 100 ms into its wait for
+                                   INFO1d, in place of Tone A (9.2.2.2.4's, early) */
+    int a_quiet;                /* the caller silent once our INFO1d has gone out */
+    int answer_rt;              /* the caller answers our retrain (9.5.2.2): Tone B again */
     int seconds;
 } scen_t;
 
-typedef struct { p2d_t d; p2call_t a; int a_done, d_done; int l12_samples; int d_inits; int tone_at; int a_inits; } run_t;
+typedef struct { p2d_t d; p2call_t a; int a_done, d_done; int l12_samples; int d_inits; int tone_at; int a_inits;
+                 int a_rt, marks_ms, rt_sil; } run_t;
 
 /* noise without the C library's maths (its log and sqrt differ in the last
  * bit between libraries, and so would this test's output): the sum of four
@@ -58,7 +69,10 @@ static void run(const scen_t *s, run_t *r)
     static int16_t aio[MAXD];
     p2d_cfg dc;
     p2call_cfg ac;
-    int n, dropping = 0, drops = s->drop_info1d;
+    int n, dropping = 0, drops = s->drop_info1d, marks_on = 0, sent1d = 0;
+    static dpsktx_t mk;
+    uint8_t ones[64];
+    memset(ones, 1, sizeof ones);
     memset(ba, 0, sizeof ba); memset(bd, 0, sizeof bd); memset(aio, 0, sizeof aio);
     memset(r, 0, sizeof *r);
     nz = 3;
@@ -74,15 +88,36 @@ static void run(const scen_t *s, run_t *r)
     for (n = 0; n < s->seconds * 8000; n++) {
         double xa, xd;
         int16_t ta, td, rxa;
+        int prev_d;
         /* what reaches each receiver now */
         xd = s->g_ad * ba[(n - s->d_ad + MAXD) % MAXD] + s->echo * bd[(n - 1 + MAXD) % MAXD] + s->noise * noise1();
         xa = s->g_da * bd[(n - s->d_da + MAXD) % MAXD] + s->echo * ba[(n - 1 + MAXD) % MAXD] + s->noise * noise1();
         if (n < s->mute_ad_to || (s->mute_ad_in && !r->d.n_restart && r->d.state == (p2d_state)s->mute_ad_in))
             xd = s->echo * bd[(n - 1 + MAXD) % MAXD];
+        if (s->mute_first_in && !r->d.n_recover && !r->a_rt && r->d.state == (p2d_state)s->mute_first_in)
+            xd = s->echo * bd[(n - 1 + MAXD) % MAXD];
         /* the analogue modem's own path: io / 2 out, io / 2 back */
         aio[n % MAXD] = clip16(xa);
         rxa = aio[(n - s->io / 2 + MAXD) % MAXD];
+        prev_d = r->d.state;
         td = (s->digital_dead_from && n >= s->digital_dead_from) ? 0 : p2d_tick(&r->d, clip16(xd));
+        if (r->d.state == P2D_INFO1D) sent1d = 1;
+        if (s->quiet_info1d && !r->d.n_recover && r->d.state == P2D_INFO1D) td = 0;
+        if (r->d.state == P2D_RT_SIL && prev_d != P2D_RT_SIL) r->rt_sil++;
+        if ((s->answer_rt && prev_d == P2D_RT_SIL && r->d.state == P2D_WAIT_REV1)
+            || (s->a_rt_ms && !r->a_rt && r->a.state == P2L_DONE && r->d.state == P2D_WAIT_INFO1A
+                && r->a_done >= 0 && n - r->a_done >= 8 * s->a_rt_ms)) {
+            /* the caller in a retrain's Phase 2 (9.5.2): Tone A, and on Tone B
+             * its reversal (p2call_init_v90_retrain) */
+            info0_t i0 = r->a.info0d;
+            p2call_init_v90_retrain(&r->a, &ac, &i0);
+            r->a_rt++; marks_on = 0; r->a_done = -1;
+        }
+        if (s->marks && !marks_on && !r->a_rt && r->a.state == P2L_A_WAIT_INFO1D && r->a.t == 8 * 100) {
+            /* INFOMARKSa until Tone B (9.2.2.2.4's, here 100 ms into the wait) */
+            marks_on = 1; r->marks_ms = n / 8; r->a_done = -1;
+            dpsktx_init(&mk, DPSK_FC_A, ac.level, 1);
+        }
         if (s->d_reinit && r->d.state != P2D_INFO0) { p2d_init(&r->d, &dc); r->d_inits++; }
         if (drops && r->d.state == P2D_INFO1D) dropping = 1;
         if (dropping) td = 0;
@@ -102,6 +137,8 @@ static void run(const scen_t *s, run_t *r)
         {
             int was = r->a.state;
             ta = p2call_tick(&r->a, rxa);
+            if (marks_on) { if (!dpsktx_busy(&mk)) dpsktx_send(&mk, ones, (int)sizeof ones); ta = dpsktx_tick(&mk); }
+            if (s->a_quiet && sent1d && !r->a_rt && (r->a.state == P2L_A_WAIT_INFO1D || r->a.state == P2L_FAILED)) ta = 0;
             if (s->info1a && was != P2L_A_INFO1A && r->a.state == P2L_A_INFO1A) {
                 /* in the tick that queued p2call's own INFO1a: ours instead, the same length */
                 uint8_t bits[INFO_MAX_BITS];
@@ -222,6 +259,61 @@ int main(void)
     CHECK_EQ_I(r.a_inits, 1);
     CHECK_EQ_I(r.d.n_restart, 1);
     CHECK(r.d.n_recover >= 1);
+
+    /* 9.2.1.2.5: the caller's Tone A after our L2 not heard (before 0.8.0:
+     * P2D_ERR_TONE_A); we retrain (9.5.1.1), the caller answers (9.5.2.2) */
+    s = base(); s.mute_first_in = P2D_L2; s.answer_rt = 1; s.seconds = 20;
+    run(&s, &r);
+    report("no Tone A after our L2: our retrain (9.2.1.2.5)", &s, &r);
+    printf("    our retrains in Phase 2 %d, the caller's %d, recoveries %d\n", r.rt_sil, r.a_rt, r.d.n_recover);
+    check_ok(&s, &r);
+    CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1); CHECK_EQ_I(r.d.n_recover, 1);
+
+    /* 9.2.1.2.6: INFO1a lost; the caller, its Phase 3 never begun, retrains
+     * (Tone A, 9.5.2.1) 1.2 s after it: we answer it (9.5.1.2) */
+    s = base(); s.mute_first_in = P2D_WAIT_INFO1A; s.a_rt_ms = 1200; s.seconds = 20;
+    run(&s, &r);
+    report("INFO1a lost, the caller's Tone A (9.2.1.2.6)", &s, &r);
+    printf("    our retrains in Phase 2 %d, the caller's %d, recoveries %d\n", r.rt_sil, r.a_rt, r.d.n_recover);
+    check_ok(&s, &r);
+    CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1);
+
+    /* 9.2.1.2.6: our INFO1d lost; the caller waits for it with its Tone A
+     * on (9.2.2.1.8): past INFO1a's time-out that Tone A is a retrain to
+     * answer (9.5.1.2); the caller takes our Tone B (9.2.2.2.4) */
+    s = base(); s.quiet_info1d = 1; s.answer_rt = 1; s.seconds = 20;
+    run(&s, &r);
+    report("INFO1d lost, the caller's Tone A (9.2.1.2.6)", &s, &r);
+    printf("    our retrains in Phase 2 %d, the caller's %d\n", r.rt_sil, r.a_rt);
+    check_ok(&s, &r);
+    CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1);
+
+    /* 9.2.1.2.6: the same with INFOMARKSa from the caller in place of its
+     * Tone A: we retrain (9.5.1.1), it answers our Tone B */
+    s = base(); s.quiet_info1d = 1; s.marks = 1; s.answer_rt = 1; s.seconds = 20;
+    run(&s, &r);
+    report("INFO1d lost, the caller's INFOMARKSa (9.2.1.2.6)", &s, &r);
+    printf("    INFOMARKSa from %d ms; our retrains in Phase 2 %d, the caller's %d\n", r.marks_ms, r.rt_sil, r.a_rt);
+    check_ok(&s, &r);
+    CHECK(r.marks_ms > 0);
+    CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1);
+
+    /* and nothing at all after INFO1d: the error, 2 s and a round trip
+     * past INFO1a's time-out */
+    s = base(); s.quiet_info1d = 1; s.a_quiet = 1; s.seconds = 20;
+    run(&s, &r);
+    printf("  INFO1d lost, the caller silent: digital %d, error %d at %d ms, retrains in Phase 2 %d\n",
+           r.d.state, r.d.error, r.d_done / 8, r.rt_sil);
+    CHECK_EQ_I(r.d.state, P2D_FAILED); CHECK_EQ_I(r.d.error, P2D_ERR_INFO1A); CHECK_EQ_I(r.rt_sil, 0);
+
+    /* every L2 unheard: bounded by P2D_MAX_RECOVER */
+    s = base(); s.mute_ad_in = P2D_L2; s.answer_rt = 1; s.seconds = 30;
+    run(&s, &r);
+    printf("  Tone A never heard after L2: digital %d, error %d at %d ms, retrains in Phase 2 %d\n",
+           r.d.state, r.d.error, r.d_done / 8, r.rt_sil);
+    CHECK_EQ_I(r.d.state, P2D_FAILED);
+    CHECK(r.d.error == P2D_ERR_TONE_A || r.d.error == P2D_ERR_TIME);
+    CHECK(r.rt_sil <= P2D_MAX_RECOVER);
 
     s = base(); s.drop_info1d = 1000; s.seconds = 40;
     run(&s, &r);

@@ -8137,3 +8137,34 @@ Plan Task F2; audit R8 (ANS-B2).
   others identical; replay proof 848 runs identical (no recorded QC1a
   call's TONEq moved); bench hashes 19 identical. check-ubsan and
   cost-check on this commit's snapshot: in the F6 entry.
+
+## v080 F10: V.90 9.2.1.2.5 and 9.2.1.2.6 retrain instead of failing (2026-12-01)
+
+Plan Task F10, from refs/itu V.90 9.2.1.2.5, 9.2.1.2.6, 9.5.1.1, 9.5.1.2.
+- `modem/p2d`: `retrain_p2` and the state `P2D_RT_SIL` (above
+  `P2D_SHORT_INFO1A`; tools/trace.c names it): 70 ms of silence, then
+  Tone B and `P2D_WAIT_REV1` (9.2.1.1.3 on), the INFO0 exchange kept;
+  counted with `P2D_RECOVER`'s entries in `n_recover` (at most
+  `P2D_MAX_RECOVER`, 4), then the old error.
+  - 9.2.1.2.5: no Tone A within 650 ms + RTD (+100) of L2's start: our
+    retrain (was `P2D_ERR_TONE_A`).
+  - 9.2.1.2.6: no INFO1a within 700 ms + RTD (+300): Tone A over 50 ms, or
+    INFOMARKSa (a carrier with no steady 5 ms for 100 ms), within
+    `P2D_INFO1A_LISTEN_MS` (2000) + RTD more is a retrain; INFO1a is still
+    taken; nothing: `P2D_ERR_INFO1A` as before, 2 s and a round trip later.
+- `test_p2v90` (p2d against p2call), new cases; before (the two sites
+  failing as in 0.7) each ended with the digital modem in `P2D_FAILED`:
+  - no Tone A after our L2 (the analogue-to-digital path dead in `P2D_L2`
+    once; the caller answers our Tone B): one retrain in Phase 2, both
+    ends done at 3840 ms, INFO1a v90/UINFO 90/MD 15;
+  - INFO1a lost, the caller retrains (Tone A) 1.2 s after: answered,
+    done at 4986 ms;
+  - INFO1d lost, the caller waiting with its Tone A on: taken as a
+    retrain after the time-out, done at 4619 ms;
+  - INFO1d lost, INFOMARKSa from the caller (from 1616 ms): retrain,
+    done at 4718 ms;
+  - INFO1d lost and the caller silent: `P2D_ERR_INFO1A` at 4786 ms, no
+    retrain;
+  - Tone A never heard after any L2: four retrains, then
+    `P2D_ERR_TONE_A` at 9836 ms (bounded).
+- docs/limits.md "Bounds and clocks": the recoveries' bound restated.

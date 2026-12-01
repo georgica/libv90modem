@@ -160,6 +160,22 @@ static void short_full(p2d_t *p, int silent)
     else { dpsktx_on(&p->tx); go(p, P2D_WAIT_REV1); }
 }
 
+/* 9.2.1.2.5 (no Tone A after our L2: we initiate a retrain, 9.5.1.1) and
+ * 9.2.1.2.6 (no INFO1a, then the caller's Tone A, 9.5.1.2, or its
+ * INFOMARKSa, for which we take 9.5.1.1 too): 70 ms of silence, then
+ * Tone B and 9.2.1.1.3 on (P2D_RT_SIL, then P2D_WAIT_REV1). The INFO0
+ * exchange stands. Counted with P2D_RECOVER's entries; past
+ * P2D_MAX_RECOVER, the error. */
+static void retrain_p2(p2d_t *p, int err)
+{
+    if (p->n_recover >= P2D_MAX_RECOVER) { fail(p, err); return; }
+    p->n_recover++;
+    p->probing = 0;
+    dpsktx_init(&p->tx, DPSK_FC_B, p->level, 0);   /* silent at once */
+    dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO0A_BITS));
+    go(p, P2D_RT_SIL);
+}
+
 /* turn the probing measurements into INFO1d */
 static void probe_result(p2d_t *p)
 {
@@ -327,13 +343,13 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
             send_info1d(p);
             go(p, P2D_INFO1D);
         } else if (p->t > MS(650) + p->rtd + MS(100)) {
-            fail(p, P2D_ERR_TONE_A);        /* 9.2.1.2.5 asks for a retrain; not implemented */
+            retrain_p2(p, P2D_ERR_TONE_A);  /* 9.2.1.2.5: we initiate a retrain (9.5.1.1) */
         }
         break;
 
     case P2D_INFO1D:
         if (dpsktx_busy(&p->tx)) p->t = 0;
-        else if (p->t == 60) { dpsktx_off(&p->tx); go(p, P2D_WAIT_INFO1A); }
+        else if (p->t == 60) { dpsktx_off(&p->tx); p->tone_blocks = 0; go(p, P2D_WAIT_INFO1A); }
         break;
 
     case P2D_WAIT_INFO1A:
@@ -351,8 +367,19 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
             default:         p->mode = P2D_MODE_V34; go(p, P2D_DONE); break;
             }
         } else if (p->t > MS(700) + p->rtd + MS(300)) {
-            fail(p, P2D_ERR_INFO1A);        /* 9.2.1.2.6 (Tone A, INFOMARKSa) not implemented */
+            /* 9.2.1.2.6: no INFO1a; Tone A (more than 50 ms, 9.5.1.2) or
+             * INFOMARKSa (ones: a carrier that turns every bit, here 100 ms
+             * with no steady stretch of 5 ms) is a retrain, INFO1a is
+             * still taken; neither within 2 s more, the error */
+            if (p->rx.carrier && p->rx.steady < MS(5)) p->tone_blocks++;
+            else p->tone_blocks = 0;
+            if (p->rx.steady > MS(50) || p->tone_blocks >= MS(100)) retrain_p2(p, P2D_ERR_INFO1A);
+            else if (p->t > MS(700) + p->rtd + MS(300) + MS(P2D_INFO1A_LISTEN_MS) + p->rtd) fail(p, P2D_ERR_INFO1A);
         }
+        break;
+
+    case P2D_RT_SIL:                        /* 9.5.1.1, 9.5.1.2: 70 ms of silence, then Tone B */
+        if (p->t >= MS(70)) { dpsktx_on(&p->tx); go(p, P2D_WAIT_REV1); }
         break;
 
     case P2D_SHORT_REV:

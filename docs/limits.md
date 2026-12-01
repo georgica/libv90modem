@@ -1287,7 +1287,11 @@ Every wait of a call is bounded, and every end of a call has an end code
 
 - **Phase 2, answering** (V.90, V.92, V.34, x2, K56flex): the INFO
   exchange ends 20 s after its start (or a restart V.34 counts), and V.90's
-  recovery (9.2.1.2.3) is tried at most 4 times, and a caller's INFO0a
+  recoveries (9.2.1.2.3; since 0.8.0 also our retrain within Phase 2 when
+  no Tone A follows our L2, 9.2.1.2.5, and when no INFO1a comes and the
+  caller sends Tone A or INFOMARKSa, 9.2.1.2.6) are tried at most 4 times
+  together, and with neither Tone A nor INFOMARKSa within 2 s and a round
+  trip of INFO1a's time-out Phase 2 ends; a caller's INFO0a
   after the INFO0 exchange (9.2.1.2.1: it lost our INFO1d, or started over)
   takes Phase 2 back to INFO0 at most twice (0.6.1). Behind those, a backstop
   ends the call when V.90's or V.92's Phase 2 (a retrain's included) or
