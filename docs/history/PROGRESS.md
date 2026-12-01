@@ -8339,3 +8339,23 @@ The independent review of 080-fin, I1 and I2.
   ways intact. Until then V.44 above 4096 is our codec against itself
   only (docs/limits.md, "Measured in simulation only").
 - I2: the forced 9.2.1.2.5 case of the F10 rework entry above.
+
+## v080 F14 review rework: options' high bits, the status tail, 0.7.7's examples (2026-12-01)
+
+The 080-fin review, Minor 1 to 3.
+- `api/v90modem.c`: `options` joins `.modulations` as
+  `options & 0xFFFF0000u`, with a compile-time check that every
+  V90M_OPT_* is above bit 15 and every V90M_MOD_* below.
+- `v90m_get_status` with a size above its own sizeof now zeroes the
+  octets past its struct (members a later program knows and this library
+  does not read 0); test_getters_compat checks the 64 octets past it are
+  0 (they were left 0xA5 before). Header and api.md say so.
+- Correction to the F14 entry: "0.7.7's examples are unchanged" was
+  wrong; examples/ changed after v0.7.7 (`v90m_conn_name` in place of a
+  local table). 0.7.7's two examples as released are now fixtures,
+  test/fixtures/examples-0.7.7 (from the v0.7.7 tag), and make check's
+  test-examples compiles and links them against this header and library
+  with -Werror.
+- For F15: pin `offsetof` of every `v90m_status` member (and its
+  `sizeof`, 336 on x86-64) per target, so that an in-place growth of a
+  member struct fails a test instead of breaking the prefix rule.

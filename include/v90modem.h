@@ -1001,8 +1001,10 @@ const char *v90m_basis_name(v90m_basis b);
  * source compatible with 0.7), and new programs should prefer this.
  * Versioned by size: give sizeof(v90m_status) as the program knows it; the
  * library fills min(size, its own sizeof) octets (the prefix a program
- * built against an older, smaller v90m_status knows), sets s->size to that
- * many when size covers the member itself, and returns its own
+ * built against an older, smaller v90m_status knows; a larger size, from a
+ * program built against a later release, gets the rest zeroed: members
+ * this library does not know read 0), sets s->size to the octets filled
+ * from the library's own struct, and returns its own
  * sizeof(v90m_status): a later release appends members at the end only
  * (and a member struct that grows later is appended again whole, never
  * grown in place), so a program built against 0.8 keeps working against a

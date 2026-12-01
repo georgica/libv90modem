@@ -171,6 +171,10 @@ static unsigned modes_of(unsigned mods)
     return m;
 }
 
+/* every option is above the modulations' 16 bits: options join .modulations
+ * there without touching a modulation */
+typedef char v90m_check_opts_high[(V90M_OPTS & 0xFFFFu) == 0 && (V90M_MOD_ALL & ~0xFFFFu) == 0 ? 1 : -1];
+
 /* a checked cfg into m, whatever m held but owned */
 static void setup(v90m_t *m, const v90m_cfg *cfg_in)
 {
@@ -179,7 +183,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg_in)
     v90m_cfg c = *cfg_in;
     const v90m_cfg *cfg = &c;
     uint8_t owned = m->owned;
-    c.modulations |= (unsigned)c.options;
+    c.modulations |= (unsigned)(c.options & 0xFFFF0000u);     /* (check_cfg took no other bit) */
     /* the code underneath expects zeroed memory before answer_init */
     memset(m, 0, sizeof *m);
     m->owned = owned;
@@ -1009,5 +1013,8 @@ int v90m_get_status(const v90m_t *m, v90m_status *s, size_t size)
     n = size < sizeof t ? size : sizeof t;
     t.size = n;
     memcpy(s, &t, n);
+    /* a later program's larger struct: the members this library does not
+     * know read 0 */
+    if (size > n) memset((uint8_t *)s + n, 0, size - n);
     return (int)sizeof t;
 }

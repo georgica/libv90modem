@@ -590,7 +590,13 @@ EXAMPLES := answer_file call_loop
 examples: $(addprefix $(BUILD)/,$(EXAMPLES))
 $(addprefix $(BUILD)/,$(EXAMPLES)): $(BUILD)/%: examples/%.c $(STATIC) include/v90modem.h
 	$(CC) $(CFLAGS) -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
-test-examples: $(BUILD)/call_loop
+# 0.7.7's examples as they were released (test/fixtures/examples-0.7.7, from
+# the v0.7.7 tag): they still compile and link against this header and
+# library unchanged (0.8.0, API-I1: the 0.7 getters kept)
+EX077 := $(addprefix $(BUILD)/ex077_,$(EXAMPLES))
+$(EX077): $(BUILD)/ex077_%: test/fixtures/examples-0.7.7/%.c $(STATIC) include/v90modem.h
+	$(CC) $(CFLAGS) -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
+test-examples: $(BUILD)/call_loop $(EX077)
 	@echo "== examples/call_loop =="; mkdir -p $(BUILD)/log/examples; \
 	 $(abspath $(BUILD))/call_loop > $(BUILD)/log/examples/call_loop.log 2>&1; rc=$$?; \
 	 cat $(BUILD)/log/examples/call_loop.log; exit $$rc

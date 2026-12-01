@@ -3,7 +3,7 @@
  *   - prefix: a program built against a smaller v90m_status (size cut at
  *     a member, or at size alone) gets exactly that prefix, the octets
  *     after it untouched, s->size the octets filled; a larger size (a
- *     later program) gets the library's own; the return is always the
+ *     later program) gets the library's own and zeros past it; the return is always the
  *     library's sizeof; NULL m or s, a size under sizeof(size_t):
  *     V90M_EINVAL, nothing written;
  *   - field for field: every member octet for octet as its getter fills it
@@ -13,8 +13,9 @@
  *     of the library's modems (test/callpair.h, both ends), an x2 call
  *     (sim/x2call) and a K56flex one (sim/k56call) against the answerer;
  *     HST's in test_answer_hst (once a second of every case).
- * 0.7.7's examples/ and the API tests compile against this header
- * unchanged (make check builds and runs them). */
+ * 0.7.7's examples as released (test/fixtures/examples-0.7.7, from the
+ * v0.7.7 tag) compile and link against this header (make check's
+ * test-examples builds them). */
 #include <stdio.h>
 #include <string.h>
 #include <stddef.h>
@@ -51,13 +52,14 @@ static void prefix(void)
                (unsigned long)sizeof s, ok ? "yes" : "no");
     }
     {
-        /* a later program's larger struct: the library's own part filled */
+        /* a later program's larger struct: the library's own part filled,
+         * the members it does not know zeroed */
         static union { v90m_status s; uint8_t b[sizeof(v90m_status) + 64]; } big;
         int ok = 1;
         memset(&big, 0xA5, sizeof big);
         CHECK_EQ_I(v90m_get_status(m, &big.s, sizeof big.b), (int)sizeof s);
         CHECK_EQ_I(big.s.size, sizeof s);
-        for (i = sizeof s; i < sizeof big.b; i++) ok &= big.b[i] == 0xA5;
+        for (i = sizeof s; i < sizeof big.b; i++) ok &= big.b[i] == 0;
         CHECK(ok);
     }
     memset(&s, 0xA5, sizeof s);

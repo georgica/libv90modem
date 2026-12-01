@@ -618,7 +618,10 @@ V.92, x2 and K56flex calls, and `test_answer_hst` through HST's).
 - Pass `sizeof(v90m_status)` as your program knows it. The library fills
   `min(size, its own sizeof)` octets: a program built against an older,
   smaller `v90m_status` gets exactly the prefix it knows, and the octets
-  past it are not touched. `s->size` is set to the octets filled.
+  past it are not touched. A larger `size` (a program built against a
+  later release) gets the rest zeroed, so members this library does not
+  know read 0. `s->size` is set to the octets filled from the library's
+  own struct.
 - It returns the library's own `sizeof(v90m_status)` (so a program can
   tell a newer library), or `V90M_EINVAL` for a NULL `m` or `s` or a
   `size` under `sizeof(size_t)`, with nothing written.
