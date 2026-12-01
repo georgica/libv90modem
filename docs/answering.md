@@ -35,7 +35,31 @@ transmit cap"); `V90M_OPT_K56_V2_ONLY` and `V90M_OPT_K56_V1` (off by
 default; the second experimental) change what K56flex's V.8bis offers and
 accepts (below, "K56flex versions"); `V90M_OPT_NO_QC` (off by default)
 answers a V.92 caller's Quick Connect request (QC1a) as 0.7.3 did, with
-V.8 (without it Quick Connect is part of `V90M_MOD_V92`).
+V.8 (without it Quick Connect is part of `V90M_MOD_V92`). Added in 0.8.0,
+all off by default:
+- `V90M_OPT_HST_XID`, with `V90M_MOD_HST` and a linked endpoint: HST
+  started through the V.42 XID (below, "HST").
+- `V90M_OPT_NEG_EVENTS`: report `V90M_EV_NEGOTIATION`
+  (`v90m_get_negotiation`); both roles.
+- `V90M_OPT_X2_SERVER_RETRAIN`, with `V90M_MOD_X2`: our upstream lost in x2
+  data mode starts a retrain of ours instead of ending the call
+  `V90M_END_LOST`.
+- `V90M_OPT_X2_UP31200`, with `V90M_MOD_X2`: our record lets the client send
+  31200 bit/s upstream instead of 28800.
+- `V90M_OPT_X2_ALAW`, with `V90M_MOD_X2`, experimental: x2 offered on an
+  A-law line too (simulation only; no A-law x2 client is known).
+- `V90M_OPT_K56_REAL`, with `V90M_MOD_K56`, experimental: K56flex's
+  training with a real server's lengths (measured from Gough Lui's server)
+  in place of SM56's.
+- `V90M_OPT_K56_V1_NO_TRN1B`, with `V90M_OPT_K56_V1`, experimental: a
+  version 1 client gets the training without TRN1B; for a live WebTV test
+  only.
+- `V90M_OPT_K56_ALAW`, with `V90M_MOD_K56`, experimental: K56flex offered
+  on an A-law line too, at 0 dB only.
+
+`v90m_cfg.k56_shift` (0..23, default 0; experimental) puts our first K56flex
+data symbol that many symbols past the grid of 24 the client counts, for a
+live A/B; outside 0..23 is `V90M_EINVAL`.
 
 ## The start of a call
 
@@ -130,7 +154,9 @@ stop of a cleardown, ours or the far end's, does not count.
 x2 has no published specification; it is built from the facts in
 `docs/history/x2-facts.md`. It is offered only with `V90M_MOD_X2` and
 `V90M_MOD_V34`, answering, to a caller whose CM offers V.34 and no PCM, on
-a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
+a mu-law line. On an A-law line (`alaw` set) it is offered only with
+`V90M_OPT_X2_ALAW` (0.8.0, experimental; below). Robbed-bit lines are not
+handled.
 
 - **Start-up.** After the client's marker: its training, our sync frames
   and records, then data at the rate the client asks for, at first
@@ -204,7 +230,10 @@ under emulation, V.42 data both ways at 32000 to 52000 bit/s down and
 31200 up, with no pad and with robbed bits; its decoder takes our data at
 every rate, pad and robbed-bit pattern; not yet tried on a Rockwell or
 Lucent modem. It is offered only with `V90M_MOD_K56` and `V90M_MOD_V34`,
-answering, on a mu-law line: never with `alaw` set.
+answering, on a mu-law line. On an A-law line (`alaw` set) it is offered
+only with `V90M_OPT_K56_ALAW` (0.8.0, experimental), at 0 dB only: a client
+whose J24 asks for a 3 or 6 dB pad ends the call
+(`V90M_END_K56_FAILED`, `K56D_ERR_LAW`; [limits.md](limits.md)).
 
 - **V.8bis, before V.8.** After answering, at least 400 ms of silence, then
   CRe (1375 + 2002 Hz, then 400 Hz). A caller that answers with CRd within
