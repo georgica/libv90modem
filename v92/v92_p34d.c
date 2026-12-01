@@ -734,6 +734,290 @@ static int carrier_lost(v92d_t *p, int16_t rxs, int16_t x)
 
 /* ---- the tick ---- */
 
+/* Phase 3's procedures (V92D_WAIT_RU to V92D_TRAIN) */
+static void tick_ph3(v92d_t *p, int16_t rxs, int16_t x, v90tx_sig_t sig)
+{
+    int r;
+    switch (p->state) {
+    case V92D_WAIT_RU:
+        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
+        if (r & V92_P6_REV) {
+            if (p->cfg.md_len > 0 && !p->revs) { p->revs = 1; enter(p, V92D_MD); break; }     /* 9.5.1.1.1 */
+            p->trn_at = p->now - V92_P6_REV_LAG + 24 - TRN_LEAD;
+            enter(p, V92D_TRN1U);
+        } else if ((int64_t)p->t > MS(T_RU_MS) + p->cfg.md_len * 276) {
+            fail(p, V92D_ERR_NO_RU);
+        }
+        break;
+
+    case V92D_MD:
+        /* Ru-bar ends 24 - LAG symbols from the reversal; then MD; listen again a little early */
+        if ((int64_t)p->t >= 20 + p->cfg.md_len * 276 - 48) { v92_p6_init(&p->p6); p->state = V92D_WAIT_RU; }
+        break;
+
+    case V92D_TRN1U:
+        if (p->got_ja) {
+            p->peak1 = v92_trn_peak(&p->trn);
+            p->trn_on = 0;
+            if (v90tx_load_dil(&p->tx, &p->ja.dil) != 0 || v90tx_set_jd(&p->tx, &p->jd) != 0) { fail(p, V92D_ERR_JA); break; }
+            (void)v90tx_select(&p->tx, V90TX_SD);       /* 9.5.1.1.3; Sd-bar and TRN1d follow by themselves */
+            enter(p, V92D_SD);
+        } else if ((int64_t)p->t > MS(T_JA_MS) + p->cfg.rtd) {
+            fail(p, V92D_ERR_JA);
+        }
+        break;
+
+    case V92D_SD:
+        if (sig == V90TX_TRN1D) {
+            int32_t n = (int32_t)v90tx_symbols(&p->tx), from = p->cfg.rtd + MS(EC_GUARD_MS), len;
+            if (n == 1) p->t_trn1d = p->now;
+            if (p->cfg.echo_delay < 0) {
+                /* first find out how late the echo is (../modem/ecdly.h), on the
+                 * change from sample to sample: 9.5.2.1.3 has the caller stop
+                 * Ja on our Sd-bar, so it is silent */
+                if (ecdly_measure(&p->ecd, n - from, rxs, 1)) {
+                    ec_init(&p->ec);
+                    p->et_g[0] = p->et_g[1] = 0;
+                }
+                from += ECDLY_SAMPLES;
+            }
+            len = TRN1D_SYMS + from;
+            /* the caller is silent now: learn the echo of TRN1d */
+            p->ec_mu = n < from ? -1 : n < from + EC_FAST ? 0 : 3;
+            if (n >= len - NOISE_SYMS) {
+                p->nz_acc += (int32_t)x * x;
+                p->nq_acc += qvar(p, rxs);
+                p->ne_acc += (int32_t)rxs * rxs;
+                p->nz_n++;
+            }
+            if (n >= len) {
+                p->ec_mu = -1;
+                p->noise = (uint32_t)(p->nz_acc / p->nz_n);
+                p->q_quiet = (uint32_t)(p->nq_acc / p->nz_n);
+                p->echo_rms = isqrt_u64((uint64_t)(p->ne_acc / p->nz_n));
+                (void)v90tx_select(&p->tx, V90TX_JD);                   /* 9.5.1.1.4 */
+                v92_p6_init(&p->p6); p->revs = 0;
+                enter(p, V92D_JD);
+            }
+        }
+        break;
+
+    case V92D_JD:
+        /* 9.5.1.1.6 to .8: Su, its reversal, then Jp with the phase */
+        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
+        if (r & V92_P6_REV) {
+            int n;
+            /* The peak of the channel response sat peak1 / 256 samples from a
+             * sampling instant during the first TRN1u; the caller has since
+             * slipped half a symbol (9.5.2.1.7). Ask for the further slip
+             * that puts the peak on a sampling instant. */
+            p->jp.frac = (uint16_t)(((-p->peak1 - 128) & 255) << 8);
+            p->jp.pt8_train = 0; p->jp.pt8_reneg = 0;
+            n = v92_jp_build(&p->jp, p->sbits);
+            v90_pack_bits(p->sbits, n, p->xjp);
+            (void)v90tx_set_xseq(&p->tx, V90TX_XSEQ_JP, p->xjp, n);
+            (void)v90tx_select(&p->tx, V90TX_JP);                       /* after the current Jd */
+            enter(p, V92D_JP);
+        } else if (clk_diff(p->now, p->t_trn1d) > MS(T_SU_MS) + p->cfg.rtd) {
+            retrain(p, 1);                                              /* 9.5.1.2.2 */
+        }
+        break;
+
+    case V92D_JP:
+        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
+        if ((r & V92_P6_REV) && sig == V90TX_JP) {
+            /* 9.5.1.1.9: Jp' after the current Jp; the DIL or SCR follow by themselves */
+            (void)v90tx_select(&p->tx, V90TX_JP_PRIME);
+            p->trn_at = p->now - V92_P6_REV_LAG + 24 - TRN_LEAD;
+            p->got_cpt = p->got_e1u = p->ri_sent = 0;
+            enter(p, V92D_TRAIN);
+        } else if ((int64_t)p->t > MS(T_SU_MS) + p->cfg.rtd) {
+            retrain(p, 1);
+        }
+        break;
+
+    case V92D_TRAIN:
+        /* 9.5.1.1.13: no DIL, Ri when trained */
+        if (p->ja.dil.n == 0 && !p->ri_sent && sig == V90TX_SCR && p->trn_on == 1 && p->trn.neq >= TRAINED_SYMS) {
+            (void)v90tx_select(&p->tx, V90TX_RI);
+            p->ri_sent = 1;
+        }
+        if (p->got_e1u) {
+            if (p->ja.dil.n > 0) (void)v90tx_select(&p->tx, V90TX_RI_BAR);          /* 9.5.1.1.12 */
+            p->got_suvu = p->got_cpu = p->got_ack = p->got_e2u = 0;
+            p->cpd_sent = 0; p->t_cpd = 0; p->dsn_state = 0;
+            enter(p, V92D_PH4);
+        } else if ((int64_t)p->t > MS(T_TRAIN_MS) + p->cfg.rtd) {
+            fail(p, V92D_ERR_CPT);
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
+/* Phase 4's (V92D_PH4, V92D_ED) */
+static void tick_ph4(v92d_t *p, v90tx_sig_t sig)
+{
+    int r;
+    switch (p->state) {
+    case V92D_PH4: {
+        int ack = p->got_cpu;
+        v90tx_sig_t suvd = ack ? V90TX_SUVD_ACK : V90TX_SUVD, cpd = ack ? V90TX_CPD_ACK : V90TX_CPD;
+        int is_suvd = sig == V90TX_SUVD || sig == V90TX_SUVD_ACK, is_cpd = sig == V90TX_CPD || sig == V90TX_CPD_ACK;
+
+        /* the design, on the estimate TRN2u has refined */
+        if (p->dsn_state == 0 && p->trn_on == 1 && p->four &&
+            p->trn.dec_m - p->m_trn2u >= (p->in_reneg ? RENEG_REFINE : REFINE_SYMS)) design_start(p);
+        if (p->dsn_state == 1 && (p->cfg.dsn_pace <= 1 || p->now % p->cfg.dsn_pace == 0)) {
+            r = v92_dsn_step(&p->dsn);
+            if (r < 0) { fail(p, V92D_ERR_DESIGN); break; }
+            if (r == 1) {
+                p->cpd = p->dsn.cpd;
+                p->cpd.e2u_extend = 0;
+#ifdef V92D_PROBE
+                probe_cpd(&p->cpd);
+#endif
+                p->dsn_state = 2;
+                build_seqs(p);
+                if (p->state != V92D_PH4) break;
+            }
+        }
+        if (p->dsn_state != 2 && !p->in_reneg && sig == V90TX_TRN2D
+            && v90tx_units(&p->tx) >= (uint32_t)TRN2D_FRAMES && p->t >= MS(SUVD_HOLD_MS)) {
+            /* 9.6.1.1.1: TRN2d for at least 2040 T, then SUVd. The design may
+             * take longer than a caller waits for SUVd (a U.S. Robotics 5686
+             * went on by itself 3.8 s into TRN2u); CPd follows when it is done. */
+            build_suvd(p);
+            sel(p, suvd);
+        }
+        if (p->dsn_state == 2) {
+            if (sig == V90TX_TRN2D) {
+                /* 9.6.1.1.1: TRN2d for at least 2040 T, then SUVd */
+                if (v90tx_units(&p->tx) >= (uint32_t)(p->in_reneg ? RENEG_TRN2D : TRN2D_FRAMES)) sel(p, suvd);
+            } else if ((sig == V90TX_SUVD_ACK || sig == V90TX_CPD_ACK) && v90tx_units(&p->tx) >= 1
+                       && (p->got_ack || p->got_e2u) && v90tx_pending(&p->tx) == V90TX_NONE) {
+                /* 9.6.1.1.4: Ed, then B1d and data by themselves. In our
+                 * cleardown this is where it is done: the caller has
+                 * acknowledged our CPd with drn = 0 and has our SUVd', and
+                 * no data mode follows drn = 0 (9.11): silence, not Ed */
+                if (p->clearing) { fail(p, V92D_ERR_HANGUP); break; }
+                v90tx_set_getbit(&p->tx, p->cfg.getbit, p->cfg.user);
+                (void)v90tx_select(&p->tx, V90TX_ED);
+                enter(p, V92D_ED);
+            } else if (is_suvd) {
+                if (p->cpd_sent == 1) { p->cpd_sent = 2; p->t_cpd = p->now; }       /* the CPd is out */
+                /* 9.6.1.1.2. The first CPd without the acknowledge bit, also when
+                 * CPu is in already (SUVd went out before the design was done):
+                 * a U.S. Robotics 5686 answered a first CPd that had the bit set
+                 * with silence, seven calls of seven, and a plain one never. */
+                if (p->got_suvu && !p->cpd_sent) sel(p, V90TX_CPD);
+                else if (p->cpd_sent == 2 && !p->got_ack
+                         && clk_diff(p->now, p->t_cpd) > MS(100) + p->cfg.rtd + 1200) sel(p, cpd);     /* 9.6.1.1.3 */
+                else if (sig != suvd) sel(p, suvd);                                 /* the acknowledge bit */
+            } else if (is_cpd) {
+                /* one CPd at a time, then SUVd: a repeat of 9.6.1.1.3 too,
+                 * with SUVd between the copies until it is answered. That is
+                 * 9.6.1.1.2's single CPd followed by SUVd, once per copy
+                 * (9.6.1.1.3 says only "repeated CPd sequences", and Figures
+                 * 12 to 14 draw no repeat); an Agere engine cleared down on
+                 * CPds sent back to back */
+                p->cpd_sent = 1;
+                sel(p, suvd);
+            }
+        }
+        if (p->state == V92D_PH4 && p->clearing && clk_diff(p->now, p->t_clear) > MS(T_CLEAR_MS)) fail(p, V92D_ERR_HANGUP);
+        if (p->state == V92D_PH4 && (int64_t)p->t > MS(p->in_reneg ? T_RENEG_MS + pace_ms(p) : T_PHASE4_MS) + 6 * p->cfg.rtd) {
+            if (p->in_reneg) retrain(p, 1); else fail(p, V92D_ERR_CPU);
+        }
+        break;
+    }
+
+    case V92D_ED:
+        if (sig == V90TX_DATA) p->tx_ready = 1;
+        if (p->tx_ready && p->rx_ready) {
+            if (p->in_reneg) { p->renegs++; p->in_reneg = 0; }
+            v92_p6_init(&p->p6); p->cd_idle = 0;
+            enter(p, V92D_DATA);
+        } else if ((int64_t)p->t > MS(p->in_reneg ? T_RENEG_MS + pace_ms(p) : T_PHASE4_MS) + 6 * p->cfg.rtd) {
+            if (p->in_reneg) retrain(p, 1); else fail(p, V92D_ERR_B1);
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
+/* data mode and a rate renegotiation (V92D_DATA, V92D_RENEG) */
+static void tick_data(v92d_t *p, int16_t rxs, int16_t x, v90tx_sig_t sig)
+{
+    int r;
+    switch (p->state) {
+    case V92D_DATA:
+        /* 9.8.1.2.1: Ru in data mode */
+        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
+        if (line_idle(p, rxs)) r = 0;           /* our own echo on a dead line */
+        if (r & V92_P6_ON) { ru_heard(p); reneg_begin(p, 0); break; }
+        if (carrier_lost(p, rxs, x)) { fail(p, V92D_ERR_CARRIER); break; }
+        /* decisions off the points (on_watch): a lower rate, whose
+         * renegotiation also asks whether the caller is still there. Not
+         * while the line is quiet: a dead line leaves the canceller's own
+         * estimate of our echo, off the points too, and the carrier watch
+         * ends that call as it is */
+        if (on_bad(p) >= ON_BAD && !p->cd_quiet) { rate_drop(p); break; }
+        /* is the line still good enough for the rate? */
+        if ((p->t & 8191) == 0) {
+            uint32_t nb = p->dec.bad_frames - p->bad_seen;
+            p->bad_seen = p->dec.bad_frames;
+            p->q_bad = nb >= 4 ? p->q_bad + 1 : 0;
+            if (p->q_bad >= 2) rate_drop(p);
+        }
+        break;
+
+    case V92D_RENEG:
+        /* until Ru-bar the caller sends data or Ru: a signal that dies away
+         * can look like the start of Ru to the detector (in our cleardown
+         * T_CLEAR_MS ends it in time, the caller there or not) */
+        if (!p->revs && !p->clearing && carrier_lost(p, rxs, x)) { fail(p, V92D_ERR_CARRIER); break; }
+        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
+        if (line_idle(p, rxs)) r = 0;           /* our own Rd, Rd-bar on a dead line */
+        if (r && p->rx_ready) ru_heard(p);     /* Ru: no more data (what came before it, whole) */
+        if ((r & V92_P6_REV) && !p->revs) {
+            p->revs = 1;
+            reneg_resume(p);
+            if (!p->reneg_ours) (void)v90tx_select(&p->tx, V90TX_RD);   /* 9.8.1.2.2 */
+        }
+        /* Rd for 384 T, then Rd-bar; TRN2d follows by itself */
+        if (sig == V90TX_RD && v90tx_units(&p->tx) >= RD_UNITS && v90tx_pending(&p->tx) == V90TX_NONE)
+            (void)v90tx_select(&p->tx, V90TX_RD_BAR);
+        if (p->clearing) {
+            /* 9.11: a rate renegotiation to send drn = 0. 9.8.1.1.2: TRN2d,
+             * then SUVd, whether the caller's Ru-bar came or not (a caller
+             * that no longer hears us sends none). With Ru-bar the receiver
+             * is on TRN2u and Phase 4 does the rest: on SUVu the CPd in use
+             * with drn = 0 (9.6.1.1.2), no design. Without, SUVd until
+             * T_CLEAR_MS. */
+            if (sig == V90TX_TRN2D && v90tx_units(&p->tx) >= RENEG_TRN2D) sel(p, V90TX_SUVD);
+            if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D || sig == V90TX_SUVD)) enter(p, V92D_PH4);
+            else if (clk_diff(p->now, p->t_clear) > MS(T_CLEAR_MS)) fail(p, V92D_ERR_HANGUP);
+        } else if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D)) enter(p, V92D_PH4);
+        else if (p->t > MS(T_RENEG_MS)) {
+            /* a renegotiation of ours that no Ru answered (the decoder is
+             * still on the caller's data): the caller has gone, and the
+             * line brings noise or a tone in its place. Nothing would
+             * answer the retrain of 9.8 either: a lost call, as p34d's */
+            if (p->reneg_ours && p->rx_ready) fail(p, V92D_ERR_CARRIER);
+            else retrain(p, 1);
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
 uint8_t v92d_tick(v92d_t *p, int16_t rxs)
 {
     uint8_t octet;
@@ -866,264 +1150,9 @@ uint8_t v92d_tick(v92d_t *p, int16_t rxs)
     }
 
     /* ---- procedures ---- */
-    switch (p->state) {
-    case V92D_WAIT_RU:
-        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
-        if (r & V92_P6_REV) {
-            if (p->cfg.md_len > 0 && !p->revs) { p->revs = 1; enter(p, V92D_MD); break; }     /* 9.5.1.1.1 */
-            p->trn_at = p->now - V92_P6_REV_LAG + 24 - TRN_LEAD;
-            enter(p, V92D_TRN1U);
-        } else if ((int64_t)p->t > MS(T_RU_MS) + p->cfg.md_len * 276) {
-            fail(p, V92D_ERR_NO_RU);
-        }
-        break;
-
-    case V92D_MD:
-        /* Ru-bar ends 24 - LAG symbols from the reversal; then MD; listen again a little early */
-        if ((int64_t)p->t >= 20 + p->cfg.md_len * 276 - 48) { v92_p6_init(&p->p6); p->state = V92D_WAIT_RU; }
-        break;
-
-    case V92D_TRN1U:
-        if (p->got_ja) {
-            p->peak1 = v92_trn_peak(&p->trn);
-            p->trn_on = 0;
-            if (v90tx_load_dil(&p->tx, &p->ja.dil) != 0 || v90tx_set_jd(&p->tx, &p->jd) != 0) { fail(p, V92D_ERR_JA); break; }
-            (void)v90tx_select(&p->tx, V90TX_SD);       /* 9.5.1.1.3; Sd-bar and TRN1d follow by themselves */
-            enter(p, V92D_SD);
-        } else if ((int64_t)p->t > MS(T_JA_MS) + p->cfg.rtd) {
-            fail(p, V92D_ERR_JA);
-        }
-        break;
-
-    case V92D_SD:
-        if (sig == V90TX_TRN1D) {
-            int32_t n = (int32_t)v90tx_symbols(&p->tx), from = p->cfg.rtd + MS(EC_GUARD_MS), len;
-            if (n == 1) p->t_trn1d = p->now;
-            if (p->cfg.echo_delay < 0) {
-                /* first find out how late the echo is (../modem/ecdly.h), on the
-                 * change from sample to sample: 9.5.2.1.3 has the caller stop
-                 * Ja on our Sd-bar, so it is silent */
-                if (ecdly_measure(&p->ecd, n - from, rxs, 1)) {
-                    ec_init(&p->ec);
-                    p->et_g[0] = p->et_g[1] = 0;
-                }
-                from += ECDLY_SAMPLES;
-            }
-            len = TRN1D_SYMS + from;
-            /* the caller is silent now: learn the echo of TRN1d */
-            p->ec_mu = n < from ? -1 : n < from + EC_FAST ? 0 : 3;
-            if (n >= len - NOISE_SYMS) {
-                p->nz_acc += (int32_t)x * x;
-                p->nq_acc += qvar(p, rxs);
-                p->ne_acc += (int32_t)rxs * rxs;
-                p->nz_n++;
-            }
-            if (n >= len) {
-                p->ec_mu = -1;
-                p->noise = (uint32_t)(p->nz_acc / p->nz_n);
-                p->q_quiet = (uint32_t)(p->nq_acc / p->nz_n);
-                p->echo_rms = isqrt_u64((uint64_t)(p->ne_acc / p->nz_n));
-                (void)v90tx_select(&p->tx, V90TX_JD);                   /* 9.5.1.1.4 */
-                v92_p6_init(&p->p6); p->revs = 0;
-                enter(p, V92D_JD);
-            }
-        }
-        break;
-
-    case V92D_JD:
-        /* 9.5.1.1.6 to .8: Su, its reversal, then Jp with the phase */
-        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
-        if (r & V92_P6_REV) {
-            int n;
-            /* The peak of the channel response sat peak1 / 256 samples from a
-             * sampling instant during the first TRN1u; the caller has since
-             * slipped half a symbol (9.5.2.1.7). Ask for the further slip
-             * that puts the peak on a sampling instant. */
-            p->jp.frac = (uint16_t)(((-p->peak1 - 128) & 255) << 8);
-            p->jp.pt8_train = 0; p->jp.pt8_reneg = 0;
-            n = v92_jp_build(&p->jp, p->sbits);
-            v90_pack_bits(p->sbits, n, p->xjp);
-            (void)v90tx_set_xseq(&p->tx, V90TX_XSEQ_JP, p->xjp, n);
-            (void)v90tx_select(&p->tx, V90TX_JP);                       /* after the current Jd */
-            enter(p, V92D_JP);
-        } else if (clk_diff(p->now, p->t_trn1d) > MS(T_SU_MS) + p->cfg.rtd) {
-            retrain(p, 1);                                              /* 9.5.1.2.2 */
-        }
-        break;
-
-    case V92D_JP:
-        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
-        if ((r & V92_P6_REV) && sig == V90TX_JP) {
-            /* 9.5.1.1.9: Jp' after the current Jp; the DIL or SCR follow by themselves */
-            (void)v90tx_select(&p->tx, V90TX_JP_PRIME);
-            p->trn_at = p->now - V92_P6_REV_LAG + 24 - TRN_LEAD;
-            p->got_cpt = p->got_e1u = p->ri_sent = 0;
-            enter(p, V92D_TRAIN);
-        } else if ((int64_t)p->t > MS(T_SU_MS) + p->cfg.rtd) {
-            retrain(p, 1);
-        }
-        break;
-
-    case V92D_TRAIN:
-        /* 9.5.1.1.13: no DIL, Ri when trained */
-        if (p->ja.dil.n == 0 && !p->ri_sent && sig == V90TX_SCR && p->trn_on == 1 && p->trn.neq >= TRAINED_SYMS) {
-            (void)v90tx_select(&p->tx, V90TX_RI);
-            p->ri_sent = 1;
-        }
-        if (p->got_e1u) {
-            if (p->ja.dil.n > 0) (void)v90tx_select(&p->tx, V90TX_RI_BAR);          /* 9.5.1.1.12 */
-            p->got_suvu = p->got_cpu = p->got_ack = p->got_e2u = 0;
-            p->cpd_sent = 0; p->t_cpd = 0; p->dsn_state = 0;
-            enter(p, V92D_PH4);
-        } else if ((int64_t)p->t > MS(T_TRAIN_MS) + p->cfg.rtd) {
-            fail(p, V92D_ERR_CPT);
-        }
-        break;
-
-    case V92D_PH4: {
-        int ack = p->got_cpu;
-        v90tx_sig_t suvd = ack ? V90TX_SUVD_ACK : V90TX_SUVD, cpd = ack ? V90TX_CPD_ACK : V90TX_CPD;
-        int is_suvd = sig == V90TX_SUVD || sig == V90TX_SUVD_ACK, is_cpd = sig == V90TX_CPD || sig == V90TX_CPD_ACK;
-
-        /* the design, on the estimate TRN2u has refined */
-        if (p->dsn_state == 0 && p->trn_on == 1 && p->four &&
-            p->trn.dec_m - p->m_trn2u >= (p->in_reneg ? RENEG_REFINE : REFINE_SYMS)) design_start(p);
-        if (p->dsn_state == 1 && (p->cfg.dsn_pace <= 1 || p->now % p->cfg.dsn_pace == 0)) {
-            r = v92_dsn_step(&p->dsn);
-            if (r < 0) { fail(p, V92D_ERR_DESIGN); break; }
-            if (r == 1) {
-                p->cpd = p->dsn.cpd;
-                p->cpd.e2u_extend = 0;
-#ifdef V92D_PROBE
-                probe_cpd(&p->cpd);
-#endif
-                p->dsn_state = 2;
-                build_seqs(p);
-                if (p->state != V92D_PH4) break;
-            }
-        }
-        if (p->dsn_state != 2 && !p->in_reneg && sig == V90TX_TRN2D
-            && v90tx_units(&p->tx) >= (uint32_t)TRN2D_FRAMES && p->t >= MS(SUVD_HOLD_MS)) {
-            /* 9.6.1.1.1: TRN2d for at least 2040 T, then SUVd. The design may
-             * take longer than a caller waits for SUVd (a U.S. Robotics 5686
-             * went on by itself 3.8 s into TRN2u); CPd follows when it is done. */
-            build_suvd(p);
-            sel(p, suvd);
-        }
-        if (p->dsn_state == 2) {
-            if (sig == V90TX_TRN2D) {
-                /* 9.6.1.1.1: TRN2d for at least 2040 T, then SUVd */
-                if (v90tx_units(&p->tx) >= (uint32_t)(p->in_reneg ? RENEG_TRN2D : TRN2D_FRAMES)) sel(p, suvd);
-            } else if ((sig == V90TX_SUVD_ACK || sig == V90TX_CPD_ACK) && v90tx_units(&p->tx) >= 1
-                       && (p->got_ack || p->got_e2u) && v90tx_pending(&p->tx) == V90TX_NONE) {
-                /* 9.6.1.1.4: Ed, then B1d and data by themselves. In our
-                 * cleardown this is where it is done: the caller has
-                 * acknowledged our CPd with drn = 0 and has our SUVd', and
-                 * no data mode follows drn = 0 (9.11): silence, not Ed */
-                if (p->clearing) { fail(p, V92D_ERR_HANGUP); break; }
-                v90tx_set_getbit(&p->tx, p->cfg.getbit, p->cfg.user);
-                (void)v90tx_select(&p->tx, V90TX_ED);
-                enter(p, V92D_ED);
-            } else if (is_suvd) {
-                if (p->cpd_sent == 1) { p->cpd_sent = 2; p->t_cpd = p->now; }       /* the CPd is out */
-                /* 9.6.1.1.2. The first CPd without the acknowledge bit, also when
-                 * CPu is in already (SUVd went out before the design was done):
-                 * a U.S. Robotics 5686 answered a first CPd that had the bit set
-                 * with silence, seven calls of seven, and a plain one never. */
-                if (p->got_suvu && !p->cpd_sent) sel(p, V90TX_CPD);
-                else if (p->cpd_sent == 2 && !p->got_ack
-                         && clk_diff(p->now, p->t_cpd) > MS(100) + p->cfg.rtd + 1200) sel(p, cpd);     /* 9.6.1.1.3 */
-                else if (sig != suvd) sel(p, suvd);                                 /* the acknowledge bit */
-            } else if (is_cpd) {
-                /* one CPd at a time, then SUVd: a repeat of 9.6.1.1.3 too,
-                 * with SUVd between the copies until it is answered. That is
-                 * 9.6.1.1.2's single CPd followed by SUVd, once per copy
-                 * (9.6.1.1.3 says only "repeated CPd sequences", and Figures
-                 * 12 to 14 draw no repeat); an Agere engine cleared down on
-                 * CPds sent back to back */
-                p->cpd_sent = 1;
-                sel(p, suvd);
-            }
-        }
-        if (p->state == V92D_PH4 && p->clearing && clk_diff(p->now, p->t_clear) > MS(T_CLEAR_MS)) fail(p, V92D_ERR_HANGUP);
-        if (p->state == V92D_PH4 && (int64_t)p->t > MS(p->in_reneg ? T_RENEG_MS + pace_ms(p) : T_PHASE4_MS) + 6 * p->cfg.rtd) {
-            if (p->in_reneg) retrain(p, 1); else fail(p, V92D_ERR_CPU);
-        }
-        break;
-    }
-
-    case V92D_ED:
-        if (sig == V90TX_DATA) p->tx_ready = 1;
-        if (p->tx_ready && p->rx_ready) {
-            if (p->in_reneg) { p->renegs++; p->in_reneg = 0; }
-            v92_p6_init(&p->p6); p->cd_idle = 0;
-            enter(p, V92D_DATA);
-        } else if ((int64_t)p->t > MS(p->in_reneg ? T_RENEG_MS + pace_ms(p) : T_PHASE4_MS) + 6 * p->cfg.rtd) {
-            if (p->in_reneg) retrain(p, 1); else fail(p, V92D_ERR_B1);
-        }
-        break;
-
-    case V92D_DATA:
-        /* 9.8.1.2.1: Ru in data mode */
-        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
-        if (line_idle(p, rxs)) r = 0;           /* our own echo on a dead line */
-        if (r & V92_P6_ON) { ru_heard(p); reneg_begin(p, 0); break; }
-        if (carrier_lost(p, rxs, x)) { fail(p, V92D_ERR_CARRIER); break; }
-        /* decisions off the points (on_watch): a lower rate, whose
-         * renegotiation also asks whether the caller is still there. Not
-         * while the line is quiet: a dead line leaves the canceller's own
-         * estimate of our echo, off the points too, and the carrier watch
-         * ends that call as it is */
-        if (on_bad(p) >= ON_BAD && !p->cd_quiet) { rate_drop(p); break; }
-        /* is the line still good enough for the rate? */
-        if ((p->t & 8191) == 0) {
-            uint32_t nb = p->dec.bad_frames - p->bad_seen;
-            p->bad_seen = p->dec.bad_frames;
-            p->q_bad = nb >= 4 ? p->q_bad + 1 : 0;
-            if (p->q_bad >= 2) rate_drop(p);
-        }
-        break;
-
-    case V92D_RENEG:
-        /* until Ru-bar the caller sends data or Ru: a signal that dies away
-         * can look like the start of Ru to the detector (in our cleardown
-         * T_CLEAR_MS ends it in time, the caller there or not) */
-        if (!p->revs && !p->clearing && carrier_lost(p, rxs, x)) { fail(p, V92D_ERR_CARRIER); break; }
-        r = v92_p6_tick(&p->p6, x, RU_FLOOR);
-        if (line_idle(p, rxs)) r = 0;           /* our own Rd, Rd-bar on a dead line */
-        if (r && p->rx_ready) ru_heard(p);     /* Ru: no more data (what came before it, whole) */
-        if ((r & V92_P6_REV) && !p->revs) {
-            p->revs = 1;
-            reneg_resume(p);
-            if (!p->reneg_ours) (void)v90tx_select(&p->tx, V90TX_RD);   /* 9.8.1.2.2 */
-        }
-        /* Rd for 384 T, then Rd-bar; TRN2d follows by itself */
-        if (sig == V90TX_RD && v90tx_units(&p->tx) >= RD_UNITS && v90tx_pending(&p->tx) == V90TX_NONE)
-            (void)v90tx_select(&p->tx, V90TX_RD_BAR);
-        if (p->clearing) {
-            /* 9.11: a rate renegotiation to send drn = 0. 9.8.1.1.2: TRN2d,
-             * then SUVd, whether the caller's Ru-bar came or not (a caller
-             * that no longer hears us sends none). With Ru-bar the receiver
-             * is on TRN2u and Phase 4 does the rest: on SUVu the CPd in use
-             * with drn = 0 (9.6.1.1.2), no design. Without, SUVd until
-             * T_CLEAR_MS. */
-            if (sig == V90TX_TRN2D && v90tx_units(&p->tx) >= RENEG_TRN2D) sel(p, V90TX_SUVD);
-            if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D || sig == V90TX_SUVD)) enter(p, V92D_PH4);
-            else if (clk_diff(p->now, p->t_clear) > MS(T_CLEAR_MS)) fail(p, V92D_ERR_HANGUP);
-        } else if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D)) enter(p, V92D_PH4);
-        else if (p->t > MS(T_RENEG_MS)) {
-            /* a renegotiation of ours that no Ru answered (the decoder is
-             * still on the caller's data): the caller has gone, and the
-             * line brings noise or a tone in its place. Nothing would
-             * answer the retrain of 9.8 either: a lost call, as p34d's */
-            if (p->reneg_ours && p->rx_ready) fail(p, V92D_ERR_CARRIER);
-            else retrain(p, 1);
-        }
-        break;
-
-    default:
-        break;
-    }
+    if (p->state <= V92D_TRAIN) tick_ph3(p, rxs, x, sig);
+    else if (p->state <= V92D_ED) tick_ph4(p, sig);
+    else tick_data(p, rxs, x, sig);
     return octet;
 }
 
