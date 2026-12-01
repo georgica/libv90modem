@@ -1,6 +1,6 @@
 /* The answering modem's legacy scheme (modem/ans_scheme.h): V.22bis / V.22
  * and Bell 212A (ANS_V22), V.21 and Bell 103 (ANS_V21), V.32bis / V.32
- * (ANS_V32, and ANS_V32_SIL after a caller's AA). */
+ * (ANS_V32, and ANS_V32_SIL after a caller's AA), V.23 (ANS_V23). */
 #include "ans_scheme.h"
 #include "v21_bpf.h"
 #include "bell103_bpf.h"
@@ -13,6 +13,8 @@
 #define V22_BELL_MS       4000   /* silent this long: the Bell answer tone from then on */
 #endif
 #define V21_WAIT_MS      20000
+/* V.23: the caller has this long to answer our carrier at mark */
+#define V23_WAIT_MS      30000
 #define V21_CD_ON_MS       100
 #define CD_LOSS_MS         400
 #define V21_CD_AMP         110   /* about -46 dBm0, as in v8ans */
@@ -67,6 +69,30 @@ static void start_fsk(answer_t *a, int bell)
 
 void ans_start_v21(answer_t *a) { start_fsk(a, 0); }
 
+/* V.23 (modem/v23, in u.v23): half from V.8's V.23 half-duplex mode, or
+ * from ANS_V23_OPT_HALF without V.8. By default we send the forward
+ * channel (a videotex service) and receive the backward one; with
+ * ANS_V23_OPT_REV the other way round. Our carrier comes up at mark at
+ * once (after our answer tone, or JM and the caller's CJ), and the caller
+ * has V23_WAIT_MS to answer it at mark. */
+void ans_start_v23(answer_t *a, int half, int listen_first)
+{
+    v23_cfg c;
+    c.plan = half ? V23_HALF : (a->cfg.v23_opts & ANS_V23_OPT_REV) ? V23_SEND_BWD : V23_SEND_FWD;
+    c.start = V23_START_MARK;
+    c.answering = 1;
+    c.mode1 = (a->cfg.v23_opts & ANS_V23_OPT_600) != 0;
+    c.v8 = a->used_v8;
+    c.listen_first = listen_first;
+    c.amp = ans_msg_amp(a);
+    c.wait = MS(V23_WAIT_MS);
+    /* the line's round trip, where the host gave one (echo_delay) */
+    c.rt = a->echo_delay > 0 ? a->echo_delay : 0;
+    c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
+    v23_init(&a->u.v23, &c);
+    a->fsk_mod = ANS_MOD_V23;
+    ans_enter(a, ANS_V23); a->t = 0;
+}
 /* V.8 selected V.32 (item 3 covers V.32bis), or a caller without V.8 sent
  * AA: AC goes out now; the 75 ms of silence are behind us either way.
  * V.32bis has one rate for both directions: the lower ceiling counts. */
@@ -131,6 +157,14 @@ static int16_t tick_v21(answer_t *a, int16_t rx)
     }
     out = v21mod_tick(&a->fmod, a->fbit, &done);
     if (done) a->fbit = a->connected ? (a->cfg.getbit(a->cfg.user) & 1) : 1;
+    /* V.23 offered too, to a caller without V.8: once V.21's whole wait has
+     * gone by with no V.21 caller, V.23 (a terminal that is silent until it
+     * hears our forward channel); half duplex listens first */
+    if (!a->connected && a->t > MS(V21_WAIT_MS) && !a->used_v8 && a->fsk_mod == ANS_MOD_V21
+        && (a->cfg.modes & ANS_V23_MODES)) {
+        ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0, 1);
+        return out;
+    }
     if (!a->connected && a->t > MS(V21_WAIT_MS)) ans_fail(a, ANS_END_FAILED);
     return out;
 }
@@ -142,6 +176,18 @@ int answer_bell_tone(const answer_t *a)
 }
 
 int answer_v21_mark(const answer_t *a) { return a->v21mark.blocks >= V21_MARK_BLOCKS; }
+
+static int16_t tick_v23(answer_t *a, int16_t rx)
+{
+    v23_t *v = &a->u.v23;
+    int16_t out = v23_tick(v, rx);
+    if (v->state == V23S_FAILED) { ans_fail(a, v->end == V23_END_LOST ? ANS_END_LOST : ANS_END_FAILED); return 0; }
+    if (v->connected && !a->connected) {
+        a->connected = 1; a->modulation = ANS_MOD_V23;
+        a->bitrate = v->tx_bps; a->rx_bitrate = v->rx_bps;
+    }
+    return out;
+}
 
 static int16_t tick_v22(answer_t *a, int16_t rx)
 {
@@ -191,6 +237,12 @@ static int16_t tick_v22(answer_t *a, int16_t rx)
         } else if (!a->used_v8 && (a->cfg.modes & V8_MOD_V21) && a->v22.state == V22S_WAIT
                    && !a->v22.rx.carrier && a->t > MS(V22_LEGACY_MS)) {
             ans_start_v21(a);
+        } else if (!a->used_v8 && !(a->cfg.modes & V8_MOD_V21) && (a->cfg.modes & ANS_V23_MODES) && a->v22.state == V22S_WAIT
+                   && !a->v22.rx.carrier && a->t > MS(V22_TOTAL_MS)) {
+            /* V.23 offered, V.21 not: V.23 where the call would end, once
+             * V.22's whole wait has gone by (and Bell 212A's tone in it);
+             * half duplex listens first */
+            ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0, 1);
         } else if (a->t > MS(V22_TOTAL_MS) || a->v22.state == V22S_FAILED) {
             ans_fail(a, ANS_END_FAILED);
         }
@@ -227,6 +279,7 @@ static int16_t tick(answer_t *a, int16_t rx)
     switch (a->phase) {
     case ANS_V22: return tick_v22(a, rx);
     case ANS_V21: return tick_v21(a, rx);
+    case ANS_V23: return tick_v23(a, rx);
     case ANS_V32_SIL:
         if (a->t >= MS(75)) ans_start_v32(a);
         return 0;

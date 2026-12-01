@@ -10,6 +10,12 @@
 #define FS 8000
 #define MS(ms) ((int32_t)(ms) * 8)
 
+/* orig_cfg.modes: every ORIG_MODE_* is one bit of its own, above the
+ * V8_MOD_* bits; a new one goes in both lists */
+#define ORIG_MODES_OR (ORIG_MODE_V90 | ORIG_MODE_V92 | ORIG_MODE_BELL103 | ORIG_MODE_BELL212A)
+#define ORIG_MODES_SUM ((unsigned long long)ORIG_MODE_V90 + ORIG_MODE_V92 + ORIG_MODE_BELL103 + ORIG_MODE_BELL212A)
+typedef char orig_modes_distinct[ORIG_MODES_SUM == ORIG_MODES_OR && !(ORIG_MODES_OR & 0xFFFFu) ? 1 : -1];
+
 #define LEGACY_MS      10000   /* after ANS: how long to wait for V.22bis or V.21 */
 #define V22_TOTAL_MS   30000   /* give up on a V.22bis start-up */
 #define V21_WAIT_MS    20000
@@ -32,6 +38,16 @@
 #define BELL103_LATE_MS 6000   /* 212A offered too: the same carrier this long without 2225 Hz */
 #define B212_WAIT_MS    3000   /* Bell 212A started: no 1200 bit/s answer by then -> Bell 103 */
 #define BELL_2100 ((uint32_t)(((uint64_t)2100 << 32) / FS))
+/* V.23 after ANS (orig.h): the answerer's mark, 1300 Hz on the forward
+ * channel (390 Hz on the backward one when we send forward), this long in
+ * 10 ms blocks; half duplex: ANS gone this long (with nothing else on
+ * offer, else after LEGACY_MS); the answerer has this long to bring its
+ * V.23 start through */
+#define V23_1300 ((uint32_t)(((uint64_t)V23H_MARK << 32) / FS))
+#define V23_390  ((uint32_t)(((uint64_t)V23L_MARK << 32) / FS))
+#define V23_TONE_BLOCKS   30
+#define V23_ANS_GONE_MS  100
+#define V23_WAIT_MS    20000
 #if V21H_BPF_N != BELL103H_BPF_N
 #error "the two FSK receive band-passes share one loop"
 #endif
@@ -156,7 +172,7 @@ static void annex_a(orig_t *o, int16_t rx)
     if (o->t_aa < 0 && o->t_quiet < 0 && o->at_on >= MS(AA_AFTER_MS)) { o->aa = 1; o->t_aa = 0; }
     /* neither AC nor V.22bis after ANS: a V.21 answerer's mark is in
      * channel 2, where AA's 1800 Hz would drown it */
-    if (o->aa && (o->cfg.modes & V8_MOD_V21) && o->tc < 0 && o->t_quiet >= MS(AA_GIVEUP_MS)) o->aa = 0;
+    if (o->aa && (o->cfg.modes & (V8_MOD_V21 | ORIG_V23_MODES)) && o->tc < 0 && o->t_quiet >= MS(AA_GIVEUP_MS)) o->aa = 0;
 }
 
 /* V.21 receiver on channel 2: what the answerer sends */
@@ -186,6 +202,30 @@ static void start_v21(orig_t *o)
     if (o->phase != ORIG_LEGACY) v21_rx_init(o);     /* in ORIG_LEGACY it has been listening already */
     o->fbit = 1; o->cd_run = 0; o->fsk_mod = ORIG_MOD_V21;
     o->phase = ORIG_V21; o->t = 0;
+}
+
+/* V.23 (modem/v23, in e.v23): half from V.8's V.23 half-duplex mode, or
+ * from ORIG_V23_OPT_HALF without V.8. By default we send the backward
+ * channel (a videotex terminal) and receive the forward one; with
+ * ORIG_V23_OPT_REV the other way round. We listen first: the answerer's
+ * carrier at mark for 450 ms, then ours (modem/v23.h). */
+static void start_v23(orig_t *o, int half, int listen_first)
+{
+    v23_cfg c;
+    c.plan = half ? V23_HALF : (o->cfg.v23_opts & ORIG_V23_OPT_REV) ? V23_SEND_FWD : V23_SEND_BWD;
+    c.start = V23_START_LISTEN;
+    c.answering = 0;
+    c.mode1 = (o->cfg.v23_opts & ORIG_V23_OPT_600) != 0;
+    c.v8 = o->used_v8;
+    c.listen_first = listen_first;
+    c.amp = (int16_t)(o->cfg.level * 181 / 128);
+    c.wait = MS(V23_WAIT_MS);
+    /* the line's round trip, where the host gave one (echo_delay) */
+    c.rt = o->cfg.echo_delay > 0 ? o->cfg.echo_delay : 0;
+    c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
+    v23_init(&o->e.v23, &c);
+    o->connected = 0;
+    o->phase = ORIG_V23; o->t = 0;
 }
 
 /* Bell 103 (orig.h): our mark, 1270 Hz, from now on */
@@ -304,6 +344,18 @@ static int16_t tick_v21(orig_t *o, int16_t rx)
     return out;
 }
 
+static int16_t tick_v23(orig_t *o, int16_t rx)
+{
+    v23_t *v = &o->e.v23;
+    int16_t out = v23_tick(v, rx);
+    if (v->state == V23S_FAILED) { fail(o, v->end == V23_END_LOST ? ORIG_END_LOST : ORIG_END_NO_CARRIER); return 0; }
+    if (v->connected && !o->connected) {
+        o->connected = 1; o->modulation = ORIG_MOD_V23;
+        o->bitrate = v->tx_bps; o->rx_bitrate = v->rx_bps;
+    }
+    return out;
+}
+
 /* v90m_get_restarts: the engine's retrains (total, ours of them) since last
  * seen, the far end's and ours (why: WHY_*). One engine a call, its counts
  * from 0 */
@@ -346,6 +398,7 @@ static int16_t tick_legacy(orig_t *o, int16_t rx)
      * channel 2 while there is no V.22bis carrier. With V.32bis: Annex A
      * (orig.h) */
     int carrier, level = v21_rx(o, rx, &carrier), v32 = (o->cfg.modes & V8_MOD_V32) != 0;
+    int v23 = (o->cfg.modes & ORIG_V23_MODES) != 0, half = (o->cfg.v23_opts & ORIG_V23_OPT_HALF) != 0;
     if ((o->cfg.modes & BELL_MODES) && belltone_tick(&o->btone, rx)) { bell_on_tone(o); return tx; }
     if (v32) {
         int16_t t32 = v32_tick(&o->e.leg.v32, rx);
@@ -383,8 +436,24 @@ static int16_t tick_legacy(orig_t *o, int16_t rx)
             }
         }
     }
-    if (carrier && level == 1 && !(v32 && o->aa)) o->mark_run++; else o->mark_run = 0;
+    /* (the V.23 forward mark, 1300 Hz, is near enough to channel 2 to look
+     * like its mark to that receiver) */
+    if (carrier && level == 1 && !(v32 && o->aa) && !(v23 && !half && o->t2100.blocks > 0)) o->mark_run++; else o->mark_run = 0;
     if ((o->cfg.modes & V8_MOD_V21) && o->mark_run >= MS(V21_MARK_MS)) { start_v21(o); return tx; }
+    if (v23) {
+        /* V.23 (orig.h): its answerer's mark held, or (half duplex, an
+         * answerer silent until it has something to say) ANS gone */
+        int heard = tonedet_tick(&o->t2100, rx);
+        if (!half) {
+            if (heard && o->t2100.blocks >= V23_TONE_BLOCKS) { start_v23(o, 0, 0); return tx; }
+        } else {
+            if (o->t2100.blocks > 0) o->bell_run = 0;
+            else if (o->bell_run < MS(60000)) o->bell_run++;
+            /* nothing else offered: at once; else once the others had their time */
+            if ((!(o->cfg.modes & (V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21)) && o->bell_run >= MS(V23_ANS_GONE_MS))
+                || o->t > MS(LEGACY_MS)) { start_v23(o, 1, o->t > MS(LEGACY_MS)); return tx; }
+        }
+    }
     if (o->t > MS(LEGACY_MS)) fail(o, ORIG_END_NO_CARRIER);
     return tx;
 }
@@ -412,6 +481,12 @@ int16_t orig_tick(orig_t *o, int16_t rx)
             /* a pre-V.8 answerer: listen for which modulation it starts */
             if (o->cfg.modes & V8_MOD_V22) v22m_init(&o->e.leg.v22, V22_CALLER, 1, o->cfg.level, o->cfg.getbit, o->cfg.putbit, o->cfg.user);
             v21_rx_init(o);
+            if (o->cfg.modes & ORIG_V23_MODES) {
+                /* V.23: the answerer's mark (ours to answer), or ANS for its end */
+                tonedet_init(&o->t2100, (o->cfg.v23_opts & ORIG_V23_OPT_HALF) ? BELL_2100
+                                        : (o->cfg.v23_opts & ORIG_V23_OPT_REV) ? V23_390 : V23_1300);
+                o->bell_run = 0;
+            }
             o->mark_run = 0;
             if (o->cfg.modes & V8_MOD_V32) {
                 /* Annex A: the V.32bis caller listens for AC from now on;
@@ -432,6 +507,8 @@ int16_t orig_tick(orig_t *o, int16_t rx)
                 o->phase = ORIG_V32; o->t = 0;
             }
             else if (o->v8.selected == 4 && (o->cfg.modes & V8_MOD_V22)) start_v22(o);
+            else if (o->v8.selected == 10 && (o->cfg.modes & V8_MOD_V23)) start_v23(o, 0, 0);
+            else if (o->v8.selected == 11 && (o->cfg.modes & V8_MOD_V23HD)) start_v23(o, 1, 0);
             else if (o->v8.selected == 12 && (o->cfg.modes & V8_MOD_V21)) start_v21(o);
             else fail(o, ORIG_END_NO_COMMON);      /* a modulation not built yet */
             break;
@@ -471,6 +548,10 @@ int16_t orig_tick(orig_t *o, int16_t rx)
 
     case ORIG_V21:
         tx = tick_v21(o, rx);
+        break;
+
+    case ORIG_V23:
+        tx = tick_v23(o, rx);
         break;
 
     case ORIG_V32:

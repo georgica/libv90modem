@@ -108,7 +108,7 @@ const char *v90m_err_name(int code)
 
 static const char *const phase_names[] = { "none", "tone", "v8", "phase2", "phase3", "phase4", "train", "data" };
 static const char *const conn_names[] = { "none", "V.21", "V.22", "V.22bis", "V.90", "V.34", "V.32bis", "V.92",
-                                          "Bell 103", "Bell 212A", "x2", "K56flex", "HST" };
+                                          "Bell 103", "Bell 212A", "x2", "K56flex", "HST", "V.23" };
 /* one name per value of each enum: a table's size is its enum's last value + 1 */
 typedef char dg_phase_rows[sizeof phase_names / sizeof phase_names[0] == (unsigned)DG_LAST_PHASE + 1 ? 1 : -1];
 typedef char dg_conn_rows[sizeof conn_names / sizeof conn_names[0] == (unsigned)DG_LAST_CONN + 1 ? 1 : -1];
@@ -166,6 +166,8 @@ static uint8_t v8_choice(int sel, unsigned modes)
     case 1:  return (modes & V8_MOD_V34) ? V90M_CONN_V34 : V90M_CONN_NONE;
     case 3:  return (modes & V8_MOD_V32) ? V90M_CONN_V32BIS : V90M_CONN_NONE;
     case 4:  return (modes & V8_MOD_V22) ? V90M_CONN_V22BIS : V90M_CONN_NONE;
+    case 10: return (modes & V8_MOD_V23) ? V90M_CONN_V23 : V90M_CONN_NONE;
+    case 11: return (modes & V8_MOD_V23HD) ? V90M_CONN_V23 : V90M_CONN_NONE;
     case 12: return (modes & V8_MOD_V21) ? V90M_CONN_V21 : V90M_CONN_NONE;
     default: return V90M_CONN_NONE;
     }
@@ -204,6 +206,12 @@ void neg_track_answer(neg_track_t *t, const answer_t *a, uint8_t sel)
         on = (uint8_t)a->fsk_mod;
         why = !a->used_v8 && !a->connected && a->fsk_mod == ANS_MOD_V21 && !answer_v21_mark(a) ? V90M_BASIS_TRYING : got;
         break;
+    case ANS_V23:
+        /* a caller without V.8: our offer until it has been heard (its
+         * carrier held, or half duplex its first character) */
+        on = V90M_CONN_V23;
+        why = !a->used_v8 && !a->connected ? V90M_BASIS_TRYING : got;
+        break;
     case ANS_HST_WAIT:
         on = V90M_CONN_HST; why = V90M_BASIS_TRYING;
         break;
@@ -227,6 +235,13 @@ void neg_track_orig(neg_track_t *t, const orig_t *o, uint8_t sel)
     case ORIG_V8:
         on = o->v8.selected ? v8_choice(o->v8.selected, o->cfg.modes) : V90M_CONN_NONE;
         why = on != V90M_CONN_NONE ? V90M_BASIS_V8 : V90M_BASIS_NONE;
+        break;
+    case ORIG_V23:
+        /* after V.8, its JM; after ANS, the answerer's mark heard, or half
+         * duplex our start on its silence until it has been heard */
+        on = V90M_CONN_V23;
+        why = o->used_v8 ? V90M_BASIS_V8
+            : o->e.v23.cfg.plan == V23_HALF && !o->connected ? V90M_BASIS_TRYING : V90M_BASIS_HEARD;
         break;
     case ORIG_LEGACY: case ORIG_BELL:
         on = V90M_CONN_NONE; why = V90M_BASIS_NONE;
@@ -264,6 +279,9 @@ void diag_track_answer(diag_track_t *t, const answer_t *a)
         /* V.21 after a silent V.22 wait is a guess; Bell 103 is heard */
         ph = legacy_phase(a->connected);
         if (a->connected || a->used_v8 || a->fsk_mod == ANS_MOD_BELL103) sel = (uint8_t)a->fsk_mod;
+        break;
+    case ANS_V23:
+        ph = legacy_phase(a->connected); sel = V90M_CONN_V23;
         break;
     case ANS_V32_SIL: case ANS_V32:
         ph = legacy_phase(a->connected); sel = V90M_CONN_V32BIS;
@@ -337,6 +355,9 @@ void diag_track_orig(diag_track_t *t, const orig_t *o)
     case ORIG_V21:
         ph = legacy_phase(o->connected); sel = (uint8_t)o->fsk_mod;
         break;
+    case ORIG_V23:
+        ph = legacy_phase(o->connected); sel = V90M_CONN_V23;
+        break;
     case ORIG_V32:
         ph = legacy_phase(o->connected); sel = V90M_CONN_V32BIS;
         break;
@@ -406,7 +427,7 @@ int diag_err_answer(const answer_t *a, const diag_track_t *t)
         return C(DG_V8, a->end == ANS_END_NO_COMMON ? V8_ERR_NO_COMMON : V8_ERR_NO_CM);
     case ANS_V22:
         return v22_err(a->end == ANS_END_LOST, a->v22.state == V22S_FAILED);
-    case ANS_V21:
+    case ANS_V21: case ANS_V23:
         return C(DG_V21, a->end == ANS_END_LOST ? V21_ERR_CARRIER : V21_ERR_NO_CARRIER);
     case ANS_V32:
         if (a->u.v32.error) return C(DG_V32, a->u.v32.error);
@@ -463,7 +484,7 @@ int diag_err_orig(const orig_t *o, const diag_track_t *t)
         return C(DG_V8, o->end == ORIG_END_NO_TONE ? V8_ERR_NO_TONE : o->end == ORIG_END_NO_JM ? V8_ERR_NO_JM : V8_ERR_NO_COMMON);
     case ORIG_V22:
         return v22_err(o->end == ORIG_END_LOST, o->e.leg.v22.state == V22S_FAILED);
-    case ORIG_V21:
+    case ORIG_V21: case ORIG_V23:
         return C(DG_V21, o->end == ORIG_END_LOST ? V21_ERR_CARRIER : V21_ERR_NO_CARRIER);
     case ORIG_V32:
         if (o->e.leg.v32.error) return C(DG_V32, o->e.leg.v32.error);

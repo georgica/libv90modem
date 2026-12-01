@@ -60,6 +60,19 @@
  * starts the retrain at the best agreed rate. No MNP link within 15 s ends
  * the call with ANS_END_HST_FAILED; no back carrier for 5 s in data mode,
  * ANS_END_LOST. Not heard within W: V.22bis or V.21 as without HST.
+ * V.23 (V8_MOD_V23, and V8_MOD_V23HD with ANS_V23_OPT_HALF in v23_opts;
+ * not in the API's defaults): chosen by V.8 (V.23 duplex, or half duplex),
+ * or for a caller without V.8: at once after ANSam when it is the only
+ * legacy modulation offered, else where the others' waits end and the call
+ * would end (after V.21's 20 s, or V.22's 30 s when V.21 is not offered):
+ * V.23 never shortens them. ANS_V23 runs modem/v23 in u.v23: our forward
+ * channel at mark from the start (or the backward one, ANS_V23_OPT_REV),
+ * the caller's carrier at mark held 200 ms (750 ms when it is the forward
+ * channel: over a V.25 calling tone's burst) before data; ANS_END_FAILED if
+ * none comes in 30 s, ANS_END_LOST once it has been gone 400 ms in data
+ * mode. Half duplex is in data mode at once, connected when the caller is
+ * heard (after V.8 at once), turned round by v23_rts; as a fallback it
+ * starts no turn before the caller is heard (modem/v23.h).
  * HST through the XID (ANS_MODE_HST_XID too): a V.22bis call at 2400
  * reports HST_LINK_XID to the endpoint from the CONNECTED sample (a zeroed
  * mailbox in u.hst: V.22bis keeps its own storage); the endpoint's commit
@@ -79,6 +92,7 @@
 #include "v8ans.h"
 #include "v22bis.h"
 #include "v21.h"
+#include "v23.h"
 #include "tonedet.h"
 #include "async.h"
 #include "p2d.h"
@@ -119,6 +133,9 @@ typedef enum {
     ANS_HST,             /* HST: from the detection on (u.hst), data mode included */
     ANS_QC,              /* V.92 short Phase 1 after the caller's QC1a (u.qc): QCA1d, QTS,
                             ANSpcm, TONEq (modem/qcd); then ANS_P2, or ANSam and ANS_V8 again */
+    ANS_V23,             /* V.23 (u.v23, modem/v23): by default the 1200 bit/s forward channel
+                            (1300/2100 Hz) out, the 75 bit/s backward channel (390/450 Hz)
+                            in; or the other way round, or half duplex */
     ANS_NPHASES          /* the number of phases (not a phase): a new one goes above */
 } ans_phase;
 
@@ -180,6 +197,15 @@ typedef enum {
 /* with ANS_MODE_HST and ANS_MODE_HST_LINKED: HST started through the V.42
  * XID on a V.22bis call (V90M_OPT_HST_XID; ans_hst.c ans_start_hst_xid) */
 #define ANS_MODE_HST_XID 0x10000000u
+/* V.23 (with V8_MOD_V23 or V8_MOD_V23HD, the V.8 bits that offer it) */
+#define ANS_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
+/* answer_cfg.v23_opts (a field of its own, as k56_opts): half duplex, the
+ * forward channel both ways turned round by v23_rts (offered in V.8 as V.23
+ * half duplex); the calling end sends the forward channel and we the
+ * backward one (both ends must say so); the forward channel in mode 1 */
+#define ANS_V23_OPT_HALF 0x01u
+#define ANS_V23_OPT_REV  0x02u
+#define ANS_V23_OPT_600  0x04u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1
@@ -194,6 +220,7 @@ typedef enum {
 #define ANS_MOD_X2     10    /* x2: PCM downstream, V.34 upstream */
 #define ANS_MOD_K56    11    /* K56flex: PCM downstream, V.34 upstream */
 #define ANS_MOD_HST    12    /* HST: a fast forward channel, a 450 / 300 bit/s back channel */
+#define ANS_MOD_V23    13    /* V.23: 1200 bit/s forward (tx), 75 bit/s backward (rx) */
 
 /* why a call ended (answer_t.end, answer_end): set where it fails */
 enum {
@@ -227,6 +254,7 @@ typedef struct {
                                 (rx_linear, this and k56_opts share the int rx_linear was:
                                 answer_t keeps its size, 0.8.0) */
     uint8_t       k56_opts;  /* ANS_K56_OPT_*: K56flex's experimental options */
+    uint8_t       v23_opts;  /* ANS_V23_OPT_*: V.23's way (the fourth octet of that int) */
     int           max_tx_code; /* INFO0d bits 33:37, the most power the caller may ask our
                                 downstream to have: -0.5 dBm0 less 0.5 dB per step, 1..31;
                                 0 = the default, ANS_MAX_TX_CODE (-12 dBm0) */
@@ -267,7 +295,7 @@ typedef struct {
      * others; V.22 and V.21, which may follow it, keep their own storage).
      * u.qc: short Phase 1 of V.92's Quick Connect, during ANS_QC only
      * (after V.8, before Phase 2: none of the others is in use then). */
-    union { v32_t v32; v92d_t v92; x2d_t x2; v8bis_t v8b; k56d_t k56; hst_t hst; qcd_t qc; } u;
+    union { v32_t v32; v92d_t v92; x2d_t x2; v8bis_t v8b; k56d_t k56; hst_t hst; qcd_t qc; v23_t v23; } u;
     v32_aadet_t aadet;       /* 1800 Hz from the caller while the answer tone runs */
     v21mod_t   fmod;
     int        bpos;         /* the place in bpf */
@@ -341,6 +369,9 @@ typedef struct {
 typedef char hst_size_check[sizeof(hst_t) <= sizeof(v92d_t) ? 1 : -1];
 /* and so does short Phase 1's */
 typedef char qcd_size_check[sizeof(qcd_t) <= sizeof(v92d_t) ? 1 : -1];
+/* and so does V.23's (u.v23, from ANS_V23 on: after V.8 or the legacy
+ * waits, none of the others) */
+typedef char v23_size_check[sizeof(v23_t) <= sizeof(v92d_t) ? 1 : -1];
 /* and x2's, with its retrain (0.8.0, spec X1: x2rt's DPSK, probe and
  * state): no growth of answer_t */
 typedef char x2d_size_check[sizeof(x2d_t) <= sizeof(v92d_t) ? 1 : -1];
