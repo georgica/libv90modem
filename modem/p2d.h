@@ -56,6 +56,8 @@ enum { P2D_OK = 0, P2D_ERR_INFO0 = 1, P2D_ERR_REV, P2D_ERR_TONE_A, P2D_ERR_INFO1
  * never twice (WAIT_REV2 -> RECOVER -> WAIT_REV1 ...). Far above a normal
  * Phase 2 (3 to 5 s). */
 #define P2D_EXCHANGE_MS 20000   /* from p2d_init / p2d_init_retrain to P2D_DONE */
+#define P2D_RT_REV1_MS 2000     /* WAIT_REV1 after our retrain within Phase 2: this, two
+                                   round trips and 300 ms (the caller's 9.2.2.2.4) */
 #define P2D_INFO1A_LISTEN_MS 2000 /* 9.2.1.2.6: after INFO1a's time-out, Tone A or INFOMARKSa
                                    listened for this long plus a round trip */
 #define P2D_MAX_RECOVER 4       /* entries into P2D_RECOVER (9.2.1.2.3) and P2D_RT_SIL
@@ -92,6 +94,9 @@ typedef struct {
     int32_t   probe_from, l2_from;
     int32_t   rtd;                  /* round-trip delay estimate RTDEd, samples */
     int       tone_blocks;
+    int       rt_cause;             /* the error that began our retrain within Phase 2
+                                   (9.2.1.2.5, .6): reported if this Phase 2 then times
+                                   out (P2D_ERR_REV, P2D_ERR_TIME); 0 none */
     int       snr[PROBE_NBIN + 1];  /* probing result per 150 Hz bin, 0.1 dB */
     int       rx_level[PROBE_NBIN + 1];
     /* V.92 (9.3/V.92) */

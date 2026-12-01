@@ -8282,3 +8282,45 @@ memory and struct-size pins, left for F15 (see each task).
   55907318) and x2v42 32000/56000 without compression (+1.13 %, +1.08 %),
   all as on the base; V.42's three counts identical (V.44 at 8192 costs
   nothing in data mode), every engine's count at HEAD at or under F2's.
+
+## v080 F10 review rework: the retrain's cause, its bound, INFOMARKSa (2026-12-01)
+
+The independent review of 080-fin, I1 and I2.
+- I1, `modem/p2d`: `rt_cause` (new int in p2d_t) holds the error that
+  began our retrain within Phase 2; a later time-out of that Phase 2
+  (P2D_ERR_REV, P2D_ERR_TIME) reports it instead. WAIT_REV1 after our
+  retrain waits `P2D_RT_REV1_MS` (2000) + 2 RTD + 300 ms, the caller's
+  9.2.2.2.4 window, not 10 s. `test_p2v90`, new case: a caller that does
+  not answer the retrain (its Tone A on, no reversal) ends
+  P2D_ERR_TONE_A at 4396 ms (before this rework it would have ended
+  P2D_ERR_REV some 10 s after the retrain).
+- INFOMARKSa is now binary ones on the DPSK receiver, as 8.2.3.3 defines
+  it: a frame hunter's last 60 bits (100 ms) all ones (`dpskrx_ones`),
+  not "a carrier with no steady 5 ms", which any modulated signal met.
+- I2, the finding. `tools/replay-proof.sh scan tonea-scan` (TONEDET_2400
+  over the caller's side of every recording): in pw_27_v92, usr2 and usr7
+  the caller's last Tone A runs end at 28.75 s, 27.37 s and 23.73 s, and
+  our L2 time-outs fall at 33.41 s, 30.57 s and 26.93 s; in usr1 the last
+  run ends at 27.89 s and our INFO1a time-out is at 32.37 s. There is no
+  Tone A at our time-outs to miss: these are open-loop replays of retrain
+  Phase 2s whose recorded caller ran on the original server's timing
+  (from about 21.7 s our transmit differs from the recording), so the
+  caller's post-L2 Tone A had come and gone before our replayed L2. Our
+  Tone A detector is not shown missing anything: no cap on 9.2.1.2.5
+  retrains (P2D_MAX_RECOVER, 4, still bounds them), no separate item.
+  usr1's earlier retrain 100 ms after the time-out was the loose
+  INFOMARKSa rule above taking the caller's later signal for marks; with
+  the ones rule it no longer retrains.
+- The round trip through the caller's own state machine is not shown:
+  p2call ends at 9.2.2.2.4 (`P2L_ERR_INFO1A`) rather than taking Tone B.
+  Teaching it 9.2.2.2.4's "If Tone B is detected, proceed according to
+  9.2.2.1.3" was tried: a steady 1200 Hz is seen during the normal wait
+  for INFO1d and 90 checks of test_p2v90 failed, so it was put back; the
+  test still re-makes the caller in a retrain's Phase 2 (answer_rt).
+- For the F16/F17 runbook (docs/history/live-0.8.md, to be written): a
+  forced 9.2.1.2.5 case, with a live V.90 caller, the analogue-to-
+  digital path muted (or the caller's Tone A filtered) for the L2 window
+  of one Phase 2: expected one retrain within Phase 2 (`v90m_diag`
+  phase2, then data), or, when the caller does not answer, the call
+  ending P2D_ERR_TONE_A within about 2.5 s of it. Read from status fields
+  only.

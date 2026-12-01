@@ -261,13 +261,25 @@ int main(void)
     CHECK(r.d.n_recover >= 1);
 
     /* 9.2.1.2.5: the caller's Tone A after our L2 not heard (before 0.8.0:
-     * P2D_ERR_TONE_A); we retrain (9.5.1.1), the caller answers (9.5.2.2) */
+     * P2D_ERR_TONE_A); we retrain (9.5.1.1), the caller answers: re-made in
+     * a retrain's Phase 2 (p2call ends at 9.2.2.2.4, test answer_rt) */
     s = base(); s.mute_first_in = P2D_L2; s.answer_rt = 1; s.seconds = 20;
     run(&s, &r);
     report("no Tone A after our L2: our retrain (9.2.1.2.5)", &s, &r);
     printf("    our retrains in Phase 2 %d, the caller's %d, recoveries %d\n", r.rt_sil, r.a_rt, r.d.n_recover);
     check_ok(&s, &r);
     CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1); CHECK_EQ_I(r.d.n_recover, 1);
+
+    /* ... and a caller that does not answer our retrain (its Tone A on, no
+     * reversal): the error that began it, P2D_ERR_TONE_A, once the
+     * caller's 9.2.2.2.4 window is past (P2D_RT_REV1_MS + 2 RTD + 300 ms
+     * in WAIT_REV1), not P2D_ERR_REV 10 s on */
+    s = base(); s.mute_first_in = P2D_L2; s.seconds = 20;
+    run(&s, &r);
+    printf("  no Tone A after our L2, our retrain unanswered: digital %d, error %d at %d ms, retrains in Phase 2 %d\n",
+           r.d.state, r.d.error, r.d_done / 8, r.rt_sil);
+    CHECK_EQ_I(r.d.state, P2D_FAILED); CHECK_EQ_I(r.d.error, P2D_ERR_TONE_A); CHECK_EQ_I(r.rt_sil, 1);
+    CHECK(r.d_done > 0 && r.d_done < 8 * 6500);
 
     /* 9.2.1.2.6: INFO1a lost; the caller, its Phase 3 never begun, retrains
      * (Tone A, 9.5.2.1) 1.2 s after it: we answer it (9.5.1.2) */
@@ -289,11 +301,11 @@ int main(void)
     CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1);
 
     /* 9.2.1.2.6: the same with INFOMARKSa from the caller in place of its
-     * Tone A: we retrain (9.5.1.1), it answers our Tone B */
+     * Tone A: we retrain (9.5.1.1), it answers (re-made, as above) */
     s = base(); s.quiet_info1d = 1; s.marks = 1; s.answer_rt = 1; s.seconds = 20;
     run(&s, &r);
     report("INFO1d lost, the caller's INFOMARKSa (9.2.1.2.6)", &s, &r);
-    printf("    INFOMARKSa from %d ms; our retrains in Phase 2 %d, the caller's %d\n", r.marks_ms, r.rt_sil, r.a_rt);
+    printf("    INFOMARKSa from %d ms; our retrains in Phase 2 %d, the caller re-made %d, its own restarts %d\n", r.marks_ms, r.rt_sil, r.a_rt, r.a.restarts);
     check_ok(&s, &r);
     CHECK(r.marks_ms > 0);
     CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1);

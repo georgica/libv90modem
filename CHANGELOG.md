@@ -100,7 +100,11 @@ silence, Tone B, and on from the Tone A reversal; counted with the
 9.2.1.2.3 recoveries, at most 4): when no Tone A follows our L2, and when
 no INFO1a comes and the caller then sends Tone A or INFOMARKSa. With
 neither within 2 s and a round trip of INFO1a's time-out, Phase 2 ends
-with the same error as before (`P2D_ERR_INFO1A`), that much later.
+with `P2D_ERR_INFO1A`, that much later than before. A caller that does not
+answer our retrain (no Tone A reversal within 2 s, two round trips and
+300 ms, its own 9.2.2.2.4 window) ends Phase 2 with the error that began
+the retrain (`P2D_ERR_TONE_A` or `P2D_ERR_INFO1A`), about 2.5 s later than
+before; INFOMARKSa is a frame hunter's last 60 bits all ones.
 
 Changed, V.42 endpoint (MNP-C4, owner D-F4): V.44's history goes up to
 8192 octets. A caller's XID that offers more than 4096 is taken up to 8192
