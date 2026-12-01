@@ -49,6 +49,28 @@ whole line between the library's analogue and digital modems). They may
 use knowledge a real modem does not have: they are a test reference, not
 code to ship (`DESIGN.md`, 5).
 
+## A packet bearer's faults
+
+`sim/impair` puts a packet bearer between two modems: a jitter buffer with
+lost, late and duplicated packets, clock slips and jerks, lateness spikes
+re-timed past a threshold, underruns and re-centres, and named profiles of
+real gear (`impair_profile`: `ht802v2`, `audiocodes`, `drift+100`, ...).
+`test/callpair.h` runs two of this library's modems through the public API
+over it, each sending the O.150 2^15 - 1 sequence through its bit pump and
+checking the other's with `sim/bert` (a checker that finds the sequence by
+itself and counts each wrong bit once). In `make check`:
+`test_impair` (the faults and the checker themselves), `test_rideout`
+(10 to 60 ms of fill in data mode, every modulation, either end) and
+`test_bearer` (each profile through 60 s of data mode). Outside it, being
+long: `make bearer-soak` (900 s a profile) and `make ber-long` (10^6 bits
+each way over noise, echo and a clock offset, never losing lock). What they
+show is in [limits.md](limits.md), "A packet bearer's faults".
+
+`tools/ab-run.sh A B` compares two builds on the same faults: each trial
+(`build/bearer-trial MOD PROFILE SEED`) on both, alternately, then the pass
+rates, the trials that differ and McNemar's exact p (`git:REF` for a base
+built from `git archive`).
+
 ## `make verify` and `make verify-phase`
 
 Two commands prove that a change did what it says and nothing else.
@@ -72,7 +94,7 @@ FAILED` and the end of each failed stage's log (`build/verify/log/`):
 under `../toolchains`), `RECS` the recordings.
 
 **Golden files.** `test/golden/out/<dir>/<program>.txt` holds what each
-test program printed (178 programs), filtered by `tools/out-filter.sh` (no
+test program printed (181 programs), filtered by `tools/out-filter.sh` (no
 CPU or wall time, no structure sizes). `make golden` runs `make check` and
 compares; `make golden-record` writes them. The rule: a golden file is
 re-recorded only when a change explains it, and the commit lists each

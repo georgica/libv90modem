@@ -334,6 +334,33 @@ Added (tools):
   No 0.7.x release ran the costs, and the V.42 regression below shipped
   unseen in 0.7.0 to 0.7.6. `make cost-v92a`: the answering V.92 modem's
   data mode, through the API (asked for by the 0.6.0 audit).
+- A packet bearer's faults in simulation (`sim/impair`): lost, late and
+  duplicated packets, clock slips (+-100 ppm as a sample dropped or
+  repeated every 1.25 s), clock jerks, lateness spikes re-timed past a
+  threshold, a jitter buffer that underruns and re-centres, and named
+  profiles of real gear (Grandstream HT802v2's hourly SNTP jerk and its
+  packet lost at each RTP sequence wrap; an AudioCodes-style gateway that
+  re-times its playout past 35 ms, moving the echo); `sim/bert`, the O.150
+  2^15 - 1 sequence with a checker that finds it by itself. New tests on
+  them, two of this library's modems through the public API
+  (`test/callpair.h`): `test_rideout`, 10 to 60 ms of fill (zero or comfort
+  noise, the packet lost or played late) in data mode of V.32bis, V.22bis,
+  V.34 and V.90, heard by either end; `test_bearer`, every profile through
+  60 s of data mode; `test_impair`. `make bearer-soak` (900 s a profile,
+  the HT802v2 events at their own times) and `make ber-long` (10^6 bits
+  each way of each modulation over noise, echo and a +-25 ppm clock, never
+  losing lock) are not in `make check`. What they found is in
+  docs/limits.md, "A packet bearer's faults": nothing is fixed in this
+  version; the failures are listed in the tests as expected (an unexpected
+  pass fails the test, so that a fix updates the list).
+- `tools/ab-run.sh`: two builds (a program, a build directory, or `git:REF`
+  built from `git archive`) run alternately over the same seeds and fault
+  profiles (`build/bearer-trial`), each arm's pass rate with its 95 %
+  interval, the trials where they differ and McNemar's exact p.
+- `tools/g711_path.py`: from one capture or two, whether an RTP stream's
+  G.711 payload passed a path octet for octet (sequence gaps, payload type
+  changes, RFC 2198, comfort noise in place of audio, the law, slips);
+  `--self-test` with negative controls (`make check` runs it).
 
 Faster (output identical, bit for bit; ARMv5 instructions counted under
 qemu, M a second of line in data mode, 0.7.5 -> 0.8.0):

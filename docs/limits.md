@@ -196,6 +196,74 @@ Each item names where it is recorded.
   HDLC framing and are not affected
   ([error-control.md](error-control.md), MNP).
 
+## A packet bearer's faults
+
+Measured in simulation only (0.8.0), between two of this library's modems
+through the public API, data both ways checked bit by bit: a packet
+bearer's faults (`sim/impair`) in `test/api/test_rideout.c` (one fault, 2 s
+into data mode), `test/api/test_bearer.c` (a profile through 60 s) and
+`make bearer-soak` (900 s). None is fixed yet. Each failing case is listed in
+its test as expected (`XFAIL`, `XLOST`); a case that starts to pass fails the
+test, so that a fix updates the list. A continuous clock offset is not one
+of these faults: `make ber-long` (2 km, -65 dBm0 noise, -16 dB echo, the
+caller's clock +-25 ppm, mu-law and A-law) gives every modulation 10^6 bits
+each way with no error, no lock lost, no retrain.
+
+- **A lost packet, its timing kept** (10 to 60 ms of zero or comfort noise
+  at -50 dBm0, either end hearing it): V.32bis, V.22bis and V.34 hold the
+  carrier, never retrain, and lose only the gap's bits; so does V.90's
+  upstream. The report that started this (another softmodem's V.32bis
+  dropped its carrier on one 20 ms frame) does not apply here. **V.90's
+  downstream (the calling modem) retrains on comfort noise**: zero fill is
+  held, but 10 ms of noise at -50 dBm0 brings a retrain, some 7.3 s without
+  data. A lost packet every 15 s then gives three retrains a minute, and
+  the call ends at the retrain limit after some 50 s of data (`test_bearer`,
+  V.90 `loss`; duplicated and late packets the same).
+- **A late packet played late** (the fill inserted and the stream that much
+  later: a jitter buffer that ran dry and then plays the late packet; the
+  case of the report): V.32bis holds (at 60 ms a few re-locks of the data);
+  V.22bis holds, or at 60 ms retrains and recovers. **V.34, and V.90's V.34
+  upstream, go on decoding out of step with their data frames**: in 14 of
+  the 32 V.34 and V.90 cases the call stays up and data moves, but 5 to 40 %
+  of the bits are wrong for as long as the call lasts, and nothing notices
+  (no retrain, no renegotiation: GARBLED in `test_rideout`). A shift of 10 ms
+  is 32 symbols at 3200 baud: the equaliser and the trellis see nothing
+  wrong, only the count of mapping and data frames is off.
+  [v34/README.md](../v34/README.md) ("Resynchronisation") says what a
+  receiver should watch (`shell_errors` against `frames`, and the quality
+  metric) and recover by a retrain or renegotiation; `v34up`/`v34dx` watch
+  neither. `shell_errors` does not cover every case either (rates without
+  high and low frames, a whole data frame): a search for the data frame or
+  a watch on the decoder's errors is the fix, not a small one. V.90's PCM
+  downstream retrains instead, and recovers.
+- **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
+  size is not known): V.34 the same, out of step for the 600 s that follow
+  (`make bearer-soak`: 80 % of the data right). Its packet lost at each
+  RTP sequence wrap is a lost packet above: held, but by V.90's caller with
+  comfort noise.
+- **One sample dropped or repeated**: V.32bis loses about 0.23 s of data and
+  holds; V.22bis about 2.9 s before its receiver is back in step, no
+  retrain; V.34 and V.90's upstream are not back within a second, and the
+  error watch renegotiates down by the error then (28800 to 14400 or 16800
+  after one slip). **V.34 never goes back up**: a duplicated packet every
+  15 s left a 900 s call at 4800 bit/s (V.90's calling receiver has an
+  upshift; V.34 has none).
+- **+-100 ppm as slips** (a sample every 1.25 s): V.32bis 64 to 74 % of
+  the data right, some retrains, and with +100 ppm from the start of the
+  call lost after 31 s; V.22bis retrains every 4 s or so (about 35 % right);
+  V.34 retrains and renegotiates all the time (some 10 %), with +100 ppm
+  from the start no start-up; V.90 no start-up either way.
+- **An AudioCodes-style gateway** (lateness spikes re-timed over 35 ms, the
+  echo moving with them): V.32bis and V.22bis hold (V.22bis retrains); V.34
+  58.7 % right over 900 s; V.90 lost after 208 s.
+
+For a host: these say what the usual advice says, now with figures: a
+fixed jitter buffer, no packet loss concealment or comfort noise, no
+voice activity detection, no adaptive playout. The two fixes worth making
+first: a V.34 receiver that notices it is out of step with its frames, and
+a V.90 calling receiver that holds through comfort noise as it holds through
+silence.
+
 ## Data across a rate renegotiation or cleardown (no error control)
 
 With V.42 the frames below are sent again; without it they are lost. The
