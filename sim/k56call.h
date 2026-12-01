@@ -65,6 +65,7 @@
  * The line is digital, as x2call's: one octet from the server in (mu-law,
  * as it left it), one linear sample back. Test side. */
 #ifndef V90D_SIM_K56CALL_H
+#define K56C_MP1_FRAME 192          /* cfg.mp_type1: a type-1 MP and its fill */
 #define V90D_SIM_K56CALL_H
 #include <stdint.h>
 #include "v8call.h"
@@ -131,6 +132,12 @@ typedef struct {
      * up its (first) renegotiation halfway through its TRN and retrains
      * (silence, tone B, as retrain_ms's) */
     int heavy_up, retrain_in_reneg;
+    /* mp_type1: its MPs are V.34's type 1 (precoding coefficients), as the
+     * Rockwell client of Gough Lui's k56flex-48000 call (RCV56DPF) sends
+     * whatever our MP is: max_ca 14, 16 states, non-linear, expanded
+     * shaping, h (1638, 0) (-1385, 0) (3953, 0), each MP 188 bits and 4
+     * fill bits more (192) */
+    int mp_type1;
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
@@ -200,7 +207,7 @@ typedef struct {
     v34mod_t    umod;
     int         sig; int32_t sn;    /* signal and symbol count in it */
     v34_tmod_t  tmod; int32_t g16;
-    uint8_t     mpbits[V34_MP0_BITS]; int mpn, mp_ack, mps_sent;
+    uint8_t     mpbits[K56C_MP1_FRAME]; int mpn, mp_ack, mps_sent, mp_len;
     uint8_t     j24[24];            /* the J24's bits, time order */
     int         js_seen, trn2a_seen;
     int32_t     j24_at;             /* when its first J24 went out, -1 not yet */

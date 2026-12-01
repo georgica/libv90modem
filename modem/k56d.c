@@ -222,6 +222,17 @@ static void seq_try(k56d_t *d)
 static void seq_bit(k56d_t *d, int bit)
 {
     if (d->fn > 0 && d->fn < K56D_FBUF) d->fbuf[d->fn++] = (uint8_t)bit;
+    /* A type-1 MP (V.34's, with precoding coefficients) is tried as soon as
+     * it is complete through its CRC, whatever that bit is. Its 188 bits,
+     * its fill and the next frame sync are more than fbuf holds, so at that
+     * sync fn is 0 again; nor is its CRC's last bit always the zero the
+     * test below waits for. The Rockwell client of Gough Lui's K56flex call
+     * sends type 1 whatever our MP asks, every 192 bits (G1, 0.7.6). A type
+     * 0 MP is tried at the next frame sync, as before */
+    if (d->fn == V34_MP1_BITS - 1 && d->fbuf[18]) {
+        seq_try(d);
+        if (d->state == K56D_ENDED) return;
+    }
     int sync = seqhunt_bit(&d->sh, bit);
     if (bit) {
         /* inside an MP a start bit breaks every run at 17 */
@@ -235,7 +246,7 @@ static void seq_bit(k56d_t *d, int bit)
     if (sync) {
         if (d->fn > 18) { d->fn -= 18; seq_try(d); if (d->state == K56D_ENDED) return; }
         memset(d->fbuf, 1, 17); d->fbuf[17] = 0; d->fn = 18;
-    } else if (d->fn > 0 && (d->fn % 17) == 0) {
+    } else if (d->fn > 0 && (d->fn % 17) == 0 && !(d->fn == V34_MP1_BITS - 1 && d->fbuf[18])) {
         seq_try(d);
         if (d->state == K56D_ENDED) return;
     }

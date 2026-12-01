@@ -393,6 +393,7 @@ typedef struct {
     int hold;               /* seconds of data mode to run (no end at the data check) */
     int click_ms;           /* a click on the line to us this long into data mode (Task 20):
                                six samples of full-scale mu-law, 0x80 and 0x00 alternated */
+    int mp_type1;           /* k56call_cfg's: its MPs of type 1 */
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -474,7 +475,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.reneg_rate2 = ko->reneg_rate2; kc.reneg_rate0 = ko->reneg_rate0;
     kc.retrain_ms = ko->retrain_ms; kc.retrains = ko->retrains; kc.retrain_200 = ko->retrain_200;
     kc.heavy_up = ko->heavy_up; kc.retrain_in_reneg = ko->retrain_in_reneg;
-    kc.vers = ko->vers;
+    kc.vers = ko->vers; kc.mp_type1 = ko->mp_type1;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
     k56call_init(&K, &kc);
     o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = -1;
@@ -838,6 +839,49 @@ static void k56_rate_tests(void)
 #define RN_MS  5000
 #define HOLD_S 60
 #endif
+
+/* G1 (0.7.6): a client whose MPs are of type 1, V.34's with precoding
+ * coefficients (188 bits), whatever our MP asks. Gough Lui's k56flex-48000
+ * call (a Netcomm Roadster II, Rockwell RCV56DPF, at 48000/28800): its MP
+ * came 43 times, every 192 bits (4 fill bits), then MP' twice; k56d kept 192
+ * bits, so the next frame sync emptied the buffer before the MP was tried,
+ * and it ended K56D_ERR_NO_MP. Its h ask our transmitter to precode a V.34
+ * downstream there is none of: taken as heard, not used */
+static void k56_type1_tests(void)
+{
+    kd_opts ko; kd_out o;
+    const v34_mp_t *f;
+
+    kd_default(&ko); ko.rate = 9; ko.mp_type1 = 1;
+    kd_call(&ko, 60, &o);
+    kd_report("K56flex client with type-1 MPs, r = 9", &o);
+    f = &A.u.k56.far_mp;
+    CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56);
+    CHECK_EQ_I(o.error, 0); CHECK_EQ_I(o.k56_failed, 0);
+    CHECK_EQ_I(o.down, 48000); CHECK_EQ_I(o.client_down, 48000);
+    CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, o.up);
+    CHECK_EQ_I(f->type, 1); CHECK_EQ_I(f->max_ca, 14); CHECK_EQ_I(f->max_ac, 9);
+    CHECK_EQ_I(f->nonlinear, 1); CHECK_EQ_I(f->shaping, 1); CHECK_EQ_I(f->rates, 0x3fff);
+    CHECK_EQ_I(f->h[0][0], 1638); CHECK_EQ_I(f->h[1][0], -1385); CHECK_EQ_I(f->h[2][0], 3953);
+    CHECK_EQ_I(o.mp.type, 0);                   /* ours stays type 0 */
+    CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
+    CHECK(BALANCED(DA)); CHECK(BALANCED(DC));
+    CHECK_EQ_I(K.mp_wrong, 0); CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0);
+    CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA);
+
+    /* its renegotiation's MPs (2 bits a symbol) of type 1 too: 13 -> 10 */
+    kd_default(&ko); ko.mp_type1 = 1; ko.reneg_ms = RN_MS; ko.reneg_rate = 10;
+    kd_call(&ko, 60, &o);
+    kd_report("K56flex client with type-1 MPs, renegotiation 13 -> 10", &o);
+    CHECK_EQ_I(K.renegs, 1); CHECK_EQ_I(o.nseg, 2);
+    CHECK_EQ_I(o.seg_bps[0], 56000); CHECK_EQ_I(o.seg_bps[1], 50000);
+    CHECK_EQ_I(o.seg[0].dbad, 0); CHECK_EQ_I(o.seg[0].ubad, 0);
+    CHECK_EQ_I(o.seg[1].dbad, 0); CHECK_EQ_I(o.seg[1].ubad, 0);
+    CHECK(o.seg[1].dn >= DBITS); CHECK(o.seg[1].un >= DBITS);
+    CHECK_EQ_I(o.down, 50000); CHECK_EQ_I(A.u.k56.far_mp.type, 1); CHECK_EQ_I(A.u.k56.far_mp.max_ac, 10);
+    CHECK_EQ_I(o.k56_failed, 0); CHECK_EQ_I(o.error, 0);
+    CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA);
+}
 
 static void k56_reneg_tests(void)
 {
@@ -1568,6 +1612,7 @@ int main(void)
     k56_client_tests();
     k56_version_tests();
     k56_data_tests();
+    k56_type1_tests();
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();
