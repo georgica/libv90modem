@@ -246,12 +246,22 @@ each way with no error, no lock lost, no retrain.
   at -50 dBm0, either end hearing it): V.32bis, V.22bis and V.34 hold the
   carrier, never retrain, and lose only the gap's bits; so does V.90's
   upstream. The report that started this (another softmodem's V.32bis
-  dropped its carrier on one 20 ms frame) does not apply here. **V.90's
-  downstream (the calling modem) retrains on comfort noise**: zero fill is
-  held, but 10 ms of noise at -50 dBm0 brings a retrain, some 7.3 s without
-  data. A lost packet every 15 s then gives three retrains a minute, and
-  the call ends at the retrain limit after some 50 s of data (`test_bearer`,
-  V.90 `loss`; duplicated and late packets the same).
+  dropped its carrier on one 20 ms frame) does not apply here. V.90's
+  downstream (the calling modem) retrained on comfort noise before 0.8.0's
+  line E2 (10 ms of noise at -50 dBm0 brought a retrain, some 7.3 s without
+  data; a lost packet every 15 s ended the call at the retrain limit after
+  some 50 s). It now holds comfort noise as zero fill: every lost packet
+  of `test_rideout` held, `test_bearer` V.90 `loss` up (99.8 %). The fill
+  watch (modem/v90arx.h, `v90arx_fill`) takes a 16-sample window 18 dB
+  under the data's level for fill; no window of a live downstream came
+  closer than 7 dB to that (28000 to 56000, pads of 0, 3 and 6 dB, a
+  robbed bit). **Limit**: on a band-limited line (sim/dschan, a 0.5 to 4
+  km loop, pads, clock offsets; 144 cases of 10 to 60 ms) the receiver
+  still retrains after 36 of them (22 of 72 with comfort noise, 14 of 72
+  with zeros; before E2: 72 and 18): the decision feedback runs away from
+  the first symbols after the fill (finish F3's runaway), and 7 zero-fill
+  cases the earlier code held now retrain. Duplicated and late packets
+  shift the PCM stream: still a retrain each (E11).
 - **A late packet played late** (the fill inserted and the stream that much
   later: a jitter buffer that ran dry and then plays the late packet; the
   case of the report): V.32bis holds (at 60 ms a few re-locks of the data);

@@ -40,6 +40,17 @@ to them; docs/limits.md "A packet bearer's faults"):
   (8.3 s). Silence at that time, or a second unanswered Rd in the call,
   ends it at once. `v90m_get_restarts` shows the one retrain, ours,
   `rx_lost`.
+- Calling V.90 (and V.92): comfort noise in a packet bearer's hole is held
+  as a hole of zeros was (line D's Bug B). A fill watch in the downstream
+  receiver (v90arx) takes a window of 16 samples 18 dB under the data's
+  level for fill: no adaptation of the equaliser, the estimate or the
+  timing loop, no error counted by the line watch, until the fill has left
+  the equaliser's span and the feedback line; the fill's symbols feed back
+  nothing. Before, 10 ms of comfort noise at -50 dBm0 brought a retrain
+  (some 7.3 s without data); a packet lost every 15 s ended the call at
+  the retrain limit after about 50 s (`test_bearer` V.90 `loss`: now up,
+  99.8 % delivered). A fill longer than 500 ms is a lost line, as before.
+  Repeated or late packets (a shift of the PCM stream) still retrain.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

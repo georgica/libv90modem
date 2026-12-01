@@ -29,6 +29,9 @@ void v90a__line_watch(v90a_t *a)
     int s;
     if (++a->rt_clock >= RT_FORGET_FRAMES) { a->rt_clock = 0; if (a->rt_recent > 0) a->rt_recent--; }
     if (a->since_auto < AUTO_GRACE) a->since_auto++;
+    /* a frame held for a bearer's fill (v90arx_fill) says nothing of the
+     * line: it counts toward no watch, and breaks no run of good frames */
+    if (v90arx_fill_take(&a->rx)) return;
     for (s = 0; s < 6; s++) { e += v90arx_mse_slot(&a->rx, s); d += a->dsn[s]; }
     if (!d) return;
     a->deg_frames = e > 2 * d ? a->deg_frames + 1 : 0;

@@ -81,6 +81,20 @@ void v90arx_edge(v90arx_t *r, int on)
     if ((on != 0) != r->edge) r->redo = 1;      /* at once, not at the next computation due */
     r->edge = on != 0;
 }
+void v90arx_fill_watch(v90arx_t *r, int on)
+{
+    int i;
+    on = on != 0;
+    if (on && !r->fill_on) {
+        /* the window from the equaliser's line; the level from what came in */
+        r->fpow = 0;
+        for (i = 0; i < V90ARX_FILL_WIN; i++) r->fpow += (int64_t)r->x[r->xpos + i] * r->x[r->xpos + i];
+        r->dlev = r->pq;
+        r->fill_left = 0; r->fill_len = 0; r->fill_seen = 0; r->fill_hist = 0;
+    }
+    r->fill_on = (int16_t)on;
+}
+
 void v90arx_hold(v90arx_t *r, int on)
 {
     r->hold = on != 0;
@@ -600,12 +614,31 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
     const int16_t *x, *dl;
     int64_t acc = 0, acc2 = 0;
     int32_t m, y, lev, e, ec, es;
-    int i, uc = 0, pos = 1, known = 0, slot, g, gate;
+    int i, uc = 0, pos = 1, known = 0, slot, g, gate, fill, held, infill;
     v90arx_dec_t *o;
 
     if (--r->xpos < 0) r->xpos = V90ARX_NF - 1;
     r->x[r->xpos] = r->x[r->xpos + V90ARX_NF] = q;
     r->pq += (((int64_t)q * q << 8) - r->pq) >> 8;
+    fill = 0;
+    if (r->fill_on) {
+        /* the window's power against the data's, 18 dB (64) under it: fill */
+        int16_t xo = r->x[r->xpos + V90ARX_FILL_WIN];
+        r->fpow += (int64_t)q * q - (int64_t)xo * xo;
+        int low = r->fpow * 16 * 64 < r->dlev;
+        r->fill_hist = (r->fill_hist << 1) | (uint64_t)low;
+        if (low) {
+            r->fill_left = V90ARX_FILL_TAIL;
+            if (r->fill_len <= V90ARX_FILL_MAX) r->fill_len++;
+        } else if (r->fill_left > 0) {
+            r->fill_left--;
+        } else {
+            r->fill_len = 0;
+            r->dlev += (r->fpow * 16 - r->dlev) >> 13;      /* about a second */
+        }
+        fill = v90arx_fill(r);
+        if (fill) { r->fill_seen = 1; r->slew = 0; }
+    }
     m = k - V90ARX_DFF - (r->cpk - V90ARX_LEAD);
     if (m < 0) return;
     x = &r->x[r->xpos]; dl = &r->d[r->dpos];
@@ -654,7 +687,8 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
     {
         int64_t e2 = (int64_t)e * e;
         gate = !known && e2 > 16 * r->gmse;
-        if (gate) r->gmse += r->gmse >> 10;
+        if (fill) { /* nothing of the fill: the gate as it was */ }
+        else if (gate) r->gmse += r->gmse >> 10;
         else r->gmse += (e2 - r->gmse) >> 8;
     }
     /* A slot whose error stands 9 dB above the best slot's is impaired as
@@ -665,7 +699,8 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
         for (s = 1; s < 6; s++) if (r->mse_slot[s] < mn) mn = r->mse_slot[s];
         if (r->mse_slot[slot] > 8 * mn) gate = 1;
     }
-    if (!r->hold && !gate) {
+    held = r->hold || fill;
+    if (!held && !gate) {
         ec = e > ECLIP ? ECLIP : e < -ECLIP ? -ECLIP : e;
         /* mu 1/8 for the first second, then 1/32 */
         g = r->neq < FASTN ? 3 : 5;
@@ -703,19 +738,29 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
         }
         r->eqnext_m = m + 1;
     }
+    /* a symbol of the fill itself (V90ARX_FILL_LAG, _MASK: an all-low window
+     * about where its own sample arrives): what was sent there is taken as
+     * nothing (a zero fill's octets are level 0; comfort noise is near it),
+     * not as the slicer's decision of it. It feeds back nothing, and is nothing in
+     * the estimate's span: the feedback line and the estimate would
+     * otherwise carry the decisions of noise into the 16 ms after the fill,
+     * and the timing loop with them */
+    infill = fill && ((r->fill_hist >> V90ARX_FILL_LAG) & V90ARX_FILL_MASK) != 0;
     {
-        int16_t dv = (int16_t)(lev >> V90ARX_YF);
+        int16_t dv = infill ? 0 : (int16_t)(lev >> V90ARX_YF);
         int64_t e2 = (int64_t)e * e;           /* Q YF squared = Q8 */
         int64_t ms = (int64_t)r->mse, mss = (int64_t)r->mse_slot[slot];
         if (--r->dpos < 0) r->dpos = V90ARX_NB - 1;
         r->d[r->dpos] = r->d[r->dpos + V90ARX_NB] = dv;
         r->pd += (((int64_t)dv * dv << 8) - r->pd) >> 8;
-        r->mse = (uint64_t)(ms + ((e2 - ms) >> 8));
-        r->mse_slot[slot] = (uint64_t)(mss + ((e2 - mss) >> 6));
+        if (!fill) {        /* (the fill's errors are no line's: v90arx_fill) */
+            r->mse = (uint64_t)(ms + ((e2 - ms) >> 8));
+            r->mse_slot[slot] = (uint64_t)(mss + ((e2 - mss) >> 6));
+        }
     }
     r->neq++;
     if (r->neq == 0) r->neq = 0x80000000u;      /* (past FASTN again; the same modulo rc and 64) */
-    if ((r->neq & 63) == 0) renorm(r);
+    if ((r->neq & 63) == 0 && !fill) renorm(r);      /* (not on the fill's power) */
 
     /* the channel estimate, one symbol behind (every symbol of its span is
      * known or decided), the timing loop, and the equaliser again from time
@@ -724,8 +769,8 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
      * regressor (when it was kept only while adapting, the estimate went on
      * after a hold with up to NCH stale symbols in its span, and its error
      * moved it and the timing loop with it: docs/history/PROGRESS.md, robust) */
-    r->sb[m & 255] = (int16_t)(lev >> V90ARX_YF);
-    if (!r->hold) {
+    r->sb[m & 255] = (int16_t)(infill ? 0 : lev >> V90ARX_YF);
+    if (!held) {
         /* what aliases at the band edge turns with our sampling phase, one
          * turn per sample of drift: compute the equaliser more often the
          * faster the clocks slip (every 0.26, 0.13, 0.06 s up to 30 ppm,

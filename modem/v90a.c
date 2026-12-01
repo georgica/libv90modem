@@ -114,6 +114,8 @@ static int16_t tick(v90a_t *a, int16_t rx)
     a->ecdl[a->ecpos] = (int16_t)y;
     ref = a->ecdl[(a->ecpos - a->cfg.echo_delay) & (V90A_ECDL - 1)];
     a->ecpos = (a->ecpos + 1) & (V90A_ECDL - 1);
+    /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
+    v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
     nd = v90arx_tick(&a->rx, rx, ref);
     /* the digital modem's retrain: Tone B for more than 50 ms (9.5.2.2 / 9.7.2.2) */
     if (tonedet_tick(&a->tone_b, a->rx.eout)) a->rt_due = 2;

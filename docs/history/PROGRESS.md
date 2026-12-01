@@ -8157,3 +8157,34 @@ limit. No struct grows: the new bytes come out of ints used as flags.
   the base, v92, k56, k56-v92, hst, hstx sets, and in x2 / x2-v92 where
   x2 is not taken) moved: at the recording's end our unanswered Rd now
   begins a retrain where the call ended. Re-recorded.
+
+## v080 E2: Bug B, the V.90 calling receiver rides out comfort noise (2026-12-01)
+
+Line D's Bug B: the calling V.90 / V.92 receiver held a bearer's hole of
+zeros but retrained on 10 ms of comfort noise at -50 dBm0. v90arx gets a
+fill watch, armed by v90a in data mode only: a window of the last 16
+samples whose power is 18 dB under the data's level (a slow average over
+what was not fill) is fill. While the fill is in the equaliser's span and
+its decisions in the feedback line (DFF + NB samples after the last low
+window), nothing adapts (equaliser, estimate, timing loop, the gate, the
+step normalisation) and no error is counted (mse, the line watch's
+frames). The fill's own symbols (an all-low window ending 15 to 31
+samples before the newest) feed back 0 and are 0 in the estimate's span:
+what was sent there is near nothing, and the slicer's decisions of noise
+otherwise ran the feedback line away after the fill. Past 500 ms the
+watch lets go (a lost line: the signal watch ends the call as before).
+
+- `api/test_rideout`: V.90 held 16 / recovered 16 (was 12 / 20); every
+  lost packet, zero or noise, either end, held. Lost packets must now be
+  held, not recovered, by every modulation.
+- `api/test_bearer`: V.90 `loss` up, 99.8 % (was LOST at 50 s), off
+  XLOST; `dup` and `late` shift the stream (E11), still lost.
+- `test_v90arx_robust` 4-6 (new, on test/v90link with the fill on the
+  network side, before the far codec and the loop): no window of a live
+  downstream within 7 dB of the threshold (18 cases); 10 to 60 ms of zero
+  or comfort noise on the 2 km line held, no retrain; 600 ms of comfort
+  noise ends the call at 601 ms (the signal watch), no hang.
+- On a grid of band-limited lines (0.5 / 2 / 4 km, pads, robbed bit,
+  0 / +30 / -60 ppm; 144 holes) the base retrained after 90, E2 after 36;
+  each remaining one is the feedback line running away after the fill
+  (finish F3); 7 zero-fill cases the base held now retrain (limits.md).

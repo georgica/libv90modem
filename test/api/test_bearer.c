@@ -30,9 +30,11 @@
 #include "test.h"
 #include "bearerrun.h"
 
-/* the runs lost today: modulation/profile */
+/* the runs lost today: modulation/profile. V.90/loss came off in 0.8.0
+ * (line E2: the calling receiver holds through comfort noise); V.90/late
+ * and V.90/dup shift the PCM stream by a packet (E11) */
 static const char *const XLOST[] = {
-    "V.32bis/drift+100", "V.34/drift+100", "V.90/loss", "V.90/late", "V.90/dup", "V.90/drift+100", "V.90/drift-100",
+    "V.32bis/drift+100", "V.34/drift+100", "V.90/late", "V.90/dup", "V.90/drift+100", "V.90/drift-100",
 };
 
 static inline int is_xlost(const char *key)
