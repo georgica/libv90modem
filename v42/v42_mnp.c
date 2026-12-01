@@ -177,8 +177,16 @@ int v42ec__hst_hunting(const v42ec_t *e)
  * endpoint. */
 int v42ec__hst_window(v42ec_t *e, const hst_link_t *L, unsigned ms)
 {
-    int xid = e->xid_call == V42EC_XID_COMMITTED && e->protocol == V42EC_PROTO_MNP
-              && e->state == V42EC_CONNECTED && !e->l.mnp.heard;
+    int xid;
+    /* the XID's MNP, held since the commit: at the first tick that sees our
+     * forward channel's training out, its timers and frames go (once; a
+     * tick, not a bit, so that the ON path at every bit pays nothing) */
+    if (e->xid_call == V42EC_XID_COMMITTED && (!L || L->trained)) {
+        e->xid_call = V42EC_XID_UP;
+        if (e->protocol == V42EC_PROTO_MNP) mnp_line_restored(&e->l.mnp);
+    }
+    xid = e->xid_call == V42EC_XID_UP && e->protocol == V42EC_PROTO_MNP
+          && e->state == V42EC_CONNECTED && !e->l.mnp.heard;
     if (!xid && !v42ec__hst_hunting(e)) return 0;
     if (e->hst_win < 0) {
         if (!L || L->trained) e->hst_win = V42EC_HST_WINDOW_MS;

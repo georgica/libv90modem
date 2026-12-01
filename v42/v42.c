@@ -453,6 +453,26 @@ static void hst_tx_after(v42ec_t *e, hst_link_t *L)
 static int link_live(const v42ec_t *e) { return e->link_get && !e->link_none; }
 
 /* link_poll on a live link: the per-bit callers have tested link_live */
+/* link_poll_live, the modem not (or no longer) in ANS_HST: the XID state,
+ * or nothing of the pump's is ours. Apart from the ON path, which runs at
+ * every bit of an HST call and pays nothing for the XID's tests */
+static hst_link_t *link_poll_off(v42ec_t *e, hst_link_t *L, int *state, unsigned ms)
+{
+    if (*state == HST_LINK_XID && L) {
+        /* a V.22bis call that may become HST (hst_link.h): unlinked
+         * meanwhile; committed, the pump has yet to take the switch */
+        if (!e->hst_call) v42ec__xid_poll(e, L, ms);
+        return L;
+    }
+    e->lr_cap_len = 0;
+    e->agreed_due = 0;
+    if (!e->hst_call && *state != HST_LINK_UNDECIDED) {
+        *state = HST_LINK_NONE;
+        e->link_none = 1;
+    }
+    return NULL;
+}
+
 static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 {
     hst_link_t *L;
@@ -460,22 +480,7 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 
     *state = HST_LINK_NONE;
     L = e->link_get(e->link_ctx, state);
-    if (*state == HST_LINK_XID && L) {
-        /* a V.22bis call that may become HST (hst_link.h): unlinked
-         * meanwhile; committed, the pump has yet to take the switch */
-        if (!e->hst_call) v42ec__xid_poll(e, L, ms);
-        return L;
-    }
-    if (*state != HST_LINK_ON || !L) {
-        /* not (or no longer) in ANS_HST: nothing of the pump's is ours */
-        e->lr_cap_len = 0;
-        e->agreed_due = 0;
-        if (!e->hst_call && *state != HST_LINK_UNDECIDED) {
-            *state = HST_LINK_NONE;
-            e->link_none = 1;
-        }
-        return NULL;
-    }
+    if (*state != HST_LINK_ON || !L) return link_poll_off(e, L, state, ms);
     if (e->hst_call && (!L->ep_seen || L->pre_r - e->link_r >= 0x80000000u)) {
         /* a mailbox we have not marked, or whose ring's read count has gone
          * back: a new, zeroed one, so a new call, and a host that did not
@@ -496,8 +501,6 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
         (void)v42ec_set_rates(e, L->tx_bps, L->rx_bps);
     if (e->protocol == V42EC_PROTO_MNP) {
         mnp_t *m = &e->l.mnp;
-        /* the XID's MNP, held since the commit: our forward channel is up */
-        if (m->xid && m->stopped && L->trained) mnp_line_restored(m);
         if (e->agreed_due) {
             /* the LRs exchanged: agreed_rates 0 is plain MNP, the pump
              * staying at its opening rate */

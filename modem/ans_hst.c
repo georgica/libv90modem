@@ -224,6 +224,7 @@ void ans_start_hst_xid(answer_t *a)
     a->v22.tx.getbit = cut_getbit; a->v22.tx.user = a;
     a->retraining = 1;                    /* DATA_STOPPED; connected stays */
     ans_enter(a, ANS_HST); a->t = 0;
+    a->s = &ans_hst_switch;                 /* ANS_HST's scheme for the switch: tick_hst tests nothing for it */
 }
 
 void ans_start_hst(answer_t *a, int det)
@@ -860,6 +861,7 @@ static int16_t tick_xid(answer_t *a, int16_t rx)
         h->link.fwd_code = h->code;
         a->retraining = 0;                /* RATES, then DATA_MOVING */
         h->xs = HST_XS_NONE;
+        a->s = &ans_hst;                  /* the switch done: ANS_HST's own scheme */
     }
     return tx;
 }
@@ -868,7 +870,6 @@ static int16_t tick_hst(answer_t *a, int16_t rx)
 {
     hst_t *h = &a->u.hst;
     int32_t tx;
-    if (h->xs != HST_XS_NONE) return tick_xid(a, rx);
     if (h->clr) {
         /* our cleardown: the host's bits a while more, then both carriers stop */
         tx = hst_ftx_tick(&h->ftx);
@@ -1001,3 +1002,7 @@ static int snr_den(const answer_t *a, int64_t *num, int64_t *den)
 }
 
 const ans_scheme_t ans_hst = { tick, cleardown, retrain, NULL, snr_den, NULL, NULL, 0 };
+/* ANS_HST from the XID commit until the back lane is locked (ans_start_hst_xid,
+ * tick_xid): the same scheme but its tick, so that tick_hst, at every sample
+ * of every HST call, tests nothing for the switch */
+const ans_scheme_t ans_hst_switch = { tick_xid, cleardown, retrain, NULL, snr_den, NULL, NULL, 0 };

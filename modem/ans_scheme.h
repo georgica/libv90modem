@@ -36,6 +36,10 @@ typedef struct ans_scheme {
 } ans_scheme_t;
 extern const ans_scheme_t ans_legacy, ans_v90, ans_v92, ans_v34, ans_x2, ans_k56;
 extern const ans_scheme_t ans_v8, ans_v8bis, ans_p2, ans_k56rt, ans_hst, ans_qc;
+/* ANS_HST's scheme while the XID switch runs (modem/ans_hst.c): set by
+ * ans_start_hst_xid in place of the phase's own, which takes over again once
+ * the back lane is locked */
+extern const ans_scheme_t ans_hst_switch;
 /* enter phase p: answer_t.phase and the scheme of it (answer_t.t is the caller's) */
 void ans_enter(answer_t *a, ans_phase p);
 

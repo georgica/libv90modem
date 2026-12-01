@@ -1077,7 +1077,8 @@ channel"):
   window and what was agreed (`v90m_ec_get_hst_info`); within
   `V90M_EC_MEM_SIZE` (50 KiB).
 - **HST's engine** (`hst_t`, in the answering side's union of engines) is
-  9840 octets on x86-64 and 9808 on ARMv5, against the union's 45096 /
+  11384 octets on x86-64 and 11344 on ARMv5 (0.8.0: the XID mailbox fields
+  and the switch's state), against the union's 45096 /
   45008 (V.92's engine); `v90m_mem_size()` is unchanged.
 
 ## Bounds and clocks

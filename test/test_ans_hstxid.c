@@ -214,7 +214,10 @@ static void switch_checks(const char *name, const run_t *r, int rx_bps)
     CHECK(r->stop >= r->commit && r->stop - r->commit <= 800);
     CHECK_EQ_I(r->ab - r->stop, MS(935));
     CHECK(labs(r->data - r->ab - 910) <= 4);
-    CHECK(r->back >= 0 && r->lock >= r->back && r->lock - r->back <= MS(500));
+    /* the lock: 281 to 451 ms in these runs (0.7's back receiver); the bound is
+     * half of HST_XID_BACK_MS, the switch's real limit, not the plan's 500 ms,
+     * which left some 10 % margin (the line A review's Minor 4) */
+    CHECK(r->back >= 0 && r->lock >= r->back && r->lock - r->back <= MS(HST_XID_BACK_MS / 2));
     CHECK_EQ_I(r->ended_conn, 0);
     CHECK_EQ_I(r->retr_bad, 0);
     CHECK_EQ_I(r->mod, ANS_MOD_HST);
