@@ -42,9 +42,13 @@ void v42ec_cfg_default(v42ec_cfg_t *cfg, int originator)
     cfg->lapm.v44_p1_tx = cfg->lapm.v44_p1_rx = V44COMP_MAX_CODEWORDS < 2048 ? V44COMP_MAX_CODEWORDS : 2048;
     cfg->lapm.v44_p2_tx = cfg->lapm.v44_p2_rx = V44COMP_MAX_STRING;
     cfg->lapm.v44_p3_tx = cfg->lapm.v44_p3_rx = V44COMP_MAX_HISTORY < 4096 ? V44COMP_MAX_HISTORY : 4096;
+    /* (offered: 4096; taken from a command: up to V42LAPM_V44_P3_TAKE, owner D-F4) */
     cfg->mnp.enable = 0;
     mnp_cfg_default(&cfg->mnp.link);
 }
+
+/* what LAPM takes from a caller's XID, the codec must hold */
+typedef char v42_p3_take_check[V42LAPM_V44_P3_TAKE <= V44COMP_MAX_HISTORY ? 1 : -1];
 
 /* --------------------------------------------- the compression procedures */
 /* What the endpoint asks of the procedure in use (comp_alg): one entry for

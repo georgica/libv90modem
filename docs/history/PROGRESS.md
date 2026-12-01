@@ -8168,3 +8168,30 @@ Plan Task F10, from refs/itu V.90 9.2.1.2.5, 9.2.1.2.6, 9.5.1.1, 9.5.1.2.
   - Tone A never heard after any L2: four retrains, then
     `P2D_ERR_TONE_A` at 9836 ms (bounded).
 - docs/limits.md "Bounds and clocks": the recoveries' bound restated.
+
+## v080 F11: V.44 with an 8192-octet history (2026-12-01)
+
+Plan Task F11, owner D-F4 (accept 8192, offer 4096 by default); MNP-C4.
+- `v42/v44_comp.h`: `V44COMP_MAX_HISTORY` 4096 -> 8192 (positions stay
+  `uint16_t`). Encoder 19152 -> 23248 octets, decoder 10336 -> 14432
+  (x86-64); the endpoint (`v90m_ec_mem_size()`) 50536 -> 54640.
+- `v42/v42_lapm`: `v44_take(..., answering)`: answering a command, P3 is
+  taken up to `V42LAPM_V44_P3_TAKE` (8192) both ways where the configured
+  value is 4096 or more; the offer stays the configured value (4096 by
+  default). `v42/v42.c` checks the constant against the codec's maximum.
+- `include/v90modem.h`: `V90M_EC_MEM_SIZE` 50 KiB -> 56 KiB (the
+  library's own check needs it; F15 sets the final value); the P3 range
+  comment 512..8192. docs/api.md, docs/error-control.md, v42/README.md.
+- `v42/test/test_v44` history_8192 (new): before, 8192 not a valid
+  history (`V44COMP_MAX_HISTORY` 4096: FAIL); after, 1 MiB of text
+  (394750 octets out) and of random data (1172373) through encoder and
+  decoder at 2048/255/8192, byte for byte.
+- `v42/test/test_lapm` v44_history_8192 (new): a caller offering
+  8192/8192 to our default 4096: before taken 4096/4096, after
+  8192/8192 and answered so; 16384/9000: 8192/8192. Two expectations
+  moved on purpose: a caller that leaves P3 out with P1 2048 (Table 10's
+  default, 3 x P1 = 6144) is taken 6144 (was 4096); a caller offering
+  65535 for its receive direction is taken 8192 (was 4096).
+- `test/api/test_api`: the range edges 8192 (fine) and 8193 (invalid;
+  was 4097). Its `v90m_ec_mem_size()` pin (50536) fails at 54640: left
+  for F15.

@@ -641,7 +641,7 @@ leads to MNP (V.42 Annex A); an ODP still leads to LAPM. How to use it: [error-c
 | `lapm.v44_tx`, `lapm.v44_rx` | V.44 wanted (preferred over V.42bis), 0..1 |
 | `lapm.v44_p1_tx`, `lapm.v44_p1_rx` | V.44 codewords, 256..2048 |
 | `lapm.v44_p2_tx`, `lapm.v44_p2_rx` | V.44 string length, 32..255 |
-| `lapm.v44_p3_tx`, `lapm.v44_p3_rx` | V.44 history, octets, 512..4096 |
+| `lapm.v44_p3_tx`, `lapm.v44_p3_rx` | V.44 history, octets, 512..8192 (0.8.0; 4096 before): what we offer, 4096 by default. Answering a caller's XID, its offer is taken up to 8192 when this is 4096 or more (owner D-F4), up to this value when it is set lower |
 | `lapm.t401_ms`, `lapm.t403_ms`, `lapm.n400` | `t401_ms` >= 1; `t403_ms` >= 0, 0 = off; `n400` >= 1 |
 | `mnp.enable` | (appended in 0.7.0, as the whole `mnp` struct) answering: MNP on, 0..1; default 0, MNP off: the endpoint is 0.6's. An originator's endpoint has MNP off |
 | `mnp.k` | window offered, LTs, 1..8; default 8 |

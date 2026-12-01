@@ -2348,7 +2348,7 @@ static void test_cfg_ranges(void)
         case 23: eb.lapm.v44_p1_rx = 255; break;
         case 24: eb.lapm.v44_p2_tx = 31; break;
         case 25: eb.lapm.v44_p2_rx = 256; break;
-        case 26: eb.lapm.v44_p3_tx = 4097; break;
+        case 26: eb.lapm.v44_p3_tx = 8193; break;   /* 4097 before 0.8.0 (MNP-C4) */
         case 27: eb.lapm.v44_p3_rx = 511; break;
         case 28: eb.lapm.t401_ms = 0; break;
         case 29: eb.lapm.n400 = 0; break;
@@ -2367,7 +2367,7 @@ static void test_cfg_ranges(void)
     /* the edges themselves are fine */
     eb = ec; eb.lapm.v42bis_p1 = 2048; eb.lapm.v42bis_p2 = 250; eb.lapm.k_tx = 32; eb.lapm.k_rx = 127;
     eb.lapm.n401_tx = eb.lapm.n401_rx = 256; eb.establish_ms = 0; eb.t400_ms = 0;
-    eb.lapm.v44_p1_tx = 2048; eb.lapm.v44_p3_rx = 4096; eb.lapm.v44_p2_tx = 255;
+    eb.lapm.v44_p1_tx = 2048; eb.lapm.v44_p3_rx = 8192; eb.lapm.v44_p2_tx = 255;
     if (e) CHECK_EQ_I(v90m_ec_reset(e, &eb), V90M_OK);
     eb = ec; eb.lapm.v42bis_p1 = 512; eb.lapm.v42bis_p2 = 6; eb.lapm.k_tx = 1; eb.lapm.n401_tx = 1;
     eb.lapm.v44_p1_rx = 256; eb.lapm.v44_p2_rx = 32; eb.lapm.v44_p3_tx = 512; eb.lapm.t401_ms = 1; eb.lapm.n400 = 1;

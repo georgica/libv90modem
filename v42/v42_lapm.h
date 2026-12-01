@@ -65,11 +65,19 @@ typedef struct {
     int v44_tx, v44_rx;      /* V.44 wanted, our send / receive direction */
     int v44_p1_tx, v44_p1_rx;    /* codewords (256..) */
     int v44_p2_tx, v44_p2_rx;    /* maximum string length (32..255) */
-    int v44_p3_tx, v44_p3_rx;    /* history length (512..) */
+    int v44_p3_tx, v44_p3_rx;    /* history length (512..): what we offer; answering a
+                                    command, up to V42LAPM_V44_P3_TAKE is taken when
+                                    this is 4096 or more, else up to this */
     int t401_ms;             /* acknowledgement timer (9.2.1) */
     int t403_ms;             /* inactivity timer (9.2.6), 0 = not used */
     int n400;                /* maximum retransmissions (9.2.2) */
 } v42lapm_cfg_t;
+/* the history (P3) taken from a command in either direction where the
+ * configured offer is 4096 or more (MNP-C4, owner D-F4; 0.8.0); v42.c
+ * checks it against V44COMP_MAX_HISTORY */
+#ifndef V42LAPM_V44_P3_TAKE
+#define V42LAPM_V44_P3_TAKE 8192
+#endif
 
 typedef struct {
     uint16_t len;

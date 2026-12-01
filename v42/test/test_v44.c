@@ -948,6 +948,43 @@ static void test_roundtrips(void)
     }
 }
 
+/* MNP-C4, owner D-F4: an 8192-octet history (P3 8192) both ways, over 1 MiB
+ * of text and of random data, byte for byte: 16 pieces of 64 KiB, a flush
+ * after each (the history goes on across them) */
+static void test_history_8192(void)
+{
+    static const struct { const char *name; fill_fn fn; } d[2] = { { "text", fill_text }, { "random", fill_random } };
+    int k, piece, rc;
+    printf("history_8192\n");
+    CHECK(V44COMP_MAX_HISTORY >= 8192);
+    if (V44COMP_MAX_HISTORY < 8192) return;
+    for (k = 0; k < 2; k++) {
+        size_t total = 0, octets = 0;
+        int ok = 1;
+        CHECK_EQ_I(v44comp_enc_init(&enc, 2048, 255, 8192), 0);
+        CHECK_EQ_I(v44comp_dec_init(&dec, 2048, 255, 8192), 0);
+        v44comp_enc_policy(&enc, V44COMP_ALWAYS);
+        for (piece = 0; piece < 16 && ok; piece++) {
+            size_t n = 65536, in = 0, ncod = 0, fed = 0, nback = 0, used;
+            d[k].fn(big, n);
+            while (in < n) in += v44comp_encode(&enc, big + in, n - in, cod, sizeof cod, &ncod);
+            while (!v44comp_flush(&enc, cod, sizeof cod, &ncod)) ;
+            rc = 0;
+            while ((fed < ncod || v44comp_dec_pending(&dec)) && rc == 0) {
+                rc = v44comp_decode(&dec, cod + fed, ncod - fed, &used, back, sizeof back, &nback);
+                fed += used;
+            }
+            ok = rc == 0 && nback == n && memcmp(back, big, n) == 0;
+            total += nback; octets += ncod;
+        }
+        CHECK(ok);
+        CHECK_EQ_I(total, 16 * 65536);
+        CHECK_EQ_I(enc.n8, 8192); CHECK_EQ_I(dec.n8, 8192);
+        printf("  %-6s %lu octets in, %lu out, byte for byte %s\n", d[k].name, (unsigned long)total,
+               (unsigned long)octets, ok ? "yes" : "no");
+    }
+}
+
 /* 7.11.5: the encoder leaves compressed mode on data that does not compress
  * and comes back when it does */
 static void test_mode_switches(void)
@@ -1112,6 +1149,7 @@ int main(void)
     test_decoder_errors();
     test_garbage();
     test_roundtrips();
+    test_history_8192();
     test_mode_switches();
     figures();
     T_REPORT("test_v44");

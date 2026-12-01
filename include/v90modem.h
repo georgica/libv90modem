@@ -418,7 +418,7 @@ typedef struct {
  * v90m_mem_size() and the others for this version, on every platform. They
  * change with the version; the init functions check the length given. */
 #define V90M_MEM_SIZE        (108u * 1024u)
-#define V90M_EC_MEM_SIZE     (50u * 1024u)
+#define V90M_EC_MEM_SIZE     (56u * 1024u)
 #define V90M_ASYNC_MEM_SIZE  2048u
 /* alignment for that memory:  union { v90m_align a; uint8_t b[V90M_MEM_SIZE]; } mem; */
 typedef union { long double ld; double d; int64_t i; void *p; void (*f)(void); } v90m_align;
@@ -1034,7 +1034,10 @@ typedef struct {
         int v44_tx, v44_rx;         /* V.44 wanted (preferred over V.42bis), 0..1 */
         int v44_p1_tx, v44_p1_rx;   /* codewords 256..2048 */
         int v44_p2_tx, v44_p2_rx;   /* string length 32..255 */
-        int v44_p3_tx, v44_p3_rx;   /* history, octets 512..4096 */
+        int v44_p3_tx, v44_p3_rx;   /* history, octets 512..8192 (4096 before 0.8.0):
+                                       what we offer, 4096 by default; a caller's
+                                       offer is taken up to 8192 unless this is
+                                       set below 4096 */
         int t401_ms, t403_ms, n400; /* t401_ms >= 1; t403_ms >= 0, 0 = off; n400 >= 1 */
     } lapm;
     /* MNP (V.42 Annex A), answering: a caller's LR, in start-stop or HDLC,

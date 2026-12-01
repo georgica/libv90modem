@@ -102,6 +102,14 @@ no INFO1a comes and the caller then sends Tone A or INFOMARKSa. With
 neither within 2 s and a round trip of INFO1a's time-out, Phase 2 ends
 with the same error as before (`P2D_ERR_INFO1A`), that much later.
 
+Changed, V.42 endpoint (MNP-C4, owner D-F4): V.44's history goes up to
+8192 octets. A caller's XID that offers more than 4096 is taken up to 8192
+in either direction; our own offer stays 4096 unless `lapm.v44_p3_*` asks
+for more (now 512..8192), and a value set below 4096 still bounds what is
+taken. `v90m_ec_mem_size()` grows from 50536 to 54640 octets on x86-64
+and `V90M_EC_MEM_SIZE` from 50 to 56 KiB (final figures with the 0.8.0
+re-pin): a host that sizes its endpoints from either is unaffected.
+
 Changed, answering K56flex (0.8.0 review):
 - The upstream rate our MP asks of the client is now at most what the
   line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a
