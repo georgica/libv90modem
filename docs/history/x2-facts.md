@@ -606,6 +606,17 @@ USR's own figures for the upstream: up to 31200 (the Sportster manual;
 tracker behind the receiver's own loop [spec X2: theirs cost error bursts
 at 31200].
 
+The client's data right after its B1, while our start segment (681
+frames, about 0.5 s) is still going down [spec X3, NET: their server
+dropped it, losing a V.14 client's first line]: **checked, spec X3**
+`[our run: test_answer_x2 start_segment_up, 2026-11-30]`. x2d passes the
+upstream to putbit from B1 on (`up.rx_ready`), in `X2D_START` and in a
+rate change's start segment alike: 10980 bits arrived during our
+start-up's start segment (the first at its octet 433 of 4086), 15990
+during the rate change's (the first at its octet 2), counter words in
+order, nothing before the first lock (lead 0), nothing repeated; no code
+change.
+
 ## Disagreements settled
 
 1. **TRN at +-0x31 and ones at +-0x41, against courier-emu's "lower

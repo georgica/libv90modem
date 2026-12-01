@@ -7508,3 +7508,15 @@ Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
   bench: the x2 tx line (the record's octets); Gough x2u (the replay's
   transmit-difference count: 109345 -> 109346, our record in it); replay
   proof 742 identical.
+
+## v080 10: X3, the client's upstream during our start segment (2026-11-30)
+
+- Test `start_segment_up` (test_answer_x2): counter words up, a rate change
+  8 s into data. It passed on the first run, on the code as it was: 10980
+  bits reached putbit during our start-up's start segment (the first at
+  its octet 433 of 4086), 15990 during the rate change's (the first at its
+  octet 2); words in order, lead 0, again 0; one break, the rate change's
+  margin frame (case 4b). No hole: no code change (spec X3 checked,
+  x2-facts "Upstream").
+- Gates: make check; golden test_answer_x2 re-recorded (the new case's
+  line and the count); replay proof 742 and bench 19 identical.

@@ -294,10 +294,17 @@ static struct { int n, inrt; long at[RTN], back[RTN]; long wd0[RTN], wu0[RTN]; }
  * v90m_ec_line_restored) before any of the new data goes, so that V.42 can
  * open it with flags */
 static long dn_taken, dn_mark = -1, dn_early;
+/* X3: upstream bits put while our start segment is still going down (the
+ * start-up's, and a rate change's: x2tx in X2TX_START), per data mode */
+static struct { long start_bits[3]; int seg; long first_at[3]; } SS;
 static int s_get(void *u) { (void)u; dn_taken++; return RT.words ? wctr_get(&WD) : rnext(&DN.tx); }
 static void s_put(void *u, int bit)
 {
     (void)u;
+    if (A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_START && SS.seg < 3) {
+        if (!SS.start_bits[SS.seg]) SS.first_at[SS.seg] = A.u.x2.tx.n;
+        SS.start_bits[SS.seg]++;
+    }
     if (RN.words || RT.words) {
         if (UG.armed && x2call_state(&X) != X2C_RENEG) { UG.armed = 0; UG.done = 1; }
         wctr_put(&WU, bit); UP.n++;
@@ -369,7 +376,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     xc.retrain_ms = RT.ms; xc.retrains = RT.n; xc.rt_in_reneg = RT.in_reneg; xc.rt_marker = RT.marker;
     xc.rt_no_rev = RT.no_rev; xc.reneg_b1_flags = RT.b1_flags; xc.reneg_again = RT.again;
     xc.mute_at_ms = RT.mute_at; xc.mute_ms = RT.mute_ms;
-    memset(&RO, 0, sizeof RO);
+    memset(&RO, 0, sizeof RO); memset(&SS, 0, sizeof SS);
     memset(&WU, 0, sizeof WU); WU.gen = 0x2c00;
     memset(&WD, 0, sizeof WD); WD.gen = 0x9100;
     x2call_init(&X, &xc);
@@ -422,6 +429,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
         if (o->rn_seen >= 0 && o->rn_back < 0 && A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_MARK) o->marked = 1;
         if (o->rn_seen >= 0 && o->rn_back < 0 && dn_mark < 0 && A.phase == ANS_X2 && A.u.x2.tx.seg != X2TX_DATA)
             dn_mark = dn_taken;
+        if (SS.start_bits[SS.seg] && A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_DATA && SS.seg < 2) SS.seg++;
         if (o->rn_seen >= 0 && o->rn_back < 0 && A.phase == ANS_X2 && A.u.x2.state == X2D_DATA) {
             if (dn_mark >= 0) dn_early += dn_taken - dn_mark;
             dn_mark = -1;
@@ -607,6 +615,25 @@ static void cap_tests(void)
     CHECK(o.ok); CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 31200);
     CHECK_EQ_I(A.u.x2.cap_ignored, 1); CHECK_EQ_I(A.u.x2.asked_index, 14); CHECK_EQ_I(A.u.x2.tx.rec_w1, 0x7FFF);
     CHECK(DN.n - o.dn0 > 100000); CHECK_EQ_I(DN.bad, 0); CHECK_EQ_I(X.seen.data_lost, 0);
+}
+
+/* Task 10 (spec X3): the client's upstream from its B1 on, while our
+ * start segment (681 frames) is still going down, at the start-up and
+ * after a rate change; counter words, every one in order */
+static void start_segment_tests(void)
+{
+    x2_outcome o;
+    RN.ms = 8000; RN.index = 8; RN.mask = 0x1FFE; RN.words = 1; RN.whole = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 start_segment_up: upstream bits during our start segment %ld (first at octet %ld of %d),"
+           " after the rate change %ld (first at octet %ld); words %ld, lost %ld, again %ld, breaks %ld, lead %ld\n",
+           SS.start_bits[0], SS.first_at[0], (X2TX_START_FRAMES) * 6, SS.start_bits[1], SS.first_at[1],
+           (long)WU.words, (long)WU.lost, (long)WU.again, (long)WU.breaks, (long)WU.lead);
+    CHECK(o.ok); CHECK_EQ_I(X.renegs, 1);
+    CHECK(SS.start_bits[0] > 0); CHECK(SS.first_at[0] < X2TX_START_FRAMES * 6);
+    CHECK(SS.start_bits[1] > 0); CHECK(SS.first_at[1] < (X2TX_START_FRAMES + 1) * 6);
+    CHECK_EQ_I(WU.again, 0); CHECK_EQ_I(WU.lead, 0); CHECK_EQ_I(WU.locked, 1);
+    CHECK(WU.breaks <= 1);         /* (its S: the margin frame, case 4b) */
 }
 
 static void x2_tests(void)
@@ -857,6 +884,7 @@ static void x2_tests(void)
     }
     rt_tests();
     cap_tests();
+    start_segment_tests();
     /* 7. a click in data mode (Task 20): 0.75 ms of full scale on the line
      *    to us, 15.000 s into the call of tools/rec_x2 (40 s, no pad, the
      *    echo delay measured). From 2 s after it the upstream is clean
