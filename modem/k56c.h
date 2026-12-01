@@ -177,6 +177,10 @@ int16_t k56c_tick(k56c_t *c, int16_t rx);
 static inline int k56c_in_phase4(const k56c_t *c) { return c->us >= K56C_US_PHASE4; }
 /* 1 while user data moves both ways */
 static inline int k56c_moving(const k56c_t *c) { return c->state == K56CL_DATA; }
+/* one descrambled bit of the server's MP / MP' / E stream into the
+ * client's receiver (as the training's TRN2B on feeds it): for the tests
+ * of its MP receiver (Type 0, Type 1) without a server that sends them */
+void    k56c_p4_bit(k56c_t *c, int bit);
 /* the levels' smallest spacing, linear, of rate code rate (1..15) as they
  * arrive behind pad (0..2; the pad model of modem/k56dec): our rate rule's;
  * 0 for none */

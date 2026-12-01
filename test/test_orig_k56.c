@@ -292,6 +292,36 @@ static void lost_56000(void)
     CHECK(L.n - at < 8000L * 1);
 }
 
+/* re-review: the client's MP receiver on a Type 1 MP (a real server's;
+ * our answerer sends Type 0), built by v34_mp_build: its MP, MP' and E */
+static void mp_type1(void)
+{
+    static k56c_t c;
+    k56c_cfg cfg;
+    v34_mp_t m;
+    uint8_t b[V34_MP1_BITS];
+    int n, k, r;
+    memset(&cfg, 0, sizeof cfg);
+    k56c_init(&c, &cfg);
+    memset(&m, 0, sizeof m);
+    m.type = 1; m.max_ca = 12; m.max_ac = 13; m.rates = 0x0fff; m.asym = 1;
+    m.h[0][0] = 1000; m.h[1][1] = -500;
+    n = v34_mp_build(&m, b);
+    CHECK_EQ_I(n, V34_MP1_BITS);
+    for (k = 0; k < 40; k++) k56c_p4_bit(&c, k & 1);           /* TRN2B: a one, a zero */
+    for (r = 0; r < 2; r++) for (k = 0; k < n; k++) k56c_p4_bit(&c, b[k]);
+    CHECK(c.got_mp); CHECK(!c.got_mpa);
+    CHECK_EQ_I(c.far_mp.type, 1); CHECK_EQ_I(c.far_mp.max_ca, 12); CHECK_EQ_I(c.far_mp.max_ac, 13);
+    CHECK_EQ_I(c.far_mp.h[0][0], 1000); CHECK_EQ_I(c.far_mp.h[1][1], -500);
+    m.ack = 1; n = v34_mp_build(&m, b);
+    for (k = 0; k < n; k++) k56c_p4_bit(&c, b[k]);
+    CHECK(c.got_mpa);
+    for (k = 0; k < 24; k++) k56c_p4_bit(&c, 1);               /* E */
+    CHECK_EQ_I(c.ds, 5);                                         /* D_DATA: the data start */
+    printf("  Type 1 MP: taken (rate_ca %d, rate_ac %d, h %d %d), MP' and E\n", c.far_mp.max_ca, c.far_mp.max_ac,
+           c.far_mp.h[0][0], c.far_mp.h[1][1]);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(void); } cases[] = {
@@ -300,7 +330,7 @@ int main(int argc, char **argv)
         { "data_52000", data_52000 }, { "rbs24", rbs24 }, { "pad6", pad6 }, { "real_profile", real_profile },
         { "v1_no_trn1b", v1_no_trn1b }, { "shift_any", shift_any }, { "rt250", rt250 }, { "alaw", alaw },
         { "alaw_sign_wrong", alaw_sign_wrong }, { "r58", r58 }, { "r60", r60 }, { "r14_no_opt", r14_no_opt },
-        { "lost_56000", lost_56000 },
+        { "lost_56000", lost_56000 }, { "mp_type1", mp_type1 },
     };
     int ncases = (int)(sizeof cases / sizeof cases[0]), only = t_case_arg(argc, argv, ncases), i;
     for (i = 0; i < ncases; i++) {

@@ -449,11 +449,13 @@ delivered).
   answered; two a call, the third ends it, as the answering side counts
   them. Every wait is bounded also after the first data mode (a retrain's
   exchange 15 s in all, our MP to our E 12 s).
-- **One reading on both sides of the test.** The client's reading of the
-  script (its segment places, the record parser, the rate change's
-  marker) was written from the same facts as our test peer
-  `sim/x2call`; a misreading of the facts would sit in both, and the
-  answerer-against-client tests would not see it.
+- **One reading on both sides of the test.** Parts of the client's
+  reading of the script were copied from our test peer `sim/x2call.c`:
+  the one-bit-per-octet descrambling (`dbit`), the record parser
+  (`rec_bit`), the rate change's marker test (`marker_frame`), the
+  script's offsets (`K_*`), and a comment word for word. So the client
+  and its test peer share any misreading of the facts there, and the
+  answerer-against-client tests cannot see it.
 - **A-law: opt-in (`V90M_OPT_X2_ALAW`), our own answerer only** (D-C1). An
   A to mu to A transcoder simulated through linear leaves the call at
   48000 with no frame lost, as on the answering side (above).
@@ -479,9 +481,19 @@ delivered).
   after silence); a server's renegotiation or retrain is not answered, and
   a downstream that loses more than 1 frame in 8 over 250 ms, or goes
   quiet (under RMS 64) for 250 ms, ends the call (`V90M_END_LOST`). The
-  level test is needed: at 52000 and 56000 at 0 dB, and at 58000 and
-  60000, a silent line decodes as valid frames. The plan's `reneg_down` and `client_retrain`
-  are parked with them.
+  level test is needed: a silent line decodes as valid frames at 34000
+  at every pad, 36000 at 0 and 6 dB, 42000 at 3 dB, 52000 and 56000 at 0
+  dB, 58000 at every pad and 60000 at 0 and 6 dB. It covers every rate:
+  the quietest valid 10 ms block of data has an RMS of about 2466 (the
+  0.8.0 re-review's measure),
+  against the threshold of 64. The plan's `reneg_down` and
+  `client_retrain` are parked with them.
+- **Paths not run against a server**: a Type 1 MP is taken by the
+  client's MP receiver in a unit test only (`mp_type1`: built by
+  `v34_mp_build`, its MP, MP' and E); our 4-point Phase 4 upstream (after
+  a Js of `0x8990`) is **untested** (our answerer always sends `0x89b0`);
+  the watch of MARK on both sign parities (for an R2 found a symbol off)
+  is **unproven**: no test puts R2 a symbol off.
 - **A-law: opt-in (`V90M_OPT_K56_ALAW`), our own answerer only** (D-C1):
   MICA's data sign (1 negative), as the answering side; a decoder with
   the sign the other way fails B1 and never reports data

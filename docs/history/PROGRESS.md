@@ -8464,3 +8464,10 @@ x86-64, -j2, each commit's snapshot (golden = make check + compare):
   UBSan pass, headers 121, diag names 135. Against the base's own counts
   every answer-side count is within 0.003 % but k56 (+0.048 %); the Bell
   caller -0.17 % to -0.24 %.
+- Re-review follow-ups: `k56c_p4_bit` (the client's MP receiver's input,
+  for tests) and `mp_type1` (a Type 1 MP built by `v34_mp_build`: taken
+  with its coefficients, then MP' and E); limits.md and k56-facts.md say
+  the 4-point Phase 4 upstream is untested and the both-parity MARK watch
+  unproven; limits.md lists every rate where silence decodes as frames
+  and that the level check covers every rate; the M1 note says plainly
+  what was copied from `sim/x2call.c`. Golden test_orig_k56 (+10 checks).

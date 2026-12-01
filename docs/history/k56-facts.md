@@ -1378,7 +1378,11 @@ Our client's choices where the facts give the server's side only. Each is
   have them; TRN2A / MARK's 16 ones and 16 zeros are then not found
   (watching both sign parities), `K56C_ERR_MARK`. The U/ file (the A-law
   server re-coded to mu-law, read as mu-law) still gives no Js:
-  `K56C_ERR_TRAIN`. The signs do descramble; it was our J word.
+  `K56C_ERR_TRAIN`. The signs do descramble; it was our J word. What
+  follows such a Js is **untested**: our 4-point Phase 4 upstream (our
+  answerer always sends `0x89b0`); the Type 1 MP is taken in a unit test
+  only (`test_orig_k56` `mp_type1`); the both-parity MARK watch is
+  **unproven** (no test puts R2 a symbol off).
 - `[our run: call-replay, Gough U/ and A/k56flex-48000_L, 2026-12-01]`
   open loop on the real server's channel: its CRe heard at sample 14559,
   its CL decoded (version octet `0x42`), and its ACK(1) (to the real

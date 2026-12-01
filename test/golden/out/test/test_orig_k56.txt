@@ -54,4 +54,6 @@ r14_no_opt:
 lost_56000:
   the server silent at 56000: caller phase 4 k56c 3 err 7 ds 5 us 0, 56000 down / 28800 up; answerer 15 k56d 4 err 0 56000/28800; frames caller 198/0 bad, answerer 136/0 bad; pad 0 rbs 00 rate 13; 17.78 s
     ended 0.264 s after the silence began
-test_orig_k56: 140 checks, 0 failures
+mp_type1:
+  Type 1 MP: taken (rate_ca 12, rate_ac 13, h 1000 -500), MP' and E
+test_orig_k56: 150 checks, 0 failures

@@ -286,6 +286,8 @@ static void p4_bit(k56c_t *c, int bit)
     if (c->got_mp && c->sh.ones >= E_RUN) c->ds = D_DATA;
 }
 
+void k56c_p4_bit(k56c_t *c, int bit) { p4_bit(c, bit); }
+
 static void data_start(k56c_t *c)
 {
     int r = c->far_mp.max_ac < c->rate ? c->far_mp.max_ac : c->rate;
