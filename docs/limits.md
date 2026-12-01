@@ -288,6 +288,15 @@ a Rockwell or Lucent modem.
   starts as without K56flex. A real K56flex call recorded on an A-law line
   exists (`docs/history/k56-facts.md`, "Recording"), but no A-law levels
   or tables were checked.
+- **The client's MP of type 1 (with precoding coefficients) is taken since
+  0.7.6; the coefficients are not used.** They ask for precoding of a V.34
+  downstream that K56flex has none of. Before 0.7.6 a type-1 MP was never
+  taken and the call ended in Phase 4 (`K56D_ERR_NO_MP`). The one real
+  Rockwell client heard (Gough Lui's k56flex-48000 recording, RCV56DPF)
+  sends type 1 whatever our MP asks. In replay of that call our code still
+  never reaches Phase 4, because the call is A-law (above); with the
+  recording's open-loop effects taken out offline, the fix takes its MP
+  and the call reaches data at 48000/28800 (simulation and replay only).
 - **The included tables** (below, "Included tables (K56flex)") are SM56's
   as D-Modem published them. **Lucent clients are assumed to use the same
   tables;** that is unverified.
@@ -1189,6 +1198,13 @@ CPU"); 0.5.0's in brackets:
 - V.8 never falls back to Bell: a caller that has heard ANSam with a V.8
   modulation on offer goes V.8, and a V.8 exchange with nothing in common
   ends the call (`V90M_END_NO_COMMON`).
+- A V.8 CJ cut short by the caller (its carrier ending inside the third
+  zero octet) is taken from 0.7.6 when, after two zero octets, the V.21(L)
+  carrier falls below our squelch (about -46 dBm0) before a third octet or
+  within 10 ms of a spoiled one (V.8 8.2.3: "the absence of CM"). On a
+  line whose noise in that band stays above the squelch it is not taken,
+  and our JM runs its 5 s as before 0.7.6. One real caller of 47 heard did
+  this (Gough Lui's conexant-hsfi-31200).
 - The calling V.90 / V.92 modem does not measure the echo delay: it uses
   `v90m_cfg.echo_delay` as a fixed value, -1 taken as 0 (`modem/orig.c`).
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay

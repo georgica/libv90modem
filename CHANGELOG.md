@@ -8,6 +8,37 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## 0.7.6 (unreleased)
+
+Two fixes found by replaying Gough Lui's public modem recordings (used with
+his permission). The ABI of 0.7.5 kept: no struct changes size,
+`v90m_mem_size()` unchanged (x86-64 106320).
+
+Fixed:
+- K56flex: a client whose MP is of V.34's type 1 (the longer MP with
+  precoding coefficients) now gets to data mode. Our receiver kept room for
+  192 bits and tried an MP only at the next frame's sync, by which time a
+  type-1 MP (188 bits, which a Rockwell client sends every 192 bits) had
+  been thrown away, so the call always ended in Phase 4 with no MP heard.
+  A type-1 MP is now tried as soon as its last word is in. The precoding
+  coefficients it carries are not used: K56flex has no V.34 downstream to
+  precode. The Rockwell client in Gough's K56flex call sends type 1 whatever
+  our MP asks.
+- V.8: a caller whose carrier stops a little before the end of its CJ (the
+  three zero octets that end V.8) is now heard. We sent JM for our full 5 s
+  while such a caller was already waiting in Phase 2, so the call failed.
+  As V.8 8.2.3 allows ("other criteria ... the absence of CM"), two zero
+  octets followed by the caller's carrier going away now count as CJ: either
+  before a third octet, or within 10 ms of a third octet that was spoiled
+  in the way a carrier ending inside it spoils it. A CM that simply stops,
+  a CM in heavy noise and noise alone are not taken for CJ (tests). One of
+  Gough's 47 callers did this (a Conexant HSFi soft modem); with the fix V.8
+  ends 3.7 s sooner in its replay and Phase 2 completes.
+
+Changed, behaviour:
+- Replays: none of the 742 replays of private recordings changes; no
+  caller there ended CJ early.
+
 ## 0.7.5 (2026-11-28)
 
 Fixes for calls from an Agere modem behind a FRITZ!Box (A-law, a 261 ms

@@ -7318,3 +7318,67 @@ From the analysis of eight calls of one Agere modem behind a FRITZ!Box 7590
   renegotiation ceiling and B1 retrain, v90m_get_data_end): no changes.
   Gates (x86-64): make check, golden 174 identical, replay proof 742
   identical, bench hashes 19 identical, check-ubsan.
+
+## 0.7.6: a type-1 MP in K56flex, and a CJ cut short (2026-11-30)
+
+From Gough Lui's public recordings (permission 2026-11-30), gaps G1 and G2
+of the x2/K56 recording facts (research archive,
+`facts-x2k56-recordings.md`). Clean room: our tree, those facts, the ITU
+texts and the recordings only.
+
+- **G1, K56flex: a type-1 MP never taken.** `k56d` `seq_bit` keeps 192 bits
+  (`K56D_FBUF`) and tries an MP at the next frame sync, or at a multiple of
+  17 bits on a zero bit. A type-1 MP is 188 bits; the Rockwell client of
+  k56flex-48000 (Netcomm Roadster II, RCV56DPF) repeats it every 192 bits,
+  so the buffer was emptied before the sync, and the 187-bit try came only
+  when the CRC's last bit was 0. Now a type-1 MP is tried as soon as it is
+  complete through its CRC, whatever that bit; type 0 as before (the
+  multiple-of-17 try skips that one spot so it is not tried twice).
+  `v90m_mem_size` unchanged.
+  - Test first: `sim/k56call` `mp_type1` (the recorded client's MP: max_ca
+    14, 16 states, non-linear, expanded shaping, h (1638, 0) (-1385, 0)
+    (3953, 0), 4 fill bits), test_answer_k56 `k56_type1_tests`: data at
+    48000 / 31200 and a renegotiation 13 -> 10 with type-1 MPs; both ended
+    `K56D_ERR_NO_MP` (error 5) before the fix, 0 bad bits each way after.
+  - Replay of k56flex-48000 with our code: unchanged. Its INFO1c offset is
+    0x009 (K56flex on A-law): on mu-law not taken, and K56flex is not
+    offered on A-law, so both run V.34 and fail at 23.801 s. With the facts'
+    open-loop compensations (`K56_LAWBIT`, `K56_P4FOUR`, the offline echo
+    removal) and our fix in place of their `K56_MP1FIX`: J24 octet 00, J',
+    the client's MP at 20.970 s (rate_ca 14, rate_ac 9, mask 3FFF), E at
+    22.234 s; with the upstream capped at 28800 (`-u 28800`, the recorded
+    server's MP) data at 48000 / 28800 at 22.288 s, SNR 23.5 dB, 19 V.42
+    frames good, 0 bad, as the facts.
+- **G2, V.8: a CJ cut short.** conexant-hsfi-31200 (2017 V.34 set, left
+  channel the caller): CM, our JM from 8.578 s, then CJ 00 00 and its
+  V.21(L) carrier under our squelch at 9.914 s, the third octet read 80 at
+  9.917 s; the caller silent 75 ms and its next signal from 9.988 s. We sent
+  JM to 13.578 s (`V8A_JM_MS`). V.8 3.5 defines CJ as three zero octets and
+  8.2.3 continues JM "until signal CJ is detected and all 3 octets of CJ
+  have been received. In the case that CJ is not correctly received, other
+  criteria may be used ..., such as detection of sigC ... or the absence of
+  CM". Now: two zero octets, then the carrier below the squelch before a
+  third octet, or within `V8A_CJ_CUT_MS` (10 ms) of a third octet that is
+  zero up to some bit and mark after it, or has lost its stop bit
+  (`V8RX_CJ_CUT`; in simulation a carrier cut late in the octet reads its
+  stop bit as space before the energy falls). No CM octet is zero (V.8
+  Table 2 tags, 5.2 extension octets with b4 = 1). `v8ans_t` gains an
+  int16_t in its tail padding; size unchanged.
+  - Tests first: test_v8rx (the cut forms, not-cut forms, 00 80, a lost
+    stop bit, 00 00 00), test_v8ans 7-10: the recorded shape (JM ends 7.2 ms
+    after the caller's carrier); a cut every 11 samples through the third
+    octet at -55 and -45 dBFS noise, 50 of 50 (47 failed before, JM 5 s);
+    one zero octet then no carrier: NO_CJ; the CM stopped without CJ every
+    23 samples over two CMs: 163 of 163 NO_CJ; white noise during JM from
+    below to well above the squelch, 60 runs: no CJ; a caller sending CM
+    through all of our JM at -40 to -24 dBFS noise with strong echo, 15
+    runs: no CJ.
+  - Replay of conexant-hsfi-31200 (`-a -s 52880`): V.8 ends at 9.914 s
+    (13.578 s before); Phase 2 completes (INFO0 9.989, L1/L2, INFO1d 12.093,
+    INFO1a), V.34 Phase 3 states 4, 2, 3, then our retrain at 16.789 s and
+    the end at 26.859 s: the open-loop Phase 3 stop of the facts.
+- Gates (x86-64): make check, golden 174 (test_v8rx, test_v8ans,
+  test_answer_k56 re-recorded: the new tests' lines and check counts only),
+  replay proof 742 identical (no private recording has a cut CJ), bench
+  hashes 19 identical, check-ubsan, check-headers, check-diag-names,
+  check-version.
