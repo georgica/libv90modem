@@ -214,7 +214,7 @@ static int16_t responder(k56call_t *c, int16_t x)
 
 /* SIG_RTRN: a renegotiation's TRN; there, TRN, MP, MP' and E are on 4 points
  * (V.34 11.6, as modem/v34dx sends them) */
-enum { SIG_SIL, SIG_S, SIG_SBAR, SIG_PP, SIG_TRN, SIG_J24, SIG_JP, SIG_TRN16, SIG_MP, SIG_E, SIG_DATA, SIG_RTRN };
+enum { SIG_SIL, SIG_S, SIG_SBAR, SIG_PP, SIG_TRN, SIG_J24, SIG_JP, SIG_TRN16, SIG_MP, SIG_E, SIG_DATA, SIG_RTRN, SIG_MD };
 
 static const uint8_t trn1b_mag[8] = { 0x40, 0x41, 0x4b, 0x4c, 0x50, 0x51, 0x50, 0x51 };
 static const uint8_t pad2_mag[3][4] = {
@@ -290,6 +290,7 @@ static void our_mp(k56call_t *c, const v34_mp_t *m)
     /* what it must be: type 0, our rate code and its up rate, a mask,
      * asymmetric, for our transmitter 16 states, linear, minimum shaping */
     for (n = 13; n >= 1; n--) if ((c->cfg.up_mask >> (n - 1)) & 1) { up_n = n; break; }
+    if (c->cfg.up_max && up_n > c->cfg.up_max) up_n = c->cfg.up_max;
     if (m->type || !m->max_ac || m->max_ac > 13 || m->max_ac > c->rate_now || !m->max_ca || m->max_ca > up_n
         || !m->rates || !m->asym || m->trellis || m->nonlinear || m->shaping) {
         c->mp_wrong++;
@@ -593,10 +594,10 @@ static void build_mp(k56call_t *c, int ack)
 {
     v34_mp_t m;
     memset(&m, 0, sizeof m);
-    m.max_ca = 13;
+    m.max_ca = (uint8_t)(c->cfg.up_max ? c->cfg.up_max : 13);
     m.max_ac = (uint8_t)(c->cfg.mp_bad == K56C_MP_RATE0 ? 0 : c->rate_now);
     if (c->rn && c->cfg.reneg_rate0) m.max_ca = m.max_ac = 0;     /* V.34's cleardown (11.7) */
-    m.rates = c->cfg.mp_bad == K56C_MP_MASK0 ? 0 : c->cfg.mp_bad == K56C_MP_UP_NONE ? 0x2000 : c->cfg.up_mask;
+    m.rates = c->cfg.mp_bad == K56C_MP_MASK0 ? 0 : c->cfg.mp_bad == K56C_MP_UP_NONE ? 0x2000 : c->cfg.up_mask & 0x3fff;
     m.asym = 1;
     m.ack = (uint8_t)ack;
     c->mp_len = V34_MP0_BITS;
@@ -610,7 +611,24 @@ static void build_mp(k56call_t *c, int ack)
         c->mp_len = K56C_MP1_FRAME;
         memset(c->mpbits, 0, sizeof c->mpbits);         /* the fill */
         if (v34_mp_build(&m, c->mpbits) != V34_MP1_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
-    } else if (v34_mp_build(&m, c->mpbits) != V34_MP0_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
+    } else {
+        memset(c->mpbits, 0, sizeof c->mpbits);         /* (the fill) */
+        if (v34_mp_build(&m, c->mpbits) != V34_MP0_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
+        if (c->cfg.mp_fill) c->mp_len = V34_MP0_BITS - 3 + c->cfg.mp_fill;    /* its fill: mp_fill zeros */
+        if (c->cfg.up_mask > 0x3fff) {
+            /* up_mask above 14 bits: word 1 as given, its bit 14 (reserved
+             * in our reading) and asymmetric bit 15 too (HSF's 7FFF); the
+             * CRC again */
+            uint8_t info[48];
+            uint16_t crc;
+            int k, w;
+            for (k = 0; k < 16; k++) c->mpbits[17 + 17 + 1 + k] = (uint8_t)((c->cfg.up_mask >> k) & 1);
+            for (w = 0; w < 3; w++)
+                for (k = 0; k < 16; k++) info[16 * w + k] = c->mpbits[17 + 17 * w + 1 + k];
+            crc = info_crc(info, 48);
+            for (k = 0; k < 16; k++) c->mpbits[17 + 17 * 3 + 1 + k] = (uint8_t)((crc >> k) & 1);
+        }
+    }
     c->mp_ack = ack; c->mpn = 0;
 }
 
@@ -648,7 +666,8 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         go_sig(c, SIG_S);
         /* fall through */
     case SIG_S:
-        v34_s(c->sn, V34_S_LEN, re, im);
+        /* s_phase: the alternation of a run one longer, cut at V34_S_LEN */
+        v34_s(c->sn, V34_S_LEN + (c->cfg.s_phase && !c->rn), re, im);
         if (++c->sn == V34_S_LEN) {
             if (c->rn) strike(c, K56C_SIL_RENEG);
             go_sig(c, SIG_SBAR);
@@ -658,6 +677,7 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         v34_sbar(c->sn, re, im);
         if (++c->sn == V34_SBAR_LEN) {
             if (c->rn) { v34_tmod_init(&c->tmod, V34_GPC, 4); go_sig(c, SIG_RTRN); }
+            else if (c->cfg.md && !c->md_done) { v34_tmod_init(&c->tmod, V34_GPA, 4); go_sig(c, SIG_MD); }
             else go_sig(c, SIG_PP);
         }
         return;
@@ -665,6 +685,12 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         pt = v34_tmod_trn(&c->tmod);
         if (c->cfg.retrain_in_reneg && !c->retrains && c->sn == RN_TRN / 2) c->rt_due = 1;   /* it gives up */
         if (++c->sn == RN_TRN) { build_mp(c, 0); go_sig(c, SIG_MP); }
+        break;
+    case SIG_MD:
+        /* its MD, md x 35 ms (112 symbols at 3200 baud each): 4 points, GPA
+         * (not its TRN's sequence: what MD holds is the maker's), then S, S-bar */
+        pt = v34_tmod_trn(&c->tmod);
+        if (++c->sn >= c->cfg.md * 112) { c->md_done = 1; go_sig(c, SIG_S); }
         break;
     case SIG_PP:
         v34_pp(c->sn, re, im);
@@ -683,17 +709,25 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         if (++c->sn == J24_SYMS) {
             if (c->j24_at < 0) c->j24_at = c->now;
             c->sn = 0;
-            if (c->trn2a_seen) { strike(c, K56C_SIL_BEFORE_MP); go_sig(c, SIG_JP); }
+            if (c->trn2a_seen) {
+                int b;
+                strike(c, K56C_SIL_BEFORE_MP); go_sig(c, SIG_JP);
+                /* J', jp_off_bits of the J24 continued before it */
+                c->njp = 0;
+                for (b = 0; b < c->cfg.jp_off_bits && b < 24; b++) c->jpb[c->njp++] = c->j24[b];
+                for (b = 0; b < 16; b++) c->jpb[c->njp++] = v34_jprime[b];
+                if (c->njp & 1) c->jpb[c->njp++] = 1;
+            }
         }
         break;
     case SIG_JP:
         k = (int)c->sn * 2;
-        pt = v34_tmod_put(&c->tmod, (unsigned)(v34_jprime[k] | (v34_jprime[k + 1] << 1)));
-        if (++c->sn == 8) { v34_tmod_init(&c->tmod, V34_GPC, 16); go_sig(c, SIG_TRN16); }
+        pt = v34_tmod_put(&c->tmod, (unsigned)(c->jpb[k] | (c->jpb[k + 1] << 1)));
+        if (++c->sn * 2 >= c->njp) { v34_tmod_init(&c->tmod, V34_GPC, 16); go_sig(c, SIG_TRN16); }
         break;
     case SIG_TRN16:
         pt = v34_tmod_trn(&c->tmod); g = c->g16;
-        if (++c->sn == P4_TRN) { build_mp(c, 0); go_sig(c, SIG_MP); }
+        if (++c->sn == (c->cfg.trn_after_jp ? c->cfg.trn_after_jp : P4_TRN)) { build_mp(c, 0); go_sig(c, SIG_MP); }
         break;
     case SIG_MP: {
         unsigned b = 0;
@@ -728,7 +762,8 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
                     go_sig(c, SIG_SIL); c->js_seen = 0;     /* nothing it can send */
                 }
             } else {
-                build_mp(c, c->mp_ack || c->got_our_mp);
+                /* one_mpa: MP until it has our MP', then one MP' (HSF) */
+                build_mp(c, c->cfg.one_mpa ? c->got_our_mpa : c->mp_ack || c->got_our_mp);
             }
         }
         break;
@@ -738,6 +773,7 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         else { pt = v34_tmod_put(&c->tmod, 15); g = c->g16; }
         if (++c->sn * (c->rn ? 2 : 4) >= 20) {
             v34_tx_init(&c->vtx, &c->tpar, c->cfg.getbit, c->cfg.user);
+            if (c->cfg.b1_noreset) c->vtx.scr = c->tmod.scr;   /* the scrambler goes on from E */
             c->rn = 0;
             go_sig(c, SIG_DATA);
         }
@@ -769,6 +805,7 @@ static void k56_begin(k56call_t *c)
         c->sig = SIG_SIL; c->sn = 0; c->mpn = 0; c->mp_ack = 0; c->mps_sent = 0;
         c->js_seen = c->trn2a_seen = 0; c->j24_at = -1; c->up_rate = 0; c->e_at = -1;
         c->rate_now = c->cfg.rate; c->rn = 0; c->rn_down = 0; c->nb = 1;
+        c->md_done = 0;
     }
     v34_carrier(idx, i->hi_carrier, &num, &den);
     (void)v34mod_init(&c->umod, v34_symbol_rate(idx), num, den, i->preemph > 10 ? 0 : i->preemph,
@@ -833,6 +870,7 @@ int16_t k56call_tick(k56call_t *c, uint8_t octet)
                 pc.skip_v8 = 1;
                 pc.dx.getbit = c->cfg.getbit; pc.dx.putbit = c->cfg.putbit; pc.dx.user = c->cfg.user;
                 if (c->cfg.up_sr_3000) pc.p2.info0c.lo3200 = pc.p2.info0c.hi3200 = 0;
+                pc.p2.md_len = c->cfg.md;
                 if (c->got_ack) {               /* agreed in V.8bis */
                     pc.k56 = 1;
                     pc.p2.k56 = c->cfg.info1c_k56 ? P2C_K56_ACCEPT : P2C_K56_DECLINE;

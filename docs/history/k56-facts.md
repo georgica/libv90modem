@@ -632,6 +632,19 @@ code `k56_make_mp`] for the K56flex meanings; [doc] (V.34 Table
 - D-Modem's waits: the client's J within 3000 ms of silence 2 (else R2
   anyway); the client's MP within 8000 ms of TRN2B's start (else fail).
   [RE: D-Modem, code `k56_step`].
+- **What real clients send (0.8.0, spec K4).** MT5634MU [spec K4, HW]:
+  its S ends one symbol out of phase with MICA's; its J' (`899F`) came one
+  symbol (2 bits) off the J24's 24-bit boundary on some calls; it does not
+  reset its scrambler before B1; its MP asked 44000 or 46000 with the
+  56000 offer. Conexant HSF [spec K4, VB]: INFO1c MD 20 x 35 ms, MICA then
+  waits 700 ms after its S-bar (upstream S, S-bar, MD, S, S-bar, PP,
+  TRN); MP' frames of 96 bits (11 fill zeros) and one MP' before E; a
+  second TRN of about 9600 symbols with a fresh scrambler after J'; MP up
+  N 4, code 11, mask `7FFF`. Gough's Rockwell client: MD 0, J' exactly 24
+  bits after the last J [our run: Gough REC, recording facts]. Ours since
+  0.8.0: J' at any even bit count from 16 to 46 after the last J (odd
+  refused; later than 46: the J24 ended without one) and the MD waited
+  out; the rest held already [our run: test_answer_k56 K4].
 - The upstream's Phase 4 is the V.34 caller's: J', TRN, MP, MP', E, B1;
   our E follows its whole MP' once our MP' is in. [RE: D-Modem, notes 3,
   6].

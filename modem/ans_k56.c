@@ -58,6 +58,7 @@ void ans_start_k56(answer_t *a)
     c.hi_carrier = a->v34.p2.info1a.hi_carrier;
     c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
     c.shift = a->cfg.k56_shift;
+    c.md_ms = a->v34.p2.md_len * 35;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     ans_enter(a, ANS_K56); a->t = 0; a->pcm = 0xff;
     if (a->v34.p2.sym_rate != 3200 || k56d_init(&a->u.k56, &c) != 0) ans_fail(a, ANS_END_K56_FAILED);

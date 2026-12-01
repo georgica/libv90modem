@@ -7444,3 +7444,21 @@ Spec K2, plan Task 4.
 - Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
   api/test_api; replay 742 identical; bench `k56 tx` and `k56 rx` (0 bad
   bits, the count moved with the 16 symbols).
+
+## v080 5: K4, what real clients send upstream (2026-11-30)
+
+Spec K4, plan Task 5. `sim/k56call` knobs: `s_phase`, `jp_off_bits`, `md`
+(with INFO1c's MD and an MD of GPA-scrambled 4-point symbols), `mp_fill`,
+`one_mpa`, `trn_after_jp`, `b1_noreset`, `up_max`, and `up_mask` above
+14 bits as word 1 raw (HSF's 7FFF). `test_answer_k56` `k56_k4_tests`,
+r = 9 unless said. Failing before: `jp_off` 2..22 (11 cases,
+`K56D_ERR_NO_MP`: J' only at 24), `md20` (`K56D_ERR_NO_J`: PP sought on
+the first S). Passing before: `s_phase1`, `jp_off_odd` 1 and 3 (refused,
+NO_MP at 4.000 s from our TRN2B), `jp_once`, `mp_fill11` + `one_mpa`,
+`trn9600` (K56D_T_MP not raised), `b1_noreset`, `hsf_mp` (52000 / 9600),
+`mt5634` 7 and 8. Fixes in `modem/k56d`: J' at an even distance 16..46
+bits from the last J (`JP_LATE`; without the upper bound a 4-point reading
+of its 16-point TRN gave a false J' on both odd cases); `md_ms` from INFO1c
+(`ans_k56`), the first S ignored and S sought again after MD.
+- Gates: check pass; golden test_answer_k56 (new lines and the count
+  only); replay 742 identical; bench 19 identical.

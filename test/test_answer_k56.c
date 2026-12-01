@@ -395,6 +395,8 @@ typedef struct {
                                six samples of full-scale mu-law, 0x80 and 0x00 alternated */
     int mp_type1;           /* k56call_cfg's: its MPs of type 1 */
     int j24_late;           /* k56call_cfg's: its J24 not before this much of our silence 2 */
+    /* k56call_cfg's, spec K4 */
+    int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -423,6 +425,7 @@ typedef struct {
      * first data (B1) octet; the furthest segment of ours (k56tx_seg) */
     long e_det_at, mpa_at, b1_at; int max_seg;
     int32_t j_sil2;         /* K2: symbols of our silence 2 sent when its J24 was in, -1 none */
+    long trn2b_at;          /* K4: our first TRN2B octet, -1 none */
 } kd_out;
 
 /* the data check from here on: the counts cleared, the 64 good bits again */
@@ -489,12 +492,15 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.retrain_ms = ko->retrain_ms; kc.retrains = ko->retrains; kc.retrain_200 = ko->retrain_200;
     kc.heavy_up = ko->heavy_up; kc.retrain_in_reneg = ko->retrain_in_reneg;
     kc.vers = ko->vers; kc.mp_type1 = ko->mp_type1; kc.j24_late = ko->j24_late;
+    kc.s_phase = ko->s_phase; kc.jp_off_bits = ko->jp_off_bits; kc.md = ko->md; kc.mp_fill = ko->mp_fill;
+    kc.one_mpa = ko->one_mpa; kc.trn_after_jp = ko->trn_after_jp; kc.b1_noreset = ko->b1_noreset;
+    kc.up_max = ko->up_max;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
     k56call_init(&K, &kc);
     o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = -1;
     o->rt_ret = 1;
     o->click_at = -1;
-    o->e_det_at = o->mpa_at = o->b1_at = -1; o->max_seg = -1; o->j_sil2 = -1;
+    o->e_det_at = o->mpa_at = o->b1_at = -1; o->max_seg = -1; o->j_sil2 = -1; o->trn2b_at = -1;
     for (n = 0; n < 8000L * secs; n++) {
         int i = (int)(n & (XD - 1));
         double v;
@@ -513,6 +519,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
             int sg = (int)k56tx_segment(&A.u.k56.tx);
             if (A.u.k56.got_e && o->e_det_at < 0) o->e_det_at = n;
             if (sg == K56TX_MPA && o->mpa_at < 0) o->mpa_at = n + 1;
+            if (sg == K56TX_TRN2B && o->trn2b_at < 0) o->trn2b_at = n + 1;
             if (sg == K56TX_DATA && o->b1_at < 0) o->b1_at = n + 1;
             if (sg > o->max_seg) o->max_seg = sg;
             if (A.u.k56.tx.j_in && o->j_sil2 < 0) o->j_sil2 = sg == K56TX_SIL2 ? A.u.k56.tx.n : -2;
@@ -967,6 +974,73 @@ static void k56_k2_tests(void)
            " %d bad training octets, %d silences 2 short; residues of the J's arrival seen %06X\n",
            fail, lost, sb, bad, (unsigned)seen);
     CHECK_EQ_I(fail, 0); CHECK_EQ_I(lost, 0); CHECK_EQ_I(sb, 0); CHECK_EQ_I(bad, 0);
+}
+
+/* ---- K4 (spec K4): what real clients send upstream ----
+ * One thing changed a call (r = 9, 48000, as Gough's): data both ways
+ * without error, no frame lost, unless said.
+ *   s_phase1: its S one symbol out of phase (MT5634MU);
+ *   jp_off 2 .. 22: its J' that many bits past the 24-bit boundary
+ *   (MT5634MU, one symbol: 2); jp_off_odd 1, 3: refused, K56D_ERR_NO_MP
+ *   within K56D_T_MP of our TRN2B; jp_once (J' once: HSF);
+ *   md20: INFO1c's MD 20 x 35 ms and its MD sent (HSF);
+ *   mp_fill11 with one_mpa: 96-bit MPs, one MP' (HSF);
+ *   trn9600: its Phase 4 TRN 9600 symbols (HSF's after J');
+ *   b1_noreset: its scrambler not reset before B1 (MT5634MU);
+ *   hsf_mp: its MP rate_ca 4, rate_ac 11, mask 7FFF: our MP rate_ac 11,
+ *   52000 down, 9600 up; mt5634: rate 7 and 8, 44000 and 46000 down. */
+static int k4_call(const kd_opts *ko, const char *what, kd_out *o)
+{
+    int ok;
+    kd_call(ko, 60, o);
+    ok = o->connected_once && o->mod == ANS_MOD_K56 && !o->error && !DA.bad && !DC.bad
+         && DA.n >= DBITS && DC.n >= DBITS && !K.data_lost && !seg_bad_sum();
+    printf("  K4 %s: %s %d / %d bit/s, up %ld bits %ld bad, down %ld bits %ld bad, frames lost %ld,"
+           " bad training octets %ld; end: phase %d error %d\n", what, ok ? "data" : "NOT DATA",
+           o->down, o->up, DA.n, DA.bad, DC.n, DC.bad, K.data_lost, seg_bad_sum(), o->phase, o->error);
+    return ok;
+}
+
+static void k56_k4_tests(void)
+{
+    kd_opts ko; kd_out o;
+    char what[64];
+    int k;
+    kd_default(&ko); ko.rate = 9; ko.s_phase = 1;
+    CHECK(k4_call(&ko, "s_phase1", &o));
+    for (k = 2; k <= 22; k += 2) {
+        kd_default(&ko); ko.rate = 9; ko.jp_off_bits = k;
+        snprintf(what, sizeof what, "jp_off %d", k);
+        CHECK(k4_call(&ko, what, &o));
+    }
+    for (k = 1; k <= 3; k += 2) {
+        kd_default(&ko); ko.rate = 9; ko.jp_off_bits = k;
+        snprintf(what, sizeof what, "jp_off_odd %d", k);
+        CHECK(!k4_call(&ko, what, &o));
+        printf("     ended %.3f s after our TRN2B began\n", (o.end_at - o.trn2b_at) / 8000.0);
+        CHECK_EQ_I(o.error, K56D_ERR_NO_MP); CHECK_EQ_I(o.k56_failed, 1);
+        CHECK(o.trn2b_at > 0); CHECK(o.end_at - o.trn2b_at <= MS(K56D_T_MP) + 80);
+    }
+    kd_default(&ko); ko.rate = 9;                   /* J' once, as it always is here */
+    CHECK(k4_call(&ko, "jp_once", &o));
+    kd_default(&ko); ko.rate = 9; ko.md = 20;
+    CHECK(k4_call(&ko, "md20", &o));
+    CHECK_EQ_I(A.v34.p2.md_len, 20);
+    kd_default(&ko); ko.rate = 9; ko.mp_fill = 11; ko.one_mpa = 1;
+    CHECK(k4_call(&ko, "mp_fill11 one_mpa", &o));
+    kd_default(&ko); ko.rate = 9; ko.trn_after_jp = 9600;
+    CHECK(k4_call(&ko, "trn9600", &o));
+    kd_default(&ko); ko.rate = 9; ko.b1_noreset = 1;
+    CHECK(k4_call(&ko, "b1_noreset", &o));
+    kd_default(&ko); ko.rate = 11; ko.up_max = 4; ko.up_mask = 0x7fff;
+    CHECK(k4_call(&ko, "hsf_mp", &o));
+    CHECK_EQ_I(o.mp.max_ac, 11); CHECK_EQ_I(o.down, 52000); CHECK_EQ_I(o.up, 9600);
+    for (k = 7; k <= 8; k++) {
+        kd_default(&ko); ko.rate = k;
+        snprintf(what, sizeof what, "mt5634 rate %d", k);
+        CHECK(k4_call(&ko, what, &o));
+        CHECK_EQ_I(o.down, 30000 + 2000 * k);
+    }
 }
 
 static void k56_reneg_tests(void)
@@ -1702,6 +1776,7 @@ int main(void)
     k56_type1_tests();
     k56_k1_tests();
     k56_k2_tests();
+    k56_k4_tests();
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();

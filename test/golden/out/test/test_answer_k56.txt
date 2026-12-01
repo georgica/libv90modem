@@ -54,6 +54,30 @@
      its E had at 21.143 s, our MP' from 20.619 s, our B1 from 21.269 s (126.1 ms after its E)
   K1: K56flex client silent from its E: ended 2.000 s after our MP' began, error 7, our furthest segment 12
   K2: J24 late at 12400 .. 12447 of our silence 2, robbed 24: 0 calls short of data, 0 frames lost, 0 bad training octets, 0 silences 2 short; residues of the J's arrival seen FEF7BD
+  K4 s_phase1: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150009 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 2: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150009 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 4: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150009 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 6: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150057 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 8: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150057 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 10: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150057 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 12: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150105 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 14: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150105 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 16: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150105 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 18: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150105 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 20: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150153 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off 22: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150153 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 jp_off_odd 1: NOT DATA 0 / 0 bit/s, up 0 bits 0 bad, down 0 bits 0 bad, frames lost 0, bad training octets 0; end: phase 3 error 5
+     ended 4.000 s after our TRN2B began
+  K4 jp_off_odd 3: NOT DATA 0 / 0 bit/s, up 0 bits 0 bad, down 0 bits 0 bad, frames lost 0, bad training octets 0; end: phase 3 error 5
+     ended 4.000 s after our TRN2B began
+  K4 jp_once: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150009 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 md20: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150057 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 mp_fill11 one_mpa: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 148809 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 trn9600: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 149961 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 b1_noreset: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150009 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 hsf_mp: data 52000 / 9600 bit/s, up 100017 bits 0 bad, down 537801 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 mt5634 rate 7: data 44000 / 31200 bit/s, up 100065 bits 0 bad, down 137501 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
+  K4 mt5634 rate 8: data 46000 / 31200 bit/s, up 100065 bits 0 bad, down 143755 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0
   r = 1, pad 0, robbed 24 (J octet 09): K56flex 32000 / 31200 bit/s (client 32000 / 31200), data 100009 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3128 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
   r = 1, pad 2, robbed 24 (J octet 89): K56flex 32000 / 31200 bit/s (client 32000 / 31200), data 100009 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3128 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
   r = 1, pad 0, robbed 00 (J octet 00): K56flex 32000 / 31200 bit/s (client 32000 / 31200), data 100009 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3128 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
@@ -141,4 +165,4 @@
   our calling modem in V.90, K56flex offered: mod 4, 52000 / 28800 bit/s, 180570 / 100008 bits, 0 / 0 fail (without: mod 4, 52000 / 28800)
   our calling modem in V.92, K56flex offered: mod 7, 52000 / 36000 bit/s, 144456 / 100008 bits, 0 / 0 fail (without: mod 7, 52000 / 36000)
   x2 client, x2 and K56flex offered: x2 32000 / 24000 bit/s, down 118512 bits 0 bad, up 100020 bits 0 bad (without K56flex: 32000 / 24000)
-answer_k56: 2001 checks, 0 failures
+answer_k56: 2059 checks, 0 failures

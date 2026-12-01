@@ -46,6 +46,16 @@ Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
   R2 sat 8 or 16 symbols off it on two calls in three. Simulation, SM56
   and own answerer only.
 
+- What real clients send upstream (spec K4): their J' is taken at any
+  symbol boundary up to 22 bits past the J24's (an MT5634MU's came one
+  symbol off; an odd bit offset is still refused), and an MD announced in
+  INFO1c is waited out (the upstream S, S-bar, MD, S, S-bar, PP, TRN of
+  V.34 11.3.1.2; before, the first S was taken and the call failed
+  `K56D_ERR_NO_J`). Checked unchanged: S ending out of phase, 96-bit MPs
+  with one MP', a 9600-symbol TRN after J', B1 without a scrambler reset,
+  an HSF-style MP (9600 up, 52000 down). Simulation and own answerer
+  only.
+
 Added, answering K56flex:
 - `v90m_cfg.k56_shift` (EXPERIMENTAL): our first data symbol this many
   symbols (0..23) past that grid, for a live A/B with a client found off

@@ -82,6 +82,8 @@ typedef struct {
     int hi_carrier;         /* the client's carrier (INFO1a bit 25, our choice): 1 high */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
     int max_down_rate;      /* downstream ceiling in bit/s; 0 = 56000 */
+    int md_ms;              /* the client's MD (INFO1c's, x 35 ms): its upstream is S, S-bar,
+                               MD this long, S, S-bar, PP, TRN (V.34 11.3.1.2; spec K4) */
     int shift;              /* our first data symbol this many symbols past the grid of 24,
                                0..23 (k56tx_set_shift; spec K2, experimental); else K56D_ERR_CFG */
     int  (*getbit)(void *); /* data to send */
@@ -145,6 +147,9 @@ typedef struct {
     v34_mp_t   far_mp, cand; int cand_ok;
     int        got_mp, got_e;
     uint32_t   e_at;                /* the sample its E was heard (CLK_NONE before): K56D_E_HOLD */
+    uint32_t   md_until;            /* its first S heard, its MD going: S again not before this
+                                       (CLK_NONE: none; cfg.md_ms) */
+    uint8_t    md_seen;             /* its first S (before MD) was heard */
     int        pad;                 /* from the J24: 0..2 */
     uint8_t    rbs;                 /* ... robbed symbols, bits 0-5 */
     int        rate;                /* the downstream rate code r, 1..13 */

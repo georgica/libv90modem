@@ -23,6 +23,7 @@
 #define SYM_RATE       3200     /* the upstream's ("Phase 2"; p2ans flags INFO1a at 3200 only) */
 #define TRN_KNOWN      512      /* symbols of the client's TRN used as a known reference (as p34d) */
 #define E_ONES         20
+#define JP_LATE        (24 + 22)  /* J' ends at most this many bits after the last J (K4) */
 #define MP_MASK        0x3fff   /* our MP's rate mask ("Phase 4": D-Modem's server's) */
 
 /* our echo canceller trains on our TRN1A to TRN1C, while the client is
@@ -59,9 +60,10 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     d->rxmode = RX_OFF;
     d->t_mark = CLK_NONE;
     d->e_at = CLK_NONE;
+    d->md_until = CLK_NONE;
     d->state = K56D_TRAIN1;
     if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0
-        || d->cfg.shift < 0 || d->cfg.shift > 23) { end(d, K56D_ERR_CFG); return -1; }
+        || d->cfg.shift < 0 || d->cfg.shift > 23 || d->cfg.md_ms < 0) { end(d, K56D_ERR_CFG); return -1; }
     return 0;
 }
 
@@ -194,9 +196,15 @@ static void j_bit(k56d_t *d, int bit)
     d->jsr = (d->jsr >> 1) | ((uint32_t)bit << 31); d->jbits++;
     w = (uint16_t)(d->jsr >> 16);
     if (d->got_j) {
-        if (d->jbits - d->j_at < 24) return;
-        if (w == word16(v34_j16)) { d->j_at = d->jbits; return; }
-        if (w == word16(v34_jprime) && (d->jbits - d->j_at) % 24 == 0) {
+        int32_t dist = d->jbits - d->j_at;
+        if (dist >= 24 && w == word16(v34_j16)) { d->j_at = d->jbits; return; }
+        /* J' where its 16 bits break the J24's repetition, at a symbol
+         * boundary: 24 bits after the last J, or (spec K4: the MT5634MU's
+         * came one symbol off) any even count from 16 to JP_LATE; an odd
+         * one is not a symbol's. Past JP_LATE the J24 has ended without a
+         * J': nothing after it (its 16-point TRN on our 4 points) is taken
+         * for one */
+        if (w == word16(v34_jprime) && dist >= 16 && dist <= JP_LATE && !(dist & 1)) {
             /* TRN, MP, MP' and E on the 16 points our Js asked for */
             TR("K56D %.3f J'\n", d->now / 8000.0);
             d->got_jp = 1;
@@ -500,8 +508,27 @@ static void ec_schedule(k56d_t *d, int16_t rxs)
  * boundary, and the event came SDET_DELAY samples after it (as x2d) */
 static void wait_s(k56d_t *d, int16_t x)
 {
+    int ev;
     (void)qamrx_tick(&d->up.rx, x);             /* input level for the AGC */
-    if (!sdet_tick(&d->sdet, x)) return;
+    ev = sdet_tick(&d->sdet, x);
+    /* an MD announced (spec K4, V.34 11.3.1.2): its first S and S-bar,
+     * then MD, then S and S-bar again; PP follows the second. Nothing in
+     * MD (the maker's) is taken for S until it has run */
+    if (d->md_until != CLK_NONE) {
+        if (clk_diff(d->now, d->md_until) < 0) return;
+        d->md_until = CLK_NONE;
+        sdet_init(&d->sdet, SYM_RATE, d->car_num, d->car_den);
+        d->sdet.div = 16;
+        return;
+    }
+    if (!ev) return;
+    if (d->cfg.md_ms > 0 && !d->md_seen) {
+        d->md_seen = 1;
+        d->md_until = d->now + (uint32_t)MS(d->cfg.md_ms);
+        d->t_mark = d->now;                     /* K56D_T_S from here: the second S */
+        TR("K56D %.3f S (MD %d ms next)\n", d->now / 8000.0, d->cfg.md_ms);
+        return;
+    }
     v34up_sync_pp(&d->up, &d->sdet, SYM_RATE);
     v34trn_init(&d->up.ref, V34T_GPC);
     d->rxmode = RX_KNOWN;
