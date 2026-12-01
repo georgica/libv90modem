@@ -1,0 +1,10 @@
+odp: 40 characters, 0x11 and 0x91 alternating (0 wrong), gaps of 8..16 ones (0 not)
+xid_frame: the recorded command, 56 octets, FCS good; no set 43, no V.42 bis 38
+resp_set: set read (flags 0x07, rates 0x7C, f1 0x06); DM 171 bits after the response (70 ms = 168); off 271 bits after the DM
+resp_set: lose_dm: the DM's FCS fails (-1)
+resp_no_set: SABME, UA: LAPM up; with sabme, SABME after a set too
+mnp_xid_start: first frame 05 00 08; idle, 3 frames, all 05 00 08, at 0, 1850, 3700 ms
+frx_courier: the 72-symbol AB starts it; data at code 4 after 1171 samples; 4096 bits checked, 0 wrong
+back_timer: its back channel's first sample at 7752 (969 ms = 7752)
+back_on_ab: our AB from sample 4000, its back channel from 4336 (42 ms on); none in 5 s without it
+test_hstxid: 35 checks, 0 failures

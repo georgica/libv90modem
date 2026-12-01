@@ -157,6 +157,8 @@ static void put_frame(mnppeer_t *p, const uint8_t *body, int n, int framing)
     int i, m = 0;
     uint32_t lose = rnd(p) % 1000000u, bad = rnd(p) % 1000000u, where = rnd(p);
     p->tx_frames++;
+    p->idle_t = 0;
+    p->last_frame_ms = p->now_ms;
     if (lose < (uint32_t)p->cfg.lose_ppm) return;
     if (framing == 3) {
         uint16_t c = (uint16_t)(crc_x25(0xFFFFu, body, n) ^ 0xFFFFu);
@@ -364,6 +366,9 @@ static void next_frame(mnppeer_t *p)
         return;
     }
     if (p->phase != PH_DATA) return;
+    /* xid_start: idle flags until lr_delay_ms, then its first frame */
+    if (p->cfg.xid_start && p->tx_frames == 0 && p->now_ms < (uint32_t)(p->cfg.lr_delay_ms > 0 ? p->cfg.lr_delay_ms : 0))
+        return;
     if (p->conf_la) {
         /* the confirming LA: N(R) 0, our credit; establishment framing, in
          * the layout the responder's LR set (A.6.4.2) */
@@ -1034,6 +1039,7 @@ void mnppeer_tick(mnppeer_t *p, unsigned ms)
         break;
     }
     /* data phase */
+    if (p->cfg.idle_la_ms > 0 && (p->idle_t += m) >= p->cfg.idle_la_ms) { p->idle_t = 0; p->la_now = 1; }
     if (p->zc_left > 0) { p->zc_left -= m; if (p->zc_left < 0) p->zc_left = 0; }
     if (timer_run(&p->t401, m)) {                        /* A.7.3.5 b */
         if ((uint8_t)(p->vs - 1 - p->ack) != 0) {
@@ -1080,6 +1086,18 @@ void mnppeer_init(mnppeer_t *p, const mnp_peer_cfg *c)
     p->last_layout_rx = -1;
     p->last_nr = -1;
     p->rng = p->cfg.seed ? p->cfg.seed : 0x2545F491u;
+    if (p->cfg.xid_start) {
+        /* the XID agreed HST: no LR; the link up now, its LA first [REC] */
+        p->cfg.originator = 1;
+        p->framing = p->est_framing = 3;
+        p->hst = 1;
+        p->hst_rates = p->cfg.c0_rates;
+        p->back300 = (p->cfg.c0_flags & 0x08) != 0;
+        p->layout = MNPP_LAYOUT_STREAM;
+        p->sent_hdlc = 1;
+        link_up(p, p->k);
+        p->la_now = 1;
+    }
 }
 
 size_t mnppeer_write(mnppeer_t *p, const uint8_t *d, size_t n)

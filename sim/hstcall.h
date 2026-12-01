@@ -308,6 +308,7 @@ typedef struct {
     uint32_t sh;                          /* the last 16 4-point decisions, 2 bits each */
     int      seen_alt, rand_n;            /* AB or CD seen; symbols since an alternation */
     uint32_t offw;
+    int      ab_n;                        /* samples of AB before acquisition (320: 40 ms) */
     hc_dec   d, d2;                       /* the decoder; the new rate's while armed */
     int      armed; long armed_n;
     int      next_code;
@@ -318,6 +319,9 @@ typedef struct {
 } hc_frx;
 
 void hc_frx_init(hc_frx *r, int code);
+/* after hc_frx_init: AB heard this long (ms) starts the acquisition, in
+ * place of 40 ms (a Courier's AB is 72 symbols, 30 ms [REC]) */
+void hc_frx_ab_ms(hc_frx *r, int ms);
 /* the code of the next training (and, before the first, of the first) */
 void hc_frx_set_code(hc_frx *r, int code);
 void hc_frx_arm(hc_frx *r, int code);
@@ -380,12 +384,21 @@ typedef struct {
                               ms at 150 baud (`Back channel`) */
     int     courier_train; /* its forward trainings the recorded one (hc_ftx_courier: AB 72, CD 8,
                               TRN 192, the scrambler carried on; `Training`) */
+    /* HST started by a V.42 XID (0.8.0; the recording report, [REC]; sim/hstxid) */
+    int     xid_start;     /* no tone stage: from init (its V.22bis carrier's stop) in HC_XWAIT, its
+                              forward receiver listening at code 4 (AB from 20 ms on), its back
+                              transmitter off; MNP is mnppeer's xid_start (no LR), its first LA
+                              300 ms after its back channel starts (lr_delay_ms, when 0); 300 bit/s
+                              back from the start when flags has 0x08 */
+    int     xid_gap_ms;    /* xid_start: its back channel starts this long after init; -1: once its
+                              forward receiver has heard our AB */
+    int     idle_la_ms;    /* mnppeer's idle_la_ms */
 } hstcall_cfg;
 
 /* back 450, start 450, rates 0x7C (codes 2..6), flags 0x01, level -12 */
 void hstcall_defaults(hstcall_cfg *c);
 
-enum { HC_TONE, HC_BACK, HC_GAP, HC_FWD, HC_TURN, HC_DROPPED };
+enum { HC_TONE, HC_BACK, HC_GAP, HC_FWD, HC_TURN, HC_DROPPED, HC_XWAIT };
 enum { HC_ROLE_BACK, HC_ROLE_FWD };
 
 typedef struct {

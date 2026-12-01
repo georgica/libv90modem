@@ -28,8 +28,8 @@ $(BUILD):
 # the sources compiled once, into an archive each test links: $(BUILD)/libtest.a,
 # and for ARM_CC $(BUILD)/arm/libtest.a (../x.c compiles to up/x.o)
 EXTRA_CPPFLAGS ?=
-T_SRC     := $(SRC) ../sim/mnppeer.c
-T_HDR     := $(HDR) $(ROOT)/test/test.h $(ROOT)/sim/mnppeer.h
+T_SRC     := $(SRC) ../sim/mnppeer.c ../sim/v42xid.c
+T_HDR     := $(HDR) $(ROOT)/test/test.h $(ROOT)/sim/mnppeer.h $(ROOT)/sim/v42xid.h
 T_FLAGS    = $(CFLAGS) $(EXTRA_CPPFLAGS) $(INC)
 T_OBJ     := $(patsubst %.c,$(BUILD)/tobj/%.o,$(subst ../,up/,$(T_SRC)))
 ARM_T_OBJ := $(patsubst %.c,$(BUILD)/arm/tobj/%.o,$(subst ../,up/,$(T_SRC)))

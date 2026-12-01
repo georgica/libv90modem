@@ -565,8 +565,11 @@ void hc_frx_init(hc_frx *r, int code)
     r->pkfall = pow(10.0, -0.3 / FS);         /* 3 dB a second */
     r->state = HC_FRX_IDLE;
     r->next_code = code < 2 ? 2 : code > 6 ? 6 : code;
+    r->ab_n = 320;
     dec_reset(&r->d, r->next_code);
 }
+
+void hc_frx_ab_ms(hc_frx *r, int ms) { r->ab_n = ms * 8; }
 
 void hc_frx_set_code(hc_frx *r, int code) { r->next_code = code < 2 ? 2 : code > 6 ? 6 : code; }
 
@@ -867,7 +870,7 @@ int hc_frx_tick(hc_frx *r, double x)
         p30 = 2 * (r->r30r * r->r30r + r->r30i * r->r30i);
         if (r->pw > r->thr_on && p6 > r->pw / 20 && p30 > r->pw / 20) r->abrun++;
         else r->abrun = 0;
-        if (r->abrun >= 320) {
+        if (r->abrun >= r->ab_n) {
             /* the symbol instants from the tones' phases: t0 = -T (phase(3000) - phase(600)) / 2 pi */
             double T = FS / 2400, d = atan2(r->r30i * r->r6r - r->r30r * r->r6i, r->r30r * r->r6r + r->r30i * r->r6i);
             double t0 = -d / (2 * PI) * T, k = ceil(((double)n - 60 - t0) / T);
@@ -1007,6 +1010,7 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     if (c->cfg.level_dbm0 == 0) c->cfg.level_dbm0 = -12;
     if (c->cfg.hst96) { c->cfg.rates = 0x10; c->cfg.flags = 0x09; c->cfg.back_bps = 300; }
     if (c->cfg.back_bps == 300 && (c->cfg.flags || c->cfg.rates)) c->cfg.flags |= 0x08;
+    if (c->cfg.xid_start && (c->cfg.flags & 0x08)) c->cfg.back_bps = c->cfg.start_bps = 300;   /* the XID agreed it */
     c->level = rms_of(c->cfg.level_dbm0);
     c->phase = HC_TONE;
     c->role = HC_ROLE_BACK;
@@ -1019,6 +1023,7 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     if (c->cfg.bm_training) hc_ftx_bm(&c->ftx);
     if (c->cfg.courier_train) hc_ftx_courier(&c->ftx);
     hc_frx_init(&c->frx, c->fwd_code);
+    if (c->cfg.xid_start) { hc_frx_ab_ms(&c->frx, 20); c->phase = HC_XWAIT; }
     hc_brx_init(&c->brx, c->cfg.back_bps);
     memset(&m, 0, sizeof m);
     m.originator = 1; m.framing = 3;
@@ -1031,6 +1036,11 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     m.confirm_la_standard = 1;                /* [BM] */
     m.drop_ln = c->cfg.drop_ln;
     m.ln_nsa_fixed = c->cfg.ln_nsa_fixed;
+    m.idle_la_ms = c->cfg.idle_la_ms;
+    if (c->cfg.xid_start) {
+        m.xid_start = 1;
+        if (m.lr_delay_ms == 0) m.lr_delay_ms = 300;   /* flags before its first LA: 7.027 to 7.22 s [REC] */
+    }
     m.seed = 0x48535443u;
     mnppeer_init(&c->mnp, &m);
 }
@@ -1152,6 +1162,19 @@ static void every_ms(hstcall_t *c)
         return;
     }
     if (c->phase == HC_TONE) return;
+    if (c->phase == HC_XWAIT) {
+        /* its back channel: on its timer, or on hearing our AB */
+        if ((c->cfg.xid_gap_ms >= 0 && c->ms >= c->cfg.xid_gap_ms)
+            || (c->cfg.xid_gap_ms < 0 && hc_frx_state(&c->frx) != HC_FRX_IDLE)) {
+            hc_btx_init(&c->btx, c->back_bps, c->level, hc_bit, c);
+            if (c->cfg.bpre_syms > 0) c->btx.pre = c->cfg.bpre_syms;
+            hc_btx_start(&c->btx);
+            c->role = HC_ROLE_BACK;
+            c->phase = HC_BACK;
+            c->t_switch = c->ms;
+        }
+        return;
+    }
     mnppeer_tick(m, 1);
     if (c->cfg.ld_at_ms > 0 && c->ms >= c->cfg.ld_at_ms && !c->ld_sent) {
         mnppeer_release(m);
@@ -1168,7 +1191,7 @@ static void every_ms(hstcall_t *c)
     }
     if (!c->linked && mnppeer_state(m) == MNPP_CONNECTED) {
         c->linked = 1;
-        if (m->hst && best_code(m->hst_rates & 0x7C)) {
+        if (m->hst && !c->cfg.xid_start && best_code(m->hst_rates & 0x7C)) {
             c->fwd_code = best_code(m->hst_rates & 0x7C);
             hc_frx_set_code(&c->frx, c->fwd_code);      /* the answerer's next training */
         }
@@ -1243,7 +1266,7 @@ int16_t hstcall_tick(hstcall_t *c, int16_t rx)
             start_back(c, open_code(c));
         }
     } else if (c->phase != HC_DROPPED) {
-        if (c->role == HC_ROLE_BACK && c->phase == HC_BACK) {
+        if (c->role == HC_ROLE_BACK && (c->phase == HC_BACK || c->phase == HC_XWAIT)) {
             nb = hc_frx_tick(&c->frx, x);
             for (k = 0; k < nb; k++) { mnppeer_rx_bit(&c->mnp, c->frx.bits[k]); c->rx_bits++; }
         } else if (c->role == HC_ROLE_FWD) {

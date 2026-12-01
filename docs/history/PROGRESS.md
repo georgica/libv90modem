@@ -7400,3 +7400,20 @@ texts and the recordings only.
   Gates (x86-64): make check, golden 174 identical, replay proof 742
   identical, bench hashes 19 identical, check-version 0.7.6, check-soname
   .so.0.7.
+
+## 0.8 1: sim, a Courier XID caller (2026-11-30)
+
+- sim/v42xid (the Courier's V.42 stage at bit level: ODP, ADP, flags, the
+  recorded XID command, our response parsed for the USR set, DM or SABME,
+  a small LAPM data phase; its own CRC-16 and HDLC), sim/hstxid (callpeer
+  with CM V.22/V.22bis, v42xid on its bits, carrier off, hstcall in
+  xid_start mode), hstcall xid_start / xid_gap_ms / idle_la_ms, mnppeer
+  xid_start / idle_la_ms, hc_frx_ab_ms (20 ms in xid_start: the 72-symbol
+  AB; 40 ms elsewhere, so test_hstcall is unchanged).
+- test_hstxid: 35 checks. The DM starts at the first flag boundary 70 ms
+  after the response (171 bits for 168), not to the bit: the peer begins
+  frames between whole flags. HX_OFF 271 bits (113 ms) after the DM.
+  frx_courier: data at code 4, 4096 PRBS bits, 0 wrong. Back channel at
+  969 ms (sample 7752), or 42 ms after our AB began.
+- Gates (x86-64): make check, golden 179 (test_hstxid.txt new), replay
+  proof 742 identical, bench hashes 19 identical.
