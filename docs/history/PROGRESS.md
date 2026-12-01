@@ -8256,3 +8256,10 @@ with the client's frames; the call went on garbled.
   one retrain of ours, data again 10.5 s after the packet, the upstream's
   counter words locked and clean; x2_frames_clean: 30 s clean and at the
   upstream's 27 dB, 3 noise sequences each: no retrain of ours.
+
+## v080 E7: K56flex ends the call on rx_frames (2026-12-01)
+
+- K56flex (D-E2 (a)): we never retrain (decision 14); the call ends
+  `V90M_END_LOST` with `K56D_ERR_FRAMES` (appended; its name in the
+  diagnostics). `test_answer_k56` k56_frames_late: the end 2.53 s after
+  the late packet; k56_frames_clean: 30 s, no end.

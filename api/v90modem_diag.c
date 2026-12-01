@@ -47,7 +47,7 @@ static const char *const x2d_names[] = {
 static const char *const k56d_names[] = {
     N(K56D_ERR_CFG), N(K56D_ERR_NO_S), N(K56D_ERR_NO_J), N(K56D_ERR_J), N(K56D_ERR_NO_MP), N(K56D_ERR_RATE),
     N(K56D_ERR_NO_E), N(K56D_ERR_B1), N(K56D_ERR_CARRIER), N(K56D_ERR_RENEG), N(K56D_ERR_CLEARDOWN),
-    N(K56D_ERR_HANGUP), N(K56D_ERR_LAW)
+    N(K56D_ERR_HANGUP), N(K56D_ERR_LAW), N(K56D_ERR_FRAMES)
 };
 static const char *const p2l_names[] = { N(P2L_ERR_INFO0), N(P2L_ERR_REV), N(P2L_ERR_INFO1A), N(P2L_ERR_NO_RATE) };
 static const char *const v34o_names[] = {

@@ -403,6 +403,8 @@ typedef struct {
     int no_trn1b;           /* K6: the client expects no TRN1B */
     int alaw, alaw_opt;     /* K7: an A-law line (and the client); ANS_K56_OPT_ALAW */
     int transcode;          /* K7: our downstream through A-law to mu-law to A-law */
+    int late_ms, late_len;  /* (0.8.0, E7) a late packet on its upstream late_ms into data: late_len
+                               samples of hole, the stream that much later from then on */
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -490,6 +492,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     uint8_t arx = 0xff;
     long n;
     int passed = 0, rn = 0, was_mv = 0;
+    long late_t0 = -1;
     memset(o, 0, sizeof *o);
     o->k56_at = o->flag_at = o->quiet_at = o->end_at = o->data_at = -1;
     memset(down, 0xff, sizeof down); memset(up, 0, sizeof up); memset(dl, 0, sizeof dl);
@@ -557,7 +560,8 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
          * network's pad (its robbed bit, one level step, left out) */
         dl[i] = ko->alaw ? (double)alaw_to_linear(atx) : (double)ulaw_to_linear(x2call_pad(atx, ko->pad));
         up[i] = k56call_tick(&K, down[(n - d_ac) & (XD - 1)]);
-        v = 0.5 * up[(n - d_ca) & (XD - 1)]
+        if (ko->late_len && late_t0 < 0 && o->data_at >= 0 && n >= o->data_at + 8L * ko->late_ms) late_t0 = n;
+        v = (late_t0 >= 0 && n < late_t0 + ko->late_len ? 0.0 : 0.5 * up[(n - d_ca - (late_t0 >= 0 ? ko->late_len : 0)) & (XD - 1)])
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
             + 2.0 * rng_gauss(&rng);
         arx = ko->alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
@@ -1933,6 +1937,29 @@ static void k56_version_tests(void)
     CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0); CHECK_EQ_I(seg_bad_sum(), 0);
 }
 
+/* K56flex and 0.7.7's frame watch (0.8.0, line E7; owner's decision D-E2,
+ * decision 14 kept: we never retrain):
+ *  - k56_frames_late: a 20 ms late packet on the client's upstream (a
+ *    whole-symbol shift) 5 s into data: the call ends V90M_END_LOST
+ *    (K56D_ERR_FRAMES) within 3 of the watch's windows (about 4 s), not
+ *    garbled until the end;
+ *  - k56_frames_clean (Review Focus 5): 30 s of data: no end */
+static void k56_frames_tests(void)
+{
+    kd_opts ko; kd_out o;
+    kd_default(&ko); ko.rate = 1; ko.late_ms = 5000; ko.late_len = 160; ko.hold = 20;
+    kd_call(&ko, 60, &o);
+    printf("  k56_frames_late: end %d (error %d), %.2f s after the late packet\n", answer_end(&A), A.u.k56.error,
+           o.end_at < 0 ? -1.0 : (o.end_at - o.data_at - 5000 * 8) / 8000.0);
+    CHECK_EQ_I(o.connected_once, 1);
+    CHECK_EQ_I(answer_end(&A), ANS_END_LOST); CHECK_EQ_I(A.u.k56.error, K56D_ERR_FRAMES);
+    CHECK(o.end_at > o.data_at + 5000 * 8 && o.end_at <= o.data_at + 5000 * 8 + 4 * 8000);
+    kd_default(&ko); ko.rate = 1; ko.hold = 30;
+    kd_call(&ko, 60, &o);
+    printf("  k56_frames_clean: 30 s of data, end %d\n", answer_end(&A));
+    CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(answer_end(&A), ANS_END_NONE); CHECK(o.end_at < 0);
+}
+
 int main(void)
 {
     cfg_after_start_tests();
@@ -1951,6 +1978,7 @@ int main(void)
     k56_retrain_tests();
     v34peer_tests();
     k56_far_echo_tests();
+    k56_frames_tests();
 #ifndef TEST_SHORT          /* on ARM under qemu (test.h): the K56flex client and v34peer only */
     orig_tests();
     x2_tests();

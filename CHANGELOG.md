@@ -84,6 +84,11 @@ to them; docs/limits.md "A packet bearer's faults"):
   before, the upstream stayed garbled to the end of the call. A 20 ms late
   packet 5 s into data: data again 10.5 s later, the upstream clean. 30 s
   of clean data, or at the upstream's 27 dB: no retrain.
+- K56flex (answering): out of step with the client's frames in data mode,
+  the call ends `V90M_END_LOST` (`K56D_ERR_FRAMES`, appended to the
+  diagnostics' names; owner's decision D-E2): we never retrain (decision
+  14), and the upstream would stay garbled. A 20 ms late packet: the end
+  2.5 s after it.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

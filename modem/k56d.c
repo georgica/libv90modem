@@ -505,12 +505,14 @@ static void rx_symbol(k56d_t *d)
         if (d->catchup) flags = QRX_CARRIER | QRX_TIMING | QRX_DENSE;
         qamrx_update(r, dr, di, flags, 13);
         /* nothing being received in data mode ends the call: we never
-         * retrain (decision 14); so out of step with the client's frames
-         * (V34UP_FRAMES) the call goes on as before 0.7.7 (docs/limits.md,
-         * "A packet bearer's faults") */
+         * retrain (decision 14). Out of step with the client's frames
+         * (V34UP_FRAMES, 0.7.7's watch): the upstream would stay garbled
+         * for the rest of the call, so that ends it too (0.8.0, owner's
+         * decision D-E2: V90M_END_LOST, K56D_ERR_FRAMES in the diagnostics) */
         {
             int ev = v34up_watch(u, d->state == K56D_DATA, 0);
-            if (ev != V34UP_NONE && ev != V34UP_FRAMES) end(d, K56D_ERR_CARRIER);
+            if (ev == V34UP_FRAMES) end(d, K56D_ERR_FRAMES);
+            else if (ev != V34UP_NONE) end(d, K56D_ERR_CARRIER);
         }
         break;
     }

@@ -126,8 +126,11 @@ enum {
     K56D_ERR_RENEG,     /* a renegotiation not back in data mode in time */
     K56D_ERR_CLEARDOWN, /* a renegotiation MP with rate 0 */
     K56D_ERR_HANGUP,    /* we cleared down (k56d_cleardown) */
-    K56D_ERR_LAW        /* (0.8.0) A-law: the client's J24 asks a 3 or 6 dB pad, which has
+    K56D_ERR_LAW,       /* (0.8.0) A-law: the client's J24 asks a 3 or 6 dB pad, which has
                            no A-law training levels (spec K7) */
+    K56D_ERR_FRAMES     /* (0.8.0) our receiver out of step with the client's frames in data mode
+                           (0.7.7's watch, V34UP_FRAMES): we never retrain (decision 14), so
+                           the call ends (owner's decision D-E2: V90M_END_LOST) */
 };
 
 typedef struct {
