@@ -669,6 +669,11 @@ qc-scan: $(BUILD)/qc-scan
 $(BUILD)/tonea-scan: tools/tonea_scan.c modem/tonedet.c modem/sintab.c v90/v90_pcm_tab.c $(HDRS) tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -o $@ tools/tonea_scan.c modem/tonedet.c modem/sintab.c v90/v90_pcm_tab.c $(LDLIBS)
+# our calling side open loop on a server's channel (0.8.0 C1, tools/call_replay.c),
+# run only by tools/replay-proof.sh gough-call. Host only.
+$(BUILD)/call-replay: tools/call_replay.c $(MODEM_SRC) $(HDRS) tools/rec.h
+	@mkdir -p $(BUILD)
+	$(CC) $(T_CFLAGS) -o $@ tools/call_replay.c $(MODEM_SRC) $(LDLIBS)
 # V.8bis messages (modem/v8bismsg) in what the answerer heard in recorded
 # calls (tools/v8bis_scan.c): RECS=<dir> of v90m-replay recordings (*.raw,
 # and *.raw.xz unpacked to $(BUILD)/tmp one at a time); a recording with an

@@ -22,6 +22,14 @@
 #                                     Gough sets replayed into BUILD/gough/<set>/
 #                                     <rec>.{txt,bits,rc} and hashed against
 #                                     test/golden/gough.sha256
+#   tools/replay-proof.sh gough-call
+#                                     our calling side, open loop, on the
+#                                     server channels (_L) of Gough's x2 and
+#                                     K56flex recordings (tools/call_replay.c,
+#                                     0.8.0 C1): BUILD/gough/call/<set>.txt,
+#                                     information only (not hashed: the
+#                                     client is not the answering side the
+#                                     proofs hold still)
 #   tools/replay-proof.sh scan TOOL [ARGS]
 #                                     an offline scanner (BUILD/TOOL, made
 #                                     here) over every recording of RECS and
@@ -79,7 +87,7 @@ case $BUILD in /*) ;; *) BUILD=$ROOT/$BUILD ;; esac
 RECS=${RECS:-/home/georgica/sync-build/live-050}
 MAN=$ROOT/test/golden/replay.sha256
 RECMAN=$ROOT/test/golden/recordings.sha256
-JOBS=$(nproc 2>/dev/null || echo 4)
+JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 SETS="base v92 x2 x2-v92 k56 k56-v92 hst hstx"
 NSETS=8
 export LC_ALL=C
@@ -88,10 +96,11 @@ case $mode in
 check|record) [ $# -eq 1 ] || mode= ;;
 diff) [ $# -eq 2 ] || mode= ;;
 gough) [ $# -eq 2 ] && { [ "$2" = check ] || [ "$2" = record ]; } || mode= ;;
+gough-call) [ $# -eq 1 ] || mode= ;;
 scan) [ $# -ge 2 ] || mode= ;;
 *) mode= ;;
 esac
-[ -n "$mode" ] || { echo "usage: tools/replay-proof.sh check|record|diff REF|gough check|record|scan TOOL [ARGS]" >&2; exit 2; }
+[ -n "$mode" ] || { echo "usage: tools/replay-proof.sh check|record|diff REF|gough check|record|gough-call|scan TOOL [ARGS]" >&2; exit 2; }
 GOUGH=${GOUGH:-$HOME/modem-research/ext/gough-lui/prepared/gough-lui-v90-v92-modem-sounds}
 GMAN=$ROOT/test/golden/gough-recs.sha256
 GOUT=$ROOT/test/golden/gough.sha256
@@ -99,6 +108,25 @@ gough_ok() { [ -d "$GOUGH" ] && (cd "$GOUGH" && sha256sum -c --quiet "$GMAN" >/d
 
 # Gough's sets: SET RECORDING (a converted pair, BUILD/gough/rec/<rec>.raw) FLAGS
 GSETS='x2u x2-42667-U -x -s 18400'
+
+# the calling side's sets: SET FILE FLAGS (call-replay)
+CSETS='x2-call U/x2-42667_L.g711 -x
+k56-call U/k56flex-48000_L.g711 -k
+k56-call-a A/k56flex-48000_L.g711 -k -a'
+
+if [ "$mode" = gough-call ]; then
+    gough_ok || { echo "replay proof: Gough's recordings at $GOUGH are not those of test/golden/gough-recs.sha256"; exit 1; }
+    make -s "$BUILD/call-replay" BUILD="$BUILD" >&2 || { echo "replay proof: building call-replay failed"; exit 1; }
+    CO=$BUILD/gough/call
+    rm -rf "$CO"; mkdir -p "$CO" || exit 1
+    echo "$CSETS" | while read -r set f flags; do
+        grep -q "  $f\$" "$GMAN" || { echo "replay proof: $f is not in test/golden/gough-recs.sha256"; exit 1; }
+        # shellcheck disable=SC2086
+        "$BUILD/call-replay" $flags "$GOUGH/$f" > "$CO/$set.txt" 2>&1 || { echo "replay proof: call-replay failed on $f"; exit 1; }
+        echo "$set: $(head -1 "$CO/$set.txt"); $(tail -1 "$CO/$set.txt")"
+    done
+    exit 0
+fi
 
 if [ "$mode" = gough ]; then
     gough_ok || { echo "replay proof: Gough's recordings at $GOUGH are not those of test/golden/gough-recs.sha256"; exit 1; }

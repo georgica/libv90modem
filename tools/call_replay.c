@@ -1,0 +1,103 @@
+/* call-replay: the library's calling side, open loop, on the far end's
+ * channel of a recording (0.8.0 C1): what our caller would have done had it
+ * been the one calling, and what it decoded of the server's signal. The
+ * recording does not answer what we send, so it shows how far our caller
+ * follows the server, not whether a call would complete. Only through
+ * tools/replay-proof.sh (its gough-call sets).
+ *
+ *   call-replay [-x | -k] [-a] FILE
+ *
+ * FILE: a bare one-direction G.711 file, the server's channel (a Gough
+ * channel's _L). -x: offer x2 (with V.34); -k: offer K56flex (with V.34);
+ * neither: V.34 alone. -a: the file is A-law (and our caller's line too).
+ *
+ * Prints, sample numbers from the file's first:
+ *   onset N         the first 10 ms block whose 2100 Hz share of the power
+ *                   (Goertzel) is at least 0.3 (as tools/g711pair2rec.py),
+ *                   or -1
+ *   tone N KIND     our caller told the answer tone (v8orig: ANSam or ANS)
+ *   phase N NAME    each change of the caller's phase (orig.h)
+ *   then what the engine of the call saw (the x2 and K56flex clients add
+ *   their lines: the server's INFO0a, the marker, the script and training
+ *   segments recognised) and "end N PHASE END" at the end of the file.
+ * Exits 0, 2 on a file it cannot read. Host tool, not installed. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "../modem/orig.h"
+#include "../v90/v90_pcm.h"
+#include "rec.h"
+
+static uint8_t file[(24 << 20) + 64];
+
+static int nop_get(void *u) { (void)u; return 1; }
+static void nop_put(void *u, int b) { (void)u; (void)b; }
+
+static const char *phase_name(int p)
+{
+    static const char *n[] = { "V8", "LEGACY", "V22", "V21", "FAILED", "V32", "V34", "V90", "BELL" };
+    return p >= 0 && p < (int)(sizeof n / sizeof n[0]) ? n[p] : "?";
+}
+
+/* the onset rule of tools/g711pair2rec.py: 10 ms blocks, 2100 Hz share */
+static long onset_of(const uint8_t *g, long n, int alaw)
+{
+    double w = 2.0 * 3.14159265358979323846 * 2100.0 / 8000.0, c = 2.0 * cos(w);
+    long b, k;
+    for (b = 0; b + 80 <= n; b += 80) {
+        double s1 = 0, s2 = 0, pw = 0, s0, p;
+        for (k = 0; k < 80; k++) {
+            double x = (double)v90_octet_linear(alaw, g[b + k]);
+            pw += x * x;
+            s0 = x + c * s1 - s2; s2 = s1; s1 = s0;
+        }
+        p = s1 * s1 + s2 * s2 - c * s1 * s2;
+        if (pw > 0 && 2.0 * p / (80.0 * pw) >= 0.3) return b;
+    }
+    return -1;
+}
+
+/* what the engine of the call saw, as it changes (the x2 and K56flex
+ * clients add their lines here) */
+static void trace(const orig_t *o, long k)
+{
+    (void)o; (void)k;
+}
+
+int main(int argc, char **argv)
+{
+    int alaw = 0, i, last = -1, told = 0;
+    unsigned mods = 0;
+    long len, k;
+    orig_cfg oc;
+    static orig_t o;
+    for (i = 1; i < argc - 1; i++) {
+        if (!strcmp(argv[i], "-a")) alaw = 1;
+        else if (!strcmp(argv[i], "-x")) mods |= ORIG_MODE_X2;
+        else if (!strcmp(argv[i], "-k")) mods |= ORIG_MODE_K56;
+        else break;
+    }
+    if (i != argc - 1) { fprintf(stderr, "usage: call-replay [-x | -k] [-a] FILE\n"); return 2; }
+    len = rec_read("call-replay", argv[i], file, sizeof file);
+    if (len < 0) { fprintf(stderr, "call-replay: cannot read %s\n", argv[i]); return 2; }
+    printf("onset %ld\n", onset_of(file, len, alaw));
+    memset(&oc, 0, sizeof oc);
+    oc.level = 3000;
+    oc.modes = V8_MOD_V34 | mods;
+    oc.echo_delay = -1;
+    oc.law = alaw ? 2 : 1;
+    oc.getbit = nop_get; oc.putbit = nop_put; oc.user = NULL;
+    orig_init(&o, &oc);
+    for (k = 0; k < len; k++) {
+        (void)orig_tick(&o, (int16_t)v90_octet_linear(alaw, file[k]));
+        if (!told && o.v8.answer_tone != ANST_NONE) {
+            printf("tone %ld %s\n", o.v8.at_tone - 1, o.v8.answer_tone == ANST_ANSAM ? "ANSam" : "ANS");
+            told = 1;
+        }
+        if ((int)o.phase != last) { last = (int)o.phase; printf("phase %ld %s\n", k, phase_name(last)); }
+        trace(&o, k);
+    }
+    printf("end %ld %s %d\n", len, phase_name((int)o.phase), o.end);
+    return 0;
+}

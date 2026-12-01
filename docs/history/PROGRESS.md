@@ -8077,3 +8077,65 @@ HT802v2 (its hourly SNTP jerk).
   Gates (x86-64): make check, golden 176 identical (call_loop's version
   line updated), replay proof 742 identical, bench hashes 19 identical,
   check-version 0.7.7, check-soname .so.0.7.
+
+## v080 C1: the calling lane's base, lines B and C as the caller sees them; call_replay (2026-12-01)
+
+Base: `080-call` at 6b0467f (main 0.7.7 + lines A-D), worktree
+`/home/georgica/callw` (the plan named `/home/georgica/v080c`; the
+controller gave this one).
+
+Interfaces the calling plan uses, on the base:
+- x2 (line C): `x2rt_init` / `x2rt_tick` / `x2rt_marker`
+  (`modem/x2rt.h:82-86`, the server's side only: X2RT_* states; the
+  client's side exists only as the test peer `sim/x2rtc.[ch]`);
+  `x2rec_w0()` / `x2rec_w0_up_n()` (`modem/x2rec.h:35,41`);
+  `x2map_frame` / `x2map_unframe` / `x2map_list` (`modem/x2map.h`):
+  `x2map_unframe` already inverts a frame from the octets as received, so
+  C3's `x2demap` wraps it (A-law XOR, the pad's received levels, the
+  octet-to-level step of a pad) rather than writing a second mapper;
+  `p2ans_x2_info_frame` (`modem/p2ans.c:42`); the options
+  `V90M_OPT_X2_SERVER_RETRAIN` 0x400000, `V90M_OPT_X2_ALAW` 0x2000000,
+  `V90M_OPT_X2_UP31200` 0x8000000 (`include/v90modem.h:280,291,299`).
+- K56flex (line B): `k56tx_prof_sm56` / `k56tx_prof_real` and their
+  version-1 forms (`modem/k56tx.h:45-52`); `v8bis_crd_t` with
+  `v8bis_crd_init` / `v8bis_crd_tick` (`modem/v8bis.h:81-96`);
+  `k56enc_init` / `k56enc_set_line` / `k56enc_frame` and
+  `k56enc_unframe` (`modem/k56enc.h:56-79`): the inverse exists, as for
+  x2, so C6's `k56dec` wraps it; `v34up_rate_n` (`modem/v34up.h:46`);
+  `k56_shift` in `v90m_cfg`; the options in `answer_cfg.k56_opts`.
+- Differences from the plan: none of substance. `x2map_unframe` and
+  `k56enc_unframe` were not in the plan's list; the line C and B
+  inverses are reused.
+
+The facts sections that are thin on the **client's** obligations: x2
+"Phase 3 script" says when the client stops its J (150 ms into our
+preamble) but not how a client finds the preamble; "Records" says the
+client sends MP until the record "has been decoded" but not how many good
+records; "Rate change" gives the client's sequence only from the
+Courier's runs. k56 "Training down" gives segment lengths from the
+server's side; the client's segment detection is ours throughout. C3
+and C6 write their `[OURS]` choices there.
+
+The caller's union on the base (`orig_t.e`, sizeof):
+
+| member | x86-64 | -m32 |
+| --- | --- | --- |
+| `leg` (v22bis + v32) | 37664 | 37572 |
+| `v34orig_t` | 27328 | 27212 |
+| `v90a_t` | 55112 | 54924 |
+| union | 55112 | 54924 |
+
+`orig_t` is 58520 (x86-64), `answer_t` 106192: the answerer sets
+`v90m_mem_size()`, so `x2c_t` and `k56c_t` up to 55112 / 54924 leave
+`orig_t` as it is, and even past that `v90m_mem_size()` would not move
+while `orig_t` stays below `answer_t`.
+
+`tools/call_replay.c` (`build/call-replay`): our caller open loop on a
+server's channel, reached only through `tools/replay-proof.sh
+gough-call` (sets `x2-call`, `k56-call`, `k56-call-a`; information only,
+plain files under `BUILD/gough/call/`, not hashed). Gough's two K56flex
+server channels (`U/` and `A/k56flex-48000_L.g711`) are added to
+`test/golden/gough-recs.sha256` so the tool reaches them checked. On
+`U/x2-42667_L` it prints `onset 20000` (as `g711pair2rec.py`), our
+caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
+`replay-proof.sh` takes `JOBS` from the environment (default nproc).

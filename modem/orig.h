@@ -110,6 +110,10 @@ typedef enum {
  * ANS_MODE_BELL103 and ANS_MODE_BELL212A): see the header */
 #define ORIG_MODE_BELL103  0x40000u
 #define ORIG_MODE_BELL212A 0x80000u
+/* ... and the analogue (client) sides of x2 and K56flex, V.34 their
+ * upstream (the numbers of ANS_MODE_X2 and ANS_MODE_K56) */
+#define ORIG_MODE_X2       0x100000u
+#define ORIG_MODE_K56      0x200000u
 
 /* why a call ended (orig_t.end) */
 #define ORIG_END_NONE       0
