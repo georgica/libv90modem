@@ -1,6 +1,8 @@
   no DIL, clean: state 11 err 0, data at 2.41 s, down 50666 bit/s (283594 bits, 0 bad), up 31200 bit/s (174252 bits, 0 bad), up SNR 48.1 dB
+  sd_phase48: 25 (the simulated caller's Ja frame 1 of its Ja: 25; from Ja's onset itself 37)
   DIL, echo -20 dB, 38 dB, +60 ppm: state 11 err 0, data at 2.96 s, down 50666 bit/s (357086 bits, 0 bad), up 28800 bit/s (202680 bits, 0 bad), up SNR 38.1 dB
   3000, SCR, shaping, A-law: state 11 err 0, data at 3.05 s, down 49333 bit/s (343360 bits, 0 bad), up 28800 bit/s (200064 bits, 0 bad), up SNR 38.1 dB
+  sd_phase48: 15 (the simulated caller's Ja frame 1 of its Ja: 16; from Ja's onset itself 40)
   24 dB line: state 11 err 0, data at 3.05 s, down 49333 bit/s (343360 bits, 0 bad), up 14400 bit/s (100032 bits, 0 bad), up SNR 24.0 dB
   90 s, 50 dB: state 11 err 0, data at 2.41 s, down 50666 bit/s (4438248 bits, 0 bad), up 31200 bit/s (2732730 bits, 0 bad), up SNR 48.1 dB
     worst receiver error in data mode -48.2 dB
@@ -72,4 +74,4 @@
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
     call ended 7.11 s after the caller went, rate lowered 1 time(s)
-p34: 432 checks, 0 failures
+p34: 440 checks, 0 failures

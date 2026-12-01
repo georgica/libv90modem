@@ -564,6 +564,17 @@ typedef struct {
     int        data_reached;    /* 1 once data mode was reached this call (user
                                    data moved both ways: v90m_state.moving), kept
                                    after the end */
+    int        sd_phase48;      /* (0.8.0) answering V.90: where our first Sd left
+                                   our port against the start of the caller's Ja
+                                   at our port, modulo 48 samples (the lcm of an
+                                   Agere's 16-sample transmit grid and the 6-symbol
+                                   frame: its verdict on our TRN1d is a function
+                                   of it). Ja's start as our receiver times the
+                                   first Ja frame it decodes: Ja's own, or a whole
+                                   DIL descriptor after it. 0..47 from Phase 3's
+                                   Sd on (the last Phase 3's after a retrain), -1
+                                   before and otherwise. For the host's log of
+                                   the next FRITZ!Box / Agere call */
 } v90m_diag;
 void     v90m_get_diag(const v90m_t *m, v90m_diag *d);
 /* The name of an error of v90m_diag ("P2D_ERR_INFO1A"), "none" for 0, "?"

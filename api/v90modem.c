@@ -572,6 +572,7 @@ void v90m_get_diag(const v90m_t *m, v90m_diag *d)
     d->phase = (v90m_phase)m->diag.phase;
     d->selected = (v90m_conn)m->diag.sel;
     d->data_reached = m->data_reached;
+    d->sd_phase48 = ORIGINATING(m) ? -1 : m->u.a.p34.sd_ph1 - 1;
     /* an orderly cleardown after data mode is no failure; otherwise the
      * cause, read from the engine that ran last (nothing changes it after
      * the end) */

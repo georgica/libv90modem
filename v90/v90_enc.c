@@ -148,20 +148,35 @@ static int64_t q6_round(int64_t p)
 
 void v90_shaper_init(v90_shaper_t *sh) { memset(sh, 0, sizeof *sh); }
 
-int32_t v90_shaper_step(v90_shaper_t *sh, const v90_map_t *m, int32_t x)
+static int32_t shaper_step(v90_shaper_t *sh, int a1, int a2, int b1, int b2, int32_t x)
 {
     /* 1) y[n] = x[n] - b1 x[n-1] + a1 y[n-1]
      * 2) v[n] = y[n] - b2 y[n-1] + a2 v[n-1]          (y, v in Q6) */
-    int32_t y = sh_sat((int64_t)x * 64 - (int64_t)m->b1 * sh->x1
-                       + q6_round((int64_t)m->a1 * sh->y1));
-    int32_t v = sh_sat((int64_t)y - q6_round((int64_t)m->b2 * sh->y1)
-                       + q6_round((int64_t)m->a2 * sh->v1));
+    int32_t y = sh_sat((int64_t)x * 64 - (int64_t)b1 * sh->x1
+                       + q6_round((int64_t)a1 * sh->y1));
+    int32_t v = sh_sat((int64_t)y - q6_round((int64_t)b2 * sh->y1)
+                       + q6_round((int64_t)a2 * sh->v1));
     sh->x1 = x; sh->y1 = y; sh->v1 = v;
     return v;
 }
 
+int32_t v90_shaper_step(v90_shaper_t *sh, const v90_map_t *m, int32_t x)
+{
+    return shaper_step(sh, m->a1, m->a2, m->b1, m->b2, x);
+}
+
+/* b1 and b2 in the sign-selection metric: at most magnitude 1 (64 in Q6),
+ * V.90 5.4.5.6's limit. An Agere client's CP has asked for b2 = -65/64 in
+ * a data-mode retrain; with a Nyquist null asked (a1 near -1) such a b no
+ * longer cancels it and the metric then favours a coherent 4000 Hz line
+ * (spec 4.3: 12 % of the power, and their retrains; 0 of 48 with the
+ * clamp). The client decodes through the trellis, not the metric: nothing
+ * it knows changes. Within +-1, the signs are as before (test_enc). */
+static int clamp_b(int b) { return b > 64 ? 64 : b < -64 ? -64 : b; }
+
 typedef struct {
     const v90_map_t *m;
+    int b1, b2;         /* m's, clamped to +-1 */
     const int32_t *lin;
     const uint8_t *t;
     int F, n;
@@ -177,7 +192,7 @@ static uint64_t run_frame(const search_t *c, int f, v90_shaper_t *st, int o, uin
     for (k = 0; k < c->F; k++) {
         int sg = (c->t[f * c->F + k] ^ ((k & 1) ? o : e)) & 1;
         int32_t mag = c->lin[f * c->F + k];
-        int64_t v = v90_shaper_step(st, c->m, sg ? mag : -mag);
+        int64_t v = shaper_step(st, c->m->a1, c->m->a2, c->b1, c->b2, sg ? mag : -mag);
         w += (uint64_t)(v * v);                          /* |v| <= 2^29: 24 terms fit */
         if (sign) sign[k] = (uint8_t)sg;
     }
@@ -206,6 +221,7 @@ int v90_shape(v90_shaper_t *sh, const v90_map_t *m, const int32_t *lin,
     search_t c;
     int o, rule;
     c.m = m; c.lin = lin; c.t = t;
+    c.b1 = clamp_b(m->b1); c.b2 = clamp_b(m->b2);
     c.F = 6 / m->Sr;
     c.n = nframes < m->ld + 1 ? nframes : m->ld + 1;
     if (c.n < 1) c.n = 1;

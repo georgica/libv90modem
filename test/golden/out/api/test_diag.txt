@@ -28,6 +28,7 @@
   V.90 to data mode, then our cleardown:
     answerer end 4: none, data, V.90, data reached 1
     caller end 3: none, data, V.90, data reached 1
+    sd_phase48: answerer 21, caller -1
     in data mode: answerer data V.90, error none, data reached 1; caller data V.90, error none, data reached 1
   V.90 to data mode, then our retrain into silence:
     answerer end 8: P2D_ERR_REV, data, V.90, data reached 1
@@ -36,4 +37,4 @@
   V.22bis to data mode (no cleardown signal: the call goes on):
     answerer end 0: none, data, V.22bis, data reached 1
     caller end 0: none, data, V.22bis, data reached 1
-diag: 7652 checks, 0 failures
+diag: 7654 checks, 0 failures

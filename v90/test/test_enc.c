@@ -579,6 +579,73 @@ static void test_shape_effect(void)
     }
 }
 
+/* ---- b1 / b2 beyond magnitude 1 (spec 4.3; 0.8.0) --------------------------
+ * V.90 5.4.5.6 limits b1 and b2 to magnitude 1; an Agere client's CP has
+ * asked for b2 = -65/64 (0xBF) in a data-mode retrain, and used literally it
+ * put a coherent 4000 Hz line (12 % of the power) in the downstream. The
+ * sign-selection metric now clamps them to +-1 (the client decodes
+ * through the trellis, not the metric). b2_beyond: 8000 symbols of random
+ * magnitudes and signs: the 4000 Hz line's share of the power (the
+ * alternating-sign mean, squared, over the mean square) under 1 %; with
+ * every coefficient within +-1 the signs are as before the change (their
+ * hash, pinned from the code before it). */
+static double nyq_share(int8_t a1, int8_t a2, int8_t b1, int8_t b2, int Sr, int ld, uint32_t *hash)
+{
+    static v90_map_t m;
+    enum { NSYM = 8004 };
+    static int32_t lin[NSYM + 24];
+    static uint8_t t[NSYM + 24];
+    uint32_t seed = 777;
+    int F = 6 / Sr, j, k, n = 0, nf = (NSYM - 24) / F;
+    double alt = 0, pw = 0;
+    v90_shaper_t sh;
+    memset(&m, 0, sizeof m);
+    m.Sr = (uint8_t)Sr; m.ld = (uint8_t)ld; m.a1 = a1; m.a2 = a2; m.b1 = b1; m.b2 = b2;
+    for (j = 0; j < NSYM + 24; j++) {
+        lin[j] = v90_ucode_linear(0, 20 + lcg(&seed) % 90);
+        t[j] = (uint8_t)(lcg(&seed) & 1);
+    }
+    v90_shaper_init(&sh);
+    *hash = 2166136261u;
+    for (j = 0; j < nf; j++) {
+        uint8_t sign[6];
+        (void)v90_shape(&sh, &m, lin + j * F, t + j * F, 4, sign);
+        for (k = 0; k < F; k++, n++) {
+            double x = sign[k] ? lin[j * F + k] : -lin[j * F + k];
+            alt += (n & 1) ? -x : x;
+            pw += x * x;
+            *hash = (*hash ^ sign[k]) * 16777619u;
+        }
+    }
+    alt /= n; pw /= n;
+    return alt * alt / pw;
+}
+
+static void test_b_beyond(void)
+{
+    /* a1, a2, b1, b2: a Nyquist null asked (a1 -64) with b2 (or b1) a step past
+     * -1, which no longer cancels it: a line at 4000 Hz (12.4, 8.5 and 12.2 %
+     * of the power before the clamp) */
+    static const int8_t beyond[3][4] = { { -64, -48, -39, -65 }, { -64, 0, -13, -65 }, { -64, -64, -65, -64 } };
+    static const int8_t within[3][4] = { { 0, 0, 0, -64 }, { 58, -40, 12, -20 }, { -64, -48, -39, -64 } };
+    static const uint32_t within_hash[3] = { 0x67223534u, 0xa6f2e4eau, 0x2b87b271u };
+    int k;
+    for (k = 0; k < 3; k++) {
+        uint32_t h;
+        double sh = nyq_share(beyond[k][0], beyond[k][1], beyond[k][2], beyond[k][3], 1, 2, &h);
+        printf("  b beyond 1: a1 %d a2 %d b1 %d b2 %d: the 4000 Hz line %.2f %% of the power\n",
+               beyond[k][0], beyond[k][1], beyond[k][2], beyond[k][3], 100 * sh);
+        CHECK(sh < 0.01);
+    }
+    for (k = 0; k < 3; k++) {
+        uint32_t h;
+        double sh = nyq_share(within[k][0], within[k][1], within[k][2], within[k][3], 1, 2, &h);
+        printf("  b within 1: a1 %d a2 %d b1 %d b2 %d: the 4000 Hz line %.2f %%, signs' hash %08x\n",
+               within[k][0], within[k][1], within[k][2], within[k][3], 100 * sh, (unsigned)h);
+        CHECK_EQ_I(h, within_hash[k]);
+    }
+}
+
 /* ---- frames through the reference decoder ---------------------------------- */
 
 static void test_roundtrip(void)
@@ -721,5 +788,6 @@ int main(void)
     test_shape_effect();
     test_roundtrip();
     test_from_cp();
+    test_b_beyond();
     T_REPORT("test_enc");
 }

@@ -227,7 +227,7 @@ static void test_cfg(void)
     /* the public structs whose size the header promises to keep (API-T1):
      * all the same on 32-bit ARM except v90m_cfg (56 there, 80 here) */
     CHECK_EQ_I(sizeof(v90m_state), 36); CHECK_EQ_I(sizeof(v90m_stats), 36);
-    CHECK_EQ_I(sizeof(v90m_diag), 16); CHECK_EQ_I(sizeof(v90m_v34_cap), 12);
+    CHECK_EQ_I(sizeof(v90m_diag), 20); CHECK_EQ_I(sizeof(v90m_v34_cap), 12);
     CHECK_EQ_I(sizeof(v90m_restarts), 32); CHECK_EQ_I(sizeof(v90m_k56), 36);
     CHECK_EQ_I(sizeof(v90m_data_end), 48); CHECK_EQ_I(sizeof(v90m_negotiation), 28);
     CHECK_EQ_I(sizeof(v90m_qc), 40);

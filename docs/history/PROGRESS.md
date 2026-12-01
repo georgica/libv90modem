@@ -7518,3 +7518,24 @@ data, no training octet wrong; each option alone: TRN1B sent);
 - Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
   (new lines, counts); replay 742 identical (the `-1` runs too: the option
   is off); bench 19 identical.
+
+## v080 14: V.90 Agere items, b1/b2 clamp and the Sd phase log (2026-11-30)
+
+Spec 4.3, plan Task 14.
+- `v90/v90_enc.c`: the sign-selection metric with b1, b2 clamped to +-64
+  (Q6). `v90/test/test_enc.c` b_beyond: a1 -64 with b2 -65 (or b1 -65):
+  the 4000 Hz line 12.44, 8.53 and 12.20 % of the power before, 0.00 to
+  0.02 % after; three sets within +-1 give the signs' hashes 67223534,
+  a6f2e4ea, 2b87b271, pinned from the code before the change.
+- `modem/p34d`: `pp_q2` (PP(0)'s centre at our input from v34up_sync_pp),
+  `ja_at` (the first Ja frame's sync, by symbol count from PP(0)),
+  `sd_at` (our first Sd octet), `sd_ph1`; all in what were 4-byte holes
+  (p34d_t 25408, answer_t unchanged). `v90m_diag.sd_phase48`.
+  `test/test_p34` cases 1 and 3: 25 against the simulated caller's 25,
+  15 against 16. Our receiver's first decoded Ja frame is the caller's
+  second on these lines (the first decodes wrong, as before): the figure
+  is against that frame's start, a whole descriptor after Ja's onset (37
+  and 40 from the onset itself). `api_test_diag`: answerer 21, caller -1.
+- Gates: check pass; goldens test_p34, v90/test_enc, api/test_diag (new
+  lines, counts); replay 742 identical (no recorded CP asks |b| > 1);
+  bench 19 identical.

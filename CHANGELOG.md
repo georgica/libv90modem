@@ -56,6 +56,16 @@ Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
   an HSF-style MP (9600 up, 52000 down). Simulation and own answerer
   only.
 
+Changed, answering V.90 (spec 4.3, from D-Modem's emulated Agere client):
+- The sign-selection metric of the downstream encoder clamps the spectral
+  shaping coefficients b1 and b2 to magnitude 1 (V.90 5.4.5.6's limit). An
+  Agere client's CP has asked for b2 = -65/64 in a data-mode retrain; with
+  a Nyquist null asked (a1 near -1) such a b put a coherent 4000 Hz line in
+  the downstream (12 % of the power; 8.5 to 12.4 % in our encoder's test),
+  now none. The client decodes through the trellis, not the metric, so
+  nothing it knows changes; with every coefficient within +-1 the signs
+  are as before. Simulation only.
+
 Changed, answering V.34-family Phase 2 (V.34, V.90, V.92, x2, K56flex):
 - A Tone B phase reversal is taken only when the line is quiet after it
   (spec K5; V.34 11.2.1.1.3: the caller holds Tone B 10 ms, then is
@@ -78,6 +88,12 @@ Added, answering K56flex:
   (J words in our Js), all 0 until K56flex's start-up ran in the call. For
   the host's log of a live A/B.
 - `v90m-replay -R`: with `-k`, `V90M_OPT_K56_REAL`.
+- `v90m_diag.sd_phase48` (`sizeof(v90m_diag)` 16 -> 20): answering V.90,
+  our first Sd against the start of the caller's Ja at our port, modulo
+  48 samples (spec 4.3: an Agere's TRN1d verdict depends on it), -1
+  before; for the host's log of the next FRITZ!Box / Agere call. Ja's
+  start as timed from the first Ja frame our receiver decodes (Ja's own,
+  or a whole DIL descriptor after it).
 - `V90M_OPT_K56_V1_NO_TRN1B` (EXPERIMENTAL, spec K6; with
   `V90M_OPT_K56_V1`): a client whose MS selected version 1 gets the
   training without TRN1B (R1, TRN1A, TRN1C, Js), the grid of 24 counted
