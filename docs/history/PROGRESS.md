@@ -7505,3 +7505,47 @@ HT802v2 (its hourly SNTP jerk).
   Gates (x86-64): make check, golden 176 identical (call_loop's version
   line updated), replay proof 742 identical, bench hashes 19 identical,
   check-version 0.7.7, check-soname .so.0.7.
+
+## 0.7.8: Phase 2's reversal behind a slow own path (unreleased)
+
+v90d's dial-out modem on a Grandstream HT813 (its FXO, an Si3050, calling
+v90d's answerer on an HT801 over an analogue line). The driver's buffering
+puts the calling modem's own echo 295 samples back (peak 294 to 295 in
+three recorded calls); with `echo_delay` 0 the echo canceller (96 taps)
+never reaches it, and the receiver stops near 30 dB SNR: V.34 19200 down,
+V.90 cleared down in Phase 4 (CP: nothing fits). A replay of a recorded
+call with the canceller placed at 270 took Jd's noise from about 125 to
+about 27 units. With `echo_delay` 270 in the host, every call failed in
+Phase 2 (calling V.34 P2L_ERR_REV, the answerer P2N_ERR_REV; calling V.90
+P2L_ERR_INFO1A), 5 of 5.
+
+- **The fault.** A reversal is owed 40 ms after the far end's reached the
+  line. Its time is set when theirs is heard: heard + TURN (320) -
+  DPSK_RX_REV_DELAY (84) - DPSK_TX_DELAY (33) - io_delay, already past
+  for io_delay over 203. The states that send it had a catch-up,
+  `(p->t == 0 && p->now > p->act_at)`, but go() zeroes t and the tick's
+  end counts it, so a state's first tick sees t == 1: never sent. Six such
+  states: p2call V.34 REPLY1, REPLY3, V.90 A_REPLY; p2ans REPLY; p2d
+  REPLY1, REPLY3. The library's tests gave Phase 2 160 (test_p2call) and
+  96 (test_p2v90) at most, and v90d's answering ports measure (-1, which
+  Phase 2 takes as 0): none reached it.
+- **Test first.** test_p2call: an own path for the answerer as for the
+  caller (aio_tx, aio_rx); test_p2v90: one for the digital modem (dio,
+  split as the analogue modem's io). Unchanged at 0. Four cases: each
+  side's own path 295 (240 out, 55 back; V.34) or 300 (V.90). On 0.7.7:
+  all four fail, Phase 2 never finishing (test_p2call 5 failures,
+  test_p2v90 5).
+- **The fix.** REV_DUE (p2common.h): at act_at, or on the state's first
+  tick (t <= 1) when act_at has passed; in all six states.
+- After: the four pass (test_p2call 268 checks, test_p2v90 140). The slow
+  side measures the round trip right (46 for 44; 160); the other side's is
+  long by the reversal's lateness, io_delay - 203 (139, 258), now checked.
+  On the HT813 with the v90d host at 270: 5 of 5 calls connected (V.34
+  28800/28800 at about 37 dB, V.90 29333 to 30666 down at 35.5 to 38.9 dB).
+- Gates (x86-64, the v90d build VM, Debian 12, PAR=4): make check (ALL
+  HOST CHECKS PASS); golden 174 identical, test_p2call and test_p2v90
+  re-recorded (their new cases' lines and check counts only); bench
+  hashes 19 identical; check-ubsan pass (clang 14, with
+  EXTRA_CPPFLAGS=-Wno-unused-but-set-variable: it stops on
+  v34/test/test_bench.c's `volatile int acc` otherwise, unchanged code);
+  replay proof not run (its recordings are not on that machine).

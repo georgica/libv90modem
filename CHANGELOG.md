@@ -10,12 +10,15 @@ this library's own answering modem, never against a real modem or server.
 
 ## 0.7.8 (unreleased)
 
-A fix for answering K56flex over a packet bearer (VoIP), from the 0.8.0
-robustness work, and a negotiation report by Matthew Harrold (PR #11). The
-ABI of 0.7.7 kept: no struct changes size, `v90m_mem_size()` unchanged
+Three changes: a fix for answering K56flex over a packet bearer (VoIP),
+from the 0.8.0 robustness work; a negotiation report by Matthew Harrold
+(PR #11); and a fix for a host whose own sample path is long, by Matthew
+Harrold (PR #21), found on v90d's dial-out modem on a Grandstream HT813.
+The ABI of 0.7.7 kept: no struct changes size, `v90m_mem_size()` unchanged
 (x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592, the SONAME stays
-`libv90modem.so.0.7`; the API grows by the additions below. Simulation and
-own answerer only.
+`libv90modem.so.0.7`; the API grows by the additions below. K56flex fix:
+simulation and own answerer only; Phase 2 fix: own answerer only (and
+v90d's calls over an analogue line, below).
 
 Added, either role; nothing changes for a program that does not use it (the
 transmitted and received signal are as 0.7.7's). By Matthew Harrold
@@ -55,6 +58,22 @@ Fixed, answering K56flex:
   in a retrain's; 80 played again or 40 dropped 300 ms into a retrain's
   L1 / L2), each ending in K56flex at 3200 baud and 56000 down, no bad
   bit.
+
+Fixed, Phase 2:
+- Phase 2 (V.34 and V.90, either end) no longer fails when
+  `v90m_cfg.echo_delay` is over 203 samples (25 ms). Each end owes a
+  reversal 40 ms after the far end's reached the line; with our own path
+  that long, ours is already due when theirs is heard, and the code meant
+  to send it at once never did. The call ended in Phase 2 (calling V.34:
+  `P2L_ERR_REV`, the answerer `P2N_ERR_REV`; calling V.90:
+  `P2L_ERR_INFO1A`). Now the reversal goes out at once: late at the line
+  by the delay less 203 samples, which no host can avoid, and the far
+  end's round-trip measure is long by as much. -1 (measure it, the
+  default) and any delay up to 203 behave as before. The HT813's FXO
+  driver puts our echo 295 samples back; the calling modem's echo
+  canceller needs `echo_delay` near 270 to reach it, and with that every
+  call had failed in Phase 2. With the fix, V.34 and V.90 calls connect
+  (tried against v90d's answerer on an HT801, over an analogue line).
 
 ## 0.7.7 (2026-12-01)
 

@@ -1254,6 +1254,12 @@ CPU"); 0.5.0's in brackets:
   - One real caller of 47 heard did this (Gough Lui's conexant-hsfi-31200).
 - The calling V.90 / V.92 modem does not measure the echo delay: it uses
   `v90m_cfg.echo_delay` as a fixed value, -1 taken as 0 (`modem/orig.c`).
+- An own sample path (`echo_delay`) over 203 samples, the 40 ms turn-round
+  less the reversal detector's and the transmitter's delays, makes the
+  reversals we owe in Phase 2 late at the line by the difference, and the
+  far end's round-trip measure as long (0.7.8; before it, Phase 2 failed;
+  `test/test_p2call.c`, `test/test_p2v90.c`). Seen on a real line with
+  v90d's answerer only (an HT813's FXO, 295 samples).
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay
   -1) reaches about 3510 samples (439 ms) after the sample is sent; a far
   echo later than that is not cancelled. With a round trip over 128 ms it
