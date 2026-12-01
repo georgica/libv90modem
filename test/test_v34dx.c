@@ -220,6 +220,33 @@ int main(void)
         report(name[k]);
     }
 
+    /* ---- E14 (0.8.0; a field analysis of a Conexant CX93001-like caller):
+     * our pair, each end asking the other for the low carrier, pre-emphasis
+     * filter index 1, the minimum constellation (no expanded shaping), the
+     * non-linear encoder and 16-point TRN / MP / E, all together, at every
+     * symbol rate it does (2400, 3000, 3200). Our transmitter was checked against V.34: these are pins,
+     * not fixes. Data both ways, no error, each end transmitting what was
+     * asked ---- */
+    for (k = 0; k < 6; k++) {
+        if (k != 0 && k != 3 && k != 4) continue;
+        mkcfg(&a, &c, k, 0, 0, &CLEAN);
+        a.tx_preemph = c.tx_preemph = 1;
+        a.ask_16pt = c.ask_16pt = 1;
+        a.ask_nonlinear = c.ask_nonlinear = 1;
+        a.ask_shaping = c.ask_shaping = 0;
+        pair_init(&a, &c, &CLEAN);
+        if (!pair_to_data(8000)) { printf("  E14 at %d baud: no data mode\n", a.sym_rate); CHECK(0); continue; }
+        CHECK_EQ_I(P.a.tx_count[DXS_E], 5); CHECK_EQ_I(P.c.tx_count[DXS_E], 5);
+        CHECK_EQ_I(P.a.tpar.cfg.nonlinear, 1); CHECK_EQ_I(P.c.tpar.cfg.nonlinear, 1);
+        CHECK_EQ_I(P.a.tpar.cfg.expanded, 0); CHECK_EQ_I(P.c.tpar.cfg.expanded, 0);
+        sinks_reset();
+        pair_run(8000L * 4);
+        CHECK_EQ_I(P.a.state, DX_DATA); CHECK_EQ_I(P.c.state, DX_DATA);
+        CHECK(P.ua.sink.n > 3 * P.a.rx_rate); CHECK(P.uc.sink.n > 3 * P.a.tx_rate);
+        CHECK_EQ_I(P.ua.sink.errs, 0); CHECK_EQ_I(P.uc.sink.errs, 0);
+        report("E14: low carrier, filter 1, min. constellation, non-linear, 16-pt");
+    }
+
     /* ---- our own path delayed by a driver and not known; a far echo a round trip late ---- */
     {
         lc = CLEAN; lc.echo_a_delay = 160;

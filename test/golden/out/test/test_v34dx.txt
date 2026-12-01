@@ -24,6 +24,9 @@
   pre-emphasis 7, 3 dB less power    3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   pre-emphasis 3, all of the above   3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   all asked of the caller too        3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
+  E14: low carrier, filter 1, min. constellation, non-linear, 16-pt 2400 sym/s  A->C 21600 bit/s   86400 bits 0 errors   C->A 21600 bit/s   86400 bits 0 errors
+  E14: low carrier, filter 1, min. constellation, non-linear, 16-pt 3000 sym/s  A->C 28800 bit/s  115200 bits 0 errors   C->A 28800 bit/s  115200 bits 0 errors
+  E14: low carrier, filter 1, min. constellation, non-linear, 16-pt 3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   echo delay found: 154 samples (true 160);                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   far echo 80 ms late, 16 dB down: echo down 59 dB;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   far echo 300 ms, 20 dB down, nothing near: canceller from 2379 (the echo at 2402), echo down 49 dB, upstream error -48.2 dB;                                     3200 sym/s  A->C 28800 bit/s  115200 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
@@ -52,4 +55,4 @@
   Tone A 1 dB under its guard tone in data mode: retrain after 70 ms
   caller's signal lost in data mode: carrier lost after 522 ms
   as call modem after V.90 Phase 2   3200 sym/s  A->C 31200 bit/s   93600 bits 0 errors   C->A 28800 bit/s   86400 bits 0 errors
-v34dx: 852 checks, 0 failures
+v34dx: 894 checks, 0 failures

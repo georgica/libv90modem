@@ -8284,3 +8284,12 @@ v92_point, and on_bad counted the 16 windows' bits every tick. Now the row
 count of windows off the points is made once as a window closes and kept
 in on_win's bits 27:31. Byte-identical: every golden, the replay proof
 and the bench hashes the same.
+
+## v080 E14: pins for a CX93001-like caller's choices (2026-12-01)
+
+From a field analysis of a Conexant CX93001-like caller (owner,
+2026-12-01): our pair with each end asking the other for the low carrier,
+pre-emphasis filter index 1, the minimum constellation, the non-linear
+encoder and 16-point TRN / MP / E together, at 2400, 3000 and 3200 baud
+(the rates v34dx does): data both ways at 21600 / 28800 / 31200, no error,
+5-symbol E. Pins, not fixes: our transmitter was checked against V.34.
