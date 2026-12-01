@@ -36,9 +36,9 @@ bearer: a packet bearer's faults through 60 s of data mode, both directions
       faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.34    loss         up after 60 s of data; rates 28800/28800; data stopped 0x, retrains 0, renegotiations 0; 3449235 bits checked, 0 wrong, 6765 unchecked, 8 lock losses; 99.8 % delivered right
       faults A->B: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
-  V.34    late         up after 60 s of data; rates 16800/16800; data stopped 12x, retrains 2, renegotiations 10; 2143534 bits checked, 470 wrong, 141686 unchecked, 65 lock losses; 100.0 % delivered right
+  V.34    late         up after 60 s of data; rates 16800/28800; data stopped 12x, retrains 2, renegotiations 10; 2200864 bits checked, 470 wrong, 141686 unchecked, 65 lock losses; 80.4 % delivered right
       faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
-  V.34    dup          up after 60 s of data; rates 14400/14400; data stopped 15x, retrains 2, renegotiations 14; 2192915 bits checked, 5859 wrong, 185065 unchecked, 400 lock losses; 100.0 % delivered right
+  V.34    dup          up after 60 s of data; rates 16800/28800; data stopped 13x, retrains 2, renegotiations 12; 2317272 bits checked, 4686 wrong, 205164 unchecked, 385 lock losses; 84.5 % delivered right
       faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.34    drift+100    no data mode
       faults A->B: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0, underruns 0, re-centres 0

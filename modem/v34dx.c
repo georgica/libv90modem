@@ -584,7 +584,12 @@ static void rx_symbol(v34dx_t *p)
          * the decoder in step again. 0.7.7 retrained (11.5): several seconds
          * without data where this costs about one, and a whole-packet shift
          * of a bearer (a late or repeated packet) comes every few seconds */
-        case V34UP_FRAMES: p->up_flags |= DX_RN_FRAMES; start_reneg_tx(p); break;
+        case V34UP_FRAMES:
+            /* and with the ceiling a drop of ours came from, as a retrain's
+             * Phase 4 would have it: a shift often brings a drop first (the
+             * error watch is quicker than the frame watch) */
+            if ((p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > p->line_n) { p->line_n = p->up_flags >> 4; set_mp_limits(p, 0); }
+            p->up_flags |= DX_RN_FRAMES; start_reneg_tx(p); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
             if (p->state == DX_DATA && !p->in_reneg) up_watch(p);

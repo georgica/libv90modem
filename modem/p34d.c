@@ -415,7 +415,10 @@ static void rx_symbol(p34d_t *p)
         /* out of step with the caller's frames (0.7.7's watch): our Rd at the
          * same ceiling (9.6.1), whose B1 starts the decoder in step again
          * (0.8.0; 0.7.7 retrained: several seconds without data) */
-        case V34UP_FRAMES: p->up_flags |= P34_RN_FRAMES; start_rd(p); break;
+        case V34UP_FRAMES:
+            /* with the ceiling a drop of ours came from (as v34dx) */
+            if ((p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > p->mp.max_rate) p->mp.max_rate = (uint8_t)(p->up_flags >> 4);
+            p->up_flags |= P34_RN_FRAMES; start_rd(p); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
             if (p->state == P34_DATA && !p->in_reneg) up_watch(p);
