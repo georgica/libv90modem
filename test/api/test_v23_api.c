@@ -132,6 +132,7 @@ int main(void)
 
     /* the numbers: appended */
     CHECK_EQ_I(V90M_MOD_V23, 0x0800);
+    CHECK_EQ_I(V90M_OPT_V23_HALF, 0x20000000); CHECK_EQ_I(V90M_OPT_V23_CALLER_FWD, 0x40000000);
     CHECK_EQ_I(V90M_CONN_V23, V90M_CONN_HST + 1);
     CHECK(!strcmp(v90m_conn_name(V90M_CONN_V23), "V.23"));
     /* off by default, either role */

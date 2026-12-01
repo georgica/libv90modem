@@ -219,7 +219,10 @@ typedef enum {
  * held mark 450 ms (circuit 109's 300 to 700 ms, Table 3/V.23), data
  * 200 ms later; an answerer gives a caller 30 s (V90M_END_FAILED), a
  * caller an answerer 20 s; in data mode the far carrier gone 400 ms is
- * V90M_END_LOST. Tried in simulation and against this library only. */
+ * V90M_END_LOST. Tried in simulation and against this library only.
+ * (0x0800 is also V90M_V8_V23HD below, by chance: that one is a bit of
+ * V.8's menu in v90m_negotiation, V.23 half duplex, not a modulation flag;
+ * V.23 duplex is V90M_V8_V23 there. The two words are never mixed.) */
 #define V90M_MOD_V23      0x0800u
 /* Bits 0-15 of .modulations are modulations (V90M_MOD_*); bits 16 and up
  * are options (V90M_OPT_*), never modulations. */
@@ -283,8 +286,8 @@ typedef enum {
  * the rate ceiling of the forward channel's direction (max_down_bps when we
  * send it, max_up_bps when we receive it; half duplex the lower of the two)
  * at 1..1199; both ends must agree, as V.23 has nothing to agree it with. */
-#define V90M_OPT_V23_HALF       0x400000u
-#define V90M_OPT_V23_CALLER_FWD 0x800000u
+#define V90M_OPT_V23_HALF       0x20000000u
+#define V90M_OPT_V23_CALLER_FWD 0x40000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {

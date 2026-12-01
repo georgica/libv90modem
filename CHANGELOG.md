@@ -29,7 +29,7 @@ transmitted and received signal are as 0.7.7's):
   `V90M_CONN_V23` 13): a 1200 bit/s forward channel (600 in mode 1) and a
   75 bit/s backward channel, start-stop, no error control. By default the
   answering end sends forward (videotex); `V90M_OPT_V23_CALLER_FWD`
-  (0x800000) turns it round, `V90M_OPT_V23_HALF` (0x400000) makes it half
+  (0x40000000) turns it round, `V90M_OPT_V23_HALF` (0x20000000) makes it half
   duplex, turned round with `v90m_v23_rts` and watched with
   `v90m_v23_turn` (`V90M_V23_QUIET`, `_SENDING`, `_RECEIVING`); mode 1 by
   the forward channel's rate ceiling under 1200. Chosen by V.8, or without

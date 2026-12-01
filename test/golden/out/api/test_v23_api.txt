@@ -7,4 +7,4 @@ V.8, mode 1: data at 3.45 s; caller V.23 75/600, answerer V.23 600/75; V.8 1
 half duplex: data at 2.77 s, V.23 1200/1200
   the caller's turn: caller 1, answerer 2
   caller got "page 1 of the service", answerer got "3615 CODE"
-v23_api: 78 checks, 0 failures
+v23_api: 80 checks, 0 failures
