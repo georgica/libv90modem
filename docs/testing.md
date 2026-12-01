@@ -117,7 +117,8 @@ clang (`make check`, the golden files, the bench hashes, an install and the
 example built with pkg-config), `check-ubsan`, armv7hf under qemu against
 the host's short set, s390x (big-endian) under qemu the same way, and a
 win32 (mingw) build. Nightly, on tags and by hand: the ARMv5 suite under
-qemu. The replay proof is skipped there (`V90M_NO_RECS=1`): the recordings
+qemu, as three jobs that each run a third of the programs, balanced by
+`tools/test-times.txt` (`PAR_SHARD=K/3`, tools/par-run.sh). The replay proof is skipped there (`V90M_NO_RECS=1`): the recordings
 are private, so `make verify` on a machine that has them is the gate.
 
 ## `make check-arm`
@@ -309,6 +310,8 @@ deliberately a second copy). All of them are in `make check`:
   K56flex and V.8bis cases, `V90M_OPT_NO_QC`.
 - `test_v8bis`: V.8bis's MS for V.8 and the ACK(1) it gets.
 - `api/test_qc`: `v90m_get_qc` through the public API.
+- `api/test_neg`: `v90m_get_negotiation` and `V90M_EV_NEGOTIATION` through
+  the public API, Quick Connect among its calls.
 - **`make qc-scan RECS=<dir>`:** V.92's QC1a in the recordings of a
   directory (`.raw` and `.raw.xz`, as `v90m-replay` reads them): each one
   found with its time and information octet, then a count. Real V.92
