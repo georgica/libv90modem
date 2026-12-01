@@ -130,4 +130,5 @@ fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and stayin
   no loop: at most 8 retrains, none and no LN in the last 15 s: pass
   retrains 9, reversals 1; LNs ours 3, last 0x23, the caller's last 0x15, violations 0; data 2048 to the caller, 11904 to us, 0 wrong
   the data intact: pass
-test_answer_hst: 256 checks, 0 failures
+v90m_get_status against the getters: 470 moments, 0 off
+test_answer_hst: 258 checks, 0 failures

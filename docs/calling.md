@@ -25,7 +25,15 @@ listens for the answer tone and tells ANSam (V.8) from ANS (V.25):
   7.1).
 - **ANS** (a pre-V.8 answerer): no CM. With V.32bis on offer, V.32bis
   Annex A (the calling automode modem); otherwise the V.22bis answerer's
-  unscrambled ones lead to V.22bis and a steady V.21 channel 2 mark to V.21.
+  unscrambled ones lead to V.22bis and a steady channel 2 mark to V.21.
+  With V.23 on offer, 300 ms of its forward mark (1300 Hz; 390 Hz, its
+  backward mark, with `V90M_OPT_V23_CALLER_FWD`) leads to V.23; with
+  `V90M_OPT_V23_HALF`, whose answerer says nothing until it has something
+  to say, the end of ANS does (100 ms after it, when nothing else is on
+  offer; else after the 10 s in which the others had their chance, which
+  would otherwise end the call, and then no turn of ours before the
+  answerer has been heard). Under V.32bis Annex A, AA stops 1.5 s after
+  ANS so that a V.21 or V.23 answerer's mark can be heard.
 - **Bell**: see below.
 
 It ends the call with `V90M_END_NO_ANSWER_TONE` when no answer tone comes
@@ -49,6 +57,7 @@ when answering. At least one is required (0 gives `V90M_EINVAL`).
 | flag | the calling side | retrain | rate renegotiation | cleardown |
 |---|---|---|---|---|
 | `V90M_MOD_V21` | 300 bit/s, after V.8 or a pre-V.8 answer tone | | | |
+| `V90M_MOD_V23` | by default 75 bit/s out, 1200 (or 600, mode 1) in; turned round or half duplex by the options; after V.8 or a pre-V.8 answer tone; see "V.23" below | | | |
 | `V90M_MOD_V22` | V.22 1200, V.22bis 2400 bit/s | at 2400 bit/s | | |
 | `V90M_MOD_V32BIS` | V.32bis / V.32, 4800 to 14400 bit/s; also Annex A after ANS | either end | the one the answerer asks for | |
 | `V90M_MOD_V34` | Phase 2 with its own INFO1c decision, Phases 3 and 4, data | either end | yes | either way |
@@ -186,6 +195,31 @@ control, as V.21. Neither has a cleardown signal. The 212A handshake
 follows V.22 and what this library's answerer accepts; it was not checked
 against a Bell 212A specification, and the 3 s and 6 s fallbacks are this
 library's choices.
+
+## V.23
+
+Not in the defaults. By default the caller is a videotex terminal: it
+receives the 1200 bit/s forward channel (1300 / 2100 Hz) and sends the
+75 bit/s backward channel (390 / 450 Hz), `tx_bps` 75, `rx_bps` 1200. After
+V.8 (our CM offers V.23; the answerer's JM chooses it when nothing it ranks
+above is common) or after a pre-V.8 answer tone (above, "Where it starts")
+we stay silent until the answerer's carrier has held mark for 450 ms, then
+send our own mark; data mode follows 200 ms later. No answerer carrier
+within 20 s ends the call with `V90M_END_FAILED`; in data mode its loss
+for 400 ms with `V90M_END_LOST`. There is no retrain, renegotiation or
+cleardown signal: hang up by stopping.
+
+`V90M_OPT_V23_CALLER_FWD` turns the call round (we send 1200, receive 75);
+`V90M_OPT_V23_HALF` makes it half duplex (V.8's V.23 half duplex), the
+forward channel both ways one end at a time, sent with `v90m_v23_rts`; the
+calling end takes the line after the clamp's 150 ms of quiet (or
+`echo_delay` and 40 ms), the answering end later ([api.md](api.md));
+without V.8 the call is CONNECTED once the answerer has been heard (its
+first two characters in one carrier). Mode 1 (600 bit/s) is chosen by `max_up_bps` (or
+`max_down_bps` when we send the forward channel) at 1..1199; an end in
+mode 1 against one in mode 2 connects and gets wrong characters. The
+answerer has to be set the same
+way: V.23 cannot agree any of it. Details: [api.md](api.md), "V.23".
 
 ## What the program sees
 

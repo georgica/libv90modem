@@ -55,8 +55,9 @@ octets     v90m_ec_write / v90m_ec_read
 (`v42/v42.c`): detection on, start-stop fallback on, `t400_ms` 750,
 `establish_ms` 30000, `V90M_COMP_AUTO`, V.42bis and V.44 wanted both ways
 (V.42bis 2048 codewords, strings of 32; V.44 2048 codewords, strings of
-255, history 4096). `v90m_ec_create`, `v90m_ec_init` and `v90m_ec_reset`
-check every value against its range ([api.md](api.md), `v90m_ec_cfg`) and
+255, history 4096 offered, a caller's up to 8192 taken). `v90m_ec_create`,
+`v90m_ec_init` and `v90m_ec_reset` check every value against its range
+([api.md](api.md), `v90m_ec_cfg`) and
 give `V90M_EINVAL` outside it; `v90m_ec_reset` restarts the endpoint with
 a new configuration.
 
@@ -175,7 +176,11 @@ direction is taken at its word. Compression values answered above ours
 (V.42bis P1, P2; V.44 P1, P2, P3) are not an error: "the lower value
 shall be selected" by both ends (V.42bis 5.1, V.44 7.4), so ours are
 taken, and a far end that then encodes above them is a compression error
-(`V90M_EC_R_COMPRESSION`).
+(`V90M_EC_R_COMPRESSION`). V.44's history (P3) is offered as configured,
+4096 by default, and since 0.8.0 a caller's XID that offers more is
+taken up to 8192 in either direction (MNP-C4, owner D-F4) unless
+`lapm.v44_p3_*` is set below 4096; `v90m_ec_status` has the values in
+force (`v44_n8_tx`, `v44_n8_rx`).
 
 **An SABME after data.** In the connected state an SABME ends the link
 (`V90M_EC_R_PROTOCOL`), as V.42 8.4.9.1 has it ("the receipt, while in the

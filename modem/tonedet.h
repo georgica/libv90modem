@@ -40,4 +40,43 @@ void tonedet_init(tonedet_t *t, uint32_t dph);
 /* one sample in; 1 while the tone has been on for TONEDET_BLOCKS blocks */
 int  tonedet_tick(tonedet_t *t, int16_t x);
 
+/* The same watch with a 2100 Hz tone of ours taken out first: the
+ * hybrid's echo of our ANSpcm under TONEq (V.92 8.2.5, 9.2.4.3; ANS-B2,
+ * audit R8). The echo is a 2100 Hz tone whose sign turns every 451.5 ms at
+ * the line's delay, so it can only hide a 980 Hz tone, never make one.
+ *  - A notch at 2100 Hz (zeros on the unit circle, poles at 0.9: about
+ *    250 Hz wide, -0.1 dB at 980 Hz) before the watch: the echo gone from
+ *    the block's power and from its 980 Hz sum alike (a power taken off
+ *    afterwards leaves their cross terms, as large as a TONEq 14 dB under
+ *    the echo).
+ *  - A sign turn passes the notch for some 10 samples, a 2100 Hz burst
+ *    twice the echo's amplitude: that block is not "on". The input's own
+ *    2100 Hz sum over each quarter block (20 samples), on the running
+ *    phase, is about the same each quarter for a steady tone; a turn moves
+ *    it, against the quarter before or the one after, by at least its
+ *    |sum|. A block where that is seen, where the echo is over half the
+ *    input's power and that is not "on", neither counts in the run nor
+ *    ends it: one such block every 451.5 ms, or two when the turn is at a
+ *    block's end.
+ * At most TONEDET_KEEP_MAX blocks are held in one run (l->kept, which
+ * says how many; a run the hold kept is that many blocks longer than
+ * t->blocks counts). Only power at 980 Hz makes a block "on", as before.
+ * (64 bytes on x86-64, 60 on i386; kept beside the tonedet_t, which keeps
+ * its 40.) */
+#define TONEDET_2100    0x43333333u /* 2100 / 8000: ANSam, ANSpcm */
+#define TONEDET_KEEP_MAX 2          /* held blocks in one run: a turn flags at most two */
+typedef struct {
+    uint32_t ph;
+    int32_t  re, im;            /* the quarter block's 2100 Hz sum (input) */
+    int32_t  pre, pim;          /* the quarter before's */
+    int32_t  turn;              /* a turn seen in this block */
+    int32_t  kept;              /* blocks held this run (at most TONEDET_KEEP_MAX) */
+    int32_t  x1, x2, y1, y2;    /* the notch */
+    int64_t  best;              /* the largest quarter's |sum|^2 so far */
+    int64_t  pw;                /* the input's power over the block so far */
+} tonedet_less_t;
+void tonedet_less_init(tonedet_less_t *l);
+/* tonedet_tick on the input less l's tone; l starts with t */
+int  tonedet_tick_less(tonedet_t *t, tonedet_less_t *l, int16_t x);
+
 #endif

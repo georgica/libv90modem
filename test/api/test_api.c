@@ -178,7 +178,7 @@ static void test_cfg(void)
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
     v90m_destroy(m);
-    c.role = V90M_ROLE_ANSWER; c.modulations = 0x0800;
+    c.role = V90M_ROLE_ANSWER; c.modulations = 0x1000;
     m = v90m_create(&c, &err);
     CHECK(m == NULL); CHECK_EQ_I(err, V90M_EINVAL);
     c.role = V90M_ROLE_ANSWER; c.modulations = 0x8000;
@@ -286,7 +286,7 @@ static void test_errors(void)
         bad = c; bad.max_down_bps = -1;    CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.max_up_bps = -1;      CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.echo_delay = -2;      CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
-        bad = c; bad.modulations |= 0x800; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);   /* 0x100 is x2, 0x200 K56flex, 0x400 HST now */
+        bad = c; bad.modulations |= 0x1000; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);   /* 0x100 is x2, 0x200 K56flex, 0x400 HST, 0x800 V.23 now */
         /* the V.34 transmit cap (opt-in): an option bit, not a modulation */
         bad = c; bad.modulations = V90M_OPT_V34_TX_CAP; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.modulations |= V90M_OPT_V34_TX_CAP;
@@ -303,9 +303,10 @@ static void test_errors(void)
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         /* 0x80000 is V90M_OPT_HST_XID (0.8.0), 0x100000 NO_QC, 0x200000
          * NEG_EVENTS, 0x400000 to 0x10000000 0.8.0's x2 and K56flex options
-         * (0x10000000 V90M_OPT_K56_58_60): the next bit up is nothing */
+         * (0x10000000 V90M_OPT_K56_58_60), 0x20000000 and 0x40000000 V.23's:
+         * the last bit, 0x80000000, is nothing */
         CHECK_EQ_I(V90M_OPT_HST_XID, 0x80000);
-        bad = c; bad.modulations |= 0x20000000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.modulations |= 0x80000000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         /* V90M_OPT_K56_ALAW (0.8.0, spec K7): taken by an A-law answerer */
         if (c.role == V90M_ROLE_ANSWER) {
             v90m_t *k;
@@ -2350,7 +2351,7 @@ static void test_cfg_ranges(void)
         case 23: eb.lapm.v44_p1_rx = 255; break;
         case 24: eb.lapm.v44_p2_tx = 31; break;
         case 25: eb.lapm.v44_p2_rx = 256; break;
-        case 26: eb.lapm.v44_p3_tx = 4097; break;
+        case 26: eb.lapm.v44_p3_tx = 8193; break;   /* 4097 before 0.8.0 (MNP-C4) */
         case 27: eb.lapm.v44_p3_rx = 511; break;
         case 28: eb.lapm.t401_ms = 0; break;
         case 29: eb.lapm.n400 = 0; break;
@@ -2369,7 +2370,7 @@ static void test_cfg_ranges(void)
     /* the edges themselves are fine */
     eb = ec; eb.lapm.v42bis_p1 = 2048; eb.lapm.v42bis_p2 = 250; eb.lapm.k_tx = 32; eb.lapm.k_rx = 127;
     eb.lapm.n401_tx = eb.lapm.n401_rx = 256; eb.establish_ms = 0; eb.t400_ms = 0;
-    eb.lapm.v44_p1_tx = 2048; eb.lapm.v44_p3_rx = 4096; eb.lapm.v44_p2_tx = 255;
+    eb.lapm.v44_p1_tx = 2048; eb.lapm.v44_p3_rx = 8192; eb.lapm.v44_p2_tx = 255;
     if (e) CHECK_EQ_I(v90m_ec_reset(e, &eb), V90M_OK);
     eb = ec; eb.lapm.v42bis_p1 = 512; eb.lapm.v42bis_p2 = 6; eb.lapm.k_tx = 1; eb.lapm.n401_tx = 1;
     eb.lapm.v44_p1_rx = 256; eb.lapm.v44_p2_rx = 32; eb.lapm.v44_p3_tx = 512; eb.lapm.t401_ms = 1; eb.lapm.n400 = 1;

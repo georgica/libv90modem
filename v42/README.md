@@ -57,11 +57,14 @@ Not implemented: the packet and multi-packet methods of Annex B (they are
 for packet networks, not for V.42) and the negotiation of parameters after
 link establishment (7.4.2, the EPM command).
 
-Maxima: 2048 codewords, strings of 255, history 4096
-(`V44COMP_MAX_CODEWORDS`, `V44COMP_MAX_HISTORY`). With them an encoder is
-19152 octets and a decoder 10336 (19116 and 10320 on ARM). In `v42ec_t` the
+Maxima: 2048 codewords, strings of 255, history 8192 (4096 before 0.8.0;
+MNP-C4) (`V44COMP_MAX_CODEWORDS`, `V44COMP_MAX_HISTORY`). With them an
+encoder is 23248 octets and a decoder 14432 on x86-64 (with history 4096
+they were 19152 and 10336, 19116 and 10320 on ARM). In `v42ec_t` the
 V.44 and V.42 bis objects share their storage, as only one procedure runs on
-a connection: the endpoint grew from about 45 kB to 49752 octets.
+a connection: the endpoint grew from about 45 kB to 49752 octets, and with
+the 8192 history to 54640 (x86-64, 0.8.0). LAPM offers 4096 by default and
+takes a caller's offer up to 8192 (`V42LAPM_V44_P3_TAKE`, owner D-F4).
 
 Cost, counted under qemu on the ARM build (2048 / 255 / 4096, HTML and
 English text): about 200 instructions per character in the encoder and 75

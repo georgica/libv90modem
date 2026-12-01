@@ -1,3 +1,6 @@
+history_8192
+  text   1048576 octets in, 394750 out, byte for byte yes
+  random 1048576 octets in, 1172373 out, byte for byte yes
   compression ratio (characters in / octets out), mode chosen by the encoder
                                  | V.42 bis       | V.44
   data                    octets | 512/32 2048/32 | 512/32/1024 1024/255/3072 2048/32/4096 2048/255/4096
@@ -8,4 +11,4 @@
   runs (generated)        300000 |   8.94    9.23 |  20.04   39.22   21.56   39.60
   all256 (generated)      300000 |   0.98    1.49 |   0.98    0.98    0.98    0.98
   mixed (generated)       300000 |   1.54    1.60 |   1.49    1.55    1.59    1.60
-test_v44: 149078 checks, 0 failures
+test_v44: 149267 checks, 0 failures

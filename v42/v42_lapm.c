@@ -476,20 +476,26 @@ static int v44_values_bad(const xid_t *x)
 /* 7.4: each value in force is the lesser of the two ends' values. A
  * parameter left out stands for its default (Table 10): 1024 codewords,
  * strings of 255, a history of three times the codewords. The peer's
- * transmit direction is our receive direction. */
-static void v44_take(v42lapm_t *l, const xid_t *x)
+ * transmit direction is our receive direction. Answering a command, a
+ * history (P3) is taken up to V42LAPM_V44_P3_TAKE in either direction where
+ * we would offer 4096 (the default) or more (MNP-C4, owner D-F4: the
+ * endpoint has the room anyway; our own offer stays the configured value;
+ * a value configured below 4096 still bounds what is taken). */
+static void v44_take(v42lapm_t *l, const xid_t *x, int answering)
 {
     int p1t = x->v44_p1t >= 0 ? x->v44_p1t : V44_DEF_P1;
     int p1r = x->v44_p1r >= 0 ? x->v44_p1r : V44_DEF_P1;
     int p3t = x->v44_p3t >= 0 ? x->v44_p3t : imin(3 * p1t, 65535);
     int p3r = x->v44_p3r >= 0 ? x->v44_p3r : imin(3 * p1r, 65535);
+    int p3_rx = answering && l->cfg.v44_p3_rx >= 4096 && l->cfg.v44_p3_rx < V42LAPM_V44_P3_TAKE ? V42LAPM_V44_P3_TAKE : l->cfg.v44_p3_rx;
+    int p3_tx = answering && l->cfg.v44_p3_tx >= 4096 && l->cfg.v44_p3_tx < V42LAPM_V44_P3_TAKE ? V42LAPM_V44_P3_TAKE : l->cfg.v44_p3_tx;
 
     l->v44_n2_rx = imin(p1t, l->cfg.v44_p1_rx);
     l->v44_n2_tx = imin(p1r, l->cfg.v44_p1_tx);
     l->v44_n7_rx = imin(x->v44_p2t >= 0 ? x->v44_p2t : V44_DEF_P2, l->cfg.v44_p2_rx);
     l->v44_n7_tx = imin(x->v44_p2r >= 0 ? x->v44_p2r : V44_DEF_P2, l->cfg.v44_p2_tx);
-    l->v44_n8_rx = imin(p3t, l->cfg.v44_p3_rx);
-    l->v44_n8_tx = imin(p3r, l->cfg.v44_p3_tx);
+    l->v44_n8_rx = imin(p3t, p3_rx);
+    l->v44_n8_tx = imin(p3r, p3_tx);
 }
 
 static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
@@ -529,7 +535,7 @@ static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
                 /* V.44 is used in preference to V.42 bis, and the answer
                  * names one procedure only (V.44 7.3 NOTE): the V.42 bis
                  * set is left out of it */
-                v44_take(l, &x);
+                v44_take(l, &x, 1);
                 l->comp_tx = l->comp_rx = 0;
                 with_comp = 0;
             }
@@ -622,7 +628,7 @@ static void rx_xid_resp(v42lapm_t *l, const uint8_t *info, int len)
         }
         l->v44_rx = (p0 & 1) != 0;
         l->v44_tx = (p0 & 2) != 0;
-        v44_take(l, &x);
+        v44_take(l, &x, 0);
     }
     l->pend &= ~P_XID_CMD;
     send_sabme(l);

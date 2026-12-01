@@ -23,7 +23,8 @@ typedef char v90m_check_conn[(SAME(V90M_CONN_V21, ANS_MOD_V21) && SAME(V90M_CONN
                               && SAME(V90M_CONN_V90, ANS_MOD_V90) && SAME(V90M_CONN_V34, ANS_MOD_V34) && SAME(V90M_CONN_V32BIS, ANS_MOD_V32BIS)
                               && SAME(V90M_CONN_V92, ANS_MOD_V92) && SAME(V90M_CONN_BELL103, ANS_MOD_BELL103)
                               && SAME(V90M_CONN_BELL212A, ANS_MOD_BELL212A) && SAME(V90M_CONN_X2, ANS_MOD_X2)
-                              && SAME(V90M_CONN_K56FLEX, ANS_MOD_K56) && SAME(V90M_CONN_HST, ANS_MOD_HST)) ? 1 : -1];
+                              && SAME(V90M_CONN_K56FLEX, ANS_MOD_K56) && SAME(V90M_CONN_HST, ANS_MOD_HST)
+                              && SAME(V90M_CONN_V23, ANS_MOD_V23)) ? 1 : -1];
 typedef char v90m_check_ec[(SAME(V90M_EC_DETECT, V42EC_DETECT) && SAME(V90M_EC_ESTABLISH, V42EC_ESTABLISH) && SAME(V90M_EC_CONNECTED, V42EC_CONNECTED)
                             && SAME(V90M_EC_ASYNC, V42EC_ASYNC) && SAME(V90M_EC_RELEASING, V42EC_RELEASING) && SAME(V90M_EC_DISCONNECTED, V42EC_DISCONNECTED)
                             && SAME(V90M_EC_R_LOCAL, V42LAPM_R_LOCAL) && SAME(V90M_EC_R_NEGOTIATION, V42LAPM_R_NEGOTIATION)
@@ -84,11 +85,11 @@ struct v90m {
 
 #define ORIGINATING(m) ((m)->cfg.role == V90M_ROLE_ORIGINATE)
 #define V90M_MOD_ALL  (V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_V32BIS | V90M_MOD_V34 | V90M_MOD_V90 | V90M_MOD_V92 \
-                       | V90M_MOD_BELL103 | V90M_MOD_BELL212A | V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST)
+                       | V90M_MOD_BELL103 | V90M_MOD_BELL212A | V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST | V90M_MOD_V23)
 /* the defaults: all but V.92, Bell (which would change what a caller
- * without V.8 hears from us after 4 s), x2, K56flex and HST */
+ * without V.8 hears from us after 4 s), x2, K56flex, HST and V.23 */
 #define V90M_MOD_DEFAULT (V90M_MOD_ALL & ~(V90M_MOD_V92 | V90M_MOD_BELL103 | V90M_MOD_BELL212A | V90M_MOD_X2 | V90M_MOD_K56 \
-                                          | V90M_MOD_HST))
+                                          | V90M_MOD_HST | V90M_MOD_V23))
 /* what the calling side can do: all but HST (V.90 and V.92 as their
  * analogue modem; x2 and K56flex as their client, 0.8.0) */
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~V90M_MOD_HST)
@@ -96,7 +97,7 @@ struct v90m {
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
                    | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW | V90M_OPT_X2_UP31200 \
                    | V90M_OPT_K56_REAL | V90M_OPT_K56_V1_NO_TRN1B | V90M_OPT_K56_ALAW | V90M_OPT_HST_XID \
-                   | V90M_OPT_K56_58_60)
+                   | V90M_OPT_V23_HALF | V90M_OPT_V23_CALLER_FWD | V90M_OPT_K56_58_60)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -114,7 +115,9 @@ typedef char v90m_check_orig[(SAME(ORIG_MOD_V21, ANS_MOD_V21) && SAME(ORIG_MOD_V
                               && SAME(ORIG_MOD_BELL103, ANS_MOD_BELL103) && SAME(ORIG_MODE_BELL103, ANS_MODE_BELL103)
                               && SAME(ORIG_MOD_BELL212A, ANS_MOD_BELL212A) && SAME(ORIG_MODE_BELL212A, ANS_MODE_BELL212A)
                               && SAME(ORIG_MOD_X2, ANS_MOD_X2) && SAME(ORIG_MODE_X2, ANS_MODE_X2)
-                              && SAME(ORIG_MODE_K56, ANS_MODE_K56) && SAME(ORIG_MOD_K56, ANS_MOD_K56)) ? 1 : -1];
+                              && SAME(ORIG_MODE_K56, ANS_MODE_K56) && SAME(ORIG_MOD_K56, ANS_MOD_K56)
+                              && SAME(ORIG_MOD_V23, ANS_MOD_V23) && SAME(ORIG_V23_OPT_HALF, ANS_V23_OPT_HALF)
+                              && SAME(ORIG_V23_OPT_REV, ANS_V23_OPT_REV) && SAME(ORIG_V23_OPT_600, ANS_V23_OPT_600)) ? 1 : -1];
 
 void v90m_cfg_default(v90m_cfg *cfg)
 {
@@ -130,6 +133,7 @@ static int check_cfg(const v90m_cfg *c)
 {
     if (c->role != V90M_ROLE_ANSWER && c->role != V90M_ROLE_ORIGINATE) return V90M_EINVAL;
     if (c->modulations & ~(V90M_MOD_ALL | V90M_OPTS)) return V90M_EINVAL;
+    if (c->options & ~(uint32_t)V90M_OPTS) return V90M_EINVAL;     /* 0.8.0: the options' own field */
     if (c->max_tx_code < 0 || c->max_tx_code > 31 || c->tx_level < 0 || c->tx_level > V90M_TX_LEVEL_MAX
         || c->max_down_bps < 0 || c->max_up_bps < 0 || c->echo_delay < -1
         || c->k56_shift < 0 || c->k56_shift > 23)
@@ -170,13 +174,44 @@ static unsigned modes_of(unsigned mods)
     if (mods & V90M_MOD_X2) m |= ANS_MODE_X2;
     if (mods & V90M_MOD_K56) m |= ANS_MODE_K56;
     if (mods & V90M_MOD_HST) m |= ANS_MODE_HST;
+    if (mods & V90M_MOD_V23) {
+        /* V.8 offers the one way of V.23 asked for */
+        m |= (mods & V90M_OPT_V23_HALF) ? V8_MOD_V23HD : V8_MOD_V23;
+    }
     return m;
 }
 
-/* a checked cfg into m, whatever m held but owned */
-static void setup(v90m_t *m, const v90m_cfg *cfg)
+/* every option is above the modulations' 16 bits: options join .modulations
+ * there without touching a modulation */
+typedef char v90m_check_opts_high[(V90M_OPTS & 0xFFFFu) == 0 && (V90M_MOD_ALL & ~0xFFFFu) == 0 ? 1 : -1];
+
+/* V.23's way, answer_cfg / orig_cfg .v23_opts (ANS_V23_OPT_*, the same
+ * numbers as ORIG_V23_OPT_*): half duplex, turned round, and mode 1
+ * (include/v90modem.h, above V90M_OPT_V23_HALF): the ceiling of
+ * the forward channel's direction under 1200 bit/s. max_down caps what we
+ * send, max_up what we receive, in either role */
+static uint8_t v23_opts_of(const v90m_cfg *cfg)
 {
+    int caller = cfg->role == V90M_ROLE_ORIGINATE, rev = (cfg->modulations & V90M_OPT_V23_CALLER_FWD) != 0;
+    int c;
+    if (!(cfg->modulations & V90M_MOD_V23)) return 0;
+    if (cfg->modulations & V90M_OPT_V23_HALF) {
+        c = cfg->max_down_bps;
+        if (cfg->max_up_bps > 0 && (c <= 0 || cfg->max_up_bps < c)) c = cfg->max_up_bps;
+    } else c = caller == rev ? cfg->max_down_bps : cfg->max_up_bps;     /* do we send the forward channel? */
+    return (uint8_t)(((cfg->modulations & V90M_OPT_V23_HALF) ? ANS_V23_OPT_HALF : 0)
+                     | (rev ? ANS_V23_OPT_REV : 0) | (c > 0 && c < 1200 ? ANS_V23_OPT_600 : 0));
+}
+
+/* a checked cfg into m, whatever m held but owned */
+static void setup(v90m_t *m, const v90m_cfg *cfg_in)
+{
+    /* the options from their own field (0.8.0) joined with any still in
+     * .modulations: everything below reads them from .modulations */
+    v90m_cfg c = *cfg_in;
+    const v90m_cfg *cfg = &c;
     uint8_t owned = m->owned;
+    c.modulations |= (unsigned)(c.options & 0xFFFF0000u);     /* (check_cfg took no other bit) */
     /* the code underneath expects zeroed memory before answer_init */
     memset(m, 0, sizeof *m);
     m->owned = owned;
@@ -187,6 +222,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         memset(&oc, 0, sizeof oc);
         oc.level = cfg->tx_level;
         oc.modes = modes_of(cfg->modulations);
+        oc.v23_opts = v23_opts_of(cfg);
         oc.send_ci = cfg->send_ci != 0;
         /* V.32bis: one rate both ways, the lower ceiling */
         oc.max_bps = cfg->max_down_bps;
@@ -212,6 +248,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         memset(&ac, 0, sizeof ac);
         ac.level = cfg->tx_level;
         ac.modes = modes_of(cfg->modulations);
+        ac.v23_opts = v23_opts_of(cfg);
         /* HST under a ceiling below its lowest rate (4800): not offered,
          * the modem answers as without it (include/v90modem.h) */
         if (cfg->max_down_bps > 0 && cfg->max_down_bps < 4800) ac.modes &= ~ANS_MODE_HST;
@@ -539,6 +576,32 @@ int v90m_cleardown(v90m_t *m)
      * V.32bis and Bell have none in data mode */
     if (ORIGINATING(m)) return orig_cleardown(&m->u.o) == 0 ? V90M_OK : V90M_ESTATE;
     return answer_cleardown(&m->u.a) == 0 ? V90M_OK : V90M_ESTATE;
+}
+
+/* the V.23 engine of a half-duplex V.23 call in data mode, else NULL */
+static v23_t *v23_half(const v90m_t *m)
+{
+    const v23_t *v;
+    if (ORIGINATING(m)) { if (m->u.o.phase != ORIG_V23) return NULL; v = &m->u.o.e.v23; }
+    else { if (m->u.a.phase != ANS_V23) return NULL; v = &m->u.a.u.v23; }
+    return v->cfg.plan == V23_HALF && v->state == V23S_DATA ? (v23_t *)v : NULL;
+}
+
+int v90m_v23_rts(v90m_t *m, int on)
+{
+    v23_t *v;
+    if (!m) return V90M_EINVAL;
+    if (!(v = v23_half(m))) return V90M_ESTATE;
+    v23_rts(v, on);
+    return V90M_OK;
+}
+
+int v90m_v23_turn(const v90m_t *m)
+{
+    const v23_t *v;
+    if (!m) return V90M_EINVAL;
+    if (!(v = v23_half(m))) return V90M_ESTATE;
+    return v23_turn(v);
 }
 
 void v90m_get_state(const v90m_t *m, v90m_state *st)
@@ -1028,4 +1091,32 @@ void v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n)
     n->cm_modes = cm->modes; n->jm_modes = jm->modes;
     /* the three bits sent (V8_PCM_NO_V34_DATA is a local menu's own) */
     n->cm_pcm = cm->has_pcm ? cm->pcm & 7u : 0; n->jm_pcm = jm->has_pcm ? jm->pcm & 7u : 0;
+}
+
+/* API-I1 (owner D-F3): every getter's struct, filled by the getter itself,
+ * in one; a smaller size gets its prefix (a program built against an
+ * earlier, shorter v90m_status) */
+int v90m_get_status(const v90m_t *m, v90m_status *s, size_t size)
+{
+    v90m_status t;
+    size_t n;
+    if (!m || !s || size < sizeof t.size) return V90M_EINVAL;
+    memset(&t, 0, sizeof t);
+    v90m_get_state(m, &t.state);
+    v90m_get_stats(m, &t.stats);
+    v90m_get_diag(m, &t.diag);
+    v90m_get_v34_cap(m, &t.v34_cap);
+    v90m_get_restarts(m, &t.restarts);
+    v90m_get_k56(m, &t.k56);
+    v90m_get_x2(m, &t.x2);
+    v90m_get_qc(m, &t.qc);
+    v90m_get_data_end(m, &t.data_end);
+    v90m_get_negotiation(m, &t.negotiation);
+    n = size < sizeof t ? size : sizeof t;
+    t.size = n;
+    memcpy(s, &t, n);
+    /* a later program's larger struct: the members this library does not
+     * know read 0 */
+    if (size > n) memset((uint8_t *)s + n, 0, size - n);
+    return (int)sizeof t;
 }

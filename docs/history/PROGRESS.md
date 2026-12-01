@@ -8078,6 +8078,349 @@ HT802v2 (its hourly SNTP jerk).
   line updated), replay proof 742 identical, bench hashes 19 identical,
   check-version 0.7.7, check-soname .so.0.7.
 
+## v080 F1: the finish lane's base; where each audit item lives (2026-12-01)
+
+Plan `plan-0.8.0-finish.md` Task F1, branch `080-fin` from the 0.8.0
+integration commit 6b0467f (lines A to D merged with main / 0.7.7).
+Base gates (x86-64): make check pass; golden 193 programs identical;
+replay proof 848 runs identical; bench hashes 19 identical. Where the
+audit §6 items of this lane live on the base:
+- 9.2.1.2.5 and 9.2.1.2.6 (F10): `modem/p2d.c` 330
+  (`fail(p, P2D_ERR_TONE_A)` in `P2D_L2`) and 354
+  (`fail(p, P2D_ERR_INFO1A)` in `P2D_WAIT_INFO1A`).
+- The click threshold (F4): `qamrx_blank`, `modem/qamrx.h` 94
+  (`QRX_BLANK` 16384 against the gain set at S).
+- T21.10's rate drop (F5): `v92/v92_p34d.c` `rate_drop` 682, asked at
+  969 (`on_bad`) and 975 (`q_bad`).
+- The second Su of the simulated V.92 caller (F6): `sim/v92a.c` 128,
+  `VA_SU2` left on `un % 6 == 0`.
+- TONEq under ANSpcm's echo (F2): `modem/qcd.c` 56, `tonedet_tick` on the
+  raw input in `QCD_ANSPCM`; the bound in `docs/limits.md` 623.
+- V.44's history (F11): `v42/v44_comp.h` 24 and 27
+  (`V44COMP_MAX_CODEWORDS` 2048, `V44COMP_MAX_HISTORY` 4096); LAPM's
+  default P3 `v42/v42_lapm.c` 71, its clamp 91; the API's range
+  `api/v90modem_fields.h` 40.
+- The calling side's echo delay (F8, dropped by D-F1): `modem/v90a.c` 40
+  and 41 (`echo_delay` clamped to 0 .. `V90A_ECDL - 1`).
+- x2 on a noisy line (F12): `docs/limits.md` 114.
+
+## v080 F2: ANS-B2, TONEq heard under the echo of our ANSpcm (2026-12-01)
+
+Plan Task F2; audit R8 (ANS-B2).
+- `modem/tonedet`: `tonedet_tick_less` with a `tonedet_less_t` (56
+  bytes) beside the watch: the input through a 2100 Hz notch (zeros on
+  the unit circle, poles at 0.9, Q15) before the 980 Hz watch, and a
+  block in which the echo's sign turns (the input's 2100 Hz sums by
+  quarter block jump by at least half their size, with the echo over
+  half the block's power) neither counts nor ends the run. `tonedet_tick`
+  is unchanged (the same code, the hold off). `qcd_t` gains the
+  `tonedet_less_t` (inside answer_t's union, under its check).
+- First tries, measured with the new test: the echo's power taken off
+  the block's power (by half block) left 6 of 432 runs late (QTS's echo,
+  see below) and then 1 (cross terms of echo and TONEq at -30 dBm0
+  under a -6 dB echo); the notch alone left the blocks of ANSpcm's
+  reversals breaking the run.
+- `test_qcsig` toneq_under_echo: modem/qcd against its own octets back as
+  the hybrid's echo (-6, -12, -20 dB; 5, 60, 300 ms), mu-law, TONEq at
+  -9, -16, -23, -30 dBm0 from six places counted from the echo of
+  ANSpcm's first sample, LM 0 and 3: before 144 of 432 runs missed or
+  late, after 0, the latest 114 ms (pass: 150). toneq_no_false (Review
+  Focus 1): the echo alone and a V.8 CM at -9, -20, -32, -43 dBm0 under
+  it (-3 to -20 dB, every LM, each delay): 0 false of 240, before and
+  after.
+- `test_answer_qc` toneq_echo_0.7 and toneq_echo_1.0: the simulated QC
+  caller with the hybrid's echo at 0.7 and 1.0: before, the fallback to
+  V.8 (W.back 29070, one QC fallback); after, TONEq at 197 ms, V.92 data.
+- docs/limits.md: the bound restated.
+- Gates (x86-64): make check pass (headers 117 alone, diag names 121);
+  golden: test_qcsig and test_answer_qc new lines and counts, 191
+  others identical; replay proof 848 runs identical (no recorded QC1a
+  call's TONEq moved); bench hashes 19 identical. check-ubsan and
+  cost-check on this commit's snapshot: in the F6 entry.
+
+## v080 F10: V.90 9.2.1.2.5 and 9.2.1.2.6 retrain instead of failing (2026-12-01)
+
+Plan Task F10, from refs/itu V.90 9.2.1.2.5, 9.2.1.2.6, 9.5.1.1, 9.5.1.2.
+- `modem/p2d`: `retrain_p2` and the state `P2D_RT_SIL` (above
+  `P2D_SHORT_INFO1A`; tools/trace.c names it): 70 ms of silence, then
+  Tone B and `P2D_WAIT_REV1` (9.2.1.1.3 on), the INFO0 exchange kept;
+  counted with `P2D_RECOVER`'s entries in `n_recover` (at most
+  `P2D_MAX_RECOVER`, 4), then the old error.
+  - 9.2.1.2.5: no Tone A within 650 ms + RTD (+100) of L2's start: our
+    retrain (was `P2D_ERR_TONE_A`).
+  - 9.2.1.2.6: no INFO1a within 700 ms + RTD (+300): Tone A over 50 ms, or
+    INFOMARKSa (a carrier with no steady 5 ms for 100 ms), within
+    `P2D_INFO1A_LISTEN_MS` (2000) + RTD more is a retrain; INFO1a is still
+    taken; nothing: `P2D_ERR_INFO1A` as before, 2 s and a round trip later.
+- `test_p2v90` (p2d against p2call), new cases; before (the two sites
+  failing as in 0.7) each ended with the digital modem in `P2D_FAILED`:
+  - no Tone A after our L2 (the analogue-to-digital path dead in `P2D_L2`
+    once; the caller answers our Tone B): one retrain in Phase 2, both
+    ends done at 3840 ms, INFO1a v90/UINFO 90/MD 15;
+  - INFO1a lost, the caller retrains (Tone A) 1.2 s after: answered,
+    done at 4986 ms;
+  - INFO1d lost, the caller waiting with its Tone A on: taken as a
+    retrain after the time-out, done at 4619 ms;
+  - INFO1d lost, INFOMARKSa from the caller (from 1616 ms): retrain,
+    done at 4718 ms;
+  - INFO1d lost and the caller silent: `P2D_ERR_INFO1A` at 4786 ms, no
+    retrain;
+  - Tone A never heard after any L2: four retrains, then
+    `P2D_ERR_TONE_A` at 9836 ms (bounded).
+- docs/limits.md "Bounds and clocks": the recoveries' bound restated.
+
+## v080 F11: V.44 with an 8192-octet history (2026-12-01)
+
+Plan Task F11, owner D-F4 (accept 8192, offer 4096 by default); MNP-C4.
+- `v42/v44_comp.h`: `V44COMP_MAX_HISTORY` 4096 -> 8192 (positions stay
+  `uint16_t`). Encoder 19152 -> 23248 octets, decoder 10336 -> 14432
+  (x86-64); the endpoint (`v90m_ec_mem_size()`) 50536 -> 54640.
+- `v42/v42_lapm`: `v44_take(..., answering)`: answering a command, P3 is
+  taken up to `V42LAPM_V44_P3_TAKE` (8192) both ways where the configured
+  value is 4096 or more; the offer stays the configured value (4096 by
+  default). `v42/v42.c` checks the constant against the codec's maximum.
+- `include/v90modem.h`: `V90M_EC_MEM_SIZE` 50 KiB -> 56 KiB (the
+  library's own check needs it; F15 sets the final value); the P3 range
+  comment 512..8192. docs/api.md, docs/error-control.md, v42/README.md.
+- `v42/test/test_v44` history_8192 (new): before, 8192 not a valid
+  history (`V44COMP_MAX_HISTORY` 4096: FAIL); after, 1 MiB of text
+  (394750 octets out) and of random data (1172373) through encoder and
+  decoder at 2048/255/8192, byte for byte.
+- `v42/test/test_lapm` v44_history_8192 (new): a caller offering
+  8192/8192 to our default 4096: before taken 4096/4096, after
+  8192/8192 and answered so; 16384/9000: 8192/8192. Two expectations
+  moved on purpose: a caller that leaves P3 out with P1 2048 (Table 10's
+  default, 3 x P1 = 6144) is taken 6144 (was 4096); a caller offering
+  65535 for its receive direction is taken 8192 (was 4096).
+- `test/api/test_api`: the range edges 8192 (fine) and 8193 (invalid;
+  was 4097). Its `v90m_ec_mem_size()` pin (50536) fails at 54640: left
+  for F15.
+
+## v080 F14: API-I1, one status getter for .so.0.8 (2026-12-01)
+
+Plan Task F14, owner D-F3 (one versioned getter; every 0.7 getter kept).
+- `include/v90modem.h`: `v90m_status` (`size`, then `state`, `stats`,
+  `diag`, `v34_cap`, `restarts`, `k56`, `x2`, `qc`, `data_end`,
+  `negotiation`; 336 octets on x86-64) and `int v90m_get_status(m, s,
+  size)`: fills min(size, sizeof) octets, sets `s->size` to them, returns
+  the library's sizeof; NULL or a size under sizeof(size_t):
+  `V90M_EINVAL`. The callback and NULL lists name it (and `v90m_get_x2`,
+  missing from api.md's lists).
+- `api/v90modem.c`: built from the ten getters. ABI-additive: one new
+  function, one new struct; no existing struct changed.
+- `test/api/test_getters_compat` (new; before: no such API, it does not
+  build): prefixes at 8, 144 and 308 octets exact and the rest untouched,
+  a larger size, the errors; field for field at 108 moments of a V.90 and
+  a V.92 call (both ends of the library's own pair), an x2 and a K56flex
+  call: 0 off. `test/api/statuscheck.h` shared with `test_answer_hst`
+  (once a second, every case: 1860 moments in part 1, 0 off).
+- docs/api.md: "All of it at once: `v90m_get_status`"; the 0.7 getters
+  deprecated for new code, none dropped. 0.7.7's examples are unchanged
+  and build against the header (make check).
+
+## v080 F14, added: `v90m_cfg.options` (2026-12-01)
+
+The controller's addition to F14: the option bits of `modulations` are
+nearly all taken in 0.8.0.
+- `include/v90modem.h`: `uint32_t options` appended to `v90m_cfg`
+  (after `user`; x86-64 80 -> 88, 32-bit 60 -> 64); the rule in the
+  option bits' comment and docs/api.md "Options".
+- `api/v90modem.c`: `check_cfg` refuses a bit in `options` that is no
+  V90M_OPT_*; `setup` joins `options` into `modulations`.
+- `test_getters_compat` options_field: every V90M_OPT_* valid in
+  `options`; a modulation or 0x80000000 there `V90M_EINVAL`; a V.90 call
+  with V90M_OPT_NEG_EVENTS in `modulations`, then in `options`: 6 and 6
+  negotiation events, the caller's received samples the same (before:
+  no such field).
+- test_api pins that now fail, left for F15: `sizeof(v90m_cfg)` 88 (pin
+  80), `v90m_mem_size()`, `v90m_ec_mem_size()` 54640 (pin 50536, F11).
+
+## v080 F6: the second Su of sim/v92a on a 12-symbol boundary (2026-12-01)
+
+Plan Task F6 (0.6.0 queue 9), committed in 247f6a9; this entry and its
+golden come with the gates below.
+- `sim/v92a.c`: the second Su ends (and the Su-bar after Jp begins) when
+  its own count is 0 mod 12 (it was 0 mod 6), so 12-symbol aligned from
+  the first Su's start (144 + 24 before it); `su2_syms` records it.
+- `test_v92call` su2_boundary: every call to data; before, 1 of 47 off
+  (6 mod 12: scenario 29, the CX93001 on the FXS port), after 0 of 47
+  (5 values of Jp's fraction). Scenario 29 reaches data 261 ms later
+  (9400 ms; up 26666 as before, 0 bad). No other library test changed:
+  the sim hid no library bug (golden: only test_v92call moved at F6).
+
+## v080 finish lane F1-F14: the gates (2026-12-01)
+
+Each task's commit in a snapshot (x86-64, -j2); "pins" are test_api's
+memory and struct-size pins, left for F15 (see each task).
+- F2 586075b: golden test_qcsig and test_answer_qc only; replay 848
+  identical; bench 19 identical; ubsan pass; cost-check: x2 data mode
+  +0.07 % over the base (55947629 against 55907318), removed in 5dae657
+  (tonedet_tick back to its own body: 55907384). The base itself fails
+  cost-check (x2 +1.19 %, x2-v42 three counts over 1 %, against the
+  stored figures): the integration's, not this lane's.
+- F6 247f6a9: golden test_v92call only; replay identical; bench
+  identical; ubsan pass.
+- F10 d660a80: golden test_p2v90 (and F6's); replay: 12 files, the four
+  recordings pw_27_v92, usr1, usr2, usr7 in the three V.92 flag sets:
+  three ended in P2D_ERR_TONE_A in L2 and usr1 in P2D_ERR_INFO1A; each
+  now retrains within Phase 2 (RT_SIL then WAIT_REV1; usr1 100 ms later,
+  when the caller's Tone A has run 50 ms) and, open loop, ends 10 s on;
+  bench identical; ubsan pass.
+- F11 98014f0: golden test_v44, test_lapm, test_api (its ec pin); replay
+  as F10 (no further file); bench identical; ubsan: the pin only.
+- F14 6801ca7 and d5d4c87: golden test_getters_compat (new),
+  test_answer_hst 1-6 (a summary line each); replay as F10; bench
+  identical; ubsan: the pins only.
+- HEAD 5dae657, every gate: check passes but for three pins
+  (`v90m_mem_size()`, `sizeof(v90m_cfg)` 88, `v90m_ec_mem_size()` 54640);
+  headers 117 alone, diag names 121, symbols, deps 31, BinModem profile;
+  golden: the twelve programs above; replay 12 files as F10, manifest
+  re-recorded; bench 19 identical; check-ubsan: no runtime error, the
+  pins only.
+- HEAD cost-check (qprof, agreeing with qemu to 0.23 ppm): 32 of 35
+  counts within 1 %; the three over are x2 (55907223, the base's
+  55907318) and x2v42 32000/56000 without compression (+1.13 %, +1.08 %),
+  all as on the base; V.42's three counts identical (V.44 at 8192 costs
+  nothing in data mode), every engine's count at HEAD at or under F2's.
+
+## v080 F10 review rework: the retrain's cause, its bound, INFOMARKSa (2026-12-01)
+
+The independent review of 080-fin, I1 and I2.
+- I1, `modem/p2d`: `rt_cause` (new int in p2d_t) holds the error that
+  began our retrain within Phase 2; a later time-out of that Phase 2
+  (P2D_ERR_REV, P2D_ERR_TIME) reports it instead. WAIT_REV1 after our
+  retrain waits `P2D_RT_REV1_MS` (2000) + 2 RTD + 300 ms, the caller's
+  9.2.2.2.4 window, not 10 s. `test_p2v90`, new case: a caller that does
+  not answer the retrain (its Tone A on, no reversal) ends
+  P2D_ERR_TONE_A at 4396 ms (before this rework it would have ended
+  P2D_ERR_REV some 10 s after the retrain).
+- INFOMARKSa is now binary ones on the DPSK receiver, as 8.2.3.3 defines
+  it: a frame hunter's last 60 bits (100 ms) all ones (`dpskrx_ones`),
+  not "a carrier with no steady 5 ms", which any modulated signal met.
+- I2, the finding. `tools/replay-proof.sh scan tonea-scan` (TONEDET_2400
+  over the caller's side of every recording): in pw_27_v92, usr2 and usr7
+  the caller's last Tone A runs end at 28.75 s, 27.37 s and 23.73 s, and
+  our L2 time-outs fall at 33.41 s, 30.57 s and 26.93 s; in usr1 the last
+  run ends at 27.89 s and our INFO1a time-out is at 32.37 s. There is no
+  Tone A at our time-outs to miss: these are open-loop replays of retrain
+  Phase 2s whose recorded caller ran on the original server's timing
+  (from about 21.7 s our transmit differs from the recording), so the
+  caller's post-L2 Tone A had come and gone before our replayed L2. Our
+  Tone A detector is not shown missing anything: no cap on 9.2.1.2.5
+  retrains (P2D_MAX_RECOVER, 4, still bounds them), no separate item.
+  usr1's earlier retrain 100 ms after the time-out was the loose
+  INFOMARKSa rule above taking the caller's later signal for marks; with
+  the ones rule it no longer retrains.
+- The round trip through the caller's own state machine is not shown:
+  p2call ends at 9.2.2.2.4 (`P2L_ERR_INFO1A`) rather than taking Tone B.
+  Teaching it 9.2.2.2.4's "If Tone B is detected, proceed according to
+  9.2.2.1.3" was tried: a steady 1200 Hz is seen during the normal wait
+  for INFO1d and 90 checks of test_p2v90 failed, so it was put back; the
+  test still re-makes the caller in a retrain's Phase 2 (answer_rt).
+- For the F16/F17 runbook (docs/history/live-0.8.md, to be written): a
+  forced 9.2.1.2.5 case, with a live V.90 caller, the analogue-to-
+  digital path muted (or the caller's Tone A filtered) for the L2 window
+  of one Phase 2: expected one retrain within Phase 2 (`v90m_diag`
+  phase2, then data), or, when the caller does not answer, the call
+  ending P2D_ERR_TONE_A within about 2.5 s of it. Read from status fields
+  only.
+- Replay after this rework (against the F10 manifest, the same 12
+  files): pw_27_v92, usr2 and usr7 retrain within Phase 2 at their L2
+  time-out and end P2D_ERR_TONE_A 3.6 to 3.7 s later (2000 ms + 2 RTD +
+  300 ms; these calls' RTD is about 0.68 s), not 10 s later; usr1 no
+  longer retrains and ends P2D_ERR_INFO1A at 35.056 s, 2.7 s after its
+  INFO1a time-out (32.371 s, where 0.7 ended it).
+
+## F17 gate items added by the 080-fin review (2026-12-01)
+
+- I3: a live V.44 call at P3 6144 or more with a hardware modem (a
+  caller whose XID offers it, or one that leaves P3 out with P1 2048):
+  `v90m_ec_status` `v44_n8_tx` / `v44_n8_rx` 6144 or 8192 and data both
+  ways intact. Until then V.44 above 4096 is our codec against itself
+  only (docs/limits.md, "Measured in simulation only").
+- I2: the forced 9.2.1.2.5 case of the F10 rework entry above.
+
+## v080 F14 review rework: options' high bits, the status tail, 0.7.7's examples (2026-12-01)
+
+The 080-fin review, Minor 1 to 3.
+- `api/v90modem.c`: `options` joins `.modulations` as
+  `options & 0xFFFF0000u`, with a compile-time check that every
+  V90M_OPT_* is above bit 15 and every V90M_MOD_* below.
+- `v90m_get_status` with a size above its own sizeof now zeroes the
+  octets past its struct (members a later program knows and this library
+  does not read 0); test_getters_compat checks the 64 octets past it are
+  0 (they were left 0xA5 before). Header and api.md say so.
+- Correction to the F14 entry: "0.7.7's examples are unchanged" was
+  wrong; examples/ changed after v0.7.7 (`v90m_conn_name` in place of a
+  local table). 0.7.7's two examples as released are now fixtures,
+  test/fixtures/examples-0.7.7 (from the v0.7.7 tag), and make check's
+  test-examples compiles and links them against this header and library
+  with -Werror.
+- For F15: pin `offsetof` of every `v90m_status` member (and its
+  `sizeof`, 336 on x86-64) per target, so that an in-place growth of a
+  member struct fails a test instead of breaking the prefix rule.
+
+## v080 F2 review rework (2026-12-01)
+
+The 080-fin review, Minor 4.
+- `modem/tonedet`: at most `TONEDET_KEEP_MAX` (2) blocks held in one
+  TONEq run (`tonedet_less_t.kept`; the struct 56 -> 64 bytes, inside
+  qcd_t in answer_t's union).
+- `modem/qcd.c`: `tq_ms` counts the held blocks too (the run began
+  TONEDET_BLOCKS + kept blocks before it was taken: up to 20 ms early
+  before).
+- `test_qcsig` toneq_no_false: also two echo paths (the second 9 dB
+  under the first, 23 ms later) with noise at -50 dBm0, under the echo
+  alone, the CM, and V.21(L) runs of 60 ms of marks between 20 ms of
+  spaces at -9 to -43 dBm0: 0 false TONEq in 216 runs. toneq_under_echo
+  as before (0 of 432 late, the latest 114 ms).
+
+## v080 F6 review rework (2026-12-01)
+
+The 080-fin review, Minor 5: su2_boundary read the sim's own record,
+set where the sim's own condition held, so it could not fail. It now
+counts the caller's symbols in the harness (test_v92call's run: from
+the tick that enters VA_SU1 to the one that leaves VA_SU2) and needs at
+least 168 and a multiple of 12; the sim's `su2_syms` is gone. With the
+sim put back to its 6-symbol rule for the check: 1 of 47 calls off,
+FAIL; with the 12-symbol rule: 0 of 47.
+
+## v080 F11 review rework (2026-12-01)
+
+The 080-fin review, Minor 6: a build with `-DV44COMP_MAX_HISTORY=4096`
+stopped at v42.c's check (V42LAPM_V44_P3_TAKE 8192 over the codec's
+maximum). `V42LAPM_V44_P3_TAKE` now defaults to the lesser of 8192 and
+`V44COMP_MAX_HISTORY` (v42_lapm.h includes v44_comp.h for it); test_lapm
+expects that ceiling, and test_v44's history_8192 says it is not run in
+such a build. `make -C v42 EXTRA_CPPFLAGS=-DV44COMP_MAX_HISTORY=4096
+BUILD=... test`: all 19 programs pass (test_lapm 13817 checks, 0
+failures). The default build: test_lapm's v44_history_8192 line now
+prints the first offer's figures (it printed the constant 8192 before).
+
+## v080 review fix round: gates (2026-12-01)
+
+HEAD of the round, x86-64, -j2: make check passes but for the three
+pins (unchanged, F15); headers, diag names, symbols, deps, the BinModem
+profile and 0.7.7's examples (fixtures) pass. Golden: test_p2v90 (the
+unanswered-retrain case; INFOMARKSa now taken from the hunter's ones,
+done 81 ms sooner), test_qcsig (the harder no-false lines), test_v44
+(one check fewer) and test_api (the pins, not recorded); 190 of 194
+identical. Replay: the same 12 files as F10, re-recorded (the three L2
+cases end P2D_ERR_TONE_A 3.6-3.7 s after the retrain; usr1 no longer
+retrains, P2D_ERR_INFO1A at 35.056 s). Bench 19 identical.
+
+## v080 F10 re-review: rt_cause cleared when the retrain is answered (2026-12-01)
+
+N1: `rt_cause` stayed set after the caller answered our retrain, so a
+later 9.2.1.2.3 recovery's P2D_ERR_REV (or P2D_ERR_TIME) was reported as
+the retrain's cause, and a WAIT_REV1 re-entered from RECOVER or INFO0 had
+the short 2.3 s + 2 RTD bound instead of 10 s (9.2.1.2.2). It is now
+cleared where WAIT_REV1 takes the caller's reversal. `test_p2v90`, new
+case: the retrain answered, then the second reversal lost in every
+WAIT_REV2: four recoveries, then P2D_ERR_REV at 10545 ms, rt_cause 0
+(before the fix: P2D_ERR_TONE_A, rt_cause 3). tonedet.h: the
+tonedet_less_t size comment says 64 bytes on x86-64, 60 on i386.
+
 ## v080 C1: the calling lane's base, lines B and C as the caller sees them; call_replay (2026-12-01)
 
 Base: `080-call` at 6b0467f (main 0.7.7 + lines A-D), worktree
