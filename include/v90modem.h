@@ -624,7 +624,10 @@ typedef enum {
 typedef struct {
     unsigned   reneg_ours, reneg_far;       /* renegotiations, counted as
                                                v90m_stats.renegotiations is */
-    unsigned   retrain_ours, retrain_far;   /* retrains begun */
+    unsigned   retrain_ours, retrain_far;   /* retrains begun (V.22bis's
+                                               when they complete: one
+                                               that never does is in
+                                               neither) */
     unsigned   retrain_host;                /* of retrain_ours, v90m_retrain's */
     v90m_cause last;            /* the cause of the one of them begun last (a
                                    renegotiation once it counts), _NONE before */
@@ -894,7 +897,9 @@ typedef struct {
     struct {
         int enable;        /* 0..1, default 0: MNP off, the endpoint is 0.6.0's */
         int k;             /* 1..8, default 8 */
-        int n401;          /* 1..256, default 64 (256 needs opt bit 0, value 1) */
+        int n401;          /* 1..256, default 64 (256 needs opt bit 0, value 1;
+                              opt bit 0 agreed gives 256 both ways, and n401
+                              then only sets our LR's parameter 4) */
         int opt;           /* parameter 8 bitmap, 0..3, default 2 (fixed-field LT/LA, no 256) */
         int framing;       /* highest framing mode we offer or accept, 2..3, default 3 */
         int t401_min_ms;   /* floor for the computed T401, 500..60000, default 1500 */

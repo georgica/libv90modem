@@ -352,7 +352,7 @@ after the end until `v90m_reset`. A struct and a function of their own, as
 | `v90m_restarts` | |
 |---|---|
 | `reneg_ours`, `reneg_far` | rate renegotiations, counted as `v90m_stats.renegotiations` is (they add up to it): the far end's when its signal stopped the data (its S, its Rd or Ru; x2's and K56flex's clients and a V.32bis answerer, which alone begin them, always), else ours |
-| `retrain_ours`, `retrain_far` | retrains begun (they add up to `v90m_stats.retrains`; calling, after a V.22bis or V.32bis call has ended, where that reads 0, these still read the call's): the far end's when its signal began it (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's tone B, an x2 client's Tone A, which ends the call (from 0.8.0); HST: its 0x2R or 0x3R carried out with a training, our grant of its request or the training it holds forward for ours), else ours |
+| `retrain_ours`, `retrain_far` | retrains begun (V.22bis's counted when they complete: one that never does is in neither; they add up to `v90m_stats.retrains`; calling, after a V.22bis or V.32bis call has ended, where that reads 0, these still read the call's): the far end's when its signal began it (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's tone B, an x2 client's Tone A, which ends the call (from 0.8.0); HST: its 0x2R or 0x3R carried out with a training, our grant of its request or the training it holds forward for ours), else ours |
 | `retrain_host` | of `retrain_ours`, those `v90m_retrain` asked for |
 | `last` | `v90m_cause` of the one begun last (a renegotiation once it counts); `V90M_CAUSE_NONE` before the first |
 | `last_retrain` | 1: that one is a retrain; 0: a renegotiation |
@@ -623,7 +623,7 @@ leads to MNP (V.42 Annex A); an ODP still leads to LAPM. How to use it: [error-c
 | `lapm.t401_ms`, `lapm.t403_ms`, `lapm.n400` | `t401_ms` >= 1; `t403_ms` >= 0, 0 = off; `n400` >= 1 |
 | `mnp.enable` | (appended in 0.7.0, as the whole `mnp` struct) answering: MNP on, 0..1; default 0, MNP off: the endpoint is 0.6's. An originator's endpoint has MNP off |
 | `mnp.k` | window offered, LTs, 1..8; default 8 |
-| `mnp.n401` | information field offered, octets, 1..256; default 64. 256 needs `mnp.opt` bit 0 (value 1) set, else `V90M_EINVAL` |
+| `mnp.n401` | information field offered, octets, 1..256; default 64. 256 needs `mnp.opt` bit 0 (value 1) set, else `V90M_EINVAL`. With bit 0 agreed by both LRs the link runs at 256 both ways whatever `n401` says; `n401` is then only our LR's parameter 4 (V.42 A.6.4.1.8) |
 | `mnp.opt` | LR parameter 8 offered (its bitmap), 0..3; default 2 (fixed-field LT and LA, no 256-octet LTs). Bit 0 (value 1) agreed by both: N401 256 both ways |
 | `mnp.framing` | the highest framing mode offered or accepted, 2 (start-stop) .. 3 (HDLC); default 3 |
 | `mnp.t401_min_ms` | the floor of the T401 computed from the rates (`v90m_ec_set_rates`), 500..60000; default 1500 |
