@@ -437,7 +437,7 @@ static void rx_symbol(k56d_t *d)
     case RX_P4: {
         /* 16-point decisions (as x2d): the equaliser learns only from
          * decisions close to a point */
-        unsigned bits = v34up_dec16(u, 1);
+        unsigned bits = v34up_dec16(u, V34UP_GATE_LOCK);
         for (k = 0; k < 4 && d->rxmode == RX_P4; k++) seq_bit(d, (int)((bits >> k) & 1));
         break;
     }

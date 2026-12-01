@@ -122,6 +122,18 @@
      segment 3: down 179225 bits 0 bad, up 100010 bits 0 bad
   K56flex client, a retrain with INFO1c 0x200: INFO1a offset 0, ended 2.17 s after it began, k56_failed 1
   K56flex client silent after its retrain's tone B: ended 9.07 s after its tone B began, error 0, k56_failed 1, lost 0
+  K56flex client, a slip of its stream to us: 40 samples dropped 1.5 s after its MP: K56flex 56000 / 31200 bit/s (client 56000 / 31200), data 178385 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 16 (0 wrong), E 1, B1 bad 0, frames 3187 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     slip at 15.676 s; Phase 2: 3200 baud, INFO1a flagged 1
+  K56flex client, a slip of its stream to us: 15 samples again 1.5 s after its MP: K56flex 56000 / 31200 bit/s (client 56000 / 31200), data 178777 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 16 (0 wrong), E 1, B1 bad 0, frames 3194 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     slip at 15.676 s; Phase 2: 3200 baud, INFO1a flagged 1
+  K56flex client, a slip of its stream to us: its retrain: 40 samples dropped 1.5 s after its MP: K56flex 56000 / 31200 bit/s (client 56000 / 31200), data 179227 bits 0 bad down, 100010 bits 0 bad up; client: 0 bad training octets, Js 1, MP 32 MP' 32 (0 wrong), E 1, B1 bad 0, frames 8114 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     slip at 31.094 s; Phase 2: 3200 baud, INFO1a flagged 1
+  K56flex client, a slip of its stream to us: its retrain: 15 samples again 1.5 s after its MP: K56flex 56000 / 31200 bit/s (client 56000 / 31200), data 179171 bits 0 bad down, 100010 bits 0 bad up; client: 0 bad training octets, Js 1, MP 32 MP' 32 (0 wrong), E 1, B1 bad 0, frames 8113 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     slip at 31.094 s; Phase 2: 3200 baud, INFO1a flagged 1
+  K56flex client, a slip of its stream to us: its retrain: 80 samples again 300 ms into its L1 / L2: K56flex 56000 / 31200 bit/s (client 56000 / 31200), data 179227 bits 0 bad down, 100010 bits 0 bad up; client: 0 bad training octets, Js 1, MP 32 MP' 32 (0 wrong), E 1, B1 bad 0, frames 8114 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     slip at 22.607 s; Phase 2: 3200 baud, INFO1a flagged 1
+  K56flex client, a slip of its stream to us: its retrain: 40 samples dropped 300 ms into its L1 / L2: K56flex 56000 / 31200 bit/s (client 56000 / 31200), data 179227 bits 0 bad down, 100010 bits 0 bad up; client: 0 bad training octets, Js 1, MP 32 MP' 32 (0 wrong), E 1, B1 bad 0, frames 8114 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     slip at 22.607 s; Phase 2: 3200 baud, INFO1a flagged 1
   V.34 caller without V.8bis, K56flex offered: 28800 / 28800 bit/s at 3200 baud, 0 bad (without: 28800 / 28800 at 3200, 0 bad); ANSam 1.790 s later
   A-law V.34 caller, K56flex offered: 63216 samples sent, all as without K56flex
   K56flex, far echo 300 ms, 20 dB down: K56flex 32000 / 31200 bit/s (client 32000 / 31200), data 106729 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 16 (0 wrong), E 1, B1 bad 0, frames 3338 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
@@ -133,4 +145,4 @@
   our calling modem in V.90, K56flex offered: mod 4, 52000 / 28800 bit/s, 180570 / 100008 bits, 0 / 0 fail (without: mod 4, 52000 / 28800)
   our calling modem in V.92, K56flex offered: mod 7, 52000 / 36000 bit/s, 144456 / 100008 bits, 0 / 0 fail (without: mod 7, 52000 / 36000)
   x2 client, x2 and K56flex offered: x2 32000 / 24000 bit/s, down 118512 bits 0 bad, up 100020 bits 0 bad (without K56flex: 32000 / 24000)
-answer_k56: 1906 checks, 0 failures
+answer_k56: 2042 checks, 0 failures

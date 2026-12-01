@@ -224,6 +224,13 @@ static int decide(p2ans_t *p)
     for (k = 4; k >= 0; k--) {
         int c, hi_ok[2], snr = -1, hi = 0, rate, top, fine, score;
         if (!((p->cfg.sr_mask >> k) & 1) || (k != 0 && k != 3 && k != 4)) continue;
+        /* a K56flex retrain (P2N_K56_KEEP) whose INFO1c asks for K56flex
+         * again: 3200 baud or nothing. There is no way back to V.34 from
+         * there, and the first training ran at 3200 on this line; a probing
+         * measured through a slip of a packet bearer's stream (an SNR of
+         * 10 dB for 37) took 2400 and so ended the call */
+        if ((p->cfg.k56 & P2N_K56_KEEP) && k != 4
+            && p->info1c.freq_off == K56_INFO1_FLAG) continue;
         if (p->info1c.sr[k].max_rate == 0) continue;        /* "the symbol rate cannot be used" */
         /* which carriers the caller can transmit (INFO0c bits 15:18; both at 2400) */
         hi_ok[0] = k == 3 ? p->info0c.lo3000 : k == 4 ? p->info0c.lo3200 : 1;

@@ -8,6 +8,38 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## 0.7.8 (unreleased)
+
+A fix for answering K56flex over a packet bearer (VoIP), from the 0.8.0
+robustness work. The ABI of 0.7.7 kept: no struct changes size,
+`v90m_mem_size()` unchanged, no API added. Simulation and own answerer
+only.
+
+Fixed, answering K56flex:
+- Phase 4 locks again after a slip of the client's stream. An adaptive
+  jitter buffer on a packet bearer re-times its playout and moves the
+  stream by a few samples to some 20 ms. During the client's MP and up
+  to its E, the 2 s our Phase 4 receiver decides on 16 points, that
+  turned the carrier by the slip's length, the carrier loop's frequency
+  was driven away for good, the client's MP' and E were never decoded,
+  and the call ended `K56D_ERR_NO_E`. When a decision is far from every
+  point and the receiver's MSE is -18 dB or worse, the carrier and timing
+  loops now take the quadrant's centre in place of the 16-point decision
+  (`V34UP_GATE_LOCK`, K56flex's receiver only). In lock, and on a line
+  without a slip, nothing changes.
+- A K56flex retrain whose INFO1c flags K56flex again keeps 3200 baud
+  (`P2N_K56_KEEP`, set by the retrain only). A slip during its L1 / L2
+  made the probing measure the line at 10 dB, 2400 baud was chosen,
+  INFO1a went out without the flag, and the call ended (no way back to
+  V.34 from there). Now one bad probe no longer drops K56flex.
+- Seen live with BinModem 6.1.2 on 2026-12-01 over a rough bearer: its
+  retrain, then K56flex lost. Found and checked in simulation:
+  `k56_slip_tests` in `test_answer_k56` (6 cases: 40 samples dropped or
+  15 played again 1.5 s after the client's MP, in a first start-up and
+  in a retrain's; 80 played again or 40 dropped 300 ms into a retrain's
+  L1 / L2), each ending in K56flex at 3200 baud and 56000 down, no bad
+  bit.
+
 ## 0.7.7 (2026-12-01)
 
 A fix for V.34 calls over a packet bearer (VoIP), found by the 0.8.0

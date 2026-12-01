@@ -131,7 +131,7 @@ static int16_t tick_k56rt(answer_t *a, int16_t rx)
             c.io_delay = a->v34.cfg.io_delay > 0 ? a->v34.cfg.io_delay : 0;
             c.sr_mask = a->v34.cfg.sr_mask;
             c.max_rate = a->v34.cfg.max_rx_rate;
-            c.k56 = 1;
+            c.k56 = 1 | P2N_K56_KEEP;      /* 3200 baud when it asks for K56flex again */
             p2ans_init_retrain(&a->v34.p2, &c, &a->v34.info0c);
         }
         return 0;

@@ -36,6 +36,7 @@
 #define P2N_SR_2400 (1 << 0)    /* symbol rate indices of INFO1: 0 = 2400 ... 5 = 3429 */
 #define P2N_SR_3000 (1 << 3)
 #define P2N_SR_3200 (1 << 4)
+#define P2N_K56_KEEP 4          /* p2ans_cfg.k56: a K56flex retrain (ans_k56rt) */
 
 typedef struct {
     int level;          /* nominal transmit power: RMS in 16-bit sample units */
@@ -44,7 +45,9 @@ typedef struct {
     int sr_mask;        /* symbol rates INFO1a may select; 0 = 2400, 3000 and 3200 */
     int max_rate;       /* ceiling for the projected call -> answer rate, bit/s; 0 = none */
     int x2;             /* offer x2 (see above): INFO0a bits, and the marker receiver */
-    int k56;            /* K56flex was agreed in V.8bis (see above): INFO1a's flag, the nudge */
+    int k56;            /* K56flex was agreed in V.8bis (see above): INFO1a's flag, the nudge;
+                           with P2N_K56_KEEP or'ed in, a K56flex retrain: 3200 baud
+                           whenever INFO1c asks for K56flex */
 } p2ans_cfg;
 
 typedef enum {

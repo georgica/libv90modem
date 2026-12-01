@@ -113,6 +113,9 @@ unsigned v34up_dec4(v34up_t *u, unsigned upd_flags);
  * within half a step of a point (a 4-point signal at 16-point power lands
  * between them). Returns the four bits through u->tdem */
 unsigned v34up_dec16(v34up_t *u, int gate_eq);
+/* gate_eq V34UP_GATE_LOCK: gated, and out of lock (a packet bearer's slip) the
+ * carrier and timing loops pull in on the quadrants alone (v34up.c) */
+#define V34UP_GATE_LOCK 2
 /* E has ended, B1 starts with the next symbol: data mode with c (and the
  * putbit given to v34_rx_init); mse_limit from c's rate. -1: c cannot be
  * done (v34_params_init) */
