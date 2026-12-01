@@ -280,19 +280,6 @@ static void rx_acquire(hst_brx_t *r)
     scr_init(&r->scr);
 }
 
-/* floor(sqrt(v)), the bit-pair method in 32 bits (fixmath's isqrt_u64 in 64) */
-static uint32_t isqrt_u32(uint32_t v)
-{
-    uint32_t r = 0, b = 1u << 30;
-    while (b > v) b >>= 2;
-    while (b) {
-        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; }
-        else r >>= 1;
-        b >>= 2;
-    }
-    return r;
-}
-
 /* a confirmed lock lost: the held bits are given (hst_brx_band) up to the
  * newest symbol that is not 3 dB under the mean (bit 3 of a ring entry):
  * the faded ones, and the one a cut signal (no pulse ringing out) halves,
@@ -887,11 +874,6 @@ void hst_det_init(hst_det_t *d)
 }
 
 
-static int ones30(uint32_t v)
-{
-    return ones(v & 0x3FFFFFFFu);
-}
-
 /* the energy stage over the last 100 ms: the band over the threshold, and
  * 10 dB over the high band */
 int hst_det_energy(const hst_det_t *d)
@@ -979,8 +961,8 @@ int hst_det_tick(hst_det_t *d, int16_t x)
         d->pb = d->ph = 0;
         d->nblk = d->nh = 0;
         if (!d->fired && hst_det_energy(d)) {
-            if (ones30(d->ok[0]) >= DET_MIN) d->fired = HST_DET_450;
-            else if (ones30(d->ok[1]) >= DET_MIN) d->fired = HST_DET_300;
+            if (ones(d->ok[0] & 0x3FFFFFFFu) >= DET_MIN) d->fired = HST_DET_450;
+            else if (ones(d->ok[1] & 0x3FFFFFFFu) >= DET_MIN) d->fired = HST_DET_300;
         }
     }
     return d->fired;

@@ -679,13 +679,16 @@ static void hst_tx_after(v42ec_t *e, hst_link_t *L)
  * again until the next init or reset. A mailbox we have not marked
  * (ep_seen), or whose ring read count is behind the last one polled, is a
  * new call's: the endpoint starts again. */
+/* linked, and the modem has not decided against HST: link_poll has work */
+static int link_live(const v42ec_t *e) { return e->link_get && !e->link_none; }
+
 static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
 {
     hst_link_t *L;
     int b;
 
     *state = HST_LINK_NONE;
-    if (!e->link_get || e->link_none) return NULL;
+    if (!link_live(e)) return NULL;
     L = e->link_get(e->link_ctx, state);
     if (*state != HST_LINK_ON || !L) {
         /* not (or no longer) in ANS_HST: nothing of the pump's is ours */
@@ -880,7 +883,7 @@ static int hdlc_bit(v42ec_t *e)
 int v42ec_tx_bit(v42ec_t *e)
 {
     hst_link_t *L = NULL;
-    if (e->link_get) {
+    if (link_live(e)) {
         int ls;
         L = link_poll(e, &ls, 0);           /* an LR in the ring is answered now */
     }
@@ -1041,7 +1044,7 @@ static void rx_line(v42ec_t *e, int bit)
 void v42ec_rx_bit(v42ec_t *e, int bit)
 {
     int ls;
-    if (e->link_get) (void)link_poll(e, &ls, 0);   /* the ring's bits came first */
+    if (link_live(e)) (void)link_poll(e, &ls, 0);  /* the ring's bits came first */
     rx_line(e, bit);
 }
 

@@ -2,7 +2,9 @@
  *
  * isqrt_u64 is floor(sqrt(v)) by the bit-pair method, exact for every v.
  * isqrt_s64 is the same for a signed v, 0 for v <= 0, and its result clamped
- * to INT32_MAX (the callers pass powers whose root fits 31 bits).  The
+ * to INT32_MAX (the callers pass powers whose root fits 31 bits).
+ * isqrt_u32 is the same in 32-bit arithmetic, for a value known to fit
+ * (cheaper on 32-bit targets; HST's back receiver).  The
  * method needs no multiply, no divide and no table, and the result is the
  * same on every target. */
 #ifndef V90M_FIXMATH_H
@@ -20,6 +22,18 @@ static inline uint32_t isqrt_u64(uint64_t v)
         b >>= 2;
     }
     return (uint32_t)r;
+}
+
+static inline uint32_t isqrt_u32(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; }
+        else r >>= 1;
+        b >>= 2;
+    }
+    return r;
 }
 
 static inline int32_t isqrt_s64(int64_t v)
