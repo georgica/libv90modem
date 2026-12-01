@@ -8459,3 +8459,8 @@ x86-64, -j2, each commit's snapshot (golden = make check + compare):
 - Goldens: test_orig_x2 (162 checks; the error numbers after the removed
   ones move by one), test_orig_k56 (140), api/test_diag (135 names), new
   api/test_call_pcm.
+- Gates on f1d9a50 (x86-64, -j2): golden 198 identical, replay proof 848
+  identical, bench hashes 19 identical, cost-check PASS (35 within +1 %),
+  UBSan pass, headers 121, diag names 135. Against the base's own counts
+  every answer-side count is within 0.003 % but k56 (+0.048 %); the Bell
+  caller -0.17 % to -0.24 %.
