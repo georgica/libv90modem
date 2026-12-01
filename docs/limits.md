@@ -1201,10 +1201,25 @@ CPU"); 0.5.0's in brackets:
 - A V.8 CJ cut short by the caller (its carrier ending inside the third
   zero octet) is taken from 0.7.6 when, after two zero octets, the V.21(L)
   carrier falls below our squelch (about -46 dBm0) before a third octet or
-  within 10 ms of a spoiled one (V.8 8.2.3: "the absence of CM"). On a
-  line whose noise in that band stays above the squelch it is not taken,
-  and our JM runs its 5 s as before 0.7.6. One real caller of 47 heard did
-  this (Gough Lui's conexant-hsfi-31200).
+  within 10 ms of a spoiled one. V.8 8.2.3: "In the case that CJ is not
+  correctly received, other criteria may be used to terminate transmission
+  of JM, such as detection of sigC corresponding to the selected modulation
+  mode, or the absence of CM for a suitably long period of time." Two zero
+  octets are a partial CJ, so the CM is over and we act within about 12 ms,
+  inside the caller's 75 ms of silence. The test is the first single sample
+  under the squelch (`quiet` in modem/v8ans.c, the V.21 demodulator's energy
+  over a sliding window one baud long); smoothing that energy would miss
+  the cut CJ. Consequences:
+  - On a line whose noise in that band stays above the squelch a cut CJ is
+    not taken, and our JM runs its 5 s as before 0.7.6.
+  - After a caller that stopped without any CJ, echo of our JM and noise
+    near the squelch can make two zero octets and a dip and end JM early
+    (test_v8ans 8b: 12 of 303 runs at echo 0.35-0.5 and -45 dBFS, each
+    after the caller had stopped). Harmless: a JM that runs out (NO_CJ)
+    also goes on to Phase 2. A caller still sending CM was never taken for
+    a CJ. A 44 ms window and 4 ms of continuous quiet were tried against it
+    by the 0.7.6 review and did not work.
+  - One real caller of 47 heard did this (Gough Lui's conexant-hsfi-31200).
 - The calling V.90 / V.92 modem does not measure the echo delay: it uses
   `v90m_cfg.echo_delay` as a fixed value, -1 taken as 0 (`modem/orig.c`).
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay

@@ -349,6 +349,35 @@ int main(void)
         }
         printf("  CM stopped without CJ: %d of %d runs with JM to its end\n", runs - bad, runs);
         CHECK_EQ_I(bad, 0);
+
+        /* 8b. the same with strong echo and noise near our squelch: there the
+         *     echo of our JM and the noise can make two zero octets and a
+         *     dip, and end JM early after the caller has stopped (harmless:
+         *     NO_CJ goes on to Phase 2 just as OK does). A CJ taken must
+         *     come after the caller's carrier has gone, never during its CM */
+        {
+            static const double ec[] = { 0.35, 0.42, 0.5 };
+            int e, early = 0, during = 0;
+            runs = 0;
+            for (e = 0; e < 3; e++)
+                for (cut = 1; cut < 2 * 1867; cut += 37) {
+                    g_cm_stop = cut;
+                    g_seed = 5003u + 7u * (unsigned)runs;   /* a noise of its own each run */
+                    run(&cm, &local, -45.0, ec[e], 15, &o);
+                    runs++;
+                    if (o.ans_result == V8A_RES_OK) {
+                        early++;
+                        if (o.cj_end < 0 || o.jm_end <= o.cj_end) {
+                            during++;
+                            printf("  CM stopped at %d, echo %.2f: CJ taken while it still sent CM\n", cut, ec[e]);
+                        }
+                    }
+                }
+            printf("  CM stopped without CJ, echo 0.35-0.5, -45 dBFS: %d of %d runs ended JM early,"
+                   " %d of them while CM was still sent\n", early, runs, during);
+            CHECK_EQ_I(during, 0);
+            g_seed = 4242;
+        }
         g_cm_stop = 0;
     }
 

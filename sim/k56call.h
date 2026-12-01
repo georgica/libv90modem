@@ -65,11 +65,12 @@
  * The line is digital, as x2call's: one octet from the server in (mu-law,
  * as it left it), one linear sample back. Test side. */
 #ifndef V90D_SIM_K56CALL_H
-#define K56C_MP1_FRAME 192          /* cfg.mp_type1: a type-1 MP and its fill */
 #define V90D_SIM_K56CALL_H
 #include <stdint.h>
 #include "v8call.h"
 #include "v34peer.h"
+
+#define K56C_MP1_FRAME 192          /* cfg.mp_type1: a type-1 MP and its fill */
 #include "../modem/v21.h"
 #include "../modem/v8bismsg.h"
 #include "../modem/v34mod.h"

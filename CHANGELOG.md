@@ -27,17 +27,23 @@ Fixed:
 - V.8: a caller whose carrier stops a little before the end of its CJ (the
   three zero octets that end V.8) is now heard. We sent JM for our full 5 s
   while such a caller was already waiting in Phase 2, so the call failed.
-  As V.8 8.2.3 allows ("other criteria ... the absence of CM"), two zero
-  octets followed by the caller's carrier going away now count as CJ: either
-  before a third octet, or within 10 ms of a third octet that was spoiled
-  in the way a carrier ending inside it spoils it. A CM that simply stops,
-  a CM in heavy noise and noise alone are not taken for CJ (tests). One of
-  Gough's 47 callers did this (a Conexant HSFi soft modem); with the fix V.8
-  ends 3.7 s sooner in its replay and Phase 2 completes.
+  V.8 8.2.3 says: "In the case that CJ is not correctly received, other
+  criteria may be used to terminate transmission of JM, such as detection
+  of sigC corresponding to the selected modulation mode, or the absence of
+  CM for a suitably long period of time." Two zero octets are a CJ that was
+  not received correctly: the CM is already over there, and the caller is
+  silent for 75 ms before its next signal, so we act within about 12 ms. Two
+  zero octets followed by the caller's carrier going away now count as CJ:
+  either before a third octet, or within 10 ms of a third octet that was
+  spoiled in the way a carrier ending inside it spoils it. A caller still
+  sending CM, in noise and echo, is not taken for a CJ (tests). After a
+  caller has stopped without any CJ, echo and noise near our squelch can
+  end our JM early; that is harmless, as a JM that runs out also goes on to
+  Phase 2. One of Gough's 47 callers cut its CJ short (a Conexant HSFi soft
+  modem); with the fix V.8 ends 3.7 s sooner in its replay and Phase 2
+  completes.
 
-Changed, behaviour:
-- Replays: none of the 742 replays of private recordings changes; no
-  caller there ended CJ early.
+Changed, behaviour: none (742 replays identical).
 
 ## 0.7.5 (2026-11-28)
 
