@@ -77,7 +77,10 @@ Three sequences matter on our side, all 10-bit V.8-type frames at 300 bit/s
   ODP/ADP exchange shall be bypassed" [V.92 9.2.5]; under QC that is the two
   P bits (there is no CM).
 - QC2a/QCA2d (after CRe, V.8bis framing, Tables 3 and 14) exist [V.92
-  9.2.4.2]; out of scope here (design, "What stays").
+  9.2.4.2]; out of scope in 0.7.4 (design, "What stays"); answered from
+  0.8.0 (F9): octet 0 is 0x2D (type 1011 and revision 0100 in the order
+  sent) [OURS: the reading], QC2a's WXYZ in octet 1 bits 0 to 3 (W first),
+  P bit 5; QCA2d's L and M bits 0 and 1, P bit 5, bits 6 and 7 set.
 
 ## UQTS
 

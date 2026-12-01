@@ -490,8 +490,16 @@ exactly as in 0.7.3.
   recording, which was answered with V.8, does not follow it (about 2.2 s
   later it falls back). `v90m-replay -Q` takes the call as 0.7.3 answered
   it.
-- **Not done.** QC2a (a caller's Quick Connect request in V.8bis, during
-  CRe), QC1d, modem-on-hold (UQTS 1111 is ignored and the CM decides), the
+- **QC2a after our CRe** (V.92 9.2.4.2, 0.8.0). When K56flex is offered our
+  V.8bis comes first, and a caller may answer our CRe with QC2a (a V.8bis
+  frame on V.21(H), Table 3) instead of CRd. We listen for it from CRe's
+  first sample to a CRd, stop CRe at once, and send QCA2d (Table 14, on
+  V.21(L)), then the short Phase 1 as after QCA1d; with no TONEq in 2 s,
+  ANSam and V.8 (9.2.4.3). `v90m_get_qc` tells it as a QC1a of the same
+  UQTS and P. With Quick Connect off the QC2a is heard and V.8 follows.
+  Tested against the simulated caller only: no recorded call holds a V.8bis
+  frame, and no known client sends QC2a.
+- **Not done.** QC1d, modem-on-hold (UQTS 1111 is ignored and the CM decides), the
   calling side (we never send a QC1a; `v90m_get_qc` is 0 when calling),
   Quick Connect in our V.8bis CL.
 
@@ -653,7 +661,8 @@ details and `v90m_v23_rts` / `v90m_v23_turn`: [api.md](api.md), "V.23".
 ## Limits
 
 - No modem-on-hold, and of Quick Connect only what the section above says
-  (no QC2a, no QC1d, not tried on a real V.92 caller).
+  (no QC1d; QC2a only against our simulated caller; not tried on a real
+  V.92 caller).
 - x2 and K56flex: above, and their limits in [limits.md](limits.md) (x2:
   A-law, robbed bits, no way back to V.34, the free sign; K56flex: A-law,
   no renegotiation or retrain of ours, the tables of Lucent clients, the

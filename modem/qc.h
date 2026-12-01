@@ -42,6 +42,9 @@ int qc1a_parse(uint8_t oct, int *wxyz, int *lapm);
 
 /* QCA1d's information octet (Table 13): digital, QCA, P = lapm, L M = lm */
 uint8_t qca1d_octet(int lm, int lapm);
+/* the QC1a octet (Table 2's bits 21:28) of a WXYZ and P: what a QC2a
+ * (V.92 Table 3) asks, kept as a QC1a's is (0.8.0, F9) */
+uint8_t qc1a_octet(int wxyz, int lapm);
 
 /* the frame of an information octet: twice {ten ONEs, 0101010101, start 0,
  * the octet's bits 0..7, stop 1}, and with trailing_ones ten ONEs more

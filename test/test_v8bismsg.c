@@ -303,6 +303,40 @@ int main(void)
         CHECK_EQ_I(v8bis_cl_is_k56(pre, len_i), 0);
     }
 
+    /* V.92 9.2.4.2 (0.8.0 F9): QC2a (Table 3) and QCA2d (Table 14), the
+     * octets as the tables lay the bits out in the order sent: octet 0
+     * 1011 then revision 0100 is 0x2D; QC2a WXYZ 0101 P 1 is 0x2A;
+     * QCA2d LM 01 P 1 is 0xE2, LM 10 P 0 0xC1 */
+    printf("qc2a\n");
+    {
+        static const uint8_t q[2] = { 0x2D, 0x2A };
+        int w = -1, p = -1, ok = 1;
+        CHECK_EQ_I(V8B_MSG_QC, 13);
+        CHECK_EQ_I(v8bis_qc2a_parse(q, 2, &w, &p), 1); CHECK_EQ_I(w, 5); CHECK_EQ_I(p, 1);
+        for (w = 0; w < 16; w++) for (p = 0; p < 2; p++) {
+            uint8_t x[2]; int w2 = -1, p2 = -1;
+            x[0] = 0x2D;
+            x[1] = (uint8_t)(((w >> 3) & 1) | ((w >> 2) & 1) << 1 | ((w >> 1) & 1) << 2 | (w & 1) << 3 | p << 5);
+            ok &= v8bis_qc2a_parse(x, 2, &w2, &p2) == 1 && w2 == w && p2 == p;
+        }
+        CHECK(ok);
+        { uint8_t x[2] = { 0x2D, 0x6A }; CHECK_EQ_I(v8bis_qc2a_parse(x, 2, &w, &p), 0); }  /* a QCA2a */
+        { uint8_t x[2] = { 0x2D, 0xAA }; CHECK_EQ_I(v8bis_qc2a_parse(x, 2, &w, &p), 0); }  /* a QC2d */
+        { uint8_t x[2] = { 0x2B, 0x2A }; CHECK_EQ_I(v8bis_qc2a_parse(x, 2, &w, &p), 0); }  /* NAK(4) */
+        CHECK_EQ_I(v8bis_qc2a_parse(q, 1, &w, &p), 0);
+        { uint8_t x[2] = { 0x0D, 0x2A }; CHECK_EQ_I(v8bis_qc2a_parse(x, 2, &w, &p), 1); }  /* revision not read */
+        CHECK_EQ_I(v8bis_qca2d_octets(1, 1, o), 2); CHECK_EQ_I(o[0], 0x2D); CHECK_EQ_I(o[1], 0xE2);
+        CHECK_EQ_I(v8bis_qca2d_octets(2, 0, o), 2); CHECK_EQ_I(o[1], 0xC1);
+        /* framed and back through the receiver */
+        n = v8bis_qca2d_octets(3, 1, o);
+        nb = v8bis_frame(o, n, b);
+        CHECK(nb > 0 && nb <= 104);
+        v8bis_rx_init(&r);
+        res = feed(&r, b, nb, back);
+        CHECK_EQ_I(res, 2); CHECK(memcmp(back, o, 2) == 0);
+        printf("  QC2a 2D 2A: WXYZ 5 P 1; every WXYZ and P; QCA2a, QC2d, NAK(4) refused; QCA2d %d bits framed\n", nb);
+    }
+
     /* pure preamble and flags: nothing */
     { int p = 0; static const uint8_t fl[8] = { 0, 1, 1, 1, 1, 1, 1, 0 };
       for (i = 0; i < 60; i++) b[p++] = 1;

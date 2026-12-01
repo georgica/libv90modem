@@ -1,5 +1,6 @@
 /* The answering modem's V.92 short Phase 1 (modem/ans_scheme.h: ans_qc,
- * ANS_QC): V.8 took the caller's QC1a (V8A_RES_QC); modem/qcd sends QCA1d,
+ * ANS_QC): V.8 took the caller's QC1a (V8A_RES_QC), or V.8bis its QC2a
+ * after our CRe (V8B_RES_QC2A, 9.2.4.2; 0.8.0); modem/qcd sends QCA1d (QCA2d),
  * QTS and ANSpcm and listens for TONEq. On TONEq, Phase 2 (9.2.4.3); with
  * none, ANSam again and V.8 with the QC1a no longer taken. The record of
  * it is a->v8.qc (modem/v8ans.h): ACCEPTED, BYPASS (both P bits, 9.2.5),
@@ -9,19 +10,37 @@
 #include "qc.h"
 #include "../v90/v90_pcm.h"
 
-void ans_start_qc(answer_t *a)
+/* v8bis: QCA2d after our CRe (9.2.4.2), else QCA1d (9.2.4.1) */
+static void start(answer_t *a, int v8bis)
 {
     v8a_qc_t *r = &a->v8.qc;
     int wxyz = 0, lapm = 0;
     int lm = qc_lm(a->p2cfg.tx_dbm0, a->p2cfg.max_tx_code);
     (void)qc1a_parse(r->oct, &wxyz, &lapm);
-    qcd_init(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);
+    if (v8bis) qcd_init_v8bis(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);
+    else qcd_init(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);
     /* our P mirrors the caller's, as our JM mirrors its CM's LAPM: both
      * set, V.42's ODP/ADP is bypassed (9.2.5) */
     r->flags |= V8A_QC_ACCEPTED;
     if (lapm) r->flags |= V8A_QC_BYPASS;
     r->aux = (uint8_t)((r->aux & ~(3u << V8A_QCX_LM_SHIFT)) | (unsigned)lm << V8A_QCX_LM_SHIFT);
     ans_enter(a, ANS_QC); a->t = 0;
+}
+
+void ans_start_qc(answer_t *a) { start(a, 0); }
+
+/* V.8bis's QC2a (V8B_RES_QC2A): kept as a QC1a of the same WXYZ and P is
+ * (oct, HEARD), so that v90m_get_qc tells it as it tells a QC1a; taken as
+ * V.8 takes a QC1a (qc1a_heard): not with Quick Connect off (V.8 then, as
+ * after a V.8bis that came to nothing), nor for modem-on-hold (WXYZ 1111) */
+void ans_start_qc2(answer_t *a, int wxyz, int lapm)
+{
+    v8a_qc_t *r = &a->v8.qc;
+    r->oct = qc1a_octet(wxyz, lapm);
+    r->flags |= V8A_QC_HEARD;
+    if (wxyz == QC_WXYZ_ONHOLD) { r->aux |= V8A_QCX_ONHOLD; ans_enter(a, ANS_V8); a->t = 0; return; }
+    if (!(r->aux & V8A_QCX_OFFER)) { ans_enter(a, ANS_V8); a->t = 0; return; }
+    start(a, 1);
 }
 
 static int16_t tick_qc(answer_t *a, int16_t rx)

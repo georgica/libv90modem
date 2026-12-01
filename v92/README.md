@@ -157,11 +157,11 @@ the symbol level rule is in `v92_sig`, without any signal processing.
 | signal | clause | sent by | status |
 |---|---|---|---|
 | QC1a, QCA1a | 8.2.1, 8.2.3 | analogue | done (`v92_qc_*`) |
-| QC2a, QCA2a | 8.2.2, 8.2.4 | analogue | not done (V.8 bis identification fields, Tables 3 and 5) |
+| QC2a, QCA2a | 8.2.2, 8.2.4 | analogue | QC2a read by the digital side after its CRe (`modem/v8bis`, `v8bis_qc2a_parse`, 0.8.0); QCA2a not sent (we never send QC2a) |
 | TONEq | 8.2.5 | analogue | not done (980 Hz tone) |
 | ANSpcm | 8.3.1 | digital | not done (Tables 6 to 10 are 301 PCM codewords per level) |
 | QC1d, QCA1d | 8.3.2, 8.3.4 | digital | done (`v92_qc_*`) |
-| QC2d, QCA2d | 8.3.3, 8.3.5 | digital | not done (V.8 bis, Tables 12 and 14) |
+| QC2d, QCA2d | 8.3.3, 8.3.5 | digital | QCA2d sent after a QC2a (`modem/v8bismsg` `v8bis_qca2d_octets`, `modem/qcd` `qcd_init_v8bis`; 0.8.0); QC2d not sent or read |
 | QTS, QTS-bar | 8.3.6 | digital | not done |
 | INFO0d | 8.4.1, Table 15 | digital | done |
 | INFO0a | 8.4.1, Table 16 | analogue | done |
@@ -822,8 +822,8 @@ sample; both include the transmitter and the echo canceller).
 * (Calls with a real V.92 modem: stage 4.)
 * Modem on hold: not implemented. Quick connect and the short Phase 2:
   the digital modem's side is there from 0.7.4 (`modem/`, not in this
-  directory; simulation and own answerer only); the analogue side's, and
-  QC2a, are not implemented.
+  directory; simulation and own answerer only), with QC2a after our CRe
+  from 0.8.0; the analogue side's is not implemented.
 * The simulated caller does not read the downstream rates of Jd; the
   `max_downstream` ceiling is checked in Jd only.
 * A V.92 call without error control (start-stop over PCM upstream) is not

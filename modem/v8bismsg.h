@@ -15,6 +15,12 @@
 #define V8B_MSG_MS   1
 #define V8B_MSG_CL   2
 #define V8B_MSG_ACK1 4
+/* V.92's Quick Connect over V.8bis (QC2a, QCA2a, QC2d, QCA2d; V.92 8.2.2,
+ * 8.2.4, 8.3.3, 8.3.5, Tables 3, 5, 12, 14): bits 0:3 "1011" in the order
+ * sent, as V.92's tables number bits (Table 2's bit 0 is the first sent; and
+ * so the revision "0100" of their note is V.8bis revision 2, 0010 as
+ * V.8bis writes it): the low nibble 0xD [OURS: the reading, F9] */
+#define V8B_MSG_QC   13
 
 /* the NS block of our CL: the real server's 9 octets, or SM56's proven 7 */
 #define V8B_NS9 0
@@ -123,5 +129,17 @@ int v8bis_cl_version(const uint8_t *o, int n);
  * client's), law octet 0xe0 for mu-law, 0xc0 for A-law (line B's values,
  * "NS block"). Returns the octet count, 16 */
 int v8bis_ms_octets(int version, int alaw, uint8_t *o);
+
+/* V.92 9.2.4.2 (0.8.0, F9): QC2a, the analogue caller's answer to our CRe
+ * (Table 3): octet 0 type V8B_MSG_QC (any revision), octet 1 bit 7 0 (an
+ * analogue modem) and bit 6 0 (QC, not QCA); W X Y Z in bits 0 to 3 (W the
+ * first sent, WXYZ = 8W + 4X + 2Y + Z, Table 2's UQTS code), P in bit 5.
+ * More octets (fields after the identification field) are allowed and not
+ * read. 1 and wxyz, lapm set when the n octets are one; 0 otherwise */
+int v8bis_qc2a_parse(const uint8_t *o, int n, int *wxyz, int *lapm);
+/* QCA2d, our answer to it (Table 14): type V8B_MSG_QC, revision 2; L and
+ * M of the ANSpcm level (LM = 2L + M, Table 11) in bits 0 and 1, P in
+ * bit 5, bits 6 (QCA) and 7 (digital) set. Returns the octet count, 2 */
+int v8bis_qca2d_octets(int lm, int lapm, uint8_t *o);
 
 #endif

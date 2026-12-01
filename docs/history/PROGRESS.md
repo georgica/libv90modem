@@ -8814,3 +8814,30 @@ x86-64, -j2, each commit's snapshot (golden = make check + compare):
   unproven; limits.md lists every rate where silence decodes as frames
   and that the level check covers every rate; the M1 note says plainly
   what was copied from `sim/x2call.c`. Golden test_orig_k56 (+10 checks).
+
+## v080 F9: QC2a during our CRe (V.92 9.2.4.2) (2026-12-01)
+
+Plan Task F9, after the calling lane's C5 (merged in int-080 c0a910c).
+- `modem/v8bismsg`: `V8B_MSG_QC` (13), `v8bis_qc2a_parse` (Table 3),
+  `v8bis_qca2d_octets` (Table 14); the bit order is the order sent
+  (ledger).
+- `modem/v8bis`: channel 2 is heard from CRe's first sample to a CRd; a
+  QC2a ends CRe and the exchange, `V8B_RES_QC2A`.
+- `modem/qcd`: `qcd_init_v8bis`, QCA2d as a V.8bis frame on V.21(L) (96
+  bits) in place of QCA1d; the rest of short Phase 1 as before.
+  `modem/ans_qc`: `ans_start_qc2` (the QC2a kept as a QC1a of the same
+  WXYZ and P); `modem/ans_k56`: V8B_RES_QC2A goes there.
+- sim: `sim/v8bisc` sends a QC2a of given octets after 50 ms of CRe and
+  listens for QCA2d on channel 1; `sim/v92call` goes to its short Phase 1
+  on QCA2d (LM from QCA2d).
+- `test_answer_qc` (before: QC2a not heard, V.8; 22 failures over the
+  three cases): qc2a_after_cre (QCA2d 2D E2 heard, QTS at 1.218 s, TONEq at
+  197 ms, V.92 data, flags as a QC1a's), qc2a_k56_both (an NS block after
+  the identification field: QC, QTS at 1.485 s), qc2a_no_qc (Quick Connect
+  off: heard, V.8, V.92 data). `api/test_qc` qc2a: v90m_get_qc heard 1,
+  accepted 1, UQTS 70, P 1, bypass 1, no ACK(1). `test_v8bismsg` qc2a:
+  every WXYZ and P, QCA2a / QC2d / NAK(4) refused, QCA2d through the frame
+  receiver.
+- `make v8bis-scan RECS=...`: 106 recordings, 0 V.8bis frames: no QC2a in
+  any recording (tools/v8bis_scan.c now marks a QC2a).
+- docs: answering.md, v92/README.md (both tables), qc-facts.md.

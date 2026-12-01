@@ -97,6 +97,7 @@ void ans_start_k56(answer_t *a);        /* modem/ans_k56.c */
 void ans_start_hst_wait(answer_t *a);   /* modem/ans_hst.c: ANSam over, no CM, no AA */
 void ans_start_hst(answer_t *a, int det); /* the detector fired (HST_DET_450 / HST_DET_300) */
 void ans_start_qc(answer_t *a);         /* modem/ans_qc.c: V.8 took a QC1a (V8A_RES_QC) */
+void ans_start_qc2(answer_t *a, int wxyz, int lapm);  /* modem/ans_qc.c: V.8bis heard a QC2a (V8B_RES_QC2A) */
 /* HST through the V.42 XID (modem/ans_hst.c): the mailbox opened at V.22bis
  * CONNECTED (zeroed, the pump's fields filled); the switch at the commit */
 void ans_hst_xid_open(answer_t *a);

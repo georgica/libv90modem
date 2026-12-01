@@ -33,7 +33,10 @@
  *     21 89 80 80 81 c2 and the revision-1 11 89 ...: ACK(1) received,
  *     ANS_K56_MS_V8, ANSam, QC, V.92 data); k56_agreed (SM56's MS, then
  *     QC1a and CM: K56flex agreed, QC not offered, the QC1a heard and
- *     ignored, the CM's JM).
+ *     ignored, the CM's JM);
+ *   - V.92 9.2.4.2 (0.8.0 F9): qc2a_after_cre (QC2a answers our CRe: QCA2d,
+ *     short Phase 1, V.92 data), qc2a_k56_both (with an NS block after its
+ *     identification field: still QC), qc2a_no_qc (Quick Connect off: V.8).
  * Times are samples at our port (our tick index); the caller's (C.*_at)
  * are its own, 2 later for what we send (PORT). */
 #include <stdio.h>
@@ -89,6 +92,7 @@ typedef struct {
     int short_p2, t19, sr, hi;      /* INFO0a bit 27; Table 19's INFO1a, its bits 34:36, 33 */
     int dil_n, mute_pcm, no_rev;    /* the caller's DIL-segments; faults */
     const uint8_t *bis; int nbis;   /* its V.8bis MS (sent on our CRe); NULL: CRe ignored */
+    const uint8_t *qc2a; int nqc2a; /* its QC2a after our CRe's first 50 ms (needs bis) */
 } qscen;
 
 /* what the run saw, by tick (-1 not seen) */
@@ -129,6 +133,7 @@ static void start(const qscen *s)
     cc.qc_deaf = s->deaf; cc.qc_no_toneq = s->no_toneq; cc.toneq_delay_ms = s->toneq_delay_ms;
     cc.echo_gain = s->echo > 0 ? s->echo : 0.1; cc.echo_delay = 21;
     cc.v8bis_ms = s->bis; cc.v8bis_ms_len = s->nbis;
+    cc.v8bis_qc2a = s->qc2a; cc.v8bis_qc2a_len = s->nqc2a;
     cc.getbit = p_get; cc.putbit = p_put; cc.user = &UC;
     v92call_init(&C, &cc);
     atx = v90_pcm_octet(s->alaw, 0, 1); now = 0;
@@ -629,6 +634,51 @@ static void k56_agreed(void)
     data_ok("k56_agreed", ANS_MOD_V92);
 }
 
+/* V.92 9.2.4.2 (0.8.0 F9): K56flex offered, so V.8bis and our CRe first;
+ * the caller answers it with QC2a (Table 3: octet 0 type 1011 and revision
+ * 0100 in the order sent, 0x2D; WXYZ 0101 and P 1, 0x2A), written here, not
+ * by the library. qc2a_after_cre: CRe stopped, QCA2d (Table 14: LM 01, P
+ * 1: 0x2D 0xE2) on V.21(L), 75 ms, QTS, ANSpcm, TONEq, V.92 data; the
+ * record as for a QC1a of the same WXYZ and P (oct 0xA4). k56_both: the
+ * same QC2a with a K56flex NS block after its identification field: QC
+ * ([OURS]: K56flex is agreed only through CL and MS, which a QC2a ends
+ * before). qc2a_no_qc: Quick Connect off: heard, not taken, V.8 and V.92
+ * data as for a caller whose CRd never came. (qc2a_absent is k56_no_crd.) */
+static void qc2a_case(const char *name, int ns, int qc_off)
+{
+    static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
+    static const uint8_t qc2a[2] = { 0x2D, 0x2A };
+    static const uint8_t qc2a_ns[12] = { 0x2D, 0x2A, 0x09, 0xb5, 0x02, 0x00, 0x94, 0x81, 0x81, 0x02, 0x47, 0xe0 };
+    qscen s;
+    printf("%s\n", name);
+    scen(&s, V92 | ANS_MODE_K56 | (qc_off ? ANS_MODE_NO_QC : 0)); s.no_qc = 1;
+    s.bis = ms_any; s.nbis = 6;
+    s.qc2a = ns ? qc2a_ns : qc2a; s.nqc2a = ns ? 12 : 2;
+    start(&s);
+    CHECK_EQ_I(A.phase, ANS_V8BIS);
+    CHECK_EQ_I(to_data(30000), 1);
+    CHECK_EQ_I(A.k56, 0);                           /* no CL: nothing agreed */
+    CHECK_EQ_I(A.v8.qc.oct, 0xA4);
+    if (!qc_off) {
+        CHECK(W.hand > 0);
+        CHECK_EQ_I(C.qca2d[0], 0x2D); CHECK_EQ_I(C.qca2d[1], 0xE2);
+        CHECK_EQ_I(C.qca1d, 0);
+        CHECK_EQ_I(A.v8.qc.flags, ALLF);
+        CHECK(tq_ms() > 0 && tq_ms() <= 2000);
+        CHECK_EQ_I(C.qts_ok, 1); CHECK_EQ_I(C.anspcm_ok, 1);
+        CHECK_EQ_I(A.v8.selected, 0); CHECK_EQ_I(A.used_v8, 0);
+        printf("  %-30s QCA2d %02X %02X heard by the caller, QTS at %.3f s, TONEq at %d ms\n",
+               name, C.qca2d[0], C.qca2d[1], W.qts / 8000.0, tq_ms());
+    } else {
+        CHECK_EQ_I(W.hand, -1); CHECK_EQ_I(C.qca2d[0], 0);
+        CHECK_EQ_I(A.v8.qc.flags, V8A_QC_HEARD);
+        CHECK_EQ_I(A.v8.selected, V8_SEL_V90);
+        printf("  %-30s QC2a heard, not taken (Quick Connect off); V.8\n", name);
+    }
+    CHECK_EQ_I(A.phase, ANS_V92);
+    data_ok(name, ANS_MOD_V92);
+}
+
 int main(void)
 {
     qc_full(0);
@@ -662,6 +712,9 @@ int main(void)
         k56_ms_v8("k56_ms_v8", bm1);
         k56_ms_v8("k56_ms_v8_rev2", bm);
         k56_agreed();
+        qc2a_case("qc2a_after_cre", 0, 0);
+        qc2a_case("qc2a_k56_both", 1, 0);
+        qc2a_case("qc2a_no_qc", 0, 1);
     }
     T_REPORT("test_answer_qc");
 }

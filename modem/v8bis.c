@@ -170,6 +170,18 @@ static int listen_tick(v8bis_t *b, int16_t rx)
     return v8bis_rx_bit(&b->rx, level, b->msg);
 }
 
+/* V.92 9.2.4.2: a QC2a on channel 2 during CRe or the wait for CRd ends
+ * CRe and the exchange (V8B_RES_QC2A); 1 when it did. Any other frame or
+ * bit there is no concern of these states: the receiver goes on */
+static int qc2a_heard(v8bis_t *b, int16_t rx)
+{
+    int r = listen_tick(b, rx);
+    if (r <= 0 || !v8bis_qc2a_parse(b->msg, r, &b->qc_wxyz, &b->qc_lapm)) return 0;
+    b->result = V8B_RES_QC2A;
+    go(b, V8B_DONE);
+    return 1;
+}
+
 v8b_state v8bis_tick(v8bis_t *b, int16_t rx, int16_t *tx)
 {
     int r;
@@ -178,9 +190,10 @@ v8b_state v8bis_tick(v8bis_t *b, int16_t rx, int16_t *tx)
     b->t++;
     switch (b->state) {
     case V8B_SIL:
-        if (b->t >= MS(V8B_SIL_MS)) go(b, V8B_CRE);
+        if (b->t >= MS(V8B_SIL_MS)) { listen_ms(b); go(b, V8B_CRE); }
         break;
     case V8B_CRE:
+        if (qc2a_heard(b, rx)) break;
         if (b->t <= MS(V8B_CRE_DUAL_MS)) {
             *tx = (int16_t)(((SIN(b->ph1) + SIN(b->ph2)) * b->a_dual) >> 15);
             b->ph1 += DPH(CRE_F1); b->ph2 += DPH(CRE_F2);
@@ -192,6 +205,7 @@ v8b_state v8bis_tick(v8bis_t *b, int16_t rx, int16_t *tx)
         if (b->t >= MS(V8B_CRE_DUAL_MS + V8B_CRE_TONE_MS)) { v8bis_crd_init(&b->crd); go(b, V8B_WAIT_CRD); }
         break;
     case V8B_WAIT_CRD:
+        if (qc2a_heard(b, rx)) break;
         r = v8bis_crd_tick(&b->crd, rx);
         if (r == V8B_CRD_TONE) { go(b, V8B_CRD); break; }
         /* the deadline is for its pair to begin; begun, it is followed until

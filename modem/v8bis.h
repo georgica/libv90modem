@@ -22,7 +22,10 @@
  *     others and accept_v1 is clear (docs/history/k56-facts.md
  *     "Versions": we run version 2's start-up only).
  * The reverse of v8ans' V.21 setup: here we send on the low channel and
- * hear the high one. Done in every case; V.8 follows (v8ans, from its own
+ * hear the high one. From CRe's first sample to a CRd, channel 2 is also
+ * heard for a QC2a (V.92 9.2.4.2, 0.8.0 F9): one ends CRe at once and the
+ * exchange, V8B_RES_QC2A, for the answerer's short Phase 1 (QCA2d).
+ * Done in every case; V.8 follows (v8ans, from its own
  * silence), with K56flex agreed or not.
  * Sample-driven, fixed-point, 8000 samples/s, no allocation. */
 #ifndef V90D_MODEM_V8BIS_H
@@ -51,6 +54,8 @@ typedef enum {
 #define V8B_RES_DECLINED 4  /* its MS carried the block but selected version 1: NAK(3) */
 #define V8B_RES_V8     5    /* its MS was for data, the modulation left to V.8 (v8bis_ms_v8):
                                ACK(1) when it asked for it (ms_v8 2), else nothing */
+#define V8B_RES_QC2A   6    /* V.92 9.2.4.2: its QC2a (v8bis_qc2a_parse) during or after our
+                               CRe, before any CRd: CRe stopped at once; qc_wxyz, qc_lapm */
 
 #define V8B_SIL_MS          400
 #define V8B_CRE_DUAL_MS     290
@@ -118,6 +123,7 @@ typedef struct {
     int         cl_sent;        /* our CL went out */
     int         ms_ver;         /* the version octet of its MS's K56flex block, -1 none */
     int         ms_v8;          /* v8bis_ms_v8 of its MS (2: ACK(1) asked for), 0 none */
+    int         qc_wxyz, qc_lapm;   /* its QC2a's (V8B_RES_QC2A) */
     int         result;
 } v8bis_t;
 

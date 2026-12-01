@@ -7,7 +7,7 @@
 #define TWO_PI 6.283185307179586
 #define BLOCK 80
 
-enum { S_CRE, S_CRE_IN, S_CRD, S_CL, S_MS, S_ACK, S_OFF };
+enum { S_CRE, S_CRE_IN, S_CRD, S_CL, S_MS, S_ACK, S_OFF, S_QC2A, S_QCA2D };
 
 /* the FCS (V.8bis 7.2.7): x^16 + x^12 + x^5 + 1, preset to ones, octets
  * least significant bit first; the ones' complement is sent, low octet
@@ -134,6 +134,14 @@ void v8bisc_init(v8bisc_t *b, const uint8_t *ms, int n, double level)
 }
 
 int v8bisc_got(const v8bisc_t *b) { return b->got; }
+int v8bisc_qca2d(const v8bisc_t *b) { return b->got_qca2d; }
+
+void v8bisc_qc2a(v8bisc_t *b, const uint8_t *o, int n)
+{
+    if (n < 1) n = 1;
+    if (n > V8BISC_MAXOCT) n = V8BISC_MAXOCT;
+    memcpy(b->qc2a, o, (size_t)n); b->qc2a_len = n;
+}
 
 double v8bisc_tick(v8bisc_t *b, int16_t x)
 {
@@ -144,7 +152,13 @@ double v8bisc_tick(v8bisc_t *b, int16_t x)
     case S_CRE:
         r = dual_block(b, x, &quiet);
         if (r >= 0) b->gblocks = r ? b->gblocks + 1 : 0;
-        if (b->gblocks >= 10) { b->got_cre = 1; b->st = S_CRE_IN; }
+        if (b->qc2a_len && b->gblocks >= 5) {
+            /* V.92 9.2.1.2: the initial 50 ms of CRe, then QC2a and silence */
+            b->got_cre = 1;
+            b->nbits = frame(b->qc2a, b->qc2a_len, b->bits); b->pos = 0;
+            v21mod_init(&b->mod, V21H_MARK, V21H_SPACE, 8000, 300, (int16_t)lround(b->level * 1.41421356));
+            b->st = S_QC2A;
+        } else if (b->gblocks >= 10) { b->got_cre = 1; b->st = S_CRE_IN; }
         break;
     case S_CRE_IN:
         if (dual_block(b, x, &quiet) >= 0 && quiet) { b->at = b->now + MS(175); b->st = S_CRD; }
@@ -180,6 +194,20 @@ double v8bisc_tick(v8bisc_t *b, int16_t x)
         if (b->now < b->at) break;
         y = v21mod_tick(&b->mod, b->bits[b->pos], &done);
         if (done && ++b->pos >= b->nbits) { b->sent_ms = 1; listen1(b); b->at = b->now + MS(2000); b->st = S_ACK; }
+        break;
+    case S_QC2A:
+        y = v21mod_tick(&b->mod, b->bits[b->pos], &done);
+        if (done && ++b->pos >= b->nbits) { b->sent_qc2a = 1; listen1(b); b->at = b->now + MS(1000); b->st = S_QCA2D; }
+        break;
+    case S_QCA2D:
+        /* QCA2d: 1 s after QC2a at most (9.2.1.2) */
+        r = listen_tick(b, x);
+        if (r == 2 && (b->rbuf[0] & 15) == 13 && (b->rbuf[1] & 0xC0) == 0xC0) {
+            b->qca2d[0] = b->rbuf[0]; b->qca2d[1] = b->rbuf[1];
+            b->got_qca2d = 1; b->st = S_OFF;
+        } else if (b->now >= b->at) {
+            b->st = S_OFF;
+        }
         break;
     case S_ACK:
         r = listen_tick(b, x);

@@ -18,6 +18,9 @@
  *   - k56_ms_v8: V90M_MOD_K56 and BinModem's +A8E MS (21 89 80 80 81 c2:
  *     the modulation left to V.8, ACK(1) asked for): v8bis_ack 1 (and
  *     v90m_k56.exchanged 0: its MS carried no K56flex block), then QC;
+ *   - qc2a (0.8.0 F9): QC2a in answer to our CRe (K56flex offered): QCA2d,
+ *     V.92 data; heard, accepted, UQTS 70, P 1, no ACK(1), K56flex not
+ *     exchanged;
  *   - plain: a V.92 caller with no QC1a: all 0 but the bypass of V.8 in
  *     v90m_state alone;
  *   - null_and_reset: NULL m, NULL q, after v90m_reset, a calling modem.
@@ -54,6 +57,7 @@ typedef struct {
     unsigned mods;              /* added to the defaults */
     int no_qc1a, lapm, no_toneq, short_p2;
     const uint8_t *bis; int nbis;
+    const uint8_t *qc2a; int nqc2a;     /* its QC2a after our CRe (0.8.0 F9) */
 } scen_t;
 
 static v92call_t C;
@@ -76,6 +80,7 @@ static v90m_t *start(const scen_t *s)
     cc.qc_no_toneq = s->no_toneq;
     cc.echo_gain = 0.1; cc.echo_delay = 21;
     cc.v8bis_ms = s->bis; cc.v8bis_ms_len = s->nbis;
+    cc.v8bis_qc2a = s->qc2a; cc.v8bis_qc2a_len = s->nqc2a;
     cc.getbit = p_get; cc.putbit = p_put; cc.user = &UC;
     v92call_init(&C, &cc);
     for (i = 0; i < BLK; i++) tx[i] = 0xFF;
@@ -236,6 +241,34 @@ static void k56_ms_v8(void)
     v90m_destroy(m);
 }
 
+/* V.92 9.2.4.2 (0.8.0 F9): the caller answers our CRe (K56flex offered)
+ * with QC2a (WXYZ 0101, P 1): Quick Connect through QCA2d, V.92 data;
+ * v90m_get_qc tells it as a QC1a's (heard, accepted, UQTS 70, P, bypass),
+ * no V.8bis ACK(1) and no K56flex exchanged */
+static void qc2a(void)
+{
+    static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
+    static const uint8_t q2[2] = { 0x2D, 0x2A };
+    scen_t s; v90m_t *m; v90m_state st; v90m_qc q; v90m_k56 k;
+    printf("qc2a\n");
+    memset(&s, 0, sizeof s); s.mods = V90M_MOD_V92 | V90M_MOD_K56; s.lapm = 1; s.no_qc1a = 1;
+    s.bis = ms_any; s.nbis = 6; s.qc2a = q2; s.nqc2a = 2;
+    m = start(&s);
+    CHECK(m != NULL);
+    if (!m) return;
+    CHECK_EQ_I(to_data(m, &st), 1);
+    CHECK_EQ_I((int)st.modulation, (int)V90M_CONN_V92);
+    v90m_get_qc(m, &q); v90m_get_k56(m, &k);
+    show("qc2a", &q, &st);
+    CHECK_EQ_I(q.heard, 1); CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.uqts, 70); CHECK_EQ_I(q.lapm, 1);
+    CHECK_EQ_I(q.fallback, 0); CHECK_EQ_I(q.bypass, 1); CHECK_EQ_I(q.v8bis_ack, 0);
+    CHECK(q.toneq_ms > 0 && q.toneq_ms <= 2000);
+    CHECK_EQ_I(k.exchanged, 0); CHECK_EQ_I(k.agreed, 0);
+    CHECK_EQ_I(C.qca2d[0], 0x2D);
+    CHECK_EQ_I(st.used_v8, 0);
+    v90m_destroy(m);
+}
+
 static void plain(void)
 {
     scen_t s; v90m_t *m; v90m_state st; v90m_qc q;
@@ -298,6 +331,7 @@ int main(void)
     not_taken("default_mods", 0, V90M_CONN_V90);
     not_taken("no_qc", V90M_MOD_V92 | V90M_OPT_NO_QC, V90M_CONN_V92);
     k56_ms_v8();
+    qc2a();
     plain();
     null_and_reset();
     T_REPORT("test_qc");

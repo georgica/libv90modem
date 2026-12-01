@@ -232,6 +232,13 @@ as well, and the two are joined; a bit in `options` that is no option is
 `V90M_EINVAL`. `v90m_cfg` grows by it (x86-64 80 -> 88 octets, 32-bit
 60 -> 64), appended: the other fields keep their offsets.
 
+Added, answering V.92 Quick Connect (V.92 9.2.4.2): when K56flex is offered
+and our V.8bis sends CRe, a caller's QC2a in answer to it is now taken: CRe
+stops, QCA2d goes out on V.21(L), and the short Phase 1 follows as after a
+QC1a. `v90m_get_qc` reports it as a QC1a of the same UQTS and P. With Quick
+Connect off the QC2a is heard and V.8 follows. Checked against the
+simulated caller only (no recorded call holds a V.8bis frame).
+
 Changed, answering K56flex (0.8.0 review):
 - The upstream rate our MP asks of the client is now at most what the
   line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a

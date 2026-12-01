@@ -324,3 +324,18 @@ int v8bis_ms_octets(int version, int alaw, uint8_t *o)
     if (alaw) o[15] = 0xc0;
     return (int)sizeof ms;
 }
+
+int v8bis_qc2a_parse(const uint8_t *o, int n, int *wxyz, int *lapm)
+{
+    if (n < 2 || (o[0] & 15) != V8B_MSG_QC || (o[1] & 0xC0) != 0) return 0;
+    *wxyz = (o[1] & 1) * 8 + ((o[1] >> 1) & 1) * 4 + ((o[1] >> 2) & 1) * 2 + ((o[1] >> 3) & 1);
+    *lapm = (o[1] >> 5) & 1;
+    return 1;
+}
+
+int v8bis_qca2d_octets(int lm, int lapm, uint8_t *o)
+{
+    o[0] = (uint8_t)(V8B_MSG_QC | 2 << 4);
+    o[1] = (uint8_t)(((lm >> 1) & 1) | (lm & 1) << 1 | (lapm ? 0x20 : 0) | 0x40 | 0x80);
+    return 2;
+}

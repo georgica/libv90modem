@@ -37,6 +37,9 @@ static int16_t tick_v8bis(answer_t *a, int16_t rx)
     /* nor V.92's Quick Connect: a K56flex client is not a V.92 caller
      * (qc-facts.md "Readings" 1) */
     if (ANS_K56_AGREED_OF(a)) { a->v8.x2_offer = 0; v8ans_offer_qc(&a->v8, 0); }
+    /* V.92 9.2.4.2: a QC2a during our CRe, our short Phase 1 with QCA2d
+     * (u.qc takes u.v8b's place: the values go by copy) */
+    if (res == V8B_RES_QC2A) { ans_start_qc2(a, b->qc_wxyz, b->qc_lapm); return tx; }
     ans_enter(a, ANS_V8); a->t = 0;
     return tx;
 }

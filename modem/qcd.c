@@ -2,6 +2,7 @@
 #include <string.h>
 #include "qcd.h"
 #include "qc.h"
+#include "v8bismsg.h"
 #include "pcmenc.h"
 #include "../v90/v90_pcm.h"
 
@@ -70,4 +71,16 @@ uint8_t qcd_tick(qcd_t *q, int16_t rx)
         break;
     }
     return o;
+}
+
+void qcd_init_v8bis(qcd_t *q, int alaw, int16_t amp, int wxyz, int lapm, int lm)
+{
+    uint8_t o[2], bits[V8B_MAXBITS];
+    int n, k;
+    qcd_init(q, alaw, amp, wxyz, lapm, lm);
+    v21mod_init(&q->mod, V21L_MARK, V21L_SPACE, 8000, 300, amp);
+    n = v8bis_frame(o, v8bis_qca2d_octets(lm, lapm, o), bits);
+    if (n > QCD_MAXBITS) n = QCD_MAXBITS;           /* (never: 104 at most) */
+    for (k = 0; k < n; k++) q->bits[k] = bits[k];
+    q->nbits = n;
 }

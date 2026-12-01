@@ -78,6 +78,8 @@ void v92call_init(v92call_t *c, const v92call_cfg *cfg)
     c->qts_at = c->toneq_on = c->toneq_off = c->anspcm_end_at = c->info0d_at = -1;
     for (k = 0; k < 4; k++) c->sd_at[k] = -1;
     if (cfg->v8bis_ms && cfg->v8bis_ms_len > 0) v8bisc_init(&c->bis, cfg->v8bis_ms, cfg->v8bis_ms_len, c->cfg.level);
+    if (cfg->v8bis_ms && cfg->v8bis_ms_len > 0 && cfg->v8bis_qc2a && cfg->v8bis_qc2a_len > 0)
+        v8bisc_qc2a(&c->bis, cfg->v8bis_qc2a, cfg->v8bis_qc2a_len);
     if (cfg->qc) {
         uint8_t bits[QCA_QC1A_BITS];
         int n = qca_qc1a_bits(cfg->qc_wxyz, cfg->qc_lapm, bits);
@@ -123,7 +125,9 @@ static void qc_fallback(v92call_t *c)
 /* VCL_QC: one octet of the digital modem's, one sample of ours */
 static double qc_tick(v92call_t *c, uint8_t o, int16_t x)
 {
-    int alaw = c->cfg.alaw, lm = qca_lm(c->qca1d), u = qca_uqts_ucode(c->cfg.qc_wxyz);
+    /* LM: QCA1d's, or QCA2d's bits 8 (L) and 9 (M) (V.92 Table 14) */
+    int alaw = c->cfg.alaw, u = qca_uqts_ucode(c->cfg.qc_wxyz);
+    int lm = c->qca2d[0] ? (c->qca2d[1] & 1) * 2 + ((c->qca2d[1] >> 1) & 1) : qca_lm(c->qca1d);
     long start = c->cfg.toneq_delay_ms > 0 ? (long)c->cfg.toneq_delay_ms * 8 : 160;
     double out = 0;
     switch (c->qs) {
@@ -326,6 +330,14 @@ static uint8_t tick(v92call_t *c, uint8_t ds_octet)
         if (c->cfg.v8bis_ms && c->cfg.v8bis_ms_len > 0) {
             c->bis_out = v8bisc_tick(&c->bis, x);
             c->v8bis_got = v8bisc_got(&c->bis);
+            if (v8bisc_qca2d(&c->bis) && !c->qca2d[0] && !c->cfg.qc_deaf) {
+                /* 9.2.1.2: QCA2d, short Phase 1 as after QCA1d (9.2.1.3) */
+                c->qca2d[0] = c->bis.qca2d[0]; c->qca2d[1] = c->bis.qca2d[1];
+                c->qc_on = 0;
+                c->stage = VCL_QC; c->qs = QS_WAIT; c->qt = 0; ansam_reset(c);
+                c->ctx = 0;
+                break;
+            }
         }
         if (v8call_tick(&c->v8, x, &o) == V8C_DONE) {
             if (c->v8.got_jm && v8_selected(&c->v8.jm) == V8_SEL_V90) {
