@@ -781,7 +781,7 @@ void     v90m_get_data_end(const v90m_t *m, v90m_data_end *e);
 const char *v90m_stop_name(v90m_stop s);
 const char *v90m_stage_name(v90m_stage s);
 
-/* The negotiation (added in 0.7.5): what V.8 said, and which modulation the
+/* The negotiation (added in 0.7.8): what V.8 said, and which modulation the
  * start-up is on and why, a fallback that has heard nothing yet included,
  * where v90m_diag.selected stays V90M_CONN_NONE. Cheap, fine after every
  * sample or at each V90M_EV_NEGOTIATION. trying and basis follow the call as

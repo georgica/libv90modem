@@ -118,7 +118,7 @@ version; the init functions check the length given):
 | `V90M_OPT_K56_V2_ONLY` | 0x20000 | an option (added in 0.7.2), off by default. Answering, with `V90M_MOD_K56`: our V.8bis CL offers K56flex version 2 alone (version octet 0x42) instead of versions 1 and 2 (0x43, the default from 0.7.2 on), and every K56flex selection is acknowledged: 0.7.1's exchange, for a replay of a call 0.7.1 answered or a client that dislikes 0x43; `V90M_OPT_K56_V1` then changes nothing; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
 | `V90M_OPT_NO_QC` | 0x100000 | an option (added in 0.7.4), off by default. Answering, with `V90M_MOD_V92`: a caller's V.92 Quick Connect request (QC1a) is not taken, and the call starts with V.8 as in 0.7.3. Without it Quick Connect is part of V.92: a QC1a heard during our answer tone is answered with short Phase 1 (QCA1d, QTS, ANSpcm), and a caller that does not finish it within 2 s gets the answer tone again and V.8. A safety valve per port, and what a replay of a call answered by 0.7.3 or earlier needs (`v90m-replay -Q`). 0x80000 is kept free; calling: ignored |
 | `V90M_OPT_K56_V1` | 0x40000 | an option (added in 0.7.2), off by default, **experimental**. Answering, with `V90M_MOD_K56`: a client that selects K56flex version 1 is acknowledged and our (version 2) start-up runs; it may fail in training, past the point where V.34 could still be had (`V90M_END_K56_FAILED`). Without it such a client is declined (NAK(3)) and goes on to V.8 as without K56flex. For a test number; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
-| `V90M_OPT_NEG_EVENTS` | 0x200000 | an option (added in 0.7.5), off by default, either role: report `V90M_EV_NEGOTIATION`, see "The negotiation" |
+| `V90M_OPT_NEG_EVENTS` | 0x200000 | an option (added in 0.7.8), off by default, either role: report `V90M_EV_NEGOTIATION`, see "The negotiation" |
 
 What each does in each role: [answering.md](answering.md),
 [calling.md](calling.md), and the header's comments above `v90m_role` and
@@ -166,7 +166,7 @@ processed. The list may grow in a later version, so a `switch` over
 | `V90M_EV_DATA_STOPPED` | data stopped moving (retrain, rate renegotiation) |
 | `V90M_EV_DATA_MOVING` | data moves again both ways (error control: say so to V.42) |
 | `V90M_EV_ENDED` | the modem stopped: see `v90m_state.end` |
-| `V90M_EV_NEGOTIATION` | (added in 0.7.5; only with `V90M_OPT_NEG_EVENTS`) before data mode is reached, something changed of what `v90m_get_negotiation` tells, of `v90m_diag`'s `phase` or `selected`, or `v90m_state.used_v8` |
+| `V90M_EV_NEGOTIATION` | (added in 0.7.8; only with `V90M_OPT_NEG_EVENTS`) before data mode is reached, something changed of what `v90m_get_negotiation` tells, of `v90m_diag`'s `phase` or `selected`, or `v90m_state.used_v8` |
 
 `void v90m_get_state(const v90m_t *m, v90m_state *st)`: cheap, fine to read
 after every sample, and after the end (`end` says why).
@@ -521,7 +521,7 @@ same within 0.7.x.
 
 ## The negotiation
 
-Added in 0.7.5. `void v90m_get_negotiation(const v90m_t *m,
+Added in 0.7.8. `void v90m_get_negotiation(const v90m_t *m,
 v90m_negotiation *n)`: what V.8 said, and which modulation the start-up is
 on and why, either role, for a host that shows its owner why a modem does
 not connect. `v90m_diag.selected` names a modulation only once it is
