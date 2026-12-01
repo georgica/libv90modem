@@ -29,7 +29,7 @@ for f in V8_ERR_:api/v90modem_diag.h V21_ERR_:api/v90modem_diag.h V22_ERR_:api/v
     n=$((n + $(printf '%s\n' "$have" | grep -c .)))
 done
 # the name helpers' tables end at the public enums' last values
-for e in v90m_phase:PHASE v90m_conn:CONN v90m_stop:STOP v90m_stage:STAGE; do
+for e in v90m_phase:PHASE v90m_conn:CONN v90m_stop:STOP v90m_stage:STAGE v90m_cause:CAUSE; do
     last=$(awk -v t="${e%%:*}" '/typedef enum/ {buf=""; inenum=1; next} inenum && $0 ~ "}[ ]*" t ";" {print buf; exit} inenum {buf=buf $0 "\n"}' "$ROOT/include/v90modem.h" \
            | sed 's,/\*.*\*/,,; s,/\*.*,,' | grep -oE 'V90M_[A-Z0-9_]+' | tail -1)
     def=$(sed -n "s/^#define DG_LAST_${e#*:}[ ]*//p" "$ROOT/api/v90modem_diag.h" | tr -d ' ')

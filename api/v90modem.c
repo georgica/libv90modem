@@ -686,14 +686,6 @@ void v90m_get_qc(const v90m_t *m, v90m_qc *q)
     q->short_p2 = (f & V8A_QC_SHORT_FULL) ? 2 : (f & V8A_QC_SHORT) ? 1 : 0;
 }
 
-const char *v90m_cause_name(v90m_cause c)
-{
-    static const char *const names[] = { "none", "far", "ours", "rx_errors", "rx_lost", "host" };
-    typedef char rows[sizeof names / sizeof names[0] == (unsigned)V90M_CAUSE_HOST + 1 ? 1 : -1];
-    (void)sizeof(rows);
-    return (unsigned)c < sizeof names / sizeof names[0] ? names[c] : "?";
-}
-
 answer_t *v90m__answer(v90m_t *m) { return &m->u.a; }
 orig_t   *v90m__orig(v90m_t *m) { return &m->u.o; }
 

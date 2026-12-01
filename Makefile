@@ -142,12 +142,8 @@ DEV      := $(BUILD)/$(NAME)-dev.a
 SIM_SRC  := sim/g711.c sim/noise.c sim/filt.c sim/resamp.c sim/channel.c sim/v8call.c sim/callpeer.c sim/p2a.c sim/qammod.c \
             sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c
 SIM_OBJ  := $(patsubst %.c,$(BUILD)/obj/%.o,$(SIM_SRC))
-MODEM_SRC := modem/sintab.c modem/v34_tabs.c modem/v21.c modem/ansam.c modem/v8msg.c modem/async.c modem/v8rx.c modem/v8ans.c \
-             modem/scramble.c modem/v22tx.c modem/v22rx.c modem/v22bis.c modem/v14.c modem/answer.c modem/ans_legacy.c modem/ans_v90.c modem/ans_v34.c modem/ans_x2.c modem/ans_k56.c modem/ans_hst.c \
-             modem/info.c modem/dpsk.c modem/probe.c modem/p2d.c modem/p2common.c modem/qamrx.c modem/ec.c modem/ecdly.c modem/tonedet.c modem/v34train.c modem/p34d.c modem/v34up.c modem/pcmenc.c \
-             modem/v34mp.c modem/p2ans.c modem/v34mod.c modem/v34dx.c modem/v34ans.c modem/anstone.c modem/v8orig.c modem/orig.c modem/p2call.c modem/v34orig.c modem/v90arx.c modem/v90adec.c modem/v90dil.c modem/v90a.c modem/v90a_up90.c modem/v90a_up92.c modem/v90a_down.c modem/v90a_watch.c modem/pcmtx.c modem/v92aseq.c modem/belltone.c \
-             modem/x2rec.c modem/x2map.c modem/x2tab.c modem/x2bank.c modem/x2tx.c modem/x2d.c modem/k56tab.c modem/k56enc.c modem/k56tx.c modem/k56d.c modem/v8bismsg.c modem/v8bis.c \
-             modem/hst_tabs.c modem/hst_back.c modem/hst_fwd.c modem/qc.c modem/qc_tab.c modem/qcd.c modem/ans_qc.c \
+# every modem source, and the modulations' directories
+MODEM_SRC := $(wildcard modem/*.c) \
              $(wildcard v90/*.c) $(wildcard v34/*.c) $(wildcard v32/*.c) $(wildcard v92/*.c)
 T_SRC    := $(SIM_SRC) $(MODEM_SRC)
 HDRS     := $(wildcard modem/*.h sim/*.h test/*.h v90/*.h v34/*.h v92/*.h v90/test/v90_dec.h)
@@ -340,30 +336,21 @@ $(BUILD)/arm_test_x2map: test/test_x2map.c $(BUILD)/arm/libtest.a tools/x2_pad.c
 # (only v90m_* visible), the simulated caller from the dev archive. Both
 # carry the modem's code; the static library's copy is local to it.
 API_INC := -Iinclude -Itest -Isim -Imodem -Iv90 -Iv92 -Iv34
-# the renegotiation test reaches the engines' handles: the development archive alone
-$(BUILD)/api_test_reneg: test/api/test_reneg.c $(DEV) include/v90modem.h $(HDRS) api/v90modem_priv.h
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
-# so does the test of who began them (v90m_get_restarts)
-$(BUILD)/api_test_restarts: test/api/test_restarts.c $(DEV) include/v90modem.h $(HDRS) api/v90modem_priv.h
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
-# and the test of how a call ended after data mode (v90m_get_data_end)
-$(BUILD)/api_test_data_end: test/api/test_data_end.c $(DEV) include/v90modem.h $(HDRS) api/v90modem_priv.h
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
-# V.92 Quick Connect against the simulated caller (sim/v92call): the dev archive
-$(BUILD)/api_test_qc: test/api/test_qc.c $(DEV) include/v90modem.h $(HDRS)
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -o $@ $< $(DEV) $(LDLIBS)
-# MNP calls against the simulator's callers (sim/v32call, sim/callpeer,
-# sim/mnppeer): the development archive alone
-$(BUILD)/api_test_mnp_call: test/api/test_mnp_call.c $(DEV) include/v90modem.h $(HDRS)
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -o $@ $< $(DEV) $(LDLIBS)
-# the HST link against the simulator's callers, reading the modem's side
-# of the link (api/v90modem_priv.h): the development archive alone
-$(BUILD)/api_test_ec_hstlink: test/api/test_ec_hstlink.c $(DEV) include/v90modem.h $(HDRS) api/v90modem_priv.h
+# The tests that reach inside the library (the engines' handles, the
+# modem's side of the HST link, api/v90modem_priv.h) or that call the
+# simulator's callers: the development archive alone. test_reneg: the
+# renegotiations; test_restarts: who began them (v90m_get_restarts);
+# test_data_end: how a call ended after data mode (v90m_get_data_end);
+# test_qc: V.92 Quick Connect against sim/v92call; test_mnp_call: MNP
+# calls against sim/v32call, sim/callpeer and sim/mnppeer; test_ec_hstlink:
+# the HST link against the simulator's callers
+API_DEV_TESTS := test_reneg test_restarts test_data_end test_qc test_mnp_call test_ec_hstlink
+$(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the HST answering branch against sim/hstcall and the legacy callers,
 # reading the modem's phases (api/v90modem_priv.h): the development archive
 # alone; part k of its cases (HST_PARTS)
-$(BUILD)/api_test_answer_hst_%: test/api/test_answer_hst.c $(DEV) include/v90modem.h api/v90modem_priv.h $(HDRS)
+$(BUILD)/api_test_answer_hst_%: test/api/test_answer_hst.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHST_PART=$* $(EXTRA_CPPFLAGS) $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the build's own dependencies: a changed header rebuilds the tools check
 # runs, the development archive's simulator objects and the API tests
@@ -384,23 +371,13 @@ arm-api-libs:
 	@$(MAKE) -s BUILD=$(BUILD)/arm CC=$(ARM_CC) $(BUILD)/arm/$(NAME).a $(BUILD)/arm/$(NAME)-dev.a check-symbols
 ARM_API_LIBS := $(BUILD)/arm/$(NAME).a $(BUILD)/arm/$(NAME)-dev.a
 $(ARM_API_LIBS): arm-api-libs ;
-$(BUILD)/arm/api_test_reneg: test/api/test_reneg.c include/v90modem.h $(HDRS) api/v90modem_priv.h $(ARM_API_LIBS)
+$(addprefix $(BUILD)/arm/api_,$(API_DEV_TESTS)): $(BUILD)/arm/api_%: test/api/%.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/arm/api_test_restarts: test/api/test_restarts.c include/v90modem.h $(HDRS) api/v90modem_priv.h $(ARM_API_LIBS)
-	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/arm/api_test_data_end: test/api/test_data_end.c include/v90modem.h $(HDRS) api/v90modem_priv.h $(ARM_API_LIBS)
-	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/arm/api_test_qc: test/api/test_qc.c include/v90modem.h $(HDRS) $(ARM_API_LIBS)
-	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/arm/api_test_mnp_call: test/api/test_mnp_call.c include/v90modem.h $(HDRS) $(ARM_API_LIBS)
-	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/arm/api_test_ec_hstlink: test/api/test_ec_hstlink.c include/v90modem.h $(HDRS) api/v90modem_priv.h $(ARM_API_LIBS)
-	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/arm/api_test_answer_hst_%: test/api/test_answer_hst.c include/v90modem.h api/v90modem_priv.h $(HDRS) $(ARM_API_LIBS)
+$(BUILD)/arm/api_test_answer_hst_%: test/api/test_answer_hst.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHST_PART=$* $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
-$(BUILD)/api_test_%: test/api/test_%.c $(STATIC) $(DEV) include/v90modem.h $(HDRS) api/v90modem_fields.h api/v90modem_diag.h
+$(BUILD)/api_test_%: test/api/test_%.c $(STATIC) $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -o $@ $< $(STATIC) $(DEV) $(LDLIBS)
-$(BUILD)/arm/api_test_%: test/api/test_%.c include/v90modem.h $(HDRS) api/v90modem_fields.h api/v90modem_diag.h $(ARM_API_LIBS)
+$(BUILD)/arm/api_test_%: test/api/test_%.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -static -o $@ $< $(BUILD)/arm/$(NAME).a $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
 
 test: $(addprefix $(BUILD)/,$(TESTS))
