@@ -8396,3 +8396,27 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
 - `docs/limits.md` "x2 (calling)" and "K56flex (calling)" (C3, C6, C7).
 - Step 4 (the line review, `build/line-call-review.md`) is the
   controller's to dispatch.
+
+## v080 calling lane: gates (2026-12-01)
+
+x86-64, -j2, each commit's snapshot (golden = make check + compare):
+- C1 ccfe825: golden 193 identical, replay proof 848 identical, bench
+  19 identical, UBSan pass (its cost-check was killed from outside).
+- C2 0becc79: golden 194, replay 848, bench 19, UBSan pass; cost-check
+  failed on x2 / x2v42 over the then-stored counts: from before this
+  lane (re-stored on int-080, 94a9b8f, merged here in 6c10214).
+- C3 5b5f316: golden 195, replay, bench identical, UBSan pass.
+- C5 42e124f: golden 196, replay, bench identical, UBSan pass.
+- C6 3ae68c8: golden 197, replay, bench identical, UBSan pass.
+- C7 1ebd882: replay, bench identical; **test-api failed**: its pin "the
+  next free option bit is 0x10000000", which C7 gives to
+  `V90M_OPT_K56_58_60`; fixed in cb92371 (the pin moves to 0x20000000).
+- Head cb92371 (C4, C8, the int-080 merge, the fix): golden 197
+  identical, replay proof 848 identical, bench hashes 19 identical,
+  cost-check PASS (35 within +1 % of int-080's stored counts), UBSan
+  pass, headers 121, diag names 137; Gough proof identical.
+- Costs, the head against the base's own counts (6b0467f's code, counted
+  in the same run conditions): answer-side counts within 0.003 %
+  (environment noise) but k56 +0.046 % (C7's code 1..15 accessors in
+  k56enc / k56tx); x2 and x2v42 -0.001 % to +0.001 %; V.42 and HST 0;
+  the caller benches V.90 / V.92 +0.003 %, Bell -0.17 % to -0.24 %.
