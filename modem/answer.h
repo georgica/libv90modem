@@ -305,6 +305,8 @@ uint8_t answer_tick_pcm(answer_t *a, uint8_t rx);
  * anyway; this entry only leaves out the G.711 decoder, and with it the
  * quantiser. Set cfg.rx_linear with it. */
 uint8_t answer_tick_lin(answer_t *a, int16_t rx);
+/* the amplitude of the V.8, V.8 bis, V.21 and QC messages: the level x 181/128 (about the square root of 2) */
+static inline int16_t ans_msg_amp(const answer_t *a) { return (int16_t)(a->cfg.level * 181 / 128); }
 /* optional, between answer_init and the first tick: Phase 2 parameters other
  * than the defaults (-12 dBm0, mu-law, no I/O delay, 3200 and 3000 symbols/s);
  * after the first tick it changes nothing */

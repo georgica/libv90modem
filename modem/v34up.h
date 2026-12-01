@@ -15,6 +15,7 @@
 #define V90D_MODEM_V34UP_H
 #include <stdint.h>
 #include "qamrx.h"
+#include "probe.h"
 #include "ec.h"
 #include "ecdly.h"
 #include "v34train.h"
@@ -31,6 +32,22 @@
 #define V34UP_BAD_SYMS   3200   /* for about a second */
 #define V34UP_DEAD_MSE   (65536 / 8)    /* -9 dB: nothing is being received */
 #define V34UP_LOSS_SYMS  1600   /* about half a second without signal */
+
+/* what the receiver's error says of the line, in dB x 10 */
+static inline int32_t v34up_snr_db10(int32_t mse)
+{
+    return probe_db10(65536, mse > 0 ? mse : 1);
+}
+
+/* the rate a 4-point signal at snr_db10 supports, in 2400 bit/s units:
+ * V34UP_SNR0_DB10 is the zero, and each 3 dB above it one more bit per
+ * symbol. One rule for Phase 4, rate_down and the renegotiation ceilings
+ * (ANS-R1); the integer order is the former copies' */
+static inline int v34up_rate_n(int32_t snr_db10, int sym_rate)
+{
+    int32_t b10 = (snr_db10 - V34UP_SNR0_DB10) * 10 / 30;     /* bits per symbol x 10 */
+    return (int)(((int64_t)sym_rate * b10) / 10) / 2400;
+}
 
 typedef struct {
     /* (in an order that leaves no padding) */

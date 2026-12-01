@@ -8,11 +8,9 @@
 #define MS(ms) ((int32_t)(ms) * 8)
 typedef char qcd_anspcm_check[QC_ANSPCM_REV == 12 * QC_ANSPCM_PERIOD ? 1 : -1];
 
-void qcd_init(qcd_t *q, int alaw, int16_t amp, uint8_t qc1a_oct, int lm)
+void qcd_init(qcd_t *q, int alaw, int16_t amp, int wxyz, int lapm, int lm)
 {
-    int wxyz = 0, lapm = 0;
     memset(q, 0, sizeof *q);
-    (void)qc1a_parse(qc1a_oct, &wxyz, &lapm);
     q->state = QCD_QCA;
     q->alaw = alaw; q->lm = lm; q->amp = amp;
     q->ucode = qc_uqts_ucode(wxyz);

@@ -142,7 +142,7 @@ static void on_cp(p34d_t *p)
         if (r != 0) { fail(p, P34_ERR_CPT); return; }
         p->got_cpt = 1;
         /* what the equaliser made of the 4-point CPt: mse is |e|^2 / |d|^2 in Q16 */
-        p->snr_db10 = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
+        p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
         return;
     }
     if (!p->got_cp) {
@@ -268,9 +268,8 @@ static void start_rd(p34d_t *p)
  * is nothing lower. */
 static void rate_down(p34d_t *p)
 {
-    int32_t snr = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - Q_MARGIN_DB10;
-    int32_t b10 = (snr - V34UP_SNR0_DB10) * 10 / 30;
-    int drn = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400, now = p->up_rate / 2400;
+    int32_t snr = v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10;
+    int drn = v34up_rate_n(snr, p->cfg.sym_rate), now = p->up_rate / 2400;
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 rate_down: snr %d, now %d, wanted %d\n", (int)snr, now, drn);
 #endif
@@ -290,11 +289,9 @@ static void rate_down(p34d_t *p)
  * would otherwise lose the call. */
 static void reneg_limit(p34d_t *p)
 {
-    int32_t b10;
     int drn;
     if (p->rxmode != RX_SEQ) return;
-    b10 = (probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - 90) * 10 / 30;
-    drn = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+    drn = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
     if (drn < 2) drn = 2;
     if (drn < p->mp.max_rate) p->mp.max_rate = (uint8_t)drn;
 }
@@ -517,13 +514,10 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             /* upstream rate from what the line gave the 4-point signal: each
              * 3 dB above about 9 dB is worth one bit per symbol (16-state
              * trellis code, a margin of 3 dB) */
-            int32_t b10;
             /* measured now, at the end of TRN2d, not when CPt arrived: the
              * loops have had 0.3 s more to settle after the re-acquisition */
-            p->snr_db10 = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
-            b10 = (p->snr_db10 - 90) * 10 / 30;                         /* bits per symbol x 10 */
-            int32_t rate = (int32_t)(((int64_t)p->cfg.sym_rate * b10) / 10);
-            int drn = rate / 2400;
+            p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
+            int drn = v34up_rate_n(p->snr_db10, p->cfg.sym_rate);
             if (drn > 14) drn = 14;
             if (drn < 2) drn = 2;
             if (p->cfg.max_up_rate && drn * 2400 > p->cfg.max_up_rate) drn = p->cfg.max_up_rate / 2400;

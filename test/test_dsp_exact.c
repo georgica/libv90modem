@@ -488,7 +488,7 @@ static void anspcm(void)
     int alaw, lm;
     for (alaw = 0; alaw < 2; alaw++) for (lm = 0; lm < 4; lm++) {
         long guard = 0;
-        qcd_init(&q, alaw, 1000, 0x00, lm);
+        qcd_init(&q, alaw, 1000, 0, 0, lm);        /* QC1a octet 0x00 */
         while (q.state != QCD_ANSPCM && guard++ < 100000) (void)qcd_tick(&q, 0);
         while (q.state == QCD_ANSPCM) {
             int32_t at = q.n;

@@ -15,7 +15,7 @@ void ans_start_qc(answer_t *a)
     int wxyz = 0, lapm = 0;
     int lm = qc_lm(a->p2cfg.tx_dbm0, a->p2cfg.max_tx_code);
     (void)qc1a_parse(r->oct, &wxyz, &lapm);
-    qcd_init(&a->u.qc, a->p2cfg.alaw, (int16_t)(a->cfg.level * 181 / 128), r->oct, lm);
+    qcd_init(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);
     /* our P mirrors the caller's, as our JM mirrors its CM's LAPM: both
      * set, V.42's ODP/ADP is bypassed (9.2.5) */
     r->flags |= V8A_QC_ACCEPTED;

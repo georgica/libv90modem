@@ -126,7 +126,7 @@ static void k56_offer(answer_t *a)
     a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34) && !a->p2cfg.alaw;
     if (a->t != 0 || (a->phase != ANS_V8 && a->phase != ANS_V8BIS)) return;
     if (a->k56_offered) {
-        v8bis_init(&a->u.v8b, (int16_t)(a->cfg.level * 181 / 128), V8B_NS_DEFAULT,
+        v8bis_init(&a->u.v8b, ans_msg_amp(a), V8B_NS_DEFAULT,
                    (a->cfg.modes & ANS_MODE_K56_V2_ONLY) ? V8B_VERS_2 : V8B_VERS_BOTH,
                    (a->cfg.modes & ANS_MODE_K56_V1) != 0);
         ans_enter(a, ANS_V8BIS);
@@ -159,7 +159,7 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
      * (recorded on the box, 2026-11-15). */
     local.has_prot = 1; local.prot = V8_PROT_LAPM;
     local.has_access = local.has_pcm; local.access = local.has_pcm ? V8_ACC_DIGITAL : 0;
-    v8ans_init(&a->v8, 8000, (int16_t)(cfg->level * 181 / 128), &local);
+    v8ans_init(&a->v8, 8000, ans_msg_amp(a), &local);
     ans_enter(a, ANS_V8); a->t = 0; a->t_phase = 0; a->used_v8 = 0;
     a->connected = 0; a->modulation = ANS_MOD_NONE; a->bitrate = 0; a->rx_bitrate = 0; a->pcm = 0xFF; a->end = ANS_END_NONE; a->retrains = 0; a->retraining = 0; a->rt_recent = 0; a->rt_clock = 0;
     a->fbit = 1; a->cd_run = 0; a->cd_thresh = 0;
