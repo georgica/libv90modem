@@ -105,7 +105,7 @@ int tonedet_tick_less(tonedet_t *t, tonedet_less_t *l, int16_t x)
         l->re = l->im = 0;
         if (t->n == TONEDET_BLOCK - 1) {
             /* the echo, best * 2 / 5, over half the block's power */
-            keep = l->turn && l->best * 4 > l->pw * 5;
+            keep = l->turn && l->best * 4 > l->pw * 5 && l->kept < TONEDET_KEEP_MAX;
             l->best = 0; l->turn = 0; l->pw = 0;
         }
     }
@@ -115,5 +115,10 @@ int tonedet_tick_less(tonedet_t *t, tonedet_less_t *l, int16_t x)
         l->x2 = l->x1; l->x1 = x;
         l->y2 = l->y1; l->y1 = y;
     }
-    return tick(t, (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y), keep);
+    {
+        int32_t before = t->blocks, r = tick(t, (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y), keep);
+        if (t->blocks == 0) l->kept = 0;
+        else if (keep && t->n == 0 && t->blocks == before) l->kept++;     /* a block held, not on */
+        return r;
+    }
 }

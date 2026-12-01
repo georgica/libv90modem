@@ -8359,3 +8359,18 @@ The 080-fin review, Minor 1 to 3.
 - For F15: pin `offsetof` of every `v90m_status` member (and its
   `sizeof`, 336 on x86-64) per target, so that an in-place growth of a
   member struct fails a test instead of breaking the prefix rule.
+
+## v080 F2 review rework (2026-12-01)
+
+The 080-fin review, Minor 4.
+- `modem/tonedet`: at most `TONEDET_KEEP_MAX` (2) blocks held in one
+  TONEq run (`tonedet_less_t.kept`; the struct 56 -> 64 bytes, inside
+  qcd_t in answer_t's union).
+- `modem/qcd.c`: `tq_ms` counts the held blocks too (the run began
+  TONEDET_BLOCKS + kept blocks before it was taken: up to 20 ms early
+  before).
+- `test_qcsig` toneq_no_false: also two echo paths (the second 9 dB
+  under the first, 23 ms later) with noise at -50 dBm0, under the echo
+  alone, the CM, and V.21(L) runs of 60 ms of marks between 20 ms of
+  spaces at -9 to -43 dBm0: 0 false TONEq in 216 runs. toneq_under_echo
+  as before (0 of 432 late, the latest 114 ms).

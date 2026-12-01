@@ -55,8 +55,9 @@ uint8_t qcd_tick(qcd_t *q, int16_t rx)
          * its count of blocks */
         (void)tonedet_tick_less(&q->tq, &q->tql, rx);
         if (q->tq.blocks >= TONEDET_BLOCKS) {
-            /* the run began TONEDET_BLOCKS blocks ago */
-            if (q->hold == 0) q->tq_ms = (q->since_qca - TONEDET_BLOCK * TONEDET_BLOCKS) / 8;
+            /* the run began TONEDET_BLOCKS blocks ago, and the blocks the echo's
+             * turn held (ANS-B2) before that */
+            if (q->hold == 0) q->tq_ms = (q->since_qca - TONEDET_BLOCK * (TONEDET_BLOCKS + q->tql.kept)) / 8;
             if (++q->hold >= MS(QCD_TONEQ_HOLD_MS)) { q->state = QCD_POST; q->n = 0; }
         } else {
             q->hold = 0;

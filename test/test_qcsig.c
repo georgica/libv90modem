@@ -216,6 +216,21 @@ static void tonedet980(void)
  * first sample of QCD_POST), -1 when qcd ends in QCD_NO_TONEQ; for a run
  * with no TONEq, 1 when one was taken (a false TONEq), 0 when not. */
 #define QE_RING 4096
+/* toneq_no_false's harder lines: a second echo path (qe_d2 samples,
+ * qe_g2_db), white noise (qe_noise RMS, a fixed LCG), and in place of the
+ * CM (qe_marks) a V.21(L) pattern of 18 marks (60 ms, longer than any run
+ * of a CM) and 6 spaces, over and over */
+static int qe_d2, qe_marks;
+static double qe_g2_db = -100, qe_noise;
+static uint32_t qe_lcg;
+static double qe_nz(void)
+{
+    int32_t a = 0;
+    int i;
+    for (i = 0; i < 4; i++) { qe_lcg = qe_lcg * 1664525u + 1013904223u; a += (int32_t)(qe_lcg >> 16) - 32768; }
+    return a / 37837.2;
+}
+
 static int qcd_echo(int lm, double echo_db, int d, double tq_dbm0, long tq_at, double cm_dbm0)
 {
     static uint8_t ring[QE_RING];
@@ -227,6 +242,7 @@ static int qcd_echo(int lm, double echo_db, int d, double tq_dbm0, long tq_at, d
     v21mod_t cm;
     int16_t rx = 0;
     memset(ring, v90_pcm_octet(0, 0, 1), sizeof ring);
+    qe_lcg = 7;
     qcd_init(&q, 0, 4000, 5, 1, lm);
     if (cm_dbm0 > -99) {
         v8_menu_t m;
@@ -237,6 +253,7 @@ static int qcd_echo(int lm, double echo_db, int d, double tq_dbm0, long tq_at, d
         m.has_pcm = 1; m.pcm = 3; m.has_prot = 1; m.prot = V8_PROT_LAPM;
         n = v8_encode(&m, oct, (int)sizeof oct);
         ncm = v8_frame(V8_SYNC_CM_JM, oct, n, cmbits, (int)sizeof cmbits);
+        if (qe_marks) { for (n = 0; n < 24; n++) cmbits[n] = n < 18; ncm = 24; }
         v21mod_init(&cm, V21L_MARK, V21L_SPACE, 8000, 300, (int16_t)(22300.0 * pow(10.0, cm_dbm0 / 20.0)));
     }
     for (t = 0; t < 8L * 3000; t++) {
@@ -248,6 +265,8 @@ static int qcd_echo(int lm, double echo_db, int d, double tq_dbm0, long tq_at, d
         if (q.state == QCD_NO_TONEQ) return no_tq ? 0 : -1;
         /* the next sample in: the echo of what went out d samples ago */
         v = t + 1 >= d ? eg * (double)v90_octet_linear(0, ring[(t + 1 - d) % QE_RING]) : 0.0;
+        if (qe_d2 && t + 1 >= qe_d2) v += pow(10.0, qe_g2_db / 20.0) * (double)v90_octet_linear(0, ring[(t + 1 - qe_d2) % QE_RING]);
+        if (qe_noise > 0) v += qe_noise * qe_nz();
         if (a0 >= 0 && !no_tq && t + 1 >= a0 + tq_at)
             v += ta * cos(2 * PI * 980.0 * (double)(t + 1 - a0 - tq_at) / FS);
         if (a0 >= 0 && ncm > 0) {
@@ -316,6 +335,28 @@ static void toneq_no_false(void)
                 }
             }
     printf("  %d runs, %d false TONEq\n", runs, fa);
+    CHECK_EQ_I(fa, 0);
+    /* two echo paths (the second 9 dB under the first, 23 ms later) with
+     * noise at -50 dBm0, and V.21(L) runs of 60 ms of marks between 20 ms
+     * of spaces (each run under TONEq's 100 ms, two of them bridged only
+     * if a space of two blocks were held) as well as the CM */
+    fa = 0; runs = 0;
+    qe_noise = 22300.0 * pow(10.0, -50.0 / 20.0) / 1.414;
+    for (l = 0; l < 4; l += 3)
+        for (e = 0; e < 4; e++)
+            for (k = 0; k < 3; k++) {
+                qe_d2 = dl[k] + 184; qe_g2_db = ed[e] - 9;
+                runs++;
+                fa += qcd_echo(l, ed[e], dl[k], -100, 0, -100) != 0;
+                for (c = 0; c < 4; c++) {
+                    qe_marks = 0; runs++;
+                    fa += qcd_echo(l, ed[e], dl[k], -100, 0, cm[c]) != 0;
+                    qe_marks = 1; runs++;
+                    fa += qcd_echo(l, ed[e], dl[k], -100, 0, cm[c]) != 0;
+                }
+            }
+    qe_d2 = 0; qe_g2_db = -100; qe_noise = 0; qe_marks = 0;
+    printf("  two echo paths and noise, CM and 60 ms mark runs: %d runs, %d false TONEq\n", runs, fa);
     CHECK_EQ_I(fa, 0);
 }
 

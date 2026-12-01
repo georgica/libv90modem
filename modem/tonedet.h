@@ -58,14 +58,18 @@ int  tonedet_tick(tonedet_t *t, int16_t x);
  *    input's power and that is not "on", neither counts in the run nor
  *    ends it: one such block every 451.5 ms, or two when the turn is at a
  *    block's end.
- * Only power at 980 Hz makes a block "on", as before. (56 bytes, kept
- * beside the tonedet_t, which keeps its 40.) */
+ * At most TONEDET_KEEP_MAX blocks are held in one run (l->kept, which
+ * says how many; a run the hold kept is that many blocks longer than
+ * t->blocks counts). Only power at 980 Hz makes a block "on", as before.
+ * (64 bytes, kept beside the tonedet_t, which keeps its 40.) */
 #define TONEDET_2100    0x43333333u /* 2100 / 8000: ANSam, ANSpcm */
+#define TONEDET_KEEP_MAX 2          /* held blocks in one run: a turn flags at most two */
 typedef struct {
     uint32_t ph;
     int32_t  re, im;            /* the quarter block's 2100 Hz sum (input) */
     int32_t  pre, pim;          /* the quarter before's */
     int32_t  turn;              /* a turn seen in this block */
+    int32_t  kept;              /* blocks held this run (at most TONEDET_KEEP_MAX) */
     int32_t  x1, x2, y1, y2;    /* the notch */
     int64_t  best;              /* the largest quarter's |sum|^2 so far */
     int64_t  pw;                /* the input's power over the block so far */
