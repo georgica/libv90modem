@@ -302,10 +302,10 @@ static void test_errors(void)
         bad.role = V90M_ROLE_ORIGINATE; bad.modulations = V90M_MOD_V34 | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1;
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         /* 0x80000 is V90M_OPT_HST_XID (0.8.0), 0x100000 NO_QC, 0x200000
-         * NEG_EVENTS, 0x400000 to 0x8000000 0.8.0's x2 and K56flex options:
-         * the next bit up is nothing */
+         * NEG_EVENTS, 0x400000 to 0x10000000 0.8.0's x2 and K56flex options
+         * (0x10000000 V90M_OPT_K56_58_60): the next bit up is nothing */
         CHECK_EQ_I(V90M_OPT_HST_XID, 0x80000);
-        bad = c; bad.modulations |= 0x10000000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.modulations |= 0x20000000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         /* V90M_OPT_K56_ALAW (0.8.0, spec K7): taken by an A-law answerer */
         if (c.role == V90M_ROLE_ANSWER) {
             v90m_t *k;
