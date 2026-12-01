@@ -41,6 +41,8 @@ typedef struct {
     int b1u_lead;           /* data frames with every Ki = 0 sent before B1u, the encoder
                                starting afresh after them (the CX93001: 1) */
     int ja_no_ones;         /* Ja follows TRN1u without the 24 ones of 8.5.4 (the CX93001) */
+    int b1u_zero_frame;     /* test: send 12 zeros at the start of this B1u frame (one-based) */
+    int b1u_zero_reneg;     /* test: inject zeros only during rate renegotiation */
     int conv_start;         /* state of the convolutional encoder at the first symbol of
                                B1u (8.7.1: 0; the CX93001 after a rate renegotiation: any) */
     int z2_dead;            /* a prefilter coefficient z2(k) the modem takes as zero,

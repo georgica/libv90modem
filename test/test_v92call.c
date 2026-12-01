@@ -45,6 +45,7 @@ typedef struct {
     int first_cpd_plain;        /* the caller answers a first CPd with the acknowledge bit by silence */
     int b1u_lead, z2_dead, conv_start, ja_no_ones, ntrn1, jd_wait;      /* the caller's ways, see ../sim/v92a.h */
     int drop_cpd;               /* the caller misses its first so many CPds */
+    int b1u_zero_frame, b1u_zero_reneg;
     int no_suvu;                /* in a rate renegotiation the caller sends no SUVu */
     int no_ack;                 /* ... it never sets the acknowledge bit */
     int burst_ms[2]; double burst;          /* the line's noise rises to burst at burst_ms, and is
@@ -112,6 +113,7 @@ static void run(const scen_t *s, out_t *o)
     ac.Kt = 12; ac.Mt = 4; ac.Kd = 32; ac.Md = 41; ac.sr_d = 0; ac.ld_d = 0;
     ac.gain_err = s->gain_err;
     ac.b1u_lead = s->b1u_lead; ac.conv_start = s->conv_start; ac.ja_no_ones = s->ja_no_ones;
+    ac.b1u_zero_frame = s->b1u_zero_frame; ac.b1u_zero_reneg = s->b1u_zero_reneg;
     if (s->ntrn1) ac.ntrn1 = s->ntrn1;
     if (s->jd_wait) ac.jd_wait = s->jd_wait;
     ac.z2_dead = s->z2_dead; ac.drop_cpd = s->drop_cpd; ac.reneg_no_suvu = s->no_suvu; ac.reneg_no_ack = s->no_ack;
@@ -242,7 +244,7 @@ static void check_good(const scen_t *s, const out_t *o)
     CHECK(a.trn2d_frames >= 340); CHECK_EQ_I(a.trn2d_bad, 0);
     CHECK(a.suvd_n >= 2); CHECK(a.cpd_n >= 1); CHECK(a.suvd_ack || a.cpd_ack);
     CHECK_EQ_I(a.seq_bad, 0); CHECK_EQ_I(a.dec_bad, 0);
-    CHECK_EQ_I(a.b1d_bad, 0); CHECK_EQ_I(d.b1_bad, 0);
+    CHECK_EQ_I(a.b1d_bad, 0); CHECK_EQ_I(d.b1_bad, s->b1u_zero_frame ? 12 : 0);
     /* the phase asked for in Jp put the peak of the channel on a sampling instant */
     CHECK(abs((int8_t)(o->peak & 255)) < 56);
     /* rates */
@@ -665,6 +667,23 @@ int main(int argc, char **argv)
         s.b1u_lead = 1;
         run(&s, &o); report(&s, &o); check_good(&s, &o);
         CHECK_EQ_I(d.b1_leads, 1);
+
+        base(&s, "27a B1u errors in the last startup frame allowed", 1, 0, 3, 0);
+        s.b1u_zero_frame = 3;
+        run(&s, &o); report(&s, &o); check_good(&s, &o);
+        CHECK_EQ_I(d.b1_bad_tail, 0);
+
+        base(&s, "27b B1u errors just outside the startup window", 1, 0, 3, 0);
+        s.b1u_zero_frame = 4;
+        run(&s, &o); report(&s, &o);
+        CHECK_EQ_I(o.error, V92D_ERR_B1);
+        CHECK_EQ_I(d.b1_bad, 12); CHECK_EQ_I(d.b1_bad_tail, 12);
+
+        base(&s, "27c early B1u errors during rate renegotiation", 1, 0, 3, 0);
+        s.b1u_zero_frame = 3; s.b1u_zero_reneg = 1; s.a_reneg_ms = 5000;
+        run(&s, &o); report(&s, &o);
+        CHECK(o.d_data_at >= 0); CHECK_EQ_I(o.error, V92D_ERR_B1);
+        CHECK_EQ_I(d.b1_bad, 12); CHECK_EQ_I(d.b1_bad_tail, 0);
 
         /* the caller's prefilter has no coefficient 64 (reading 58) */
         base(&s, "28 z2(64) taken as zero", 0, 1, 3, 40);

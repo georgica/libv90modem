@@ -115,15 +115,21 @@ int v42det_rx_bit(v42det_rx_t *d, int bit)
 {
     int c = v42async_rx_bit(&d->rx, bit);
     const uint8_t *h = d->hist;
+    int adp22;
 
     d->last_char = c >= 0 ? c : -1;
     if (c == V42ASYNC_FRAMING) { d->run = 0; return V42DET_NONE; }
     if (c < 0) return V42DET_NONE;
 
-    /* characters must be separated by 8 to 16 ones (7.2.1.1). That is held
-     * to for the ADP; for the ODP any number of ones will do: a Conexant
-     * CX93001 leaves 14, 22 or none between its DC1s. */
-    if (d->run > 0 && (!d->look_for_adp || (d->rx.gap >= 8 && d->rx.gap <= 16))) {
+    /* V.42 (2002) 7.2.1.2 and Table 3 specify 8 to 16 mark bits. For the
+     * ODP any gap is accepted: a Conexant CX93001 leaves 14, 22 or none
+     * between its DC1s. An answering Oli'Net V92 Ready also leaves 22
+     * between E and C in its LAPM ADP. Accept that gap only between these
+     * two characters. */
+    adp22 = d->rx.gap == 22 &&
+            ((c == 'E' && h[0] == 'C') || (c == 'C' && h[0] == 'E'));
+    if (d->run > 0 && (!d->look_for_adp || adp22 ||
+                       (d->rx.gap >= 8 && d->rx.gap <= 16))) {
         if (d->run < 4) d->run++;
     } else {
         d->run = 1;

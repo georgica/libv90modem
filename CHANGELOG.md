@@ -475,6 +475,10 @@ Fixed:
   now in the default profile too). Its reported SNR is 0 outside training
   and data instead of the last stale figure. Simulation and own answerer
   only.
+- V.92: the B1u check (48 data frames of ones, 8.7.1) takes more than 8 bad
+  bits when every error falls in its first 3 data frames and the rest is
+  clean. Not in a rate renegotiation. The cause of that initial burst is
+  not yet known. Phil Pemberton, PR #20.
 Fixed (V.42/MNP and the API):
 - MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
   counts toward `mnp.n400`, as its T401 retransmissions do. A far end that
@@ -490,6 +494,9 @@ Fixed (V.42/MNP and the API):
   return 0 for a NULL buffer; they read through it before.
 - A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
   256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
+- V.42, originating side only: the detector accepts exactly 22 marks between
+  the alternating E and C of the LAPM ADP (other gaps stay 8 to 16), as
+  seen from a Conexant CX93001 / Oli'Net. Phil Pemberton, PR #19.
 Fixed (tools and the build):
 - rtp2rec: an RFC 4733 telephone-event (a DTMF digit) is no longer taken
   for an RFC 2198 redundant G.711 block. Digit 0 or 8 read as a PCMU or
