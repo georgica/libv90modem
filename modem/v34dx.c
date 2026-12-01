@@ -357,7 +357,7 @@ static void seq_bit(v34dx_t *p, int bit)
 static void put_data(void *user, int bit)
 {
     v34dx_t *p = (v34dx_t *)user;
-    if (p->up.rx_ready && !(p->up_flags & DX_HOLD) && p->cfg.putbit) p->cfg.putbit(p->cfg.user, bit);
+    if (p->up.rx_ready && p->cfg.putbit) p->cfg.putbit(p->cfg.user, bit);
 }
 
 /* E has just ended: B1 starts with the next symbol */
@@ -555,7 +555,7 @@ static void frames_reneg(v34dx_t *p, int resync)
         p->up_flags |= DX_UP_LAST; rate_moved(p);
     }
     if (resync) p->up_flags2 |= DX_RESYNC; else p->up_flags |= DX_RN_FRAMES;
-    p->up_flags |= DX_HOLD;
+    p->up_flags |= DX_HOLD; v34up_hold(&p->up);
     start_reneg_tx(p);
 }
 
@@ -661,7 +661,7 @@ static void rx_symbol(v34dx_t *p)
                 /* (in_reneg 0 first: the drop is a renegotiation of its own,
                  * begun afresh, neg_reset) */
                 if ((p->up_flags & DX_RN_FRAMES) || (p->up_flags2 & DX_RESYNC)) {
-                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= DX_HOLD;
+                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= DX_HOLD; v34up_hold(&p->up);
                 }
             } else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);
             else fail(p, DX_ERR_B1);
@@ -831,7 +831,7 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
             }
         } else if (p->state == DX_P4_MP) {
             if (p->txsig == DXS_E || p->txsig == DXS_DATA) enter(p, DX_P4_E);
-        } else if (p->tx_ready && p->up.rx_ready && !(p->up_flags & DX_HOLD)) {   /* (DX_HOLD: rx_ready is the old B1's) */
+        } else if (p->tx_ready && p->up.rx_ready) {
             if (p->in_reneg) p->n_reneg++;
             p->in_reneg = 0;
             p->up_flags = (uint8_t)(p->up_flags & ~DX_RN_FRAMES); p->up_flags2 = 0;

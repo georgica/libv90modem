@@ -103,6 +103,17 @@ static inline int v34up_b1_in(const v34up_t *u)
     return !u->rx_ready && u->vrx.b1_bits >= u->par.map.N;
 }
 
+/* Nothing the decoder makes from now on is data until a new B1 passes
+ * (v34up_data_begin, then B1): rx_ready off, and the old B1's count gone
+ * so that v34up_b1_in does not put it back on the next symbol (nor read
+ * the old B1 as bad again). For a renegotiation that realigns a decoder
+ * out of step (0.8.0 review I1); also no S flush (v34up_s_flush) */
+static inline void v34up_hold(v34up_t *u)
+{
+    u->rx_ready = 0;
+    u->vrx.b1_bits = 0; u->vrx.b1_errors = 0;
+}
+
 /* Data mode's scaling: the equaliser's output (QRX_REF units) to the
  * constellation's (v34_pt_t), and a decision back. The gain is above 0 and
  * below 2^19 (v34_gain_q14), so the divisions in are div_s64_u32's (C's

@@ -121,7 +121,7 @@ enum {
                                    at the same ceiling, where 0.7.7 retrained (as v34dx's DX_RN_FRAMES) */
 #define P34_RESYNC     0x01     /* up_flags2: our Rd under way is the error watch's first answer,
                                    at the same ceiling (as v34dx's DX_RESYNC) */
-#define P34_HOLD       0x08     /* nothing decoded goes to putbit: from a renegotiation for the frames
+#define P34_HOLD       0x08     /* nothing decoded goes to putbit (v34up_hold): from a renegotiation for the frames
                                    to its B1 (upstream_start clears it; 0.8.0 review I1, as v34dx's) */
 
 #define P34_MAX_ECHO_DELAY 1919  /* the longest echo delay that can be given */

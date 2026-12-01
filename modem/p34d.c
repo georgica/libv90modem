@@ -224,7 +224,7 @@ static void seq_bit(p34d_t *p, int bit, int half)
 static void put_data(void *user, int bit)
 {
     p34d_t *p = (p34d_t *)user;
-    if (p->up.rx_ready && !(p->up_flags & P34_HOLD) && p->cfg.putbit) p->cfg.putbit(p->cfg.user, bit);
+    if (p->up.rx_ready && p->cfg.putbit) p->cfg.putbit(p->cfg.user, bit);
 }
 
 /* E has just ended: B1 starts with the next symbol */
@@ -302,7 +302,7 @@ static void frames_reneg(p34d_t *p, int resync)
         p->up_flags |= P34_UP_LAST; rate_moved(p);
     }
     if (resync) p->up_flags2 |= P34_RESYNC; else p->up_flags |= P34_RN_FRAMES;
-    p->up_flags |= P34_HOLD;
+    p->up_flags |= P34_HOLD; v34up_hold(&p->up);
     start_rd(p);
 }
 
@@ -463,7 +463,7 @@ static void rx_symbol(p34d_t *p)
              * v34dx's) */
             if (p->in_reneg && ((p->up_flags & (P34_RN_FRAMES | P34_HOLD)) || (p->up_flags2 & P34_RESYNC))) {
                 if ((p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC)) {
-                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= P34_HOLD;
+                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= P34_HOLD; v34up_hold(&p->up);
                 }
             } else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);
             else fail(p, P34_ERR_B1);
@@ -701,7 +701,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 
     case P34_ED:
         if (sig == V90TX_DATA) p->tx_ready = 1;
-        if (p->tx_ready && p->up.rx_ready && !(p->up_flags & P34_HOLD)) {     /* (P34_HOLD: rx_ready is the old B1's) */
+        if (p->tx_ready && p->up.rx_ready) {
 #ifdef P34D_XID_TRACE
             fprintf(stderr, "P34 data again (reneg %d), state %d lasted %lu samples, up %d\n", p->in_reneg, (int)p->state, (unsigned long)p->t, (int)p->up_rate);
 #endif

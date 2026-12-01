@@ -124,9 +124,9 @@ enum {
 #define DX_RESYNC      0x01         /* up_flags2: the renegotiation of ours under way is the error
                                        watch's first answer, at the same ceilings (a slip?); cause
                                        rx_errors, its time-out as a drop's */
-#define DX_HOLD        0x08         /* nothing decoded goes to putbit: from a renegotiation for the
-                                       frames to its B1 (rx_begin_data clears it; up.rx_ready alone
-                                       came back on B1's stale count: 0.8.0 review I1) */
+#define DX_HOLD        0x08         /* nothing decoded goes to putbit (v34up_hold): from a renegotiation for the
+                                       frames to its B1 (rx_begin_data clears it; up.rx_ready alone,
+                                       without clearing B1's count, came back at once: 0.8.0 review I1) */
 
 /* transmit signals, for tx_count[] / tx_first[] */
 enum { DXS_SIL, DXS_S, DXS_SBAR, DXS_PP, DXS_TRN, DXS_J, DXS_JP, DXS_TRN4, DXS_MP, DXS_E, DXS_DATA, DXS_N };
