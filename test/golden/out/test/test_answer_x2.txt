@@ -48,8 +48,8 @@
   x2 client's Tone A in data mode (x0.25, +8 Hz): ended 0.070 s after the tone began, error 13, x2_failed 2
   x2 client's Tone A in data mode, guard 1 dB above: ended 0.070 s after the tone began, error 13, x2_failed 2
   x2 click at 15.000 s: up 713400 bits 74 bad, 552000 bits 0 bad from 2 s after it; end 0
-  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.5 dB, up 1481460 bits 687372 bad; end 0
-  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.8 dB, up 1481400 bits 0 bad; end 0
+  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.4 dB, up 1481280 bits 390474 bad; end 0
+  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.9 dB, up 1481400 bits 0 bad; end 0
   x2, far echo 300 ms, 20 dB down:  x2 : data 32000 / 24000 bit/s; down 113928 bits 0 bad, up 100020 bits 0 bad
      pad mode 0 in the MP and the mapper; echo delay 2395; upstream SNR 37.3 dB
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,

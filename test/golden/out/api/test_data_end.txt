@@ -7,7 +7,7 @@ data end: how a call ended after data mode
     caller   end 2 (V90A_ERR_CARRIER): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
   V.34, the answerer clears down:
     answerer end 4 (none): cleardown_ours in reneg_mp, renegotiation ours, 228 ms in; again tx 0 rx 0; asked 0, offered 0; SNR 37.7 dB, level 0.0 dB, quiet 0 ms
-    caller   end 3 (none): cleardown_far in reneg_mp, renegotiation the far end's, 173 ms in; again tx 0 rx 0; asked 0, offered 0; SNR 38.6 dB, level 0.0 dB, quiet 0 ms
+    caller   end 3 (none): cleardown_far in reneg_mp, renegotiation the far end's, 173 ms in; again tx 0 rx 0; asked 0, offered 0; SNR 38.1 dB, level 0.0 dB, quiet 0 ms
   V.34, the caller clears down:
     answerer end 3 (none): cleardown_far in reneg_mp, renegotiation the far end's, 175 ms in; again tx 0 rx 0; asked 0, offered 0; SNR 37.3 dB, level 0.0 dB, quiet 0 ms
     caller   end 4 (none): cleardown_ours in reneg_mp, renegotiation ours, 230 ms in; again tx 0 rx 0; asked 0, offered 0; SNR 38.1 dB, level 0.0 dB, quiet 0 ms
@@ -22,11 +22,11 @@ data end: how a call ended after data mode
     caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
   V.90, the caller gone, noise in its place:
     the answerer ended 7103 ms after the caller went
-    answerer end 2 (P34_ERR_CARRIER): signal in reneg_mp, renegotiation ours, 6087 ms in; again tx 0 rx 0; asked 0, offered 14400; SNR 27.8 dB, level -10.0 dB, quiet 0 ms
+    answerer end 2 (P34_ERR_CARRIER): signal in reneg_mp, renegotiation ours, 6087 ms in; again tx 0 rx 0; asked 0, offered 16800; SNR 28.3 dB, level -10.0 dB, quiet 0 ms
     caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
   V.90, the caller gone, a reorder tone:
-    the answerer ended 7105 ms after the caller went
-    answerer end 2 (P34_ERR_CARRIER): signal in reneg_mp, renegotiation ours, 6087 ms in; again tx 0 rx 0; asked 0, offered 12000; SNR 28.6 dB, level -7.7 dB, quiet 0 ms
+    the answerer ended 7106 ms after the caller went
+    answerer end 2 (P34_ERR_CARRIER): signal in reneg_mp, renegotiation ours, 6087 ms in; again tx 0 rx 0; asked 0, offered 12000; SNR 29.0 dB, level -7.2 dB, quiet 0 ms
     caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
   V.92, the caller gone, noise in its place:
     the answerer ended 8345 ms after the caller went

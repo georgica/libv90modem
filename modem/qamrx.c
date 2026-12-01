@@ -327,8 +327,11 @@ void qamrx_update(qamrx_t *r, int32_t dr, int32_t di, int flags, int mu_shift)
 
     /* The equaliser can absorb any timing phase, so the timing loop alone does
      * not pin the taps in place. Every 1024 symbols nudge the sampling instant
-     * towards keeping the taps' centre of gravity in the middle; the equaliser
-     * follows. One tap of offset moves the clock by 1/100 sample. */
+     * towards keeping the taps' centre of gravity at its target; the equaliser
+     * follows. One tap of offset moves the clock by 1/100 sample. The target
+     * is the middle tap; with QRX_GLIDE it is the centroid at the first such
+     * update (c_hold), and the correction is spread over the next 1024
+     * symbols as a move of the clock on each (glide), not taken in one step. */
     if (!(flags & QRX_GLIDE)) { r->c_hold = -1; r->glide = 0; }
     else if (flags & QRX_TIMING) r->tnext -= r->glide;
     if ((flags & QRX_TIMING) && (r->nsym & 1023) == 0) {

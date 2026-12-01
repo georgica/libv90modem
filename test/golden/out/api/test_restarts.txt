@@ -8,7 +8,7 @@ restarts: who began the renegotiations and retrains, and why
   V.92: the caller's renegotiation asked at 13598 ms; data stopped at 13598 ms (caller), 13607 ms (answerer); data again both ways
     caller    renegotiations ours 1 far 0, retrains ours 0 (host 0) far 0; last renegotiation ours
     answerer  renegotiations ours 0 far 1, retrains ours 0 (host 0) far 0; last renegotiation far
-  V.34: noise into the answerer at 9455 ms; data stopped at 10493 ms (caller), 10476 ms (answerer); data again both ways
+  V.34: noise into the answerer at 9455 ms; data stopped at 10493 ms (caller), 10477 ms (answerer); data again both ways
     caller    renegotiations ours 0 far 1, retrains ours 0 (host 0) far 0; last renegotiation far
     answerer  renegotiations ours 1 far 0, retrains ours 0 (host 0) far 0; last renegotiation rx_errors
   V.34: v90m_retrain on the answerer at 9455 ms; data stopped at 9587 ms (caller), 9455 ms (answerer); data again both ways
