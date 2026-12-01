@@ -17,12 +17,16 @@
 #include "x2rec.h"
 #include "v34mp.h"
 #include "p2ans.h"
+#include "pcmenc.h"
+#include "callev.h"
 #include "../v90/v90_pcm.h"
 #ifdef P34D_TRACE
 int16_t x2d_trace_tx(const x2d_t *d, int16_t y);    /* tools/trace.c: what the box really sent */
 #endif
 
 #define MS(ms) ((int32_t)(ms) * 8)
+/* a silent octet of the line's law (mu-law 7f; A-law 55, 7f XOR 2A) */
+#define SILENCE(d) ((uint8_t)((d)->cfg.alaw ? 0x55 : 0x7f))
 
 #define TRN_KNOWN      512      /* symbols of the client's TRN used as a known reference (as p34d) */
 #define MP_WORDS       4
@@ -46,9 +50,22 @@ int16_t x2d_trace_tx(const x2d_t *d, int16_t y);    /* tools/trace.c: what the b
 
 enum { RX_WAIT_S, RX_KNOWN, RX_J, RX_SRES, RX_P4, RX_RN, RX_DATA, RX_IDLE };
 
+/* where the call is, for the report (X2D_STAGE_*): a retrain from its start
+ * to data mode again, or a rate change by what has come of it */
+static int stage_now(const x2d_t *d)
+{
+    if (d->in_rt) return d->state == X2D_RT ? X2D_STAGE_RT : d->state == X2D_WAIT_J ? X2D_STAGE_RT3 : X2D_STAGE_RT4;
+    if (d->state == X2D_DATA) return X2D_STAGE_DATA;
+    if (d->state != X2D_RENEG) return X2D_STAGE_NONE;
+    if (d->got_e) return X2D_STAGE_RENEG_B1;
+    if (d->got_mp) return X2D_STAGE_RENEG_MP;
+    return d->rxmode == RX_SRES ? X2D_STAGE_RENEG_S : X2D_STAGE_RENEG_TRAIN;
+}
+
 static void end(x2d_t *d, int err)
 {
     TR("X2D %.3f end %d (state %d, rxmode %d)\n", d->now / 8000.0, err, (int)d->state, d->rxmode);
+    d->stop_stage = err == X2D_ERR_RETRAINS ? d->rt_stage : stage_now(d);
     d->state = X2D_ENDED; d->error = err; d->t = 0;
     d->tx_ready = d->up.rx_ready = 0;
     d->rxmode = RX_IDLE;
@@ -63,6 +80,15 @@ int x2d_init(x2d_t *d, const x2d_cfg *cfg)
     d->cfg = *cfg;
     if (d->cfg.echo_delay > X2D_MAX_ECHO_DELAY) d->cfg.echo_delay = X2D_MAX_ECHO_DELAY;
     x2tx_init(&d->tx);
+    /* our record: the client may send N 12 (28800, F33C), as 0.7.x; N 13
+     * (31200, F37C, the I-modem's) with cfg.up31200; less under the
+     * host's upstream ceiling (spec X2) */
+    {
+        int up_n = d->cfg.up31200 ? 13 : 12;
+        if (d->cfg.max_up_rate > 0 && d->cfg.max_up_rate / 2400 < up_n) up_n = d->cfg.max_up_rate / 2400;
+        if (up_n < 1) up_n = 1;
+        x2tx_record(&d->tx, x2rec_w0(15, up_n, 1, 1, 1, 1), X2TX_REC_W1);
+    }
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);
     ecdly_near(&d->ecd, d->cfg.rtd);
@@ -84,7 +110,7 @@ int x2d_up_rate(const x2d_t *d) { return d->state == X2D_DATA || d->state == X2D
 
 int x2d_cleardown(x2d_t *d)
 {
-    if (d->state != X2D_DATA && d->state != X2D_RENEG) return -1;
+    if (d->state == X2D_ENDED || (d->state != X2D_DATA && d->state != X2D_RENEG && !d->in_rt)) return -1;
     end(d, X2D_ERR_HANGUP);
     return 0;
 }
@@ -100,11 +126,13 @@ static void up_cfg(const x2d_t *d, v34_cfg_t *c, int rate)
 }
 
 /* the highest rate of the client's upstream mask (word 1, bit n - 1 for
- * n x 2400 bit/s; at most 28800, "Upstream") that we can receive */
+ * n x 2400 bit/s) that our record allows (its N: spec X2) and we can
+ * receive. No second carrier tracker behind v34up's loop at 31200 (spec
+ * X2's trap) */
 static int pick_up_rate(x2d_t *d, uint16_t w1)
 {
     int n;
-    for (n = 12; n >= 1; n--) {
+    for (n = x2rec_w0_up_n(d->tx.rec_w0); n >= 1; n--) {
         v34_cfg_t c;
         if (!((w1 >> (n - 1)) & 1)) continue;
         if (d->cfg.max_up_rate && n * 2400 > d->cfg.max_up_rate) continue;
@@ -139,6 +167,14 @@ static void on_mp(x2d_t *d, const uint16_t *w)
     d->up_rate = pick_up_rate(d, w[1]);
     if (!d->up_rate) { end(d, X2D_ERR_UP); return; }
     d->got_mp = 1;
+    d->asked_index = d->index;
+    /* above the host's ceiling: served all the same (a client given other
+     * levels hangs up; word 1 is no cap: x2-facts.md), counted */
+    if (d->cfg.max_down_rate > 0) {
+        x2map_t m;
+        x2map_init(&m, d->index, d->pad_mode, 0);
+        if (x2map_bits(&m) * 8000 / X2MAP_N > d->cfg.max_down_rate) d->cap_ignored++;
+    }
     x2tx_data(&d->tx, d->index, d->pad_mode, d->cfg.getbit, d->cfg.user);
     /* our record after the sync frames; in a rate change, our marker after
      * the data frame being sent ("Rate change": never before its MP) */
@@ -239,6 +275,48 @@ static void reneg_begin(x2d_t *d)
     enter(d, X2D_RENEG);
 }
 
+/* ---- retrains (spec X1) ---- */
+
+/* a retrain is due (ours: 1 we begin it; why: WHY_* of callev.h): the
+ * exchange of x2rt, or the end past X2D_RT_MAX */
+static void rt_begin(x2d_t *d, int ours, int why)
+{
+    d->rt_stage = stage_now(d);
+    if (d->rt_far + d->rt_ours >= X2D_RT_MAX) { end(d, X2D_ERR_RETRAINS); return; }
+    if (ours) d->rt_ours++; else d->rt_far++;
+    d->rt_new = why + 1;
+    d->in_rt = 1;
+    TR("X2D %.3f retrain (%s, why %d)\n", d->now / 8000.0, ours ? "ours" : "the client's", why);
+    d->tx_ready = 0; d->up.rx_ready = 0;
+    d->rxmode = RX_IDLE;
+    x2rt_init(&d->rt, (int16_t)d->cfg.level, d->cfg.rtd, ours);
+    d->rt_oct = pcm_encode(d->cfg.alaw, 0);
+    enter(d, X2D_RT);
+}
+
+/* the retrain's marker has come: Phase 3 and 4 afresh, as at the start-up
+ * (a new receiver, transmitter and MP/E detector; the echo delay as
+ * measured), at the symbol rate and carrier the marker names; the counts
+ * and the report carry on */
+static void rt_restart(x2d_t *d)
+{
+    x2d_cfg c = d->cfg;
+    uint32_t now = d->now;
+    int far = d->rt_far, ours = d->rt_ours, nw = d->rt_new, st = d->rt_stage, ai = d->asked_index, ci = d->cap_ignored;
+    int up = d->up_rate;
+    int m = x2rt_marker(&d->rt);
+    /* the start-up's form of it: bit 0 the carrier, bits 1..3 PCM (6),
+     * bits 4..6 the symbol rate index (0x69 -> 0x4d) */
+    c.marker = (m & 1) | (6 << 1) | (((m >> 1) & 7) << 4);
+    c.echo_delay = d->ecd.delay;
+    TR("X2D %.3f retrain marker %02X: Phase 3 again\n", d->now / 8000.0, m);
+    (void)x2d_init(d, &c);             /* (X2D_ERR_CFG ends it: not with 0x69) */
+    d->now = now;
+    d->rt_far = far; d->rt_ours = ours; d->rt_new = nw; d->rt_stage = st; d->asked_index = ai; d->cap_ignored = ci;
+    d->up_rate = up;            /* (the last one, for v90m_x2.up_bps, until the new MP sets it) */
+    d->in_rt = 1;
+}
+
 /* ---- one received symbol ---- */
 
 static void rx_symbol(x2d_t *d)
@@ -301,14 +379,20 @@ static void rx_symbol(x2d_t *d)
     }
 
     case RX_DATA: {
-        /* nothing being received in data mode ends the call: there is no
-         * retrain in x2 */
+        /* the upstream lost in data mode: our retrain with cfg.server_rt,
+         * else the end (below) */
         int was_ready = d->up.rx_ready;
         int ev = v34up_data(&d->up, d->state == X2D_DATA, 0);
         if (ev == V34UP_B1_BAD || (!was_ready && d->up.rx_ready))
-            TR("X2D %.3f B1 %d of %d bits wrong\n", d->now / 8000.0, (int)d->up.vrx.b1_errors, (int)d->up.vrx.b1_bits);
-        if (ev == V34UP_B1_BAD) end(d, X2D_ERR_B1);
-        else if (ev != V34UP_NONE) end(d, X2D_ERR_CARRIER);
+            TR("X2D %.3f B1 %d of %d bits wrong (mse %d, echo delay %d)\n", d->now / 8000.0, (int)d->up.vrx.b1_errors, (int)d->up.vrx.b1_bits, (int)d->up.rx.mse, d->ecd.delay);
+        /* a rate change's B1 that cannot be decoded: the call was up, so
+         * our retrain (as V.34's since 0.7.5); the start-up's ends it. Our
+         * upstream lost: our retrain with cfg.server_rt, else the end */
+        if (ev == V34UP_B1_BAD) {
+            if (d->state == X2D_RENEG) rt_begin(d, 1, WHY_RX_ERRORS); else end(d, X2D_ERR_B1);
+        } else if (ev != V34UP_NONE) {
+            if (d->cfg.server_rt && d->state == X2D_DATA) rt_begin(d, 1, WHY_RX_LOST); else end(d, X2D_ERR_CARRIER);
+        }
         break;
     }
 
@@ -340,18 +424,27 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
     int16_t x;
 
     d->now++; d->t++;
-    if (d->state == X2D_ENDED) return 0x7f;
-    octet = x2tx_tick(&d->tx);
+    if (d->state == X2D_ENDED) return SILENCE(d);
+    /* A-law (spec X4): the script's octets XOR 0x2A; the exchange's are
+     * A-law already */
+    octet = d->state == X2D_RT ? d->rt_oct : d->cfg.alaw ? (uint8_t)(x2tx_tick(&d->tx) ^ 0x2A) : x2tx_tick(&d->tx);
     /* the echo of this octet begins ecd.delay samples from now */
 #ifdef P34D_TRACE
-    ecdly_put(&d->ecd, x2d_trace_tx(d, (int16_t)v90_octet_linear(0, octet)));
+    ecdly_put(&d->ecd, x2d_trace_tx(d, (int16_t)v90_octet_linear(d->cfg.alaw, octet)));
 #else
-    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(0, octet));
+    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(d->cfg.alaw, octet));
 #endif
     x = ec_tick(&d->ec, ecdly_ref(&d->ecd, 0), rxs, d->ec_mu);
     ecdly_next(&d->ecd);
 
     /* receiver */
+    if (d->state == X2D_RT) {
+        /* the retrain's exchange, a sample behind (its octet goes next) */
+        d->rt_oct = pcm_encode(d->cfg.alaw, x2rt_tick(&d->rt, x));
+        if (d->rt.state == X2RT_DONE) rt_restart(d);
+        else if (d->rt.state == X2RT_FAILED) end(d, X2D_ERR_RETRAIN);
+        return octet;
+    }
     if (d->rxmode == RX_WAIT_S) {
         (void)qamrx_tick(&d->up.rx, x);         /* input level for the AGC */
         if (sdet_tick(&d->sdet, x)) {
@@ -361,7 +454,7 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
         }
     } else {
         if (v34up_tick(&d->up, x, d->rxmode == RX_DATA)) rx_symbol(d);
-        if (d->state == X2D_ENDED) return 0x7f;
+        if (d->state == X2D_ENDED) return SILENCE(d);
         if (d->rxmode == RX_DATA && (d->state == X2D_DATA || d->state == X2D_START || d->state == X2D_RENEG)) {
             /* the client's S in data mode: its rate change (facts "Rate
              * change"); from our start segment on (its B1; its E is a record
@@ -370,11 +463,12 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
             (void)sdet_tick(&d->sdet, x);
             if (d->sdet.present >= SDET_PRESENT) reneg_begin(d);
         }
-        /* its Tone A from data mode on: a retrain, which x2 does not have */
+        /* its Tone A from data mode on: its retrain (spec X1) */
         if ((d->state == X2D_DATA || d->state == X2D_RENEG) && tonedet_tick(&d->tone_a, x)) {
-            end(d, X2D_ERR_RETRAIN);
-            return 0x7f;
+            rt_begin(d, 0, WHY_FAR);
+            return d->state == X2D_ENDED ? SILENCE(d) : octet;
         }
+        if (d->state == X2D_ENDED || d->state == X2D_RT) return d->state == X2D_ENDED ? SILENCE(d) : octet;
     }
 
     switch (d->state) {
@@ -402,6 +496,7 @@ uint8_t x2d_tick(x2d_t *d, int16_t rxs)
         if (x2tx_data_next(&d->tx)) d->tx_ready = 1;
         if (d->tx_ready && d->up.rx_ready) {
             d->down_rate = x2tx_rate(&d->tx);
+            d->in_rt = 0;
             enter(d, X2D_DATA);
         } else if (clk_diff(d->now, d->t_mark) > MS(T_B1_MS)) {
             end(d, X2D_ERR_B1);

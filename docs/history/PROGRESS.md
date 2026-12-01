@@ -7400,3 +7400,185 @@ texts and the recordings only.
   Gates (x86-64): make check, golden 174 identical, replay proof 742
   identical, bench hashes 19 identical, check-version 0.7.6, check-soname
   .so.0.7.
+
+## v080 7: X1, the x2 client's retrain answered; ours on a bad B1 (2026-11-30)
+
+Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
+
+- `modem/x2rt.[ch]`: the server's exchange (spec X1): 560 samples of
+  silence, Tone B, our reversal 320 samples after the client's at our port
+  (timed from what we hear), Tone B 80 samples more, our L1 112 samples
+  after its second reversal (1280 samples), its marker on 2400 Hz within
+  800 ms of L1's end: 0x69 taken, anything else refused. Bounds [OURS]:
+  2000 ms plus the round trip, and 2000 ms.
+- x2d: `X2D_RT`; at the marker x2d starts afresh from `X2D_WAIT_J` (the
+  marker's carrier and rate, the echo delay as measured, the counts and
+  the report kept). Triggers: its Tone A in data mode and in its rate
+  change; a rate change's B1 more than 1 in 8 wrong (ours, WHY_RX_ERRORS:
+  the owner's addition); with `V90M_OPT_X2_SERVER_RETRAIN` (ANS_MODE
+  0x10000000) the upstream lost (ours, WHY_RX_LOST). `X2D_RT_MAX` 2, either
+  side's; past it `X2D_ERR_RETRAINS`, a failed exchange `X2D_ERR_RETRAIN`.
+  `stop_stage` / `rt_stage` for `v90m_data_end` (x2 is now reported).
+- `v90m_get_x2` (`v90m_x2`, all its fields declared), answer_t's
+  `x2_offered` octet carries ANS_X2_STARTED.
+- sim: `sim/x2rtc` (the client's side of the exchange), `sim/x2call`
+  retrains (its own, in a rate change, answering our Tone B, its marker
+  body, no reversal), B1 as HDLC flags in rate changes, rate changes
+  afresh after a retrain, a muted upstream.
+- Struct growth: `x2d_t` 20360 -> 22632 bytes on x86-64 (x2rt_t: DPSK tx
+  and rx, the probe, its state; the counts and report fields), inside
+  `answer_t.u` under the new `x2d_size_check` (`v92d_t`, 45096, sizes the
+  union): `answer_t` and `v90m_mem_size()` unchanged. `x2call_t` (sim)
+  grows.
+- Tests first. Before (this tree's tests on the base x2d.c / ans_x2.c):
+  test_answer_x2 57 failures: every Tone A ended the call in 0.07 s (error
+  13), a rate change's flags-B1 ended it X2_FAILED (error 9). After: 0.
+  test_x2rt 161 checks (timing 320 / 80 / 112 / 1280 exact at 37-sample
+  and 1000-sample one-way delays and with our echo at -20 dB; 0x4d
+  refused; no reversal: failed at 2.009 s), x2rt_no_false: the detector's
+  longest run 0 blocks over 31200 data, ones, flags (10 seeds x 60 s),
+  noise and a click. test_answer_x2: retrain_far (data again 8.34 s after
+  each of two Tone As), retrain_third (X2D_ERR_RETRAINS at the third, stage
+  data), retrain_reneg (8.33 s), retrain_rt250 (9.42 s), retrain_4d,
+  reneg_b1_flags (ours, data again 8.11 s; every rate change so: the
+  third past the limit, stage reneg_b1), server_rt off (X2D_ERR_CARRIER,
+  END_LOST) and on (ours, data again). api_test_x2: v90m_get_x2 before /
+  without x2 / calling, after the calls; restarts and data_end (retrains in
+  reneg_b1; retrain_failed in a retrain's Phase 2).
+- Recordings: `tools/tonea_scan.c` through the new `tools/replay-proof.sh
+  scan` (RECS and Gough's x2-42667 U): fires only on real Tone A (the
+  callers' Phase 2 and retrains, the echo of the server's own Tone A in
+  Gough's call); x2-facts "Retrain". `tools/replay-proof.sh gough` (new:
+  `tools/g711pair2rec.py`, test/golden/gough-recs.sha256, gough.sha256):
+  set x2u (`-x -s 18400` on U/x2-42667): onset 20000, phase X2 at 7.381 s,
+  `x2: marker 4d` (v90m-replay prints it when a marker came).
+- Courier (`make test-x2-courier MODS=x2 RETRAIN=1`): the exchange
+  completes, the Courier's B1 after it is 131 of 960 bits wrong in every
+  run (x2-facts "Retrain"); the sim tests are the gate.
+- Gates (x86-64): make check; golden: test_answer_x2 (the five Tone A lines
+  of case 6: ended 2.150 s after the tone, was 0.070 s; the new cases'
+  lines; its count), api/test_diag (one more error name: 120 codes, its
+  check count) re-recorded; test_x2rt and api/test_x2 new. Replay proof 742
+  identical: no private recording reaches x2 data mode in an open-loop
+  replay (the 2026-11-21 call included), so none moved. Bench hashes 19
+  identical.
+
+## v080 8 (re-run with X1): does word 1 cap the Courier? (2026-11-30)
+
+- `modem/x2tx.h` X2TX_REC_W1 and `modem/x2d.h` X2D_RATE_MASK under
+  `#ifndef` (byte-identical); `make test-x2-courier X2_W1=<hex>` builds the
+  bridge in `build/x2w1-<hex>` with that word 1 and x2d serving every
+  index; it passes KB through.
+- Runs (courier-emu 186d653, 403, 800M instructions, KB=0; scratch only:
+  the B1 check skipped after a retrain): word 1 7FFF / 003F / 01FF / 0FFF
+  at PAD 0, 003F at PAD 3. The Courier asks 1, then 14 (12 at PAD 3) at
+  every rate change; under a mask without it, it retrains about 1.04 s
+  after data moves, X1 answers, it comes back at index 1 and asks the same
+  again, until our limit ends the call. Verdict refuted, also with X1
+  (x2-facts "Our record's word 1"). Word 1 stays 7FFF.
+- Gates: make check, golden 180 identical, replay proof 742 identical,
+  bench 19 identical.
+
+## v080 9: X2, our record from its fields, 31200 upstream; max_down advisory (2026-11-30)
+
+- `x2rec_w0()`, `x2rec_w0_up_n()`, `x2rec_w1_cap()` (x2rec.h); `x2tx_record()`
+  and `x2tx_t.rec_w0/rec_w1`; x2d builds its record at init: `F37C 7FFF 0000`,
+  or N = max_up_bps / 2400 below 13 (`F33C` at 28800). The upstream: the
+  highest of the client's mask up to the record's N. `x2d_cfg.max_down_rate`
+  (from max_down_bps): an MP above it is served, `cap_ignored`++ (Task 8:
+  word 1 is no cap). `v90m_x2.rec_w0/rec_w1/cap_ignored` filled.
+- Tests first. Before: test_x2rec did not compile (x2rec_w0 missing),
+  test_x2tx expected F37C and got F33C, test_answer_x2's rate change to
+  mask 1FFE gave 28800 (now 31200). After: test_x2rec (F37C/737C/F33C/733C,
+  CRCs 7122, FB77, 80E4, the cap mask), test_x2tx (records F37C / 737C;
+  x2tx_record F33C), test_answer_x2 up31200 (case 4), up_cap (record F33C,
+  28800, the client reads N 12), cap_ignored (max_down 44000, asks 14:
+  served 54666, cap_ignored 1, downstream intact).
+- Sim: x2call checks our record by its fields and honours its N (its rate
+  picked again at its E). Two edges moved with the record's bits (what goes
+  down, so what the echo canceller trains on): case 4 behind 6 dB has one
+  57-bit error event at 31200 (33.2 dB; asserted <= 100 there, 0 elsewhere);
+  the noise case's clean line is rms 64 (rms 68 now one 79-bit event).
+- Courier (MODS=x2, PAD 0/3/6): its rate change now at 31200, its B1 280 to
+  627 of 1248 wrong; our retrain, then no MP: the call ends
+  X2D_ERR_NO_MP. Recorded (x2-facts "Our record F37C on the emulated
+  Courier"); the spec's evidence is a hardware Courier.
+- Gates: make check; golden re-recorded: test_x2rec, test_x2tx,
+  test_answer_x2, api/test_x2 (the record's words, 31200, the SNR lines);
+  bench: the x2 tx line (the record's octets); Gough x2u (the replay's
+  transmit-difference count: 109345 -> 109346, our record in it); replay
+  proof 742 identical.
+
+## v080 10: X3, the client's upstream during our start segment (2026-11-30)
+
+- Test `start_segment_up` (test_answer_x2): counter words up, a rate change
+  8 s into data. It passed on the first run, on the code as it was: 10980
+  bits reached putbit during our start-up's start segment (the first at
+  its octet 433 of 4086), 15990 during the rate change's (the first at its
+  octet 2); words in order, lead 0, again 0; one break, the rate change's
+  margin frame (case 4b). No hole: no code change (spec X3 checked,
+  x2-facts "Upstream").
+- Gates: make check; golden test_answer_x2 re-recorded (the new case's
+  line and the count); replay proof 742 and bench 19 identical.
+
+## v080 16: X4, A-law x2, opt-in (2026-11-30)
+
+- `V90M_OPT_X2_ALAW` (0x2000000) -> ANS_MODE_X2_ALAW (0x20000000): x2_offer
+  on an A-law line with it; p2ans_cfg.x2 = 2 (no growth) sets INFO0a bit 21
+  (max_sr_diff 5) with 23 and 24; x2d_cfg.alaw: x2tx's octets XOR 0x2A,
+  the echo reference and silence in A-law, a retrain's exchange encoded in
+  A-law; ans_x2 decodes by the line's law; `v90m_x2.law`; v90m-replay -A.
+- Tests first. Before: test_answer_x2 did not compile (ANS_MODE_X2_ALAW,
+  x2d_cfg.alaw). After: `alaw` (an A-law sim client: data at index 1 then
+  14, INFO0a max_sr_diff 5 / cme 1, our TRN 20004 of 20004 9b/1b, bits
+  clean), `alaw_off` (no option: x2 not offered, the client sees no x2
+  server), `alaw_transcoded` (A to mu to A through linear: 0 of 293277
+  octets changed, so the call carries data cleanly; the end path is
+  checked only if it fails), api_test_x2 (law 1).
+- Gough's A-law set (x2a-opt) not run: this line uses the mu-law files only.
+- Struct growth: x2d_cfg gains `alaw` (inside answer_t.u).
+- Gates: make check; golden test_answer_x2 and api/test_x2 (new lines and
+  counts); replay proof 742, bench 19, Gough identical (the option is off).
+
+## v080 20: symmetric x2, INFO0 bit 23, as far as the spec describes it (2026-11-30)
+
+- `P2N_X2_SR_DIFF` (p2ans.c, `#ifndef`, 4: byte-identical) and `make
+  test-x2-courier X2_INFO0A=24` (build/x2i24, max_sr_diff 0, CME 1).
+- Courier run with bit 24 alone: x2 taken (CONNECT 48000/ARQ/x2/LAPM/V42BIS,
+  ATI11 x2/V.34+); its rate change then goes as in Task 9 (31200, our
+  retrain, no MP).
+- Test 4b in test_answer_x2 (marker_not_pcm): markers 1 | v << 1 | 4 << 4
+  for v in 0..7 but 6: none taken for x2 (no ANS_X2, x2_marker -1). It
+  passed as the code was: a pin, no code change.
+- Decision: bit 23 kept; "symmetric x2 data mode: no behaviour spec; not
+  built" in x2-facts and limits.
+- Gates: make check; golden test_answer_x2 (the new line and the count);
+  replay proof 742, bench 19, Gough identical.
+
+## v080 line C fix round (2026-12-01)
+
+After the line C review (build/line-c-review.md) and the controller's rulings.
+- `F33C` (N 12, 28800) is the default record again (X2TX_REC_W0, x2d_init);
+  `F37C` (31200) is opt-in: public `V90M_OPT_X2_UP31200` (0x8000000), carried
+  as ANS_X2_UP31200 in answer_t's x2 flags octet by `answer_x2_up31200`
+  (no ANS_MODE bit, no growth) to `x2d_cfg.up31200`.
+- Internal ANS_MODE bits: line C holds 0x20000000 (X2_ALAW) and 0x40000000
+  (X2_SERVER_RT, moved from 0x10000000, which line A keeps).
+- Tests back to 0.7.6's bounds: the noise case at rms 68 clean (26.8 dB);
+  case 4 behind 6 dB with no upstream error (28800 again). 31200 moves to
+  new cases under the option (up31200: F37C, the client's N 13, 31200 up,
+  clean; up_cap: the option and max_up 28800 give F33C); api_test_x2: the
+  option gives F37C. Before: the unchanged tests failed on the new default
+  (test_x2tx 14, test_answer_x2 7, api_test_x2 1 failures). After: 0.
+- Retrain B1 on the emulated Courier: the emulator's scheduling (review),
+  not ours. `COURIER_TICK_MS` in tools/x2-peer/run.sh (default 5).
+  `COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1`: the Courier's
+  retrain answered, data moving 9.0 s after its Tone A; its second retrain's
+  B1 then fails (a burst); PASS. Tick 4: the same, then two rate changes at
+  28800. Tick 2: the first retrain's B1 fails.
+- Minor: v8ans_offer_x2's dead law parameter removed; x2d's stale comment;
+  `v90m_x2.up_bps` keeps the last rate through a retrain; the placeholder
+  `loud` dropped from `v90m_x2`; A-law INFO0a adds bit 21 to what we send
+  (max_sr_diff |= 1, also in the X2_INFO0A=24 build); A-law silence
+  documented as 0x55 (7F XOR 2A, what the code sends); test_x2rt shows the
+  refused body (0x4d); CHANGELOG lines for 31200 opt-in and bit 23.

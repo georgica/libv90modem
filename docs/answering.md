@@ -96,9 +96,8 @@ first: below, "K56flex".) The menu decides:
   loss once connected, a renegotiation included),
   `V90M_END_CLEARDOWN_FAR`, `V90M_END_CLEARDOWN_OURS`,
   `V90M_END_NO_COMMON` (V.8 found no modulation in common with the
-  caller), `V90M_END_RETRAIN_FAILED` (V.90, V.92, V.34: a retrain failed,
-  or one more was due past the limit, below; x2: the client's retrain,
-  below),
+  caller), `V90M_END_RETRAIN_FAILED` (V.90, V.92, V.34, x2: a retrain
+  failed, or one more was due past the limit, below),
   `V90M_END_X2_FAILED` (x2, below), `V90M_END_K56_FAILED` (K56flex,
   below). The code is the same as the calling role's for the same event.
   `V90M_END_NO_ANSWER_TONE` and `V90M_END_NO_JM` are the calling role's
@@ -137,7 +136,16 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   and records, then data at the rate the client asks for, at first
   32000 bit/s (rate index 1). `V90M_EV_CONNECTED` with `V90M_CONN_X2`;
   `tx_bps` is the downstream payload (32000 to 56000), `rx_bps` the
-  client's V.34 upstream (up to 28800). U.S. Robotics prints a rate one
+  client's V.34 upstream (up to 28800: our record's word 0 `F33C`; up to
+  31200 with `V90M_OPT_X2_UP31200`, `F37C`, 0.8.0).
+  On an A-law line x2 is offered only with `V90M_OPT_X2_ALAW` (0.8.0,
+  spec X4: INFO0a bit 21; Phase 2 in A-law, then every octet the
+  mu-law-domain one XOR 0x2A; no real client known).
+  `max_down_bps` is advisory for x2: a client that asks for more is served
+  (its levels are the only ones it takes) and counted in
+  `v90m_x2.cap_ignored`; our record's word 1 names every index, since the
+  U.S. Robotics client does not take it as a cap and retrains when served
+  one outside it. U.S. Robotics prints a rate one
   step of 1333 above the payload (33333 for 32000); the emulated
   Courier's CONNECT figure did not follow our rate at all (48000 or
   50666; `docs/history/x2-facts.md`, "Harness").
@@ -153,10 +161,28 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   and it is not counted).
 - **No way back to V.34.** Once the marker has come, a start-up or rate
   change that does not complete, or a request we cannot serve, ends the
-  call with `V90M_END_X2_FAILED`; the client's Tone A (a retrain it asks
-  for) ends it with `V90M_END_RETRAIN_FAILED`, counted in
-  `v90m_stats.retrains` as the far end's retrain. `v90m_retrain` gives
-  `V90M_ESTATE`; `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`).
+  call with `V90M_END_X2_FAILED`. `v90m_retrain` gives `V90M_ESTATE`;
+  `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`), also
+  in a retrain.
+- **Retrains (0.8.0, spec X1).** The client's Tone A (with its 1800 Hz
+  guard tone, more than 50 ms) in data mode or in its rate change is
+  answered: 70 ms of silence, Tone B at our Phase 2 level, our reversal 40
+  ms after the client's (as heard), 10 ms more, silence, our L1 14 ms after
+  its second reversal, and its marker on 2400 Hz (body 0x69; anything else,
+  0x4d included, ends the call) within 800 ms of L1's end; then Phases 3
+  and 4 as at the start-up (index 1, the start-up's records and levels, a
+  new receiver, the pad from its new MP), data again some 8.3 s after its
+  Tone A (simulation). A B1 of its rate change more than 1 in 8 wrong
+  starts our retrain the same way (Tone B after 70 ms; the client answers
+  with Tone A), as V.34's since 0.7.5; with `V90M_OPT_X2_SERVER_RETRAIN`
+  so does our upstream lost in data mode. Two retrains a call, either
+  side's; one more ends it with `V90M_END_RETRAIN_FAILED` (`v90m_data_end`
+  "retrains", in the stage it was due), as does an exchange or a Phase 3
+  or 4 of it that fails. Each is counted in `v90m_stats.retrains` and
+  `v90m_get_restarts` (the client's: far; ours: rx_errors or rx_lost) and
+  in `v90m_get_x2`. The client's data bits and ours stop at its Tone A or
+  our Tone B and go on after the retrain's start segment; V.42 bridges the
+  gap.
 - **What has been shown.** The owner's U.S. Robotics 56K FAX EXT (flash
   5.1.4) called the box (v90d with this library, 2026-11-21): x2 at 56000 /
   28800 with PPP, held 3 min 50 s until we hung up, two rate changes up, no

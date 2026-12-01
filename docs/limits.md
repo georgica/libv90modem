@@ -254,8 +254,14 @@ delivered).
 - **Offered only** with `V90M_MOD_X2` and `V90M_MOD_V34`, answering, to a
   caller whose V.8 CM offers V.34 and no PCM, on a mu-law line. Not in the
   defaults.
-- **A-law: not supported.** x2 is not offered when `alaw` is set; no
-  A-law x2 client is known.
+- **A-law: opt-in, simulation only.** x2 is offered on an A-law line only
+  with `V90M_OPT_X2_ALAW` (0.8.0, spec X4: INFO0a bit 21, Phase 2 in
+  A-law, the script's octets XOR 0x2A). No A-law x2 client is known and
+  none has been tried. A path that transcodes A to mu to A was simulated
+  with a conversion through linear, which leaves every octet x2 uses as it
+  is (0 of 293277 changed), so the failure the spec warns of for a real
+  gateway's tables was not reproduced; such a call would end
+  `V90M_END_X2_FAILED` (no records) or carry errors into V.42.
 - **Robbed bits: not handled.** No field of the client's MP for them is
   known; on a line with robbed-bit signalling the downstream would carry
   errors. The pad (none, 3 dB, 6 dB) the client reports is handled.
@@ -269,11 +275,39 @@ delivered).
 - **No way back to V.34.** Once the client's marker has come, a start-up
   or rate change that does not complete, or a request we cannot serve
   (rate index 0, a pad other than none / 3 / 6 dB, MD other than 5),
-  ends the call with `V90M_END_X2_FAILED`. A full retrain asked for by the
-  client during x2 (its Tone A, in data mode or in its rate change) is not
-  served either: the call ends at once, with `V90M_END_RETRAIN_FAILED`.
-  A live U.S. Robotics client did this some 150 s into a call and
-  reported "Unable to Retrain" (`docs/history/x2-facts.md`).
+  ends the call with `V90M_END_X2_FAILED`.
+- **Retrains (0.8.0): simulation and the emulated Courier's exchange
+  only.** The client's retrain (its Tone A, in data mode or in its rate
+  change) is answered with x2's own exchange and Phases 3 and 4 afresh
+  (spec X1), and a rate change whose B1 cannot be decoded gets our
+  retrain; two a call, either side's, then `V90M_END_RETRAIN_FAILED`. Our
+  retrain on a lost upstream is an option, off
+  (`V90M_OPT_X2_SERVER_RETRAIN`). The emulated Courier (403) retrains on
+  1 s of our silence and goes through the whole exchange with us (Tone B,
+  reversals, L1, its marker 0x69, its Phases 3 and 4, its MP). Whether its
+  B1 then passes depends on the emulator's scheduling step, which corrupts
+  its upstream in short bursts: at the harness's tick 5 it fails (131 of
+  960), at ticks 3 and 4 the retrain comes back to data 9.0 s after its
+  Tone A (`COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1`).
+  Not tried on a real Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
+  (2026-11-21, then unanswered: "Unable to Retrain";
+  `docs/history/x2-facts.md` "Retrain").
+- **Symmetric x2: not built.** Our INFO0a advertises it (bit 23, in x2's
+  reading of INFO0 bits 21-24; kept, since the U.S. Robotics client needs
+  only bit 23 or 24 and changing it would change INFO0a for every V.34
+  caller of an x2 port); no behaviour spec of its data mode exists. A
+  digital caller choosing it sends a marker that is not taken for x2, and
+  the call goes on as V.34.
+- **No downstream cap for x2.** `max_down_bps` does not lower what an x2
+  client asks for: our record's word 1 is no cap for the emulated Courier,
+  with our retrain answering or not (x2-facts "Our record's word 1"), so a
+  request above it is served and counted (`v90m_x2.cap_ignored`).
+- **31200 upstream: opt-in, simulation only.** Our record lets the client
+  send 28800 (`F33C`), as 0.7.x; with `V90M_OPT_X2_UP31200` it lets it send
+  N 13, 31200 (`F37C`, spec X2; a hardware Courier did on 10 of 10 calls for
+  the spec's writer). In simulation 31200 needs some 34 dB of upstream SNR
+  for no error event; on the emulated Courier its rate change to 31200
+  fails at every scheduling step tried (its B1 a quarter wrong).
 - **The free sign differs from the I-modem's.** In data mode the sign of
   the one position left free is chosen from a running sum, as D-Modem's
   server does; the I-modem's choice differs in about 25 % of frames (219

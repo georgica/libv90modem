@@ -102,5 +102,28 @@ int main(void)
     CHECK_EQ_I(x2_mp_rate(0x8344), 1);
     CHECK_EQ_I(x2_mp_rate(0x0338), 14);
 
+    /* the server record from its fields (spec X2): ceiling, the client's
+     * upstream N, 64 states, non-linear, expanded shaping, acknowledge;
+     * word 1 as a mask of indices 1..n */
+    {
+        static const uint16_t r37[3] = { 0xF37C, 0x7FFF, 0x0000 }, r37n[3] = { 0x737C, 0x7FFF, 0x0000 },
+                              r37c[3] = { 0xF37C, 0x003F, 0x0000 };
+        CHECK_EQ_I(x2rec_w0(15, 13, 1, 1, 1, 1), 0xF37C);
+        CHECK_EQ_I(x2rec_w0(15, 13, 1, 1, 1, 0), 0x737C);
+        CHECK_EQ_I(x2rec_w0(15, 12, 1, 1, 1, 1), 0xF33C);
+        CHECK_EQ_I(x2rec_w0(15, 12, 1, 1, 1, 0), 0x733C);
+        CHECK_EQ_I(x2rec_w0(6, 12, 1, 1, 1, 1), 0xF318);
+        CHECK_EQ_I(x2rec_w0(0, 0, 0, 0, 0, 0), 0x0000);
+        CHECK_EQ_I(info_crc(wb, word_bits(r37, 3, wb)), 0x7122);
+        CHECK_EQ_I(info_crc(wb, word_bits(r37n, 3, wb)), 0xFB77);
+        CHECK_EQ_I(info_crc(wb, word_bits(r37c, 3, wb)), 0x80E4);
+        n = x2rec_build(r37n, 3, 1, bits);
+        CHECK_EQ_I(check_layout(r37, 3, bits, n), 0x7122);
+        CHECK_EQ_I(x2rec_w1_cap(6), 0x003F);
+        CHECK_EQ_I(x2rec_w1_cap(15), 0x7FFF);
+        CHECK_EQ_I(x2rec_w1_cap(1), 0x0001);
+        CHECK_EQ_I(x2rec_w0_up_n(0xF37C), 13); CHECK_EQ_I(x2rec_w0_up_n(0xF33C), 12);
+    }
+
     T_REPORT("test_x2rec");
 }

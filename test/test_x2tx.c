@@ -209,7 +209,7 @@ int main(void)
         CHECK_EQ_I(frames, X2TX_SYNC_MIN / 6); CHECK_EQ_I(notlv, 0); CHECK_EQ_I(ones, nbits);
         CHECK_EQ_I(T.seg, X2TX_REC);
 
-        /* the record: 4 frames in levels A, F33C 7FFF 0000 with its CRC
+        /* the record: 4 frames in levels A, F33C 7FFF 0000 with its CRC (spec X2: N 12, the default)
          * (word 1: the rate indices we have banks for, bit n - 1 for index
          * n as the MP's word 1: all 15; x2-facts.md "Records"),
          * zeros to 96 bits; whole records until go */
@@ -307,6 +307,19 @@ int main(void)
                 if (((X2TX_REC_W1 >> (n - 1)) & 1) != (x2map_bits(&m) > 0)) bad++;
             }
         CHECK_EQ_I(bad, 0);
+    }
+
+    /* x2tx_record: the record from other words (V90M_OPT_X2_UP31200,
+     * N 13: F37C), with and without the acknowledge */
+    {
+        x2tx_t t;
+        uint16_t w[3];
+        x2tx_init(&t);
+        CHECK_EQ_I(t.rec_w0, 0xF33C); CHECK_EQ_I(t.rec_w1, 0x7FFF);
+        x2tx_record(&t, x2rec_w0(15, 13, 1, 1, 1, 0), 0x7FFF);
+        CHECK_EQ_I(t.rec_w0, 0xF37C);
+        CHECK_EQ_I(x2rec_parse(t.rec, X2TX_REC_BITS, w, 3), 3); CHECK(w[0] == 0xF37C && w[1] == 0x7FFF && w[2] == 0);
+        CHECK_EQ_I(x2rec_parse(t.rec0, X2TX_REC_BITS, w, 3), 3); CHECK(w[0] == 0x737C && w[1] == 0x7FFF && w[2] == 0);
     }
     T_REPORT("x2tx");
 }

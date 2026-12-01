@@ -53,7 +53,7 @@ static void run(const v8_menu_t *caller_cm, const v8_menu_t *local,
     cfg.echo_gain = echo; cfg.echo_delay = 37; cfg.full_scale = 32124.0; cfg.seed = g_seed;
     channel_init(&ch, &cfg);
     v8ans_init(&ans, FS, AMP, local);
-    if (g_x2) v8ans_offer_x2(&ans, g_x2 == 2);
+    if (g_x2 == 1) v8ans_offer_x2(&ans);     /* (2: an A-law line, x2 not offered) */
     if (caller_cm) {
         v8call_init(&call, FS, AMP, caller_cm); if (g_strict) call.rx.jm_flip = 0;
         call.cj_cut = g_cj_cut; call.cm_stop = g_cm_stop;

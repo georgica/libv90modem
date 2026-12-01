@@ -91,7 +91,7 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW | V90M_OPT_X2_UP31200)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -205,6 +205,8 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         if (cfg->modulations & V90M_OPT_K56_V2_ONLY) ac.modes |= ANS_MODE_K56_V2_ONLY;
         if (cfg->modulations & V90M_OPT_K56_V1) ac.modes |= ANS_MODE_K56_V1;
         if (cfg->modulations & V90M_OPT_NO_QC) ac.modes |= ANS_MODE_NO_QC;
+        if (cfg->modulations & V90M_OPT_X2_SERVER_RETRAIN) ac.modes |= ANS_MODE_X2_SERVER_RT;
+        if (cfg->modulations & V90M_OPT_X2_ALAW) ac.modes |= ANS_MODE_X2_ALAW;
         ac.getbit = cfg->getbit;
         ac.putbit = cfg->putbit;
         ac.user = cfg->user;
@@ -218,6 +220,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
             answer_v90_cfg(&m->u.a, &pc);
         }
         answer_v90_line(&m->u.a, cfg->echo_delay, cfg->max_down_bps, cfg->max_up_bps);
+        answer_x2_up31200(&m->u.a, (cfg->modulations & V90M_OPT_X2_UP31200) != 0);
     }
 }
 
@@ -649,6 +652,29 @@ void v90m_get_k56(const v90m_t *m, v90m_k56 *k)
     k->chosen = (int)((f & ANS_K56_VER_MASK) >> ANS_K56_VER_SHIFT);
     k->declined = (f & ANS_K56_DECLINED) != 0;
     k->agreed = (f & ANS_K56_AGREED) != 0;
+}
+
+/* v90m_x2 from answer_t.x2_offered and, once the client's marker came
+ * (ANS_X2_STARTED), the x2 engine: after the marker nothing else takes the
+ * union, so u.x2 holds the call's figures until v90m_reset */
+void v90m_get_x2(const v90m_t *m, v90m_x2 *x)
+{
+    const answer_t *a;
+    const x2d_t *d;
+    if (!m || !x) return;
+    memset(x, 0, sizeof *x);
+    x->marker = -1;
+    if (ORIGINATING(m)) return;
+    a = &m->u.a;
+    x->offered = (a->x2_offered & ANS_X2_OFFERED) != 0;
+    if (!(a->x2_offered & ANS_X2_STARTED)) return;
+    d = &a->u.x2;
+    x->marker = a->v34.p2.x2_marker;
+    x->law = d->cfg.alaw != 0;
+    x->retrains_far = d->rt_far; x->retrains_ours = d->rt_ours;
+    x->rec_w0 = d->tx.rec_w0; x->rec_w1 = d->tx.rec_w1;
+    x->asked_index = d->asked_index; x->cap_ignored = d->cap_ignored;
+    x->up_bps = d->up_rate;
 }
 
 /* v90m_qc from answer_t.v8.qc (modem/v8ans.h, 8 octets carved in v8ans_t)
