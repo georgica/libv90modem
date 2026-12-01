@@ -36,6 +36,9 @@ enum {
 /* the bridge as v32tx's rate sequence (B0 the most significant bit) */
 #define BRIDGE_WORD 0x0111u
 
+/* a code within 2 (4800 bit/s) to 6 (14400 bit/s) */
+static int clamp_code(int code) { return code < 2 ? 2 : code > 6 ? 6 : code; }
+
 void hst_ftx_init(hst_ftx_t *t, int level, v32_getbit_fn getbit, void *user)
 {
     int i;
@@ -60,7 +63,7 @@ void hst_ftx_train(hst_ftx_t *t, int code, int long_form)
     static const int8_t k_hst[4] = { K_S, K_SBAR, K_TRN, K_ONES };
     static const int8_t k_v17[4] = { K_S, K_COND, K_BRIDGE, K_ONES };
     int i, v17 = HST_LONG_V17;
-    t->code = code < 2 ? 2 : code > 6 ? 6 : code;
+    t->code = clamp_code(code);
     t->marks = 0;
     for (i = 0; i < 4; i++) t->kind[i] = v17 ? k_v17[i] : k_hst[i];
     if (v17) {
@@ -363,15 +366,6 @@ static const int32_t lock_mse[7] = { 0, 0, 17238, 3439, 1724, 825, 423 };
 /* the sets' mean power in units^2 (v32_constel), by code */
 static const uint8_t set_pw[7] = { 0, 0, 40, 40, 40, 42, 41 };
 
-/* nearest of A B C D (V.32's decision regions, quadrants turned by 2 + j:
- * independent of scale) */
-static int slice4(int32_t zr, int32_t zi)
-{
-    int64_t a = 2 * (int64_t)zr - zi, b = 2 * (int64_t)zi + zr;
-    if (a >= 0) return b >= 0 ? 2 : 1;
-    return b >= 0 ? 3 : 0;
-}
-
 /* hst_fmf_bm and hst_fmf are laid out as qamrx's taps */
 typedef char hst_fmf_bm_fits[(HST_FMF_N == QRX_NTAP && QRX_CENTER == 36) ? 1 : -1];
 
@@ -393,14 +387,20 @@ static void mf_taps(int32_t *cr, int32_t *ci, int which)
 #endif
 }
 
+/* no switch armed (hst_frx_arm_switch, hst_frx_arm_train) */
+static void frx_disarm(hst_frx_t *r)
+{
+    r->sw_code = 0;
+    r->sw_win = 0;
+    r->sw_tonly = 0;
+}
+
 /* back to listening for AB, in state `why` */
 static void listen(hst_frx_t *r, int why)
 {
     if (r->sw_code) {                 /* armed: the acquisition at the new code */
         r->code = r->sw_code;
-        r->sw_code = 0;
-        r->sw_win = 0;
-        r->sw_tonly = 0;
+        frx_disarm(r);
     }
     qamrx_stop(&r->q);                /* its ring and its power go on; no points */
     r->state = r->listen = why;
@@ -456,10 +456,8 @@ void hst_frx_init(hst_frx_t *r)
 
 void hst_frx_set_code(hst_frx_t *r, int code)
 {
-    code = code < 2 ? 2 : code > 6 ? 6 : code;
-    r->sw_code = 0;                   /* a switch armed is off */
-    r->sw_win = 0;
-    r->sw_tonly = 0;
+    code = clamp_code(code);
+    frx_disarm(r);                    /* a switch armed is off */
     if (r->state == HST_FRX_DATA && code != r->code && code > 2) v32_vit_init(&r->vit, code - 2);
     r->code = code;
 }
@@ -488,9 +486,7 @@ void hst_frx_restore(hst_frx_t *r, const hst_eqstore_t *s)
 {
     r->eq = *s;
     r->eq.valid = s->valid != 0;
-    r->sw_code = 0;                   /* not the armed code: the pump's (hst.h) */
-    r->sw_win = 0;
-    r->sw_tonly = 0;
+    frx_disarm(r);                    /* not the armed code: the pump's (hst.h) */
     listen(r, HST_FRX_IDLE);
     r->sig = r->err = 0;
 }
@@ -766,7 +762,7 @@ int hst_vit_step(v32_vit_t *v, int32_t zr, int32_t zi, int *hard)
     uint16_t *h;
 
     /* the grids are for rates 1..4 (7200 to 14400; codes 3..6 set code - 2);
-     * rate 0 (unreachable: code 2 goes by slice4, by_training) is
+     * rate 0 (unreachable: code 2 goes by hst_slice4, by_training) is
      * v32_vit_step's plain search (the final review's m5) */
     if (v->rate < 1) return v32_vit_step(v, zr, zi, hard);
     c = v32_constel(v->rate);
@@ -1020,7 +1016,7 @@ static void symbol(hst_frx_t *r)
     if (r->nsym < (1 << 30) - 1) r->nsym++;
     else r->nsym = 1 << 29;
     if (r->state == HST_FRX_TRAIN || r->code == 2) {
-        st = slice4(zr, zi);
+        st = hst_slice4(zr, zi);
         v32_state_point(st, &x, &y);
         dr = x * U; di = y * U;
         trn_watch(r, st);
@@ -1150,7 +1146,7 @@ int hst_frx_tick(hst_frx_t *r, int16_t x)
 
 void hst_ftx_marks_switch(hst_ftx_t *t, int new_code)
 {
-    new_code = new_code < 2 ? 2 : new_code > 6 ? 6 : new_code;
+    new_code = clamp_code(new_code);
     if (t->seg != HST_SEG_DATA) t->code = new_code;
     else if (t->code == 2 || new_code == 2) hst_ftx_train(t, new_code, 0);
     else {
@@ -1285,7 +1281,7 @@ static int sw_symbol(hst_frx_t *r, int32_t zr, int32_t zi, int32_t *dr, int32_t 
 
 void hst_frx_arm_switch(hst_frx_t *r, int new_code)
 {
-    new_code = new_code < 2 ? 2 : new_code > 6 ? 6 : new_code;
+    new_code = clamp_code(new_code);
     if (r->state != HST_FRX_DATA) {
         hst_frx_set_code(r, new_code);
         return;
@@ -1301,7 +1297,7 @@ int hst_frx_armed(const hst_frx_t *r) { return r->sw_code; }
 
 void hst_frx_arm_train(hst_frx_t *r, int code)
 {
-    code = code < 2 ? 2 : code > 6 ? 6 : code;
+    code = clamp_code(code);
     if (r->state != HST_FRX_DATA) {
         hst_frx_set_code(r, code);
         return;

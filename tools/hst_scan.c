@@ -240,14 +240,6 @@ enum { SEG_NONE, SEG_AB, SEG_CD, SEG_ALT, SEG_TRN, SEG_DATA };
 static const char *seg_n[] = { "none", "AB", "CD", "alternation", "TRN", "data" };
 static const int set_size[7] = { 0, 0, 4, 16, 32, 64, 128 };
 
-/* nearest of A B C D (as modem/hst_fwd.c decides them in training) */
-static int slice4(int32_t zr, int32_t zi)
-{
-    int64_t a = 2 * (int64_t)zr - zi, b = 2 * (int64_t)zi + zr;
-    if (a >= 0) return b >= 0 ? 2 : 1;
-    return b >= 0 ? 3 : 0;
-}
-
 static double snr_db(const hst_frx_t *r)
 {
     int64_t num = 0, den = 0;
@@ -294,7 +286,7 @@ static int scan_f(const char *name, int c, const char *side)
             int x, y, kind;
             int64_t dr, di, er, ei;
             int na = 0;
-            int st = slice4(zr, zi);
+            int st = hst_slice4(zr, zi);
             v32_state_point(st, &x, &y);
             dr = (int64_t)x * HST_FRX_U; di = (int64_t)y * HST_FRX_U;
             er = zr - dr; ei = zi - di;

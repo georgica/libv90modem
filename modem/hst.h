@@ -669,6 +669,15 @@ int  hst_frx_state(const hst_frx_t *r);
  * point found by rounding on the subset's grid (hst_vgrid_*), the
  * add-compare-select written out; rates 1..4 */
 int  hst_vit_step(v32_vit_t *v, int32_t zr, int32_t zi, int *hard);
+/* the nearest of A B C D (V.32's decision regions, quadrants turned by
+ * 2 + j: independent of scale), as training decides them; tools/hst_scan
+ * uses it too */
+static inline int hst_slice4(int32_t zr, int32_t zi)
+{
+    int64_t a = 2 * (int64_t)zr - zi, b = 2 * (int64_t)zi + zr;
+    if (a >= 0) return b >= 0 ? 2 : 1;
+    return b >= 0 ? 3 : 0;
+}
 /* the forward carrier (the guard's output): in training and data, not low
  * (NOCARRIER's measure) for HST_FRX_CLAMP_MS; else over -45 dBm0, any
  * power (the pump's "carrier back" after a loss, Task 23) */

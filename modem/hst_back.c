@@ -217,6 +217,12 @@ static int ones(uint32_t v)
     return n;
 }
 
+/* a ring entry's three bits (hst_brx_t.dly, rel), the first in bits[0] */
+static void unpack3(uint8_t *bits, uint8_t v)
+{
+    bits[0] = v & 1; bits[1] = (v >> 1) & 1; bits[2] = (v >> 2) & 1;
+}
+
 
 void hst_brx_init(hst_brx_t *r, int bps)
 {
@@ -767,7 +773,7 @@ static int rx_symbol(hst_brx_t *r, int32_t yr, int32_t yi)
         r->dly[r->pdly] = in;
         if (++r->pdly == n) r->pdly = 0;
         if (r->ndly < n) { r->ndly++; return 0; }
-        r->bits[0] = out & 1; r->bits[1] = (out >> 1) & 1; r->bits[2] = (out >> 2) & 1;
+        unpack3(r->bits, out);
         return 3;
     }
 }
@@ -779,12 +785,12 @@ int hst_brx_flush(hst_brx_t *r, uint8_t *bits)
     const int32_t n = HST_BRX_DLY;
     int32_t k, m = 0, p;
     for (k = r->prel; k < r->prel + r->nrel; k++, m += 3) {
-        bits[m] = r->rel[k] & 1; bits[m + 1] = (r->rel[k] >> 1) & 1; bits[m + 2] = (r->rel[k] >> 2) & 1;
+        unpack3(bits + m, r->rel[k]);
     }
     if (r->locked && r->conf == 0 && r->nconf == 0) {
         p = (r->pdly - r->ndly + n) % n;
         for (k = 0; k < r->ndly; k++, m += 3) {
-            bits[m] = r->dly[p] & 1; bits[m + 1] = (r->dly[p] >> 1) & 1; bits[m + 2] = (r->dly[p] >> 2) & 1;
+            unpack3(bits + m, r->dly[p]);
             if (++p == n) p = 0;
         }
     }
@@ -800,7 +806,7 @@ int hst_brx_band(hst_brx_t *r, int32_t y)
     int nb = rx_band(r, y);
     if (nb == 0 && r->nrel > 0) {
         uint8_t v = r->rel[r->prel++];
-        r->bits[0] = v & 1; r->bits[1] = (v >> 1) & 1; r->bits[2] = (v >> 2) & 1;
+        unpack3(r->bits, v);
         if (--r->nrel == 0) r->prel = 0;
         return 3;
     }

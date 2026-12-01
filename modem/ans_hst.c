@@ -306,6 +306,16 @@ static void unlock_cycle(answer_t *a)
     ask(a, 0x20 | lower, WHY_RX_LOST);
 }
 
+/* holding back, no change pending any more: the receiver disarmed, not
+ * retraining */
+static void rc_settle(answer_t *a)
+{
+    hst_t *h = &a->u.hst;
+    h->rc = HST_RC_NONE;
+    if (hst_frx_armed(&h->frx)) hst_frx_set_code(&h->frx, h->frx.code);
+    a->retraining = 0;
+}
+
 /* holding back, the change pending given up: the endpoint's LTs go again,
  * the receiver disarmed; data is not stopped meanwhile (our endpoint sends
  * the next request) */
@@ -313,10 +323,8 @@ static void rc_given_up(answer_t *a)
 {
     hst_t *h = &a->u.hst;
     int r = h->rc_order & 15;
-    h->rc = HST_RC_NONE;
+    rc_settle(a);
     h->link.epoch++;
-    if (hst_frx_armed(&h->frx)) hst_frx_set_code(&h->frx, h->frx.code);
-    a->retraining = 0;
     failed(a, r);
 }
 
@@ -327,9 +335,7 @@ static void rc_untaken(answer_t *a)
     hst_t *h = &a->u.hst;
     int order = h->rc_order;
     h->link.ln_req = 0;
-    h->rc = HST_RC_NONE;
-    if (hst_frx_armed(&h->frx)) hst_frx_set_code(&h->frx, h->frx.code);
-    a->retraining = 0;
+    rc_settle(a);
     if ((order & 0xF0) == 0x20) failed(a, order & 15);
     else win_reset(h);
 }
@@ -729,6 +735,8 @@ static void back_watch(answer_t *a)
     }
 }
 
+static int16_t sat16(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+
 static int16_t tick_hst(answer_t *a, int16_t rx)
 {
     hst_t *h = &a->u.hst;
@@ -743,7 +751,7 @@ static int16_t tick_hst(answer_t *a, int16_t rx)
             ans_fail(a, ANS_END_CLEARDOWN_OURS);
             return 0;
         }
-        return (int16_t)(tx > 32767 ? 32767 : tx < -32768 ? -32768 : tx);
+        return sat16(tx);
     }
     if (h->link.role == HST_ROLE_FWD) back_rx(a, rx);
     else fwd_rx(a, rx);
@@ -808,7 +816,7 @@ static int16_t tick_hst(answer_t *a, int16_t rx)
     }
     /* the backstop (spec "Retrain, watchdogs, cleardown and end codes") */
     if (!h->link.la_rx && a->t > MS(HST_FAIL_MS)) { ans_fail(a, ANS_END_HST_FAILED); return 0; }
-    return (int16_t)(tx > 32767 ? 32767 : tx < -32768 ? -32768 : tx);
+    return sat16(tx);
 }
 
 static int16_t tick(answer_t *a, int16_t rx)
