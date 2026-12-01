@@ -29,10 +29,16 @@ static const uint8_t pad2_mag[3][4] = {
 };
 static const uint8_t pad1_mag[3][2] = { { 0x3d, 0x55 }, { 0x44, 0x5d }, { 0x4c, 0x65 } };
 
-static int32_t sil2_len(int32_t n)
+/* silence 2 once the J is in, n of it sent (spec K2): at least 12288 and
+ * n, then up to where R2's first symbol is at 0 mod 24 from TRN1B's first
+ * (the grid counted from TRN1B and from R2 then agree; with SM56's lengths
+ * 16 mod 24). t->sym - t->n is silence 2's first symbol. */
+static int32_t sil2_len(const k56tx_t *t, int32_t n)
 {
-    int32_t l = (n + 7) & ~(int32_t)7;
-    return l < K56TX_SIL2_MIN ? K56TX_SIL2_MIN : l;
+    int32_t l = n < K56TX_SIL2_MIN ? K56TX_SIL2_MIN : n;
+    int32_t r = (t->sym - t->n + l) % GRID;
+    if (r < 0) r += GRID;
+    return r ? l + GRID - r : l;
 }
 
 static void enter(k56tx_t *t, int seg)
@@ -48,7 +54,7 @@ static void enter(k56tx_t *t, int seg)
     case K56TX_TRN1B: t->len = K56TX_TRN1B_N; t->alt = 0; break;
     case K56TX_TRN1C: t->len = K56TX_TRN1C_N; break;
     case K56TX_JS:    t->len = K56TX_JS_N; break;
-    case K56TX_SIL2:  t->len = t->j_in ? sil2_len(0) : -1; break;
+    case K56TX_SIL2:  t->len = t->j_in ? sil2_len(t, 0) : -1; break;
     case K56TX_TRN2A: t->len = t->reneg ? K56TX_RN_TRN2A_N : K56TX_TRN2A_N; t->alt = 0; break;
     case K56TX_MARK:  t->len = K56TX_MARK_N; break;
     case K56TX_TRN2B: t->len = -1; t->nb = 2; break;
@@ -73,7 +79,7 @@ static void settle(k56tx_t *t)
     if (t->seg == K56TX_SIL2 && t->j_in && t->n >= t->len)
         enter(t, K56TX_R2);
     if (t->seg == K56TX_TRN2B && t->mp_in && t->n >= K56TX_TRN2B_MIN &&
-        (t->sym + (t->reneg ? K56TX_RN_TO_DATA : K56TX_TO_DATA)) % GRID == 0)
+        (t->sym + (t->reneg ? K56TX_RN_TO_DATA : K56TX_TO_DATA) + GRID - t->shift) % GRID == 0)
         enter(t, K56TX_MP);
 }
 
@@ -110,7 +116,7 @@ void k56tx_got_j(k56tx_t *t, uint8_t j_octet)
     t->j_in = 1;
     t->pad = (uint8_t)pad;
     if (t->seg == K56TX_SIL2) {
-        t->len = sil2_len(t->n);
+        t->len = sil2_len(t, t->n);
         settle(t);
     }
 }
@@ -126,6 +132,11 @@ void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp)
     (void)v34_mp_build(&m, t->mpbits[1]);
     t->mp_in = 1;
     settle(t);
+}
+
+void k56tx_set_shift(k56tx_t *t, int shift)
+{
+    t->shift = (uint8_t)(shift >= 0 && shift < GRID ? shift : 0);
 }
 
 void k56tx_hold_mpa(k56tx_t *t)

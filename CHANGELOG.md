@@ -39,6 +39,19 @@ Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
   went out on a fixed schedule, before the client's E on any path with a
   round trip. No E: the call ends as before (`K56D_ERR_NO_E`, 2 s after
   our MP' began). Simulation and own answerer only.
+- Silence 2 now ends where R2 falls on the grid of 24 counted from TRN1B
+  (spec K2): at least 12288 symbols, then up to 16 more. A client that
+  counts its frame grid from R2 (an MT5634MU against a real server) and
+  one that counts from TRN1B (SM56) now see the same data start; before,
+  R2 sat 8 or 16 symbols off it on two calls in three. Simulation, SM56
+  and own answerer only.
+
+Added, answering K56flex:
+- `v90m_cfg.k56_shift` (EXPERIMENTAL): our first data symbol this many
+  symbols (0..23) past that grid, for a live A/B with a client found off
+  it; default 0. Outside 0..23: `V90M_EINVAL`. The field fills a hole of
+  the struct on 64-bit hosts (`sizeof(v90m_cfg)` 80 there); on 32-bit
+  ARM it grows 56 -> 60.
 
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets

@@ -7421,3 +7421,26 @@ Branch 080-k56 (line B of 0.8.0). Spec K1, plan Task 3.
 - Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
   api/test_api (the K56flex call's SNR 38.1 -> 37.7 dB); replay 742
   identical; bench: `k56 tx` only.
+
+## v080 4: K2, silence 2 puts R2 on the grid of 24; k56_shift (2026-11-30)
+
+Spec K2, plan Task 4.
+- `modem/k56tx`: silence 2 = the smallest length >= max(12288, sent) with
+  R2 at 0 mod 24 from TRN1B (16 mod 24 with our lengths);
+  `k56tx_set_shift` (0..23). `modem/k56d`: `k56d_cfg.shift`, out of range
+  `K56D_ERR_CFG`. `answer_cfg.k56_shift` (uint8_t, beside a uint8_t
+  rx_linear: answer_t keeps its size). Public `v90m_cfg.k56_shift`.
+- Tests: `test_k56tx` `sil2_grid` (72 J times), `data_shift` (0..23),
+  `test_sil2` and `test_early_j` to the new lengths, the D-Modem oracle:
+  6 cases (J at 13000) still byte for byte, 7 (J at 12000, silence 2
+  12304) equal up to Js and in R2 (and TRN2A, MARK), lengths after.
+  `test_answer_k56` `k56_k2_tests`: J24 late at 12400..12447 of our
+  silence 2 (21 of 24 residues of its arrival), robbed 24: before, 32 bad
+  training octets (R2 off the grid in 32 of 48 calls); after, none, data
+  both ways in all 48. `test_api`: k56_shift -1, 24 EINVAL; 0, 23 taken.
+- kd_call's noise seed 4242 -> 4243: see the line-B report (a pre-existing
+  upstream burst the 16-symbol move landed on).
+- SM56 (`make test-k56-sm56 MODS=k56`, RBS 0, 08, 24): PASS.
+- Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
+  api/test_api; replay 742 identical; bench `k56 tx` and `k56 rx` (0 bad
+  bits, the count moved with the 16 symbols).

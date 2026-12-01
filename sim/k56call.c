@@ -500,7 +500,8 @@ static void down_octet(k56call_t *c, uint8_t r)
     case K56TX_SIL2:
         if (r == 0xff) { c->dn++; break; }
         c->sil2_n = c->dn;
-        if (c->dn < K56TX_SIL2_MIN || (c->dn & 7)) bad(c);
+        /* at least 12288, and R2 on the grid of 24 from TRN1B (spec K2) */
+        if (c->dn < K56TX_SIL2_MIN || (c->line_n - c->trn1b_at) % 24) bad(c);
         if (c->j24_at < 0 || c->line_n - c->j24_at > PATIENCE) bad(c);
         go_seg(c, K56TX_R2);
         r_octet(c, r);
@@ -671,7 +672,10 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         return;
     case SIG_TRN:
         pt = v34_tmod_trn(&c->tmod);
-        if (++c->sn == P3_TRN) { strike(c, K56C_SIL_BEFORE_J); go_sig(c, SIG_J24); }
+        if (++c->sn >= P3_TRN && (!c->cfg.j24_late || c->dseg > K56TX_SIL2
+                                  || (c->dseg == K56TX_SIL2 && c->dn >= c->cfg.j24_late))) {
+            strike(c, K56C_SIL_BEFORE_J); go_sig(c, SIG_J24);
+        }
         break;
     case SIG_J24:
         k = (int)c->sn * 2;

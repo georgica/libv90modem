@@ -294,6 +294,14 @@ static void test_errors(void)
         bad.role = V90M_ROLE_ORIGINATE; bad.modulations = V90M_MOD_V34 | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1;
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         bad = c; bad.modulations |= 0x80000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        /* k56_shift (0.8.0, spec K2): 0 .. 23 */
+        bad = c; bad.k56_shift = -1;       CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.k56_shift = 24;       CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        {
+            v90m_t *k;
+            bad = c; bad.k56_shift = 0;    k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
+            bad = c; bad.k56_shift = 23;   k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
+        }
 
         m = v90m_init(mem.b, sizeof mem.b, &c, &err);
         CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);

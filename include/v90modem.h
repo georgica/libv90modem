@@ -329,6 +329,11 @@ typedef struct {
     v90m_putbit_fn putbit;
     v90m_event_fn  on_event;        /* may be NULL: poll v90m_get_state() instead */
     int            send_ci;         /* calling: send CI before the answer tone (V.8 7.1) */
+    int            k56_shift;       /* EXPERIMENTAL (0.8.0). Answering K56flex: our first data symbol
+                                       this many symbols past the grid of 24 the client counts
+                                       (from TRN1B's first symbol), 0..23 (else V90M_EINVAL);
+                                       default 0, the grid itself. For a live A/B with a client
+                                       whose grid is found off ours (spec K2). Calling: unused */
     void          *user;            /* passed to getbit, putbit and on_event */
 } v90m_cfg;
 

@@ -139,6 +139,10 @@ typedef struct {
      * shaping, h (1638, 0) (-1385, 0) (3953, 0), each MP 188 bits and 4
      * fill bits more (192) */
     int mp_type1;
+    /* j24_late (spec K2's test): its J24 not before the server's silence 2
+     * has run this many symbols (its TRN goes on meanwhile); 0: after its
+     * TRN, as before */
+    int j24_late;
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;

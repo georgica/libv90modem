@@ -147,7 +147,7 @@ static void test_mp_bits(void)
 static void test_oracle(void)
 {
     static k56tx_t t;
-    int c, s, cases_ok = 0;
+    int c, s, cases_ok = 0, moved_n = 0;
     for (c = 0; c < NCASE; c++) {
         seg_rec rec[K56TX_ORACLE_NSEG];
         drive_out out;
@@ -161,11 +161,35 @@ static void test_oracle(void)
         else
             drive(&t, k56tx_oracle_case[c].j_octet, k56tx_oracle_case[c].j_at,
                   k56tx_oracle_case[c].mp_at, &xs, rec, 0, &out);
+        /* spec K2 (0.8.0): silence 2 is longer than D-Modem's where its
+         * rounding to 8 left R2 off the grid of 24 (16 more symbols at J
+         * 12000; J 13000 is on it already). Such a case still matches
+         * segment by segment up to Js, and R2 (TRN2A and MARK too, the
+         * first training's); silence 2 is the rule's; TRN2B then ends
+         * elsewhere on the grid, and what the scrambler makes from there
+         * on (and a renegotiation's TRN2A, MARK) differs but in length */
+        int reneg = k56tx_oracle_case[c].reneg, moved;
+        /* (a renegotiation case is recorded from R2: its first silence 2,
+         * max(12288, J rounded up to 8), is not in the record) */
+        int32_t o2 = reneg ? (k56tx_oracle_case[c].j_at + 7) & ~7 : k56tx_oracle_seg[c][K56TX_SIL2].len, want2;
+        if (o2 < K56TX_SIL2_MIN) o2 = K56TX_SIL2_MIN;
+        want2 = o2;
+        while ((K56TX_TRN1B_N + K56TX_TRN1C_N + K56TX_JS_N + want2) % 24)
+            want2++;
+        moved = want2 != o2;
+        moved_n += moved;
         for (s = 0; s < K56TX_ORACLE_NSEG; s++) {
             const seg_rec *g = &rec[s];
             int differ = g->len != k56tx_oracle_seg[c][s].len ||
                          (g->len && g->fnv != k56tx_oracle_seg[c][s].fnv) ||
                          memcmp(g->first, k56tx_oracle_seg[c][s].first, 8) != 0;
+            if (moved && (s == K56TX_SIL2 || ((s == K56TX_TRN2A || s == K56TX_MARK) && !reneg) ||
+                          s == K56TX_MP || s == K56TX_MPA || s == K56TX_E || (reneg && s != K56TX_R2)))
+                differ = g->len != (s == K56TX_SIL2 && !reneg ? want2 : k56tx_oracle_seg[c][s].len) ||
+                         ((s == K56TX_TRN2A || s == K56TX_MARK) && !reneg &&
+                          (g->fnv != k56tx_oracle_seg[c][s].fnv || memcmp(g->first, k56tx_oracle_seg[c][s].first, 8)));
+            if (moved && (s == K56TX_TRN2B || s == K56TX_DATA))
+                differ = 0;
             if (differ) {
                 printf("  case %d (J %02x at %d, MP at %d%s) segment %d: len %d fnv %08" PRIx32
                        ", oracle len %d fnv %08" PRIx32 "\n",
@@ -177,11 +201,14 @@ static void test_oracle(void)
             }
         }
         CHECK_EQ_I(bad, 0);
+        CHECK_EQ_I(out.data_sym % 24, 0);
         CHECK_EQ_I(out.rate_train, 0);
         CHECK_EQ_I(out.rate_data, 30000 + 2000 * K56TX_ORACLE_RATE_AC);
         cases_ok += bad == 0;
     }
-    printf("  oracle: %d of %d cases equal to D-Modem's, segment by segment\n", cases_ok, NCASE);
+    printf("  oracle: %d of %d cases as D-Modem's: %d segment by segment, %d with silence 2 moved"
+           " onto the grid of 24 (spec K2: equal up to Js and in R2, then on the grid)\n",
+           cases_ok, NCASE, NCASE - moved_n, moved_n);
 }
 
 static int mag(uint8_t o) { return 0x7f - (o & 0x7f); }
@@ -419,8 +446,8 @@ static void test_reneg_bits(void)
     CHECK_EQ_I(out.data_sym % 24, 0);
 }
 
-/* a J given before silence 2 is kept: silence 2 is then 12288 and the
- * J's pad is used */
+/* a J given before silence 2 is kept: silence 2 is then 12288 (12304:
+ * R2 on the grid of 24, spec K2) and the J's pad is used */
 static void test_early_j(void)
 {
     static k56tx_t t;
@@ -435,7 +462,7 @@ static void test_early_j(void)
         (void)k56tx_tick(&t);
     }
     CHECK_EQ_I(k56tx_segment(&t), K56TX_R2);
-    CHECK_EQ_I(n, K56TX_SIL2_MIN);
+    CHECK_EQ_I(n, K56TX_SIL2_MIN + 16);     /* R2 on the grid of 24 (spec K2) */
     for (guard = 0; guard < 20000 && k56tx_segment(&t) != K56TX_TRN2B; guard++)
         (void)k56tx_tick(&t);
     CHECK_EQ_I(k56tx_segment(&t), K56TX_TRN2B);
@@ -506,7 +533,7 @@ static void test_reneg_in_e(void)
     }
 }
 
-/* silence 2: max(12288, the J's symbol) rounded up to 8 */
+/* silence 2: max(12288, the J's symbol), then up to the grid of 24 (K2) */
 static int32_t sil2_for(int32_t j_at, uint8_t j, int32_t extra, int *left_sil2)
 {
     static k56tx_t t;
@@ -537,14 +564,15 @@ static int32_t sil2_for(int32_t j_at, uint8_t j, int32_t extra, int *left_sil2)
 static void test_sil2(void)
 {
     static const int32_t at[] = { 0, 12287, 12288, 12289, 13000, 13001, 13007 };
-    static const int32_t want[] = { 12288, 12288, 12288, 12296, 13000, 13008, 13008 };
+    /* spec K2: R2 at 0 mod 24 from TRN1B (silence 2 starts at 17024, 8 mod 24) */
+    static const int32_t want[] = { 12304, 12304, 12304, 12304, 13000, 13024, 13024 };
     int i, left;
     for (i = 0; i < (int)(sizeof at / sizeof at[0]); i++) {
         int32_t n = sil2_for(at[i], 0x00, 0, &left);
         CHECK_EQ_I(left, 1);
         CHECK_EQ_I(n, want[i]);
     }
-    printf("  silence 2: max(12288, J) rounded up to 8 at J 0 .. 13007\n");
+    printf("  silence 2: max(12288, J), then up to R2 on the grid of 24, at J 0 .. 13007\n");
 
     /* pad code 3: refused, silence 2 goes on */
     {
@@ -564,10 +592,15 @@ static void test_sil2(void)
         for (k = 0; k < 20000; k++)
             (void)k56tx_tick(&t);
         CHECK_EQ_I(k56tx_segment(&t), K56TX_SIL2);
-        /* a good J after it ends silence 2 at once (32000 sent) */
+        /* a good J after it ends silence 2 at the grid's next symbol
+         * (32000 sent: R2 after 8 more, spec K2) */
         k56tx_got_j(&t, 0x40);
+        for (k = 0; k < 8; k++) {
+            CHECK_EQ_I(k56tx_segment(&t), K56TX_SIL2);
+            (void)k56tx_tick(&t);
+        }
         CHECK_EQ_I(k56tx_segment(&t), K56TX_R2);
-        printf("  J with pad 3 refused: silence 2 still after 32000; a good J then ends it\n");
+        printf("  J with pad 3 refused: silence 2 still after 32000; a good J then ends it on the grid\n");
     }
 }
 
@@ -679,6 +712,53 @@ static void test_mpa_hold(void)
     CHECK_EQ_I(bad, 0);
 }
 
+/* K2: a J given after s symbols of silence 2: R2's first symbol at 0 mod
+ * 24 from TRN1B's first, silence 2 at least 12288, and longer than 0.7's
+ * rule (max(12288, s) rounded up to 8) by 0, 8 or 16 */
+static void test_sil2_grid(void)
+{
+    int i, bad = 0, n = 0;
+    for (i = 0; i < 48 + 24; i++) {
+        static k56tx_t t;
+        int32_t at = i < 48 ? 12288 + i : 20000 + (i - 48), k = 0, old, d;
+        k56tx_init(&t);
+        while (k56tx_segment(&t) != K56TX_SIL2) (void)k56tx_tick(&t);
+        while (k < at) { (void)k56tx_tick(&t); k++; }
+        k56tx_got_j(&t, 0x00);
+        while (k56tx_segment(&t) == K56TX_SIL2) { (void)k56tx_tick(&t); k++; }
+        old = (at + 7) & ~7;
+        if (old < 12288) old = 12288;
+        d = k - old;
+        if (k56tx_sym(&t) % 24 != 0 || k < 12288 || (d != 0 && d != 8 && d != 16)) {
+            printf("  sil2_grid: J at %d: silence 2 %d, R2 at sym %d\n", (int)at, (int)k, (int)k56tx_sym(&t));
+            bad++;
+        }
+        n++;
+    }
+    printf("  sil2_grid: %d J times: %d with R2 off the grid of 24\n", n, bad);
+    CHECK_EQ_I(bad, 0);
+}
+
+/* K2: k56tx_set_shift: the first data symbol at shift mod 24 from TRN1B */
+static void test_data_shift(void)
+{
+    int sh, bad = 0;
+    for (sh = 0; sh < 24; sh++) {
+        static k56tx_t t;
+        drive_out out;
+        uint32_t xs = 1;
+        k56tx_init(&t);
+        k56tx_set_shift(&t, sh);
+        drive(&t, 0x00, 12000, 3000, &xs, NULL, 0, &out);
+        if (out.data_sym % 24 != sh) {
+            printf("  data_shift %d: data at sym %d\n", sh, (int)out.data_sym);
+            bad++;
+        }
+    }
+    printf("  data_shift 0 .. 23: %d off\n", bad);
+    CHECK_EQ_I(bad, 0);
+}
+
 int main(void)
 {
     printf("k56tx\n");
@@ -694,5 +774,7 @@ int main(void)
     test_reneg_training();
     test_reneg_in_e();
     test_mpa_hold();
+    test_sil2_grid();
+    test_data_shift();
     T_REPORT("k56tx");
 }

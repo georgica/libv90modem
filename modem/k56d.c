@@ -48,6 +48,7 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     d->cfg = *cfg;
     if (d->cfg.echo_delay > K56D_MAX_ECHO_DELAY) d->cfg.echo_delay = K56D_MAX_ECHO_DELAY;
     k56tx_init(&d->tx);
+    k56tx_set_shift(&d->tx, cfg->shift);
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);
     ecdly_near(&d->ecd, d->cfg.rtd);
@@ -59,7 +60,8 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     d->t_mark = CLK_NONE;
     d->e_at = CLK_NONE;
     d->state = K56D_TRAIN1;
-    if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0) { end(d, K56D_ERR_CFG); return -1; }
+    if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0
+        || d->cfg.shift < 0 || d->cfg.shift > 23) { end(d, K56D_ERR_CFG); return -1; }
     return 0;
 }
 

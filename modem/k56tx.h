@@ -83,6 +83,7 @@ typedef struct {
     uint8_t    fpos;         /* next octet of frame, K56ENC_N: none */
     uint8_t    b1;           /* B1 frames still to send */
     uint8_t    mpa_hold;     /* MP' open until k56tx_release_mpa (spec K1) */
+    uint8_t    shift;        /* k56tx_set_shift (spec K2) */
 } k56tx_t;
 
 /* from silence 1: the scrambler, its history and the running sum cleared */
@@ -95,16 +96,25 @@ void k56tx_init(k56tx_t *t);
 void k56tx_reneg(k56tx_t *t);
 
 /* the client's J24 octet: pad bits 6-7 (0 none, 1 3 dB, 2 6 dB), robbed
- * symbols bits 0-5. Silence 2 then ends at max(12288, the symbols of it
- * sent, rounded up to 8). Pad code 3 is refused (silence 2 goes on), as is
- * a J after silence 2 or a second one. */
+ * symbols bits 0-5. Silence 2 then ends at the smallest length at least
+ * max(12288, the symbols of it sent) with R2's first symbol at 0 mod 24
+ * from TRN1B's first (spec K2: the grid counted from TRN1B and from R2
+ * agree; 0.7 rounded up to 8 only, R2 at 0, 8 or 16). Pad code 3 is
+ * refused (silence 2 goes on), as is a J after silence 2 or a second one. */
 void k56tx_got_j(k56tx_t *t, uint8_t j_octet);
 
 /* our MP (type 0; its ack ignored, MP' is the same with ack 1; one
  * v34_mp_build refuses is ignored). TRN2B then ends
  * once it is at least 2048 long and the data will start on the grid of
- * 24: (k56tx_sym + 1420) % 24 == 0, in a renegotiation + 1432. */
+ * 24: (k56tx_sym + 1420) % 24 == 0, in a renegotiation + 1432 (with
+ * k56tx_set_shift: shift past it). */
 void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp);
+
+/* spec K2, experimental: the first data symbol (of the training and of
+ * every renegotiation) at shift mod 24 from TRN1B's first, 0..23 (others:
+ * 0): TRN2B ends where (sym + K56TX_TO_DATA - shift) % 24 == 0. 0 from
+ * k56tx_init: the grid itself. */
+void k56tx_set_shift(k56tx_t *t, int shift);
 
 /* spec K1: our MP' runs open from its start (it is held until the client's
  * E has been heard and a while more: k56d) ... */

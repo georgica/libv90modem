@@ -82,6 +82,8 @@ typedef struct {
     int hi_carrier;         /* the client's carrier (INFO1a bit 25, our choice): 1 high */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
     int max_down_rate;      /* downstream ceiling in bit/s; 0 = 56000 */
+    int shift;              /* our first data symbol this many symbols past the grid of 24,
+                               0..23 (k56tx_set_shift; spec K2, experimental); else K56D_ERR_CFG */
     int  (*getbit)(void *); /* data to send */
     void (*putbit)(void *, int);    /* data received */
     void *user;

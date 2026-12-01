@@ -607,6 +607,17 @@ code `k56_make_mp`] for the K56flex meanings; [doc] (V.34 Table
   renegotiation) is a multiple of 24. With robbed bits on the line SM56's
   data was right only with this. [RE: D-Modem, notes 5; code
   `k56_step`].
+- **The grid from R2 (0.8.0, spec K2, settles 3.5).** Against an MT5634MU
+  a real server's first data symbol had to keep its phase to the second R
+  (R2), not the first; the gates between R1 and R2 move R2 [spec K2, HW].
+  Their working start was "4 samples past a multiple of 8 from R2", an
+  observed alignment of their own lengths, not a constant [spec K2, DOC].
+  Ours since 0.8.0: silence 2 at least 12288 and up to where R2's first
+  symbol is at 0 mod 24 from TRN1B's (16 mod 24 with SM56's lengths), so
+  the grid from TRN1B and the grid from R2 agree [OURS: both references
+  satisfied; at most 16 symbols more]. 0.7 rounded silence 2 up to 8 only:
+  R2 at 0, 8 or 16 mod 24. `v90m_cfg.k56_shift` (0..23, default 0) moves
+  the data start that many symbols past the grid, for a live A/B [OURS].
 - **Data start**: 1420 symbols after TRN2B ends (MP 704 + MP' 704 + E 12),
   1432 in a renegotiation (E 24). [RE: D-Modem, notes 4, 5].
 - **MP' held until the client's E (0.8.0, spec K1).** A Lucent server

@@ -191,9 +191,13 @@ typedef struct {
     v22_putbit_fn putbit;
     void         *user;
     /* bench settings; 0 in both is how it always was */
-    int           rx_linear; /* the receive samples are not companded (a codec run in 16-bit
+    uint8_t       rx_linear; /* (0 or 1) the receive samples are not companded (a codec run in 16-bit
                                 linear, answer_tick_lin): V.92 then designs the upstream
                                 constellation without the G.711 quantiser's share of the noise */
+    uint8_t       k56_shift; /* K56flex: our first data symbol this many symbols past the
+                                grid of 24, 0..23 (k56tx_set_shift; spec K2, experimental).
+                                (rx_linear and this share the int rx_linear was: answer_t
+                                keeps its size, 0.8.0) */
     int           max_tx_code; /* INFO0d bits 33:37, the most power the caller may ask our
                                 downstream to have: -0.5 dBm0 less 0.5 dB per step, 1..31;
                                 0 = the default, ANS_MAX_TX_CODE (-12 dBm0) */
