@@ -41,6 +41,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <math.h>
 #include "v90modem.h"
 #include "test.h"
 #include "callpair.h"
@@ -187,31 +188,107 @@ static void far_restore(int mi)
     cp_free(&p);
 }
 
-static void grace_restore(int mi)
+
+/* After a noise burst at the answerer (burst != 0) or none, late packets
+ * heard by the answerer: every `spacing` s, or (spacing 0) at exponential
+ * gaps of mean 8 s from seed `seed` (an irregular bearer), for run_s s.
+ * Counts the rises of the answerer's rate in a renegotiation of ours for
+ * the frames and those of more than one step (2400 bit/s), and when the
+ * rate was first back at the start's after falling */
+typedef struct { int dropped, rises, big; long back; } after_t;
+static uint32_t xs;
+static double xs_unit(void)
+{
+    xs ^= xs << 13; xs ^= xs >> 17; xs ^= xs << 5;
+    return ((xs >> 8) + 0.5) / 16777216.0;
+}
+static void after(int mi, int burst_on, int spacing, uint32_t seed, int run_s, run_t *r, after_t *o)
 {
     static cpair_t p;
-    run_t r;
-    int dropped;
-    long k0, k_back = -1;
-    if (start(&p, mi, &r)) { CHECK(0); return; }
-    burst(&p, &r);
-    dropped = r.rate < r.r0;
-    p.line.ba.c.fill = IMP_FILL_ZERO;
-    p.line.ba.c.late_at = p.line.ba.n + 8000L * 2; p.line.ba.c.late_period = 8000L * 15; p.line.ba.c.late_len = 20 * 8;
+    impair_t *st;
+    long k0, k_next, fell = -1;
+    int last = 0;
+    memset(o, 0, sizeof *o); o->back = -1;
+    if (start(&p, mi, r)) { CHECK(0); r->ended = 1; return; }
+    if (burst_on) burst(&p, r);
+    o->dropped = r->rate < r->r0;
+    if (o->dropped) fell = p.k;
+    st = &p.line.ba;
+    st->c.fill = IMP_FILL_ZERO;
+    xs = 2463534242u ^ (seed * 2654435761u);
     k0 = p.k;
-    while (p.k < k0 + 8000L * (GRACE_S + 10) && !r.ended) {
-        run(&p, 80, &r);
-        if (k_back < 0 && r.rate >= r.r0) k_back = p.k;
+    k_next = k0 + (spacing ? 8000L * 2 : (long)(-8.0 * log(xs_unit()) * 8000));
+    last = r->rate;
+    while (p.k < k0 + 8000L * run_s && !r->ended) {
+        if (p.k >= k_next) {
+            st->c.late_at = st->n; st->c.late_len = 20 * 8;
+            k_next += spacing ? 8000L * spacing : (long)(-8.0 * log(xs_unit()) * 8000) + 1;
+        }
+        run(&p, 80, r);
+        if (fell < 0 && r->rate < r->r0) fell = p.k;
+        if (fell >= 0 && o->back < 0 && r->rate >= r->r0) o->back = p.k - fell;
+        if (r->rate > last) {
+            v90m_restarts ra;
+            v90m_get_restarts(p.a.m, &ra);
+            if (!ra.last_retrain && !strcmp(v90m_cause_name(ra.last), "rx_frames")) {
+                o->rises++;
+                if (r->rate - last > 2400) o->big++;
+            }
+        }
+        last = r->rate;
     }
-    finish(&p, &r);
-    printf("  %s grace: dropped %s, back %s%ld.%ld s after the burst; ", MODS[mi].name, dropped ? "yes" : "no",
-           k_back < 0 ? "never " : "", k_back < 0 ? 0 : (k_back - k0) / 8000, k_back < 0 ? 0 : (k_back - k0) / 800 % 10);
-    print_run(&r);
-    CHECK(dropped); CHECK(!r.ended);
-    CHECK(k_back >= 0 && k_back - k0 <= 8000L * GRACE_S);
+    finish(&p, r);
     cp_free(&p);
 }
 
+static void print_after(const char *what, int mi, const run_t *r, const after_t *o)
+{
+    printf("  %s %s: dropped %s, back %s%ld.%ld s after falling; restores for the frames %d (more than a step %d); ",
+           MODS[mi].name, what, o->dropped ? "yes" : "no", o->back < 0 ? "never " : "", o->back < 0 ? 0 : o->back / 8000,
+           o->back < 0 ? 0 : o->back / 800 % 10, o->rises, o->big);
+    print_run(r);
+}
+
+
+/* the grace restore and its kin (0.8.0 re-review): a noise burst drops the
+ * answerer's rate, late packets every 15 s (the grace restore), 7 s (a
+ * slip on a retrain's or up-step's renegotiation must not park the rate:
+ * a Phase 4 below the call's earlier rate is a drop from it), 6 s and 5 s
+ * (the grace from t_rate: renegotiations for the frames do not restart
+ * it); each: the rate back within GRACE_S, at the start's at the end; a
+ * renegotiation for the frames raises it one step at a time (I2). Then
+ * irregular late packets (exponential gaps, mean 8 s, 300 s, seed 5: six
+ * slips in 9 s ended a call RETRAIN_FAILED): the call up, the rate at the
+ * start's at the end */
+static void restores(int mi)
+{
+    static const int SP[] = { 15, 7, 6, 5 };
+    run_t r; after_t o;
+    char what[32];
+    int i;
+    for (i = 0; i < 4; i++) {
+        after(mi, 1, SP[i], 0, i == 0 ? GRACE_S + 10 : 150, &r, &o);
+        snprintf(what, sizeof what, "burst, slips %d s", SP[i]);
+        print_after(what, mi, &r, &o);
+        CHECK(o.dropped); CHECK(!r.ended);
+        CHECK(o.back >= 0 && o.back <= 8000L * GRACE_S);
+        CHECK_EQ_I(r.rate, r.r0);
+        CHECK_EQ_I(o.big, 0);
+        if (SP[i] == 5) CHECK(o.rises >= 1);   /* (the one-step restore is exercised: I2) */
+    }
+}
+
+static void irregular(int mi, uint32_t seed)
+{
+    run_t r; after_t o;
+    char what[32];
+    after(mi, 0, 0, seed, 300, &r, &o);
+    snprintf(what, sizeof what, "irregular seed %u", (unsigned)seed);
+    print_after(what, mi, &r, &o);
+    CHECK(!r.ended);
+    CHECK_EQ_I(r.rate, r.r0);
+    CHECK_EQ_I(o.big, 0);
+}
 static void one_slip(int mi)
 {
     static cpair_t p;
@@ -233,6 +310,10 @@ static void one_slip(int mi)
 int main(int argc, char **argv)
 {
     int mi, si, li;
+    if (argc == 3) {    /* irregular: MOD SEED */
+        irregular(atoi(argv[1]), (uint32_t)atoi(argv[2]));
+        T_REPORT("slips");
+    }
     if (argc == 4) {    /* one case: MOD SPACING-INDEX LEN-INDEX */
         slips(atoi(argv[1]), atoi(argv[2]), atoi(argv[3]));
         T_REPORT("slips");
@@ -241,7 +322,8 @@ int main(int argc, char **argv)
     for (mi = 0; mi < 2; mi++) {
         one_slip(mi);
         far_restore(mi);
-        grace_restore(mi);
+        restores(mi);
+        irregular(mi, 5);
         if (argc > 1) continue;     /* (any argument: the restore cases only) */
         for (si = 0; si < NSP; si++)
             for (li = 0; li < 2; li++) slips(mi, si, li);

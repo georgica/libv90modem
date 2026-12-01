@@ -112,7 +112,7 @@ enum {
  * configured cap. Only ever lowered inside a renegotiation the far end
  * began (reneg_limits): the raise is ours alone */
 #define V34DX_UP_GRACE_MS 10000
-#define DX_RESYNC_MS 2500           /* the error watch within this of data mode (again): a drop;
+#define DX_RESYNC_MS 2500           /* the error watch within this of data mode back from a resync: a drop;
                                        later, a renegotiation at the same ceilings first (a slip?) */
 #define V34DX_UP_SYMS(sym_rate) (5 * (sym_rate))
 #define DX_UP_DROPPED  0x01         /* up_flags: a drop of ours this call: up-steps may follow */
@@ -121,6 +121,10 @@ enum {
                                        receiver out of step with them (0.7.7's watch, V34UP_FRAMES;
                                        0.8.0: a renegotiation at the same ceilings, whose B1 brings
                                        the decoder back in step, where 0.7.7 retrained) */
+#define DX_RS_ENTRY    0x02         /* up_flags2: data mode came back from a resync of ours (bits 2:3:
+                                       the resyncs running, each soon after the last: DX_RS_RUN) */
+#define DX_RS_RUN      3
+#define DX_RS_GAP_MS   5000
 #define DX_RESYNC      0x01         /* up_flags2: the renegotiation of ours under way is the error
                                        watch's first answer, at the same ceilings (a slip?); cause
                                        rx_errors, its time-out as a drop's */

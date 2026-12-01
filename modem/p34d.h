@@ -119,6 +119,9 @@ enum {
 #define P34_UP_LAST    0x02
 #define P34_RN_FRAMES  0x04     /* our Rd under way is for the frames (0.7.7's watch): a renegotiation
                                    at the same ceiling, where 0.7.7 retrained (as v34dx's DX_RN_FRAMES) */
+#define P34_RS_ENTRY   0x02     /* as v34dx's DX_RS_ENTRY (DX_RS_RUN, DX_RS_GAP_MS) */
+#define P34_RS_RUN     3
+#define P34_RS_GAP_MS  5000
 #define P34_RESYNC     0x01     /* up_flags2: our Rd under way is the error watch's first answer,
                                    at the same ceiling (as v34dx's DX_RESYNC) */
 #define P34_HOLD       0x08     /* nothing decoded goes to putbit (v34up_hold): from a renegotiation for the frames

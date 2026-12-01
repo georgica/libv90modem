@@ -43,7 +43,7 @@ bearer: a packet bearer's faults through 60 s of data mode, both directions
   V.34    drift+100    no data mode
       faults A->B: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 7/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
       (lost, as expected today)
-  V.34    drift-100    up after 60 s of data; rates 28800/28800; data stopped 16x, retrains 16, renegotiations 17; 119070 bits checked, 6 wrong, 409746 unchecked, 22 lock losses; 3.4 % delivered right
+  V.34    drift-100    up after 60 s of data; rates 4800/4800; data stopped 2x, retrains 2, renegotiations 3; 558184 bits checked, 317 wrong, 58436 unchecked, 73 lock losses; 96.8 % delivered right
       faults A->B: lost 0, late 0, dup 0, slips 0/61, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/61, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.34    ht802v2      up after 60 s of data; rates 28800/28800; data stopped 4x, retrains 0, renegotiations 4; 3351631 bits checked, 0 wrong, 59009 unchecked, 6 lock losses; 96.9 % delivered right
       faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0

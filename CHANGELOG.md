@@ -111,11 +111,14 @@ to them; docs/limits.md "A packet bearer's faults"):
   about a second after a slip, before the frame watch can tell (two
   windows, 2.6 s), and dropped the rate; the restore that followed was
   timed from the last renegotiation, which every slip restarted, so slips
-  6 to 8 s apart held a call at 4800 bit/s. Now the error watch's first
-  answer, more than 2.5 s into data mode, is a renegotiation at the same
-  ceilings (its B1 puts a slipped decoder back in step; cause
-  `rx_errors`); an error still there after it, or its B1 undecodable, is
-  a worse line, and the drop follows. The grace before a rate goes back
+  6 to 8 s apart held a call at 4800 bit/s. Now the error watch's alarm is
+  answered first by a renegotiation at the same ceilings (its B1 puts a
+  slipped decoder back in step; cause `rx_errors`); the drop follows when
+  the alarm comes again within 2.5 s of that renegotiation's data, or 3
+  times running within 5 s of each, or when its B1 cannot be decoded. A
+  retrain's start-up below the rate the call had before counts as a drop
+  from it (a retrain measured during a slip had held the rate down for
+  the rest of the call). The grace before a rate goes back
   up runs from the last time our ceiling moved (a drop, an up-step, a
   restore), not from the last renegotiation. A renegotiation for the
   frames raises the ceiling one step back towards a drop's rate (nothing
@@ -127,8 +130,9 @@ to them; docs/limits.md "A packet bearer's faults"):
   now): V.34 0.16-1.66 M -> 2.62-3.15 M, V.90's upstream 0.53-1.58 M ->
   2.63-3.16 M, never below the start's rate, no retrain (0.7.7 retrained
   on each and lost some of these calls). `make bearer-soak` (900 s, V.34):
-  late 25.7 M -> 44.0 M, dup 25.8 M -> 42.3 M, AudioCodes 35.4 M ->
-  43.7 M (0.7.8's port, as reviewed: 38.8, 39.8, 40.4).
+  late 25.7 M -> 46.3 M, dup 25.8 M -> 45.5 M, AudioCodes 35.4 M ->
+  48.8 M (0.7.8's port, as reviewed: 38.8, 39.8, 40.4); a sample slip
+  every 1.25 s (drift-100) holds 503 s (0.7.7: 78 s).
 - Nothing our receiver decodes from a renegotiation for the frames (or
   the error watch's first answer) to its B1 reaches `putbit`, and data
   mode comes back only on that B1 (it came back on the old one's count, so

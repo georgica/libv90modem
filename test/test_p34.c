@@ -92,7 +92,7 @@ static void run(const scen_t *s, out_t *o)
     double nrms = s->snr_db > 0 ? s->gain / pow(10.0, s->snr_db / 20.0) : 0;
     uint8_t oct = v90_pcm_octet(s->alaw, 0, 1);
     int i, k, a_starts = 0, d_rx = 0, d_was = 0, up_shift = 0, fr_state = 0;
-    long fr_n0 = 0;
+    long fr_n0 = 0; uint32_t fr_steps = 0;
     const int first = s->a_reneg_ms ? s->a_reneg_ms : s->a_clear_ms ? s->a_clear_ms : s->d_reneg_ms ? s->d_reneg_ms : s->d_clear_ms ? s->d_clear_ms
                     : s->gone_ms ? s->gone_ms : s->snr2_ms;
     rng_t grng;
@@ -149,11 +149,14 @@ static void run(const scen_t *s, out_t *o)
             && d.up_rate >= o->up_rate1 - 2400 && d.up_rate > o->up_rate_low) o->up_back_at = i;
         oct = p34d_tick(&d, (int16_t)floor(rx + 0.5));
         /* nothing delivered from a frames event to its renegotiation's B1
-         * (0.8.0 review I1): the bits the sink took from the event until the
-         * receiver is ready again on the new B1 (rx_ready down, then up) */
-        if (fr_state == 0 && (d.up_flags & P34_RN_FRAMES)) { fr_state = 1; fr_n0 = dio.sink.n; o->fr_leak = 0; }
-        if (fr_state == 1 && !d.up.rx_ready) fr_state = 2;
-        if (fr_state == 2 && d.up.rx_ready) { fr_state = 3; o->fr_leak = dio.sink.n - fr_n0; }
+         * (0.8.0 review I1): the bits the sink took from the event (the hold)
+         * until the new B1 has passed: the decoder begun again (its 4D symbol
+         * count back to 0), then ready; with the old B1's count not cleared the
+         * old decoder's output would show here */
+        if (fr_state == 0 && (d.up_flags & P34_HOLD)) { fr_state = 1; fr_n0 = dio.sink.n; fr_steps = d.up.vrx.nsteps; o->fr_leak = 0; }
+        else if (fr_state == 1 && d.up.vrx.nsteps < fr_steps) fr_state = 2;       /* the decoder begun again (the new B1) */
+        else if (fr_state == 1) fr_steps = d.up.vrx.nsteps;
+        if (fr_state == 2 && d.up.rx_ready) { fr_state = 3; o->fr_leak = dio.sink.n - fr_n0; }   /* that B1 passed */
         dl_o[i % MAXD] = oct; dl_e[i % MAXD] = (int16_t)v90_octet_linear(s->alaw, oct);
         dl_u[i % MAXD] = p34a_tick(&a, dl_o[(i - s->d_down + MAXD) % MAXD]);
         if (s->gone_ms && o->d_data_at >= 0 && i >= o->d_data_at + s->gone_ms * 8) {

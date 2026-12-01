@@ -302,9 +302,9 @@ each way with no error, no lock lost, no retrain.
   rate alone (`test_slips`, late packets 6 to 15 s apart, 120 s: never
   below the start's rate; `test_bearer`, 60 s, bits checked: dup 1.73 M ->
   2.72 M, late 1.81 M -> 3.14 M; `make bearer-soak`, 900 s: dup 25.8 M ->
-  42.3 M, late 25.7 M -> 44.0 M). The cost: a line that really got worse
+  45.5 M, late 25.7 M -> 46.3 M). The cost: a line that really got worse
   drops some 2 s later than before, after one renegotiation; a sample
-  slip every 1.25 s (+-100 ppm as slips, below) fares a little worse.
+  slip every 1.25 s (100 ppm as slips) now holds 503 s (0.7.7: 78 s).
   Each shift still costs about half a second of data in both
   directions; the decoder is not yet realigned in place (line E's E10, for
   0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never

@@ -77,11 +77,18 @@ static void enter(p34d_t *p, p34d_state s)
 
 int p34d_init(p34d_t *p, const p34d_cfg *cfg)
 {
-    int r, k;
+    int r, k, best = 0;
+    /* a retrain of a call in data mode before: a Phase 4 below its best
+     * upstream rate is booked as a drop from it (as v34dx_init) */
+    if (p->state == P34_RETRAIN) {
+        best = p->up_rate / 2400;
+        if ((p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > best) best = p->up_flags >> 4;
+    }
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     p->state = P34_WAIT_S;
     p->up_grace = P34_UP_GRACE_MS / 1000;
+    if (best > 0) p->up_flags = (uint8_t)(((best > 15 ? 15 : best) << 4) | P34_UP_DROPPED);
     p->ja_at = p->sd_at = -1;
     r = v90tx_init(&p->tx, cfg->alaw, cfg->uinfo);
     ec_init(&p->ec); p->ec_mu = -1;
@@ -301,7 +308,8 @@ static void frames_reneg(p34d_t *p, int resync)
         p->mp.max_rate++;
         p->up_flags |= P34_UP_LAST; rate_moved(p);
     }
-    if (resync) p->up_flags2 |= P34_RESYNC; else p->up_flags |= P34_RN_FRAMES;
+    if (resync) p->up_flags2 = (uint8_t)((p->up_flags2 & 0x0Cu) | P34_RESYNC);
+    else { p->up_flags |= P34_RN_FRAMES; p->up_flags2 = 0; }
     p->up_flags |= P34_HOLD; v34up_hold(&p->up);
     start_rd(p);
 }
@@ -469,15 +477,24 @@ static void rx_symbol(p34d_t *p)
             else fail(p, P34_ERR_B1);
             break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
-        /* the error watch: unless data mode began (again) within P34_RESYNC_MS,
-         * first our Rd at the same ceiling, as for the frames (a slip of
-         * the bearer gives this error a second or so before the frame
-         * watch can tell); still there after it: the drop (as v34dx;
-         * 0.8.0 review C1) */
+        /* the error watch: first our Rd at the same ceiling, as for the
+         * frames (a slip of the bearer gives this error a second or so
+         * before the frame watch can tell, if it ever does); the drop when
+         * that did not help (as v34dx; 0.8.0 review C1) */
         case V34UP_SLOW:
             if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
-            else if ((int64_t)p->t >= MS(P34_RESYNC_MS)) frames_reneg(p, 1);
-            else rate_down(p);
+            else {
+                /* the alarm soon after data mode came back from a resync of
+                 * ours: within P34_RESYNC_MS, the resync did not help (a worse
+                 * line); within P34_RS_GAP_MS, P34_RS_RUN times running, alarms
+                 * that keep coming back: a worse line too. Otherwise (after a
+                 * start-up, a retrain, a renegotiation for the frames or a far
+                 * one, or long after a resync) the resync first: it is what a
+                 * slip needs, and the drop would be read off a slipped decoder */
+                unsigned run = (p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
+                if (((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN) rate_down(p);
+                else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
+            }
             break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
         /* out of step with the caller's frames (0.7.7's watch) */
@@ -705,7 +722,9 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 #ifdef P34D_XID_TRACE
             fprintf(stderr, "P34 data again (reneg %d), state %d lasted %lu samples, up %d\n", p->in_reneg, (int)p->state, (unsigned long)p->t, (int)p->up_rate);
 #endif
-            p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES); p->up_flags2 = 0; enter(p, P34_DATA); }
+            p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES);
+            p->up_flags2 = (uint8_t)((p->up_flags2 & P34_RESYNC) ? (P34_RS_ENTRY | (p->up_flags2 & 0x0Cu)) : 0u);   /* (as v34dx) */
+            enter(p, P34_DATA); }
         else if (p->in_reneg && (int64_t)p->t > T_RENEG_RTD(p)) retrain(p, (p->up_flags & P34_RN_FRAMES) ? WHY_RX_FRAMES : 1);
         break;
 

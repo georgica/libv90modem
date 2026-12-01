@@ -79,10 +79,21 @@ static void neg_reset(v34dx_t *p)
 
 int v34dx_init(v34dx_t *p, const v34dx_cfg *cfg)
 {
-    int k, i, samples;
+    int k, i, samples, best = 0;
+    /* a retrain of a call that has been in data mode (this engine, ended
+     * DX_RETRAIN, is the call's last): the best of its receive rate and
+     * the rate a drop of ours came from. A Phase 4 below it is booked as a
+     * drop from it, so that up-steps and restores may bring it back (a
+     * retrain measured during a slip parked the rate for the rest of the
+     * call: 0.8.0 re-review) */
+    if (p->state == DX_RETRAIN) {
+        best = p->rx_rate / 2400;
+        if ((p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > best) best = p->up_flags >> 4;
+    }
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     p->up_grace = V34DX_UP_GRACE_MS / 1000;
+    if (best > 0) p->up_flags = (uint8_t)(((best > 15 ? 15 : best) << 4) | DX_UP_DROPPED);  /* (up_watch: nothing while the rate is up there) */
     if (v34mod_init(&p->mod, cfg->sym_rate, cfg->tx_car_num, cfg->tx_car_den, cfg->tx_preemph,
                     cfg->level, cfg->tx_pwr_red) != 0 || cfg->rx_car_den <= 0) {
         p->state = DX_FAILED; p->error = DX_ERR_CFG;
@@ -554,7 +565,8 @@ static void frames_reneg(v34dx_t *p, int resync)
         p->line_n++; set_mp_limits(p, 0);
         p->up_flags |= DX_UP_LAST; rate_moved(p);
     }
-    if (resync) p->up_flags2 |= DX_RESYNC; else p->up_flags |= DX_RN_FRAMES;
+    if (resync) p->up_flags2 = (uint8_t)((p->up_flags2 & 0x0Cu) | DX_RESYNC);
+    else { p->up_flags |= DX_RN_FRAMES; p->up_flags2 = 0; }
     p->up_flags |= DX_HOLD; v34up_hold(&p->up);
     start_reneg_tx(p);
 }
@@ -672,18 +684,27 @@ static void rx_symbol(v34dx_t *p)
          * step with the far encoder's frames makes wrong decisions about a
          * second before the frame watch can tell (it needs two windows,
          * some 2.6 s), and a drop read off it, slips some seconds apart,
-         * held the rate down for good (0.8.0 review C1). So, unless data
-         * mode began (or began again) within DX_RESYNC_MS, first a
-         * renegotiation at the same ceilings, as for the frames (its B1
-         * puts a slipped decoder back in step); if the error is still
-         * there after it, the line is worse: the drop. A frame watch that
-         * already counted a window out of step says slip whenever. Cost on
-         * a line that got worse: one renegotiation, the drop some 2 s
-         * later */
+         * held the rate down for good (0.8.0 review C1; a whole-frame slip
+         * may not show in the frame watch at all). So the alarm is answered
+         * first by a renegotiation at the same ceilings, as for the frames
+         * (its B1 puts a slipped decoder back in step), and the drop comes
+         * when that did not help (below). A frame watch that already
+         * counted a window out of step says slip whenever. Cost on a line
+         * that got worse: one renegotiation, the drop some 2 s later */
         case V34UP_SLOW:
             if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
-            else if ((int64_t)p->t >= MS(DX_RESYNC_MS)) frames_reneg(p, 1);
-            else rate_down(p);
+            else {
+                /* the alarm soon after data mode came back from a resync of
+                 * ours: within DX_RESYNC_MS, the resync did not help (a worse
+                 * line); within DX_RS_GAP_MS, DX_RS_RUN times running, alarms
+                 * that keep coming back: a worse line too. Otherwise (after a
+                 * start-up, a retrain, a renegotiation for the frames or a far
+                 * one, or long after a resync) the resync first: it is what a
+                 * slip needs, and the drop would be read off a slipped decoder */
+                unsigned run = (p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
+                if (((p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RESYNC_MS)) || run >= DX_RS_RUN) rate_down(p);
+                else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
+            }
             break;
         case V34UP_LOST:   fail(p, DX_ERR_CARRIER); break;
         /* out of step with the far end's frames (0.7.7's watch) */
@@ -834,7 +855,9 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
         } else if (p->tx_ready && p->up.rx_ready) {
             if (p->in_reneg) p->n_reneg++;
             p->in_reneg = 0;
-            p->up_flags = (uint8_t)(p->up_flags & ~DX_RN_FRAMES); p->up_flags2 = 0;
+            p->up_flags = (uint8_t)(p->up_flags & ~DX_RN_FRAMES);
+            /* (after a resync: when, for the error watch's next alarm) */
+            p->up_flags2 = (uint8_t)((p->up_flags2 & DX_RESYNC) ? (DX_RS_ENTRY | (p->up_flags2 & 0x0Cu)) : 0u);
             enter(p, DX_DATA);
         }
         break;
