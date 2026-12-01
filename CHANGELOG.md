@@ -8,7 +8,7 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## 0.7.7 (unreleased)
+## 0.7.7 (2026-12-01)
 
 A fix for V.34 calls over a packet bearer (VoIP), found by the 0.8.0
 robustness tests. The ABI of 0.7.6 kept: no struct changes size,

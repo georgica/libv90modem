@@ -7492,3 +7492,16 @@ HT802v2 (its hourly SNTP jerk).
   0 restarts for the frames in the 38 lost, clean and noise cases.
 - The header, docs/api.md and the CHANGELOG say the cause name `rx_frames`
   is not V.42's frame counter `v90m_ec_status.rx_frames`.
+
+## release 0.7.7
+
+- Version 0.7.7 in the Makefile, the header (0, 7, 7), test_api (707 and
+  "0.7.7"), README, docs/api.md (both version lines), getting-started.md
+  (`.so.0.7.7`, SONAME unchanged `.so.0.7`), testing.md and call_loop's
+  golden.
+- CHANGELOG 0.7.7 (2026-12-01): content as corrected after the review
+  (cea9ddf: the false-alarm evidence is simulation, all six symbol rates
+  tested, every restart's cause checked, rx_frames is not V.42's counter).
+  Gates (x86-64): make check, golden 176 identical (call_loop's version
+  line updated), replay proof 742 identical, bench hashes 19 identical,
+  check-version 0.7.7, check-soname .so.0.7.
