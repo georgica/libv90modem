@@ -388,12 +388,15 @@ static void rx_symbol(x2d_t *d)
         /* a rate change's B1 that cannot be decoded: the call was up, so
          * our retrain (as V.34's since 0.7.5); the start-up's ends it. Our
          * upstream lost: our retrain with cfg.server_rt, else the end. Out
-         * of step with the client's frames (V34UP_FRAMES, 0.7.7's watch):
-         * detected only, no retrain of ours, and the call goes on as before
-         * 0.7.7 (docs/limits.md, "A packet bearer's faults") */
+         * of step with the client's frames (V34UP_FRAMES, 0.7.7's watch)
+         * in data mode: our retrain, whatever cfg.server_rt says (0.8.0,
+         * owner's decision D-E1: an upstream out of step stays garbled for
+         * the rest of the call; spec X1's retrain, X2D_RT_MAX as for any) */
         if (ev == V34UP_B1_BAD) {
             if (d->state == X2D_RENEG) rt_begin(d, 1, WHY_RX_ERRORS); else end(d, X2D_ERR_B1);
-        } else if (ev != V34UP_NONE && ev != V34UP_FRAMES) {
+        } else if (ev == V34UP_FRAMES) {
+            if (d->state == X2D_DATA) rt_begin(d, 1, WHY_RX_FRAMES);
+        } else if (ev != V34UP_NONE) {
             if (d->cfg.server_rt && d->state == X2D_DATA) rt_begin(d, 1, WHY_RX_LOST); else end(d, X2D_ERR_CARRIER);
         }
         break;

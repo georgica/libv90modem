@@ -78,6 +78,12 @@ to them; docs/limits.md "A packet bearer's faults"):
   still caught and recovered. Not the controller's target (dup >= 96 % with
   no retrain): each shift still costs a renegotiation of both directions;
   that needs the decoder realigned in place (E10).
+- x2 (answering): our receiver out of step with the client's frames in
+  data mode (0.7.7's watch, cause `rx_frames`) starts our retrain (spec
+  X1), whatever `V90M_OPT_X2_SERVER_RETRAIN` says (owner's decision D-E1);
+  before, the upstream stayed garbled to the end of the call. A 20 ms late
+  packet 5 s into data: data again 10.5 s later, the upstream clean. 30 s
+  of clean data, or at the upstream's 27 dB: no retrain.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

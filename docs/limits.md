@@ -276,7 +276,7 @@ each way with no error, no lock lost, no retrain.
   "Resynchronisation") all 14 recover (cause `rx_frames`: a retrain in
   0.7.7, a renegotiation at the same rates from 0.8.0), and
   `test_rideout` lists none as expected to fail. x2 and K56flex share the
-  receiver and its watch but do not retrain on it: they go on as before.
+  receiver and its watch: from 0.8.0 x2 retrains on it (E6); K56flex goes on as before.
   V.90's PCM downstream retrains instead, and recovers.
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
   size is not known): before 0.7.7 V.34 the same, out of step for the 600 s

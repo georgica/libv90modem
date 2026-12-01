@@ -8244,3 +8244,15 @@ lost call (renegotiations whose B1 met a slip, retrains to the limit), or
 lost its gain when the far end's renegotiation 3 s later reset the clock.
 The target (dup >= 96 %, no retrain) needs the decoder realigned in place,
 E10's own work; the 2 retrains left are B1s that met the next shift.
+
+## v080 E6: x2 acts on 0.7.7's rx_frames (2026-12-01)
+
+0.7.7's frame watch only detected an x2 or K56flex upstream out of step
+with the client's frames; the call went on garbled.
+
+- x2 (D-E1): `V34UP_FRAMES` in `X2D_DATA` begins our retrain (spec X1,
+  cause `rx_frames`) whatever `cfg.server_rt` says. `test_answer_x2`
+  x2_frames_late (a 20 ms late packet on the upstream 5 s into data):
+  one retrain of ours, data again 10.5 s after the packet, the upstream's
+  counter words locked and clean; x2_frames_clean: 30 s clean and at the
+  upstream's 27 dB, 3 noise sequences each: no retrain of ours.

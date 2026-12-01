@@ -777,6 +777,17 @@ Our runs:
   answered, data moving 9.0 s later, then two rate changes at 28800 (52000,
   then 54666); at tick 2 the first retrain's B1 fails.
 
+- Our retrain on 0.7.7's frame watch `[OURS]` (0.8.0 line E6, owner's
+  decision D-E1): our receiver out of step with the client's frames in
+  data mode (`V34UP_FRAMES`, cause `rx_frames`) begins this retrain of
+  ours whatever `cfg.server_rt` says (that option still governs DEAD, SLOW
+  and LOST). The reason: out of step, the upstream is garbled for the rest
+  of the call, and V.42 then gives up after N400 retransmissions or the
+  call stays up and useless; a client that cannot take our retrain drops a
+  call that was lost already. Simulation only (`test_answer_x2`
+  `x2_frames_late`: a 20 ms late packet, data again 10.5 s later); no
+  x2 recording has a slip, and the emulated Courier's bridge cannot shift
+  its upstream.
 ## Our record F37C on the emulated Courier (0.8.0 Task 9)
 
 `[our run: courier-emu 186d653 403, 2026-11-30; the tree with F37C as its

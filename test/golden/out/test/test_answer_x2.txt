@@ -104,4 +104,11 @@
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
      sync 1667 frames (0 bad), records 44 (0 bad), start 680 (0 bad), data frames 4877 (0 lost)
      echo at 802 samples, round trip of Phase 2 801
-answer_x2: 727 checks, 0 failures
+  x2_frames_late: retrains ours 1 (last cause 6), the client's 0; data again 10.5 s after the late packet; state 5; up words 3000 in the last 2 s, locked 1, again 0
+  x2_frames_clean, clean, noise 0: data, retrains ours 0, up 473400 bits 0 bad
+  x2_frames_clean, clean, noise 1: data, retrains ours 0, up 473400 bits 0 bad
+  x2_frames_clean, clean, noise 2: data, retrains ours 0, up 473400 bits 0 bad
+  x2_frames_clean, 27 dB, noise 0: data, retrains ours 0, up 473400 bits 0 bad
+  x2_frames_clean, 27 dB, noise 1: data, retrains ours 0, up 473400 bits 62 bad
+  x2_frames_clean, 27 dB, noise 2: data, retrains ours 0, up 473400 bits 89 bad
+answer_x2: 754 checks, 0 failures
