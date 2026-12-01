@@ -397,6 +397,7 @@ typedef struct {
     int j24_late;           /* k56call_cfg's: its J24 not before this much of our silence 2 */
     /* k56call_cfg's, spec K4 */
     int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
+    int real;               /* K3: ANS_MODE_K56_REAL, and the client checks the real profile */
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -426,6 +427,7 @@ typedef struct {
     long e_det_at, mpa_at, b1_at; int max_seg;
     int32_t j_sil2;         /* K2: symbols of our silence 2 sent when its J24 was in, -1 none */
     long trn2b_at;          /* K4: our first TRN2B octet, -1 none */
+    long js_at;             /* K3: our first Js octet, -1 none */
 } kd_out;
 
 /* the data check from here on: the counts cleared, the 64 good bits again */
@@ -480,7 +482,8 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     p23_init(&DA, 0x1234567); p23_init(&DC, 0x7654321);
     rng_seed(&rng, KD_SEED);
     memset(&ac, 0, sizeof ac);
-    ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes); ac.getbit = kd_aget; ac.putbit = kd_aput; ac.user = NULL;
+    ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes | (ko->real ? ANS_MODE_K56_REAL : 0));
+    ac.getbit = kd_aget; ac.putbit = kd_aput; ac.user = NULL;
     answer_init(&A, &ac);
     answer_v90_line(&A, ko->echo_delay, ko->max_down, ko->max_up);
     k56call_default(&kc, 3000);
@@ -495,12 +498,13 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.s_phase = ko->s_phase; kc.jp_off_bits = ko->jp_off_bits; kc.md = ko->md; kc.mp_fill = ko->mp_fill;
     kc.one_mpa = ko->one_mpa; kc.trn_after_jp = ko->trn_after_jp; kc.b1_noreset = ko->b1_noreset;
     kc.up_max = ko->up_max;
+    kc.prof = ko->real ? &k56tx_prof_real : NULL;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
     k56call_init(&K, &kc);
     o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = -1;
     o->rt_ret = 1;
     o->click_at = -1;
-    o->e_det_at = o->mpa_at = o->b1_at = -1; o->max_seg = -1; o->j_sil2 = -1; o->trn2b_at = -1;
+    o->e_det_at = o->mpa_at = o->b1_at = -1; o->max_seg = -1; o->j_sil2 = -1; o->trn2b_at = -1; o->js_at = -1;
     for (n = 0; n < 8000L * secs; n++) {
         int i = (int)(n & (XD - 1));
         double v;
@@ -520,6 +524,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
             if (A.u.k56.got_e && o->e_det_at < 0) o->e_det_at = n;
             if (sg == K56TX_MPA && o->mpa_at < 0) o->mpa_at = n + 1;
             if (sg == K56TX_TRN2B && o->trn2b_at < 0) o->trn2b_at = n + 1;
+            if (sg == K56TX_JS && o->js_at < 0) o->js_at = n + 1;
             if (sg == K56TX_DATA && o->b1_at < 0) o->b1_at = n + 1;
             if (sg > o->max_seg) o->max_seg = sg;
             if (A.u.k56.tx.j_in && o->j_sil2 < 0) o->j_sil2 = sg == K56TX_SIL2 ? A.u.k56.tx.n : -2;
@@ -1041,6 +1046,40 @@ static void k56_k4_tests(void)
         CHECK(k4_call(&ko, what, &o));
         CHECK_EQ_I(o.down, 30000 + 2000 * k);
     }
+}
+
+/* ---- K3 (spec K3): the real-server profile, ANS_MODE_K56_REAL ----
+ * real_profile (r = 9, and robbed bits 24): data both ways, the client
+ * finds TRN1C 16416, Js until it spoke (more than 4 words, on a word),
+ * TRN2A 8320, TRN2B at least 4080, the grid; the engine says profile 1.
+ * real_no_s: the client silent from our Js: K56D_ERR_NO_S within 11 s and
+ * a block of Js's start, Js the whole time. (Without the option every
+ * K56flex call above is unchanged: their outputs and the bench's.) */
+static void k56_k3_tests(void)
+{
+    kd_opts ko; kd_out o;
+    int k;
+    for (k = 0; k < 2; k++) {
+        kd_default(&ko); ko.rate = 9; ko.real = 1; ko.rbs = k ? 0x24 : 0;
+        kd_call(&ko, 60, &o);
+        kd_report(k ? "K3: the real profile, robbed 24" : "K3: the real profile", &o);
+        printf("     the client saw Js %d symbols (%d words), silence 2 %d, TRN2A %d, TRN2B %d; ours: Js words %d, profile %d\n",
+               (int)K.js_n, (int)K.js_n / 32, (int)K.sil2_n, (int)K.trn2a_n, (int)K.trn2b_n,
+               (int)k56tx_js_words(&A.u.k56.tx), A.u.k56.cfg.real);
+        CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.error, 0);
+        CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
+        CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.data_lost, 0);
+        CHECK(K.js_n > 4 * 32); CHECK_EQ_I(K.js_n % 32, 0); CHECK_EQ_I(K.trn2a_n, 8320); CHECK(K.trn2b_n >= 4080);
+        CHECK_EQ_I(A.u.k56.cfg.real, 1); CHECK_EQ_I(k56tx_js_words(&A.u.k56.tx), K.js_n / 32);
+    }
+    kd_default(&ko); ko.rate = 9; ko.real = 1; ko.silent = K56C_SIL_BEFORE_S;
+    kd_call(&ko, 60, &o);
+    printf("  K3: the real profile, the client silent from our Js: ended %.3f s after our Js began, error %d,"
+           " our furthest segment %d, Js words %d\n", (o.end_at - o.js_at) / 8000.0, o.error, o.max_seg,
+           (int)k56tx_js_words(&A.u.k56.tx));
+    CHECK_EQ_I(o.error, K56D_ERR_NO_S); CHECK_EQ_I(o.k56_failed, 1);
+    CHECK(o.js_at > 0); CHECK(o.end_at - o.js_at <= MS(K56D_T_JS) + 80); CHECK(o.end_at - o.js_at >= MS(K56D_T_JS));
+    CHECK_EQ_I(o.max_seg, K56TX_JS);
 }
 
 static void k56_reneg_tests(void)
@@ -1777,6 +1816,7 @@ int main(void)
     k56_k1_tests();
     k56_k2_tests();
     k56_k4_tests();
+    k56_k3_tests();
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();

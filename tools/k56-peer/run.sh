@@ -26,6 +26,8 @@ rm -f "$out"/*.bin "$out"/bridge.log "$out"/sm56.log
 set -- -m "${MODS:-none}" -r "${RBS:-0}" -d "${DOWN:-0}" -k "$kb" -s "${LINE_SECONDS:-120}"
 [ -n "${SM56_MS:-}" ] && set -- "$@" -a "$SM56_MS"
 [ -n "${LOOP:-}" ] && set -- "$@" -l "$LOOP"
+# OPTS: more option bits for our answerer (e.g. 0x800000, V90M_OPT_K56_REAL)
+[ -n "${OPTS:-}" ] && set -- "$@" -o "$OPTS"
 [ -n "$strict" ] && set -- "$@" $strict
 echo "k56-peer: $half; log in $out"
 timeout "${TIMEOUT:-600}" "$bridge" "$half" "$out" "$@" > "$out/bridge.log" 2>&1

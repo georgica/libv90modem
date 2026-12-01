@@ -228,7 +228,7 @@ static void test_cfg(void)
      * all the same on 32-bit ARM except v90m_cfg (56 there, 80 here) */
     CHECK_EQ_I(sizeof(v90m_state), 36); CHECK_EQ_I(sizeof(v90m_stats), 36);
     CHECK_EQ_I(sizeof(v90m_diag), 16); CHECK_EQ_I(sizeof(v90m_v34_cap), 12);
-    CHECK_EQ_I(sizeof(v90m_restarts), 32); CHECK_EQ_I(sizeof(v90m_k56), 20);
+    CHECK_EQ_I(sizeof(v90m_restarts), 32); CHECK_EQ_I(sizeof(v90m_k56), 36);
     CHECK_EQ_I(sizeof(v90m_data_end), 48); CHECK_EQ_I(sizeof(v90m_negotiation), 28);
     CHECK_EQ_I(sizeof(v90m_qc), 40);
 #if defined(__arm__)
@@ -1456,11 +1456,13 @@ static void k56_ver_call(int vers, unsigned opts, v90m_k56 *k, v90m_conn *conn)
     if (!m) return;
     k56call_default(&kc, 3000);
     kc.rate = 1; kc.vers = vers;
+    if (opts & V90M_OPT_K56_REAL) kc.prof = &k56tx_prof_real;
     kc.getbit = ones_get; kc.putbit = bits_put;
     k56call_init(&kc_, &kc);
     memset(down, 0xff, sizeof down);
     v90m_get_k56(m, k);                                 /* before V.8bis has ended: all 0 */
     CHECK(k->offered == 0 && k->exchanged == 0 && k->chosen == 0 && k->declined == 0 && k->agreed == 0);
+    CHECK(k->profile == 0 && k->law == 0 && k->trn1b == 0 && k->js_words == 0);
     for (n = 0; n < 8000L * 30; n++) {
         int16_t s;
         v90m_process_g711(m, &rx, &tx, 1);
@@ -1482,28 +1484,37 @@ static void k56_ver_call(int vers, unsigned opts, v90m_k56 *k, v90m_conn *conn)
         CHECK_EQ_I(v90m_reset(m, &c), V90M_OK);
         v90m_get_k56(m, &z);
         CHECK(z.offered == 0 && z.exchanged == 0 && z.chosen == 0 && z.declined == 0 && z.agreed == 0);
+        CHECK(z.profile == 0 && z.law == 0 && z.trn1b == 0 && z.js_words == 0);
     }
     v90m_destroy(m);
 }
 
 static void test_k56_versions(void)
 {
-    static const struct { int vers; unsigned opts; int offered, exchanged, chosen, declined, agreed; v90m_conn conn; const char *what; } t[] = {
-        { 0, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x43" },
-        { 3, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "versions 1 and 2, our CL 0x43" },
-        { 1, 0, 3, 1, 1, 1, 0, V90M_CONN_V34, "version 1 alone, our CL 0x43" },
-        { 1, V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, our CL 0x42" },
-        { 0, V90M_OPT_K56_V2_ONLY, 2, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x42" },
-        { 1, V90M_OPT_K56_V1, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX, "version 1 alone, V90M_OPT_K56_V1" },
-        { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, both options" },
+    /* (0.8.0: profile and trn1b, and js_words: 4 for SM56's profile, more
+     * for the real one; law 0 in each) */
+    static const struct { int vers; unsigned opts; int offered, exchanged, chosen, declined, agreed; v90m_conn conn; const char *what;
+                          int profile, trn1b, js_words; } t[] = {
+        { 0, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x43", 0, 1, 4 },
+        { 3, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "versions 1 and 2, our CL 0x43", 0, 1, 4 },
+        { 1, 0, 3, 1, 1, 1, 0, V90M_CONN_V34, "version 1 alone, our CL 0x43", 0, 0, 0 },
+        { 1, V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, our CL 0x42", 0, 0, 0 },
+        { 0, V90M_OPT_K56_V2_ONLY, 2, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x42", 0, 1, 4 },
+        { 1, V90M_OPT_K56_V1, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX, "version 1 alone, V90M_OPT_K56_V1", 0, 1, 4 },
+        { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, both options", 0, 0, 0 },
+        { 0, V90M_OPT_K56_REAL, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, V90M_OPT_K56_REAL", 1, 1, -1 },
     };
     v90m_k56 k;
     unsigned j;
     for (j = 0; j < sizeof t / sizeof t[0]; j++) {
         v90m_conn mod;
         k56_ver_call(t[j].vers, t[j].opts, &k, &mod);
-        printf("  API K56flex versions, %s: offered %d, exchanged %d, chosen %d, declined %d, agreed %d; %s\n",
-               t[j].what, k.offered, k.exchanged, k.chosen, k.declined, k.agreed, v90m_conn_name(mod));
+        printf("  API K56flex versions, %s: offered %d, exchanged %d, chosen %d, declined %d, agreed %d; %s;"
+               " profile %d, law %d, trn1b %d, js_words %d\n",
+               t[j].what, k.offered, k.exchanged, k.chosen, k.declined, k.agreed, v90m_conn_name(mod),
+               k.profile, k.law, k.trn1b, k.js_words);
+        CHECK_EQ_I(k.profile, t[j].profile); CHECK_EQ_I(k.trn1b, t[j].trn1b); CHECK_EQ_I(k.law, 0);
+        if (t[j].js_words >= 0) CHECK_EQ_I(k.js_words, t[j].js_words); else CHECK(k.js_words > 4);
         CHECK_EQ_I(k.offered, t[j].offered); CHECK_EQ_I(k.exchanged, t[j].exchanged); CHECK_EQ_I(k.chosen, t[j].chosen);
         CHECK_EQ_I(k.declined, t[j].declined); CHECK_EQ_I(k.agreed, t[j].agreed);
         CHECK_EQ_I(mod, t[j].conn);
@@ -1515,6 +1526,7 @@ static void test_k56_versions(void)
         m = v90m_create(&c, &err);
         memset(&k, 0x55, sizeof k); v90m_get_k56(m, &k);
         CHECK(k.offered == 0 && k.exchanged == 0 && k.chosen == 0 && k.declined == 0 && k.agreed == 0);
+        CHECK(k.profile == 0 && k.law == 0 && k.trn1b == 0 && k.js_words == 0);
         memset(&k, 0x55, sizeof k); v90m_get_k56(NULL, &k);           /* NULL: nothing */
         CHECK_EQ_I(k.offered, 0x55555555); v90m_get_k56(m, NULL);
         v90m_destroy(m);

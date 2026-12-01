@@ -19,4 +19,5 @@ k56tx
   mpa_hold: MP' held, released after 0 .. 2000: 0 off 704 + 264 k or the grid
   sil2_grid: 72 J times: 0 with R2 off the grid of 24
   data_shift 0 .. 23: 0 off
-k56tx: 134 checks, 0 failures
+  profile_real: TRN1C 16416, Js 5408 (169 words), silence 2 12304, TRN2A 8320, TRN2B 4508, data at sym 57144
+k56tx: 146 checks, 0 failures

@@ -7481,3 +7481,25 @@ before as after (the level step falls in its confirmation); not changed.
 - Gates: check pass; golden test_p2ans (new lines, count); replay 742
   identical (no recorded call had a false reversal taken, nor a repeated
   INFO0c whose Tone B wait moved our reversal); bench 19 identical.
+
+## v080 12: K3, the real-server profile (2026-11-30)
+
+Spec K3, plan Task 12, with Task 11's measurements (Gough's server:
+TRN1C 16416, TRN2A 8320, Js until S + 2400 symbols, TRN2B >= 4080, 40 of
+40 against SM56). `k56tx_prof` / `k56tx_init_prof` / `k56tx_js_end` /
+`k56tx_js_words`; `k56d_cfg.real`, `K56D_JS_HOLD`, `K56D_T_JS` (11 s,
+`K56D_ERR_NO_S`); `ANS_MODE_K56_REAL`, `V90M_OPT_K56_REAL`; `v90m_k56`
++ profile, law, trn1b, js_words (struct v90m + `k56_ran` in the pad
+before u); `v90m-replay -R`; k56-peer bridge `-o OPTS` (run.sh `OPTS=`)
+and its K56flex profile line. Tests: `test_k56tx` `profile_real` (did not
+build before); `test_answer_k56` K3 (r = 9, robbed 0 and 24: data, Js 93
+words; the client silent from Js: `K56D_ERR_NO_S` 11.000 s after Js
+began); `test_api` the new fields (0 before K56flex, after reset, for a
+V.34 fall-back and when calling; SM56 with the option: profile 1, 92 J
+words). SM56 harness, both profiles, RBS 0/08/24: PASS (real: 106 J
+words). Gough `k56flex-48000` (U, `-k -R -s 4000`): as before, K56flex
+agreed at 4.955 s, INFO1c `0x009` (A-law) taken as plain V.34, FAILED at
+23.801 s (the law: Task 17).
+- Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
+  (new and extended lines, counts); replay 742 identical; bench 19
+  identical (the option is off).

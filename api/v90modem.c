@@ -76,6 +76,9 @@ struct v90m {
                                    the link is two-way, so either side can end it */
     uint32_t reneg_at;          /* v90m_get_restarts' clock where reneg_pending's stop came (last
                                    before u: on 32-bit targets in the pad before it) */
+    uint8_t  k56_ran;           /* answering: K56flex's start-up (u.a.u.k56) has run this call:
+                                   v90m_get_k56's 0.8.0 fields (0.8.0; on x86-64 in the pad
+                                   before u) */
     union { answer_t a; orig_t o; } u;     /* by cfg.role */
 };
 
@@ -91,7 +94,7 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_K56_REAL)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -205,6 +208,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         if (cfg->modulations & V90M_OPT_V34_TX_CAP) ac.modes |= ANS_MODE_V34_TX_CAP;
         if (cfg->modulations & V90M_OPT_K56_V2_ONLY) ac.modes |= ANS_MODE_K56_V2_ONLY;
         if (cfg->modulations & V90M_OPT_K56_V1) ac.modes |= ANS_MODE_K56_V1;
+        if (cfg->modulations & V90M_OPT_K56_REAL) ac.modes |= ANS_MODE_K56_REAL;
         if (cfg->modulations & V90M_OPT_NO_QC) ac.modes |= ANS_MODE_NO_QC;
         ac.getbit = cfg->getbit;
         ac.putbit = cfg->putbit;
@@ -372,6 +376,7 @@ static inline void after(v90m_t *m, int orig)
     int moving, reached, rx, connected = connected_of(m, orig), failed = failed_of(m, orig);
     callev_t *ev = orig ? &m->u.o.ev : &m->u.a.ev;
     ev->now++;                  /* v90m_get_restarts' clock */
+    if (!orig && m->u.a.phase == ANS_K56) m->k56_ran = 1;
     if (!connected && !m->was_connected && !failed) {          /* start-up: nothing to report */
         track(m, orig, 0);
         return;
@@ -642,7 +647,16 @@ void v90m_get_k56(const v90m_t *m, v90m_k56 *k)
     unsigned f;
     if (!m || !k) return;
     k->offered = k->exchanged = k->chosen = k->declined = k->agreed = 0;
+    k->profile = k->law = k->trn1b = k->js_words = 0;
     if (ORIGINATING(m)) return;
+    if (m->k56_ran) {
+        /* (u.k56 holds the last K56flex start-up's engine: nothing else
+         * uses the union after it in a call) */
+        const k56d_t *d = &m->u.a.u.k56;
+        k->profile = d->cfg.real != 0;
+        k->trn1b = d->tx.prof->trn1b;
+        k->js_words = (int)k56tx_js_words(&d->tx);
+    }
     f = m->u.a.k56;
     /* the mask the CL carried (modem/answer.c's k56_offer and V8B_NS_DEFAULT) */
     if (f & ANS_K56_CL)

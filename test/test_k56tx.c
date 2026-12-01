@@ -759,6 +759,50 @@ static void test_data_shift(void)
     CHECK_EQ_I(bad, 0);
 }
 
+/* K3 (spec K3): the real-server profile. TRN1C 16416, Js open until
+ * k56tx_js_end (given 3000 symbols in, hold 2400: the J word's end at or
+ * after 5400, 5408), TRN2A 8320, TRN2B at least 4080, the data on the grid
+ * of 24; SM56's profile is k56tx_init's */
+static void test_profile_real(void)
+{
+    static k56tx_t t;
+    drive_out out;
+    seg_rec rec[K56TX_ORACLE_NSEG];
+    uint32_t xs = 1;
+    int32_t trn1c = 0, js = 0, guard;
+    k56tx_init_prof(&t, &k56tx_prof_real);
+    for (guard = 0; guard < 60000 && k56tx_segment(&t) != K56TX_JS; guard++) {
+        trn1c += k56tx_segment(&t) == K56TX_TRN1C;
+        (void)k56tx_tick(&t);
+    }
+    for (guard = 0; guard < 20000 && k56tx_segment(&t) == K56TX_JS; guard++) {
+        if (js == 3000) k56tx_js_end(&t, 2400);
+        (void)k56tx_tick(&t);
+        js++;
+    }
+    memset(rec, 0, sizeof rec);
+    drive(&t, 0x00, 12000, 4500, &xs, rec, 0, &out);
+    printf("  profile_real: TRN1C %d, Js %d (%d words), silence 2 %d, TRN2A %d, TRN2B %d, data at sym %d\n",
+           (int)trn1c, (int)js, (int)k56tx_js_words(&t), (int)rec[K56TX_SIL2].len, (int)rec[K56TX_TRN2A].len,
+           (int)rec[K56TX_TRN2B].len, (int)out.data_sym);
+    CHECK_EQ_I(trn1c, 16416); CHECK_EQ_I(js, 5408); CHECK_EQ_I(js % 32, 0); CHECK_EQ_I(k56tx_js_words(&t), 169);
+    CHECK_EQ_I(rec[K56TX_TRN2A].len, 8320); CHECK(rec[K56TX_TRN2B].len >= 4500);
+    CHECK_EQ_I(out.data_sym % 24, 0);
+    CHECK_EQ_I((int)k56tx_prof_real.trn2b_min, 4080);
+    /* TRN2B's minimum: the MP given at once */
+    k56tx_init_prof(&t, &k56tx_prof_real);
+    while (k56tx_segment(&t) != K56TX_JS) (void)k56tx_tick(&t);
+    k56tx_js_end(&t, 0);
+    memset(rec, 0, sizeof rec);
+    drive(&t, 0x00, 12000, 0, &xs, rec, 0, &out);
+    CHECK(rec[K56TX_TRN2B].len >= 4080 && rec[K56TX_TRN2B].len < 4080 + 24);
+    CHECK_EQ_I(out.data_sym % 24, 0);
+    CHECK_EQ_I(k56tx_js_words(&t), 4);          /* a Js ended at once is still 4 words */
+    /* k56tx_init: SM56's */
+    k56tx_init(&t);
+    CHECK(t.prof == &k56tx_prof_sm56);
+}
+
 int main(void)
 {
     printf("k56tx\n");
@@ -776,5 +820,6 @@ int main(void)
     test_mpa_hold();
     test_sil2_grid();
     test_data_shift();
+    test_profile_real();
     T_REPORT("k56tx");
 }

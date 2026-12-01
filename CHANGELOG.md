@@ -68,6 +68,16 @@ Changed, answering V.34-family Phase 2 (V.34, V.90, V.92, x2, K56flex):
   our reversal (V.34 11.2.2.2.1). Simulation and own answerer only.
 
 Added, answering K56flex:
+- `V90M_OPT_K56_REAL` (EXPERIMENTAL, spec K3): K56flex's training with a
+  real server's lengths, measured from Gough Lui's server: TRN1C 16416,
+  Js repeated until the client's S is heard and 0.3 s more (no S within
+  11 s: `V90M_END_K56_FAILED`), TRN2A 8320, TRN2B at least 4080. Off by
+  default; SM56 connects with it as without (RBS 0, 08, 24).
+- `v90m_k56` grows four fields (`sizeof` 20 -> 36): `profile` (0 SM56's,
+  1 the real one), `law` (0 mu, 1 A), `trn1b` (TRN1B sent), `js_words`
+  (J words in our Js), all 0 until K56flex's start-up ran in the call. For
+  the host's log of a live A/B.
+- `v90m-replay -R`: with `-k`, `V90M_OPT_K56_REAL`.
 - `v90m_cfg.k56_shift` (EXPERIMENTAL): our first data symbol this many
   symbols (0..23) past that grid, for a live A/B with a client found off
   it; default 0. Outside 0..23: `V90M_EINVAL`. The field fills a hole of

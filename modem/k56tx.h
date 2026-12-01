@@ -32,6 +32,19 @@ typedef enum {
     K56TX_MPA, K56TX_E, K56TX_DATA
 } k56tx_seg;
 
+/* spec K3: the lengths and gates of a training. SM56's (k56tx_init, the
+ * default) and a real server's (V90M_OPT_K56_REAL, experimental): Gough
+ * Lui's server measured from its recording, which passed SM56 at every
+ * loop model with Js held until S (k56-facts.md "Real-server lengths").
+ * js_open: Js runs until k56tx_js_end (the client's S); trn1b: TRN1B is
+ * sent (0: spec K6, a version-1 MS) */
+typedef struct {
+    int32_t trn1c_n, trn2a_n, trn2b_min;
+    uint8_t js_open, trn1b;
+} k56tx_prof;
+extern const k56tx_prof k56tx_prof_sm56;    /* { 8448, 16336, 2048, 0, 1 } */
+extern const k56tx_prof k56tx_prof_real;    /* { 16416, 8320, 4080, 1, 1 } */
+
 /* segment lengths in symbols */
 #define K56TX_SIL1_N      512
 #define K56TX_R_N         288
@@ -84,10 +97,22 @@ typedef struct {
     uint8_t    b1;           /* B1 frames still to send */
     uint8_t    mpa_hold;     /* MP' open until k56tx_release_mpa (spec K1) */
     uint8_t    shift;        /* k56tx_set_shift (spec K2) */
+    uint8_t    js_end;       /* k56tx_js_end given: Js's length is set */
+    int32_t    js_n;         /* Js symbols sent (the last training's) */
+    const k56tx_prof *prof;  /* k56tx_init_prof's */
 } k56tx_t;
 
-/* from silence 1: the scrambler, its history and the running sum cleared */
+/* from silence 1: the scrambler, its history and the running sum cleared;
+ * SM56's lengths (k56tx_prof_sm56) */
 void k56tx_init(k56tx_t *t);
+/* the same with a profile (spec K3; it must outlive t) */
+void k56tx_init_prof(k56tx_t *t, const k56tx_prof *p);
+/* with an open Js (js_open): Js ends at the end of the J word (32 symbols)
+ * under way hold symbols from now; then silence 2 (spec K3: the client's S
+ * heard; a real server goes on 0.15 to 0.3 s). Outside Js: nothing. */
+void k56tx_js_end(k56tx_t *t, int32_t hold);
+/* J words (32 symbols each) sent in Js so far */
+int32_t k56tx_js_words(const k56tx_t *t);
 
 /* the client's renegotiation: R2 now, or at the end of the data frame
  * being sent (with our MP, MP' or E going out: of our first data frame,

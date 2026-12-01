@@ -157,6 +157,11 @@ typedef struct {
      * b1_noreset: its scrambler not reset before B1 (the MT5634MU's);
      * up_max: its MPs' rate_ca (13 when 0) */
     int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
+    /* prof (spec K3): the server's training profile it checks against
+     * (TRN1C, TRN2A and TRN2B's lengths; an open Js: its S once it has 4 J
+     * words, and Js taken until silence 2, ending on a J word); NULL:
+     * SM56's */
+    const k56tx_prof *prof;
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
@@ -208,6 +213,7 @@ typedef struct {
     int32_t     tknown;             /* scrambled bits known in a row */
     int         tones;              /* TRN2A: descrambled ones in a row */
     int32_t     sil2_n, trn2a_n, trn2b_n;   /* lengths seen */
+    int32_t     js_n;               /* Js's length seen */
     uint8_t     mpb[192]; int mpfn, mpones; /* the server's MP being collected */
     v34_mp_t    our_mp;             /* the server's, as last decoded */
     int         got_our_mp, got_our_mpa;

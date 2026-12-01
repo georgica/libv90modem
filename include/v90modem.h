@@ -251,6 +251,15 @@ typedef enum {
 /* An option: report V90M_EV_NEGOTIATION (v90m_get_negotiation). Off, the
  * event never comes; the report is kept either way. Both roles. */
 #define V90M_OPT_NEG_EVENTS 0x200000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_MOD_K56: K56flex's training
+ * as real servers send it (spec K3; Gough Lui's server measured from its
+ * recording): TRN1C 16416, Js repeated until the client's S is heard and
+ * 0.3 s more, TRN2A 8320, TRN2B at least 4080, instead of SM56's TRN1C
+ * 8448, Js 4 words, TRN2A 16336, TRN2B 2048. No S within 11 s of Js:
+ * V90M_END_K56_FAILED. v90m_k56.profile says which ran. Off by default
+ * until a hardware client has connected with it (docs/limits.md).
+ * Calling: ignored. */
+#define V90M_OPT_K56_REAL 0x800000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -671,6 +680,15 @@ typedef struct {
     int        agreed;      /* 1: we acknowledged it (ACK(1)): K56flex's
                                Phase 2 follows (V90M_CONN_K56FLEX once the
                                client's INFO1c and our INFO1a agree) */
+    /* (0.8.0, for the host's log of a live A/B; all 0 until K56flex's
+     * start-up, after our flagged INFO1a, has run in this call) */
+    int        profile;     /* its training: 0 SM56's, 1 a real server's
+                               (V90M_OPT_K56_REAL) */
+    int        law;         /* its downstream: 0 mu-law, 1 A-law */
+    int        trn1b;       /* 1: TRN1B was sent */
+    int        js_words;    /* J words (32 symbols) our Js carried: 4 with
+                               SM56's profile; with the real one, until the
+                               client's S was heard and 0.3 s more */
 } v90m_k56;
 void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
 

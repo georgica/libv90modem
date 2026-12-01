@@ -152,6 +152,9 @@ typedef enum {
 /* with ANS_MODE_V92: a caller's V.92 QC1a is not taken (V.8 as in 0.7.3,
  * the QC1a ignored): V90M_OPT_NO_QC */
 #define ANS_MODE_NO_QC 0x8000000u
+/* with ANS_MODE_K56 (experimental): the real-server training profile
+ * (k56tx_prof_real, spec K3): V90M_OPT_K56_REAL */
+#define ANS_MODE_K56_REAL 0x10000000u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1

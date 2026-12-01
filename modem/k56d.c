@@ -48,7 +48,7 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     memset(d, 0, sizeof *d);
     d->cfg = *cfg;
     if (d->cfg.echo_delay > K56D_MAX_ECHO_DELAY) d->cfg.echo_delay = K56D_MAX_ECHO_DELAY;
-    k56tx_init(&d->tx);
+    k56tx_init_prof(&d->tx, cfg->real ? &k56tx_prof_real : &k56tx_prof_sm56);
     k56tx_set_shift(&d->tx, cfg->shift);
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);
@@ -61,6 +61,7 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     d->t_mark = CLK_NONE;
     d->e_at = CLK_NONE;
     d->md_until = CLK_NONE;
+    d->js_at = CLK_NONE;
     d->state = K56D_TRAIN1;
     if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0
         || d->cfg.shift < 0 || d->cfg.shift > 23 || d->cfg.md_ms < 0) { end(d, K56D_ERR_CFG); return -1; }
@@ -522,6 +523,8 @@ static void wait_s(k56d_t *d, int16_t x)
         return;
     }
     if (!ev) return;
+    /* our Js held open (cfg.real): it ends K56D_JS_HOLD on (spec K3) */
+    k56tx_js_end(&d->tx, K56D_JS_HOLD);
     if (d->cfg.md_ms > 0 && !d->md_seen) {
         d->md_seen = 1;
         d->md_until = d->now + (uint32_t)MS(d->cfg.md_ms);
@@ -595,6 +598,12 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
 
     switch (d->state) {
     case K56D_TRAIN1:
+        /* an open Js (cfg.real) is bounded: no S within K56D_T_JS */
+        if (seg == K56TX_JS && d->js_at == CLK_NONE) d->js_at = d->now;
+        if (seg == K56TX_JS && d->rxmode == RX_WAIT_S && clk_diff(d->now, d->js_at) > MS(K56D_T_JS)) {
+            end(d, K56D_ERR_NO_S);
+            break;
+        }
         if (seg == K56TX_SIL2) {
             if (d->rxmode == RX_WAIT_S) d->t_mark = d->now;   /* K56D_T_S from the end of our Js */
             enter(d, K56D_WAIT_J);

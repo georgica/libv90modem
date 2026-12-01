@@ -159,6 +159,13 @@ static void on_event(void *u, v90m_event ev)
     case V90M_EV_CONNECTED:
         printf("[%7.2f] ours: CONNECT %d/%d %s%s\n", line_s(), st.tx_bps, st.rx_bps, NAME(conn_name, st.modulation),
                st.used_v8 ? "" : " (no V.8)");
+#ifdef V90M_OPT_K56_REAL
+        {
+            v90m_k56 k;
+            v90m_get_k56(modem, &k);
+            printf("[%7.2f] ours: K56flex profile %d, trn1b %d, js_words %d\n", line_s(), k.profile, k.trn1b, k.js_words);
+        }
+#endif
         if (!ec_on) {
             v90m_ec_cfg ecc;
             v90m_ec_cfg_default(&ecc, 0);
@@ -346,6 +353,7 @@ int main(int argc, char **argv)
     static uint8_t rbuf[2 * MAXN + 1], rx_oct[MAXN], tx_oct[MAXN];
     const char *half, *outdir, *mods = "", *at = NULL, *loop = NULL;
     int rbs = 0, down = 0, seconds = 120, kb = 4, strict = 0, err, i, to_half[2], from_half[2], said[2];
+    unsigned opts = 0;          /* -o: more option bits (V90M_OPT_*) for our answerer */
     int step = 0, answered = 0, ec_shown = -1, pass;
     size_t rpend = 0;
     unsigned long long atd_at = 0, step_at = 0, done_at = 0;
@@ -380,12 +388,14 @@ int main(int argc, char **argv)
             seconds = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-k"))
             kb = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "-o"))
+            opts = (unsigned)strtoul(argv[++i], NULL, 0);
         else
             break;
     }
     if (argc < 3 || i != argc || rbs < 0 || rbs > 63 || down < 0 || seconds <= 0 || kb <= 0) {
         fprintf(stderr, "usage: k56-bridge HALF_SM56 OUTDIR [-m none|k56] [-a AT] [-r RBS] [-l FRAC|none] [-d DOWN] "
-                        "[-s SECONDS] [-k KB] [-n]\n");
+                        "[-s SECONDS] [-k KB] [-n] [-o OPTS]\n");
         return 2;
     }
     if (*mods && strcmp(mods, "none") && strcmp(mods, "k56")) {
@@ -415,7 +425,7 @@ int main(int argc, char **argv)
     cfg.max_down_bps = down;
     if (!strcmp(mods, "k56")) {
 #ifdef V90M_MOD_K56
-        cfg.modulations |= V90M_MOD_K56;
+        cfg.modulations |= V90M_MOD_K56 | opts;
 #else
         fprintf(stderr, "k56-bridge: MODS=k56: this library has no V90M_MOD_K56 yet\n");
         return 2;

@@ -310,6 +310,16 @@ a Rockwell or Lucent modem.
   never reaches Phase 4, because the call is A-law (above); with the
   recording's open-loop effects taken out offline, the fix takes its MP
   and the call reaches data at 48000/28800 (simulation and replay only).
+- **Training lengths: SM56's by default; a real server's, experimental
+  (0.8.0, `V90M_OPT_K56_REAL`).** Real servers (MICA, a Lucent ISI56128,
+  Gough Lui's) send TRN1C about 16400, Js until the client speaks, TRN2A
+  about 8300; ours are SM56's unused transmitter's (8448, 4 J words,
+  16336). The option sends Gough's server's measured lengths (16416, Js
+  until the client's S and 0.3 s more, 8320, TRN2B at least 4080). Both
+  pass SM56 (`make test-k56-sm56`, RBS 0, 08, 24); no hardware client has
+  been tried with either. The default stays SM56's until a live A/B (a
+  Zoom 2948) says otherwise. Not implemented (spec K3.5): silence 2 as a
+  constant non-zero level; Gough's server sent the zero code, as we do.
 - **The included tables** (below, "Included tables (K56flex)") are SM56's
   as D-Modem published them. **Lucent clients are assumed to use the same
   tables;** that is unverified.

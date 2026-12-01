@@ -265,6 +265,8 @@ static int which(const k56call_t *c, uint8_t r, const uint8_t *mags, int n, int 
     return found;
 }
 
+static const k56tx_prof *prof_of(const k56call_t *c) { return c->cfg.prof ? c->cfg.prof : &k56tx_prof_sm56; }
+
 static void bad(k56call_t *c) { if (c->dseg < K56TX_DATA) c->seg_bad[c->dseg]++; }
 
 /* a sent code into the running sum (of what was sent) */
@@ -488,15 +490,21 @@ static void down_octet(k56call_t *c, uint8_t r)
         break;
     case K56TX_TRN1C:
         (void)one_octet(c, r, 1);
-        if (++c->dn == K56TX_TRN1C_N) { go_seg(c, K56TX_JS); c->js_ok = 1; }
+        if (++c->dn == prof_of(c)->trn1c_n) { go_seg(c, K56TX_JS); c->js_ok = 1; }
         break;
     case K56TX_JS:
+        if (r == 0xff && c->dn >= K56TX_JS_N) {
+            /* silence 2: Js ended (with an open Js, when the server had our
+             * S), on a J word (32 symbols) */
+            c->js_n = c->dn;
+            if (c->dn % 32 || (!prof_of(c)->js_open && c->dn != K56TX_JS_N)) bad(c);
+            go_seg(c, K56TX_SIL2);
+            c->dn = 1;
+            break;
+        }
         d = one_octet(c, r, -1);
         if (!(c->dn & 1) && d != v34_j16[(c->dn >> 1) & 15]) c->js_ok = 0;
-        if (++c->dn == K56TX_JS_N) {
-            go_seg(c, K56TX_SIL2);
-            if (c->js_ok) c->js_seen = 1;           /* our Phase 3 */
-        }
+        if (++c->dn == K56TX_JS_N && c->js_ok) c->js_seen = 1;      /* our Phase 3: its S */
         break;
     case K56TX_SIL2:
         if (r == 0xff) { c->dn++; break; }
@@ -515,7 +523,7 @@ static void down_octet(k56call_t *c, uint8_t r)
             /* 16 ones, then MARK's zeros */
             if (c->tones < 16) bad(c);
             c->trn2a_n = c->dn - 1;
-            if (c->trn2a_n != (c->rn_down ? K56TX_RN_TRN2A_N : K56TX_TRN2A_N)) bad(c);
+            if (c->trn2a_n != (c->rn_down ? K56TX_RN_TRN2A_N : prof_of(c)->trn2a_n)) bad(c);
             go_seg(c, K56TX_MARK); c->dn = 1;
         }
         break;
@@ -541,7 +549,7 @@ static void down_octet(k56call_t *c, uint8_t r)
         if (in[0] == 1 && in[1] == 1) {
             /* the MP's frame sync: MP from this symbol */
             c->trn2b_n = c->dn;
-            if (c->dn < K56TX_TRN2B_MIN) c->seg_bad[K56TX_TRN2B]++;
+            if (c->dn < prof_of(c)->trn2b_min) c->seg_bad[K56TX_TRN2B]++;
             if ((c->line_n - c->trn1b_at + K56TX_TO_DATA) % 24) c->seg_bad[K56TX_TRN2B]++;
             go_seg(c, K56TX_MP);
             c->mpfn = 0; c->mpones = 0;

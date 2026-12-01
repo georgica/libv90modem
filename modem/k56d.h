@@ -73,6 +73,10 @@
  * client's E was heard, then E and B1 (a real client conditions its
  * receiver for our B1 only after sending its E) */
 #define K56D_E_HOLD 960
+/* spec K3 (cfg.real): our Js ends this many symbols after the client's S
+ * is heard (at the J word's end); no S within K56D_T_JS of Js: K56D_ERR_NO_S */
+#define K56D_JS_HOLD 2400
+#define K56D_T_JS   11000
 
 typedef struct {
     int rtd;                /* round-trip delay from Phase 2, samples */
@@ -82,6 +86,8 @@ typedef struct {
     int hi_carrier;         /* the client's carrier (INFO1a bit 25, our choice): 1 high */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
     int max_down_rate;      /* downstream ceiling in bit/s; 0 = 56000 */
+    int real;               /* the real-server training profile (k56tx_prof_real, spec K3):
+                               Js until its S is heard and K56D_JS_HOLD more */
     int md_ms;              /* the client's MD (INFO1c's, x 35 ms): its upstream is S, S-bar,
                                MD this long, S, S-bar, PP, TRN (V.34 11.3.1.2; spec K4) */
     int shift;              /* our first data symbol this many symbols past the grid of 24,
@@ -150,6 +156,7 @@ typedef struct {
     uint32_t   md_until;            /* its first S heard, its MD going: S again not before this
                                        (CLK_NONE: none; cfg.md_ms) */
     uint8_t    md_seen;             /* its first S (before MD) was heard */
+    uint32_t   js_at;               /* cfg.real: our Js began (K56D_T_JS), CLK_NONE before */
     int        pad;                 /* from the J24: 0..2 */
     uint8_t    rbs;                 /* ... robbed symbols, bits 0-5 */
     int        rate;                /* the downstream rate code r, 1..13 */
