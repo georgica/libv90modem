@@ -8377,3 +8377,22 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
   13828 (named).
 - C4 ran last, as asked: the finish lane's F11 (V.44 8192) also edits the
   XID code in `v42_lapm.c`; the change here is three lines there.
+
+## v080 C8: the calling side's docs and limits (2026-12-01)
+
+- `docs/api.md`: `V90M_MOD_X2` / `V90M_MOD_K56` in either role; the
+  calling meanings of `V90M_OPT_X2_ALAW`, `_X2_UP31200`, `_K56_V1`,
+  `_K56_ALAW`, `_K56_58_60` (and `_X2_SERVER_RETRAIN`: calling,
+  ignored), rows added for the x2 options and `_K56_58_60`;
+  `V90M_CONN_X2` / `V90M_CONN_K56FLEX` as a caller; `v90m_get_k56` and a
+  new "x2's figures" section for `v90m_get_x2`, both from our side when
+  calling.
+- `docs/calling.md`: the modulations table's x2 and K56flex rows, a
+  section "x2 and K56flex (0.8.0)", and "Live lines (for the finish
+  plan's F16 / F17 runbook)": our client against a second library server
+  on the local nsdiald, x2 and K56flex, status fields only. Written here
+  because `docs/history/live-0.8.md` is the finish lane's file (F16);
+  the lines are for it to take.
+- `docs/limits.md` "x2 (calling)" and "K56flex (calling)" (C3, C6, C7).
+- Step 4 (the line review, `build/line-call-review.md`) is the
+  controller's to dispatch.

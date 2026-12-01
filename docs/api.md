@@ -121,18 +121,22 @@ against the new header (the SONAME changes with 0.8.0).
 | `V90M_MOD_V92` | 0x0020 | with `V90M_MOD_V90` (alone: `V90M_ENOTSUP`): PCM upstream on offer (answering), or asked for (calling); not in the defaults |
 | `V90M_MOD_BELL103` | 0x0040 | not in the defaults, either role |
 | `V90M_MOD_BELL212A` | 0x0080 | not in the defaults, either role; answering only with `V90M_MOD_V22` (without: `V90M_ENOTSUP`) |
-| `V90M_MOD_X2` | 0x0100 | answering only (calling: `V90M_ENOTSUP`), with `V90M_MOD_V34` (without: `V90M_ENOTSUP`), not in the defaults: x2 as its server, offered on a mu-law line to a caller whose CM offers V.34 and no PCM; see [answering.md](answering.md), "x2" |
-| `V90M_MOD_K56` | 0x0200 | answering only (calling: `V90M_ENOTSUP`), with `V90M_MOD_V34` (without: `V90M_ENOTSUP`), not in the defaults; experimental: K56flex as its server, offered on a mu-law line in V.8bis before V.8 (every caller then hears our answer tone later: 1.790 s without V.8bis, 3.807 s for a V.8bis caller without K56flex, 3.413 s for a K56flex client, as measured with 0.7.1's CL; 0.7.2's adds 3 to 4 ms to the last two, and a client declined for version 1 hears it 3.420 s later; from 0.7.4 a V.8bis caller whose MS has no K56flex block, leaves the modulation to V.8 and asks for ACK(1) gets it and hears it about 3.46 s later); see [answering.md](answering.md), "K56flex" |
+| `V90M_MOD_X2` | 0x0100 | with `V90M_MOD_V34` (without: `V90M_ENOTSUP`), not in the defaults. Answering: x2 as its server, offered on a mu-law line to a caller whose CM offers V.34 and no PCM; see [answering.md](answering.md), "x2". Calling (0.8.0; before, `V90M_ENOTSUP`): x2's client, our own answerer's test peer, on a digital path; see [calling.md](calling.md), "x2 and K56flex" |
+| `V90M_MOD_K56` | 0x0200 | with `V90M_MOD_V34` (without: `V90M_ENOTSUP`), not in the defaults. Calling (0.8.0; before, `V90M_ENOTSUP`): K56flex's client, V.8bis as the responding station, our own answerer's test peer, on a digital path; see [calling.md](calling.md), "x2 and K56flex". Answering, experimental: K56flex as its server, offered on a mu-law line in V.8bis before V.8 (every caller then hears our answer tone later: 1.790 s without V.8bis, 3.807 s for a V.8bis caller without K56flex, 3.413 s for a K56flex client, as measured with 0.7.1's CL; 0.7.2's adds 3 to 4 ms to the last two, and a client declined for version 1 hears it 3.420 s later; from 0.7.4 a V.8bis caller whose MS has no K56flex block, leaves the modulation to V.8 and asks for ACK(1) gets it and hears it about 3.46 s later); see [answering.md](answering.md), "K56flex" |
 | `V90M_MOD_HST` | 0x0400 | answering only (calling: `V90M_ENOTSUP`), needs no other bit, not in the defaults: HST, U.S. Robotics' asymmetric modem (a fast forward channel and a 450 or 300 bit/s back channel, MNP error control), as its answering side. Offered only when an MNP endpoint is linked with `v90m_ec_link_hst` before the modem decides (the end of ANSam), and `max_down_bps` is 0 or 4800 and up. A caller that sends neither CM nor AA is listened to for its back channel for 650 ms after ANSam (up to 2 s while 250-500 Hz energy is there): heard, HST (`V90M_CONN_HST`); not heard, V.22bis or V.21 as without HST, that much later. Callers that send CM or AA are answered exactly as without HST. No MNP link within 15 s: `V90M_END_HST_FAILED`. See [error-control.md](error-control.md) for the host's side |
 | `V90M_OPT_V34_TX_CAP` | 0x10000 | not a modulation (alone: `V90M_EINVAL`; bits 16 and up are options); off by default. Answering, V.34: cap our V.34 transmit at the caller's own INFO1c / INFO1a projection (our MP offers the lower of `max_down_bps` and the projection); for a host to set per call, see [answering.md](answering.md), "The V.34 transmit cap"; calling: ignored |
 | `V90M_OPT_K56_V2_ONLY` | 0x20000 | an option (added in 0.7.2), off by default. Answering, with `V90M_MOD_K56`: our V.8bis CL offers K56flex version 2 alone (version octet 0x42) instead of versions 1 and 2 (0x43, the default from 0.7.2 on), and every K56flex selection is acknowledged: 0.7.1's exchange, for a replay of a call 0.7.1 answered or a client that dislikes 0x43; `V90M_OPT_K56_V1` then changes nothing; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
 | `V90M_OPT_NO_QC` | 0x100000 | an option (added in 0.7.4), off by default. Answering, with `V90M_MOD_V92`: a caller's V.92 Quick Connect request (QC1a) is not taken, and the call starts with V.8 as in 0.7.3. Without it Quick Connect is part of V.92: a QC1a heard during our answer tone is answered with short Phase 1 (QCA1d, QTS, ANSpcm), and a caller that does not finish it within 2 s gets the answer tone again and V.8. A safety valve per port, and what a replay of a call answered by 0.7.3 or earlier needs (`v90m-replay -Q`); calling: ignored |
 | `V90M_OPT_HST_XID` | 0x80000 | an option (added in 0.8.0), off by default. Answering, with `V90M_MOD_HST` and an endpoint linked (`v90m_ec_link_hst`): HST started through the V.42 XID, as a U.S. Robotics Courier calling a Courier does it. On a V.22bis call at 2400 bit/s our LAPM answers a caller's USR "HST" set in its XID with ours (and offers no compression in that response), and the caller's DM switches the call to HST: our V.22bis carrier off, 935 ms of silence (`HST_XID_GAP_MS`), our forward channel at 9600 with the Courier's short training, the caller's back channel, MNP with no LR; `DATA_STOPPED` at the switch, then `RATES` and `DATA_MOVING`, no second `CONNECTED`. A caller whose XID has no such set, or that answers ours with SABME, gets LAPM as without it. Without `V90M_MOD_HST` or a linked endpoint it changes nothing; `v90m_ec_get_hst_info` tells how HST was agreed; see [answering.md](answering.md), "HST"; calling: ignored |
-| `V90M_OPT_K56_V1` | 0x40000 | an option (added in 0.7.2), off by default, **experimental**. Answering, with `V90M_MOD_K56`: a client that selects K56flex version 1 is acknowledged and our (version 2) start-up runs; it may fail in training, past the point where V.34 could still be had (`V90M_END_K56_FAILED`). Without it such a client is declined (NAK(3)) and goes on to V.8 as without K56flex. For a test number; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
+| `V90M_OPT_K56_V1` | 0x40000 | an option (added in 0.7.2), off by default, **experimental**. Answering, with `V90M_MOD_K56`: a client that selects K56flex version 1 is acknowledged and our (version 2) start-up runs; it may fail in training, past the point where V.34 could still be had (`V90M_END_K56_FAILED`). Without it such a client is declined (NAK(3)) and goes on to V.8 as without K56flex. For a test number; see [answering.md](answering.md), "K56flex versions". Calling (0.8.0): our MS offers versions 1 and 2 (else 2 alone) |
 | `V90M_OPT_NEG_EVENTS` | 0x200000 | an option (added in 0.8.0), off by default, either role: report `V90M_EV_NEGOTIATION`, see "The negotiation" |
 | `V90M_OPT_K56_REAL` | 0x800000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_MOD_K56`: K56flex's training with a real server's lengths (Gough Lui's server, measured: TRN1C 16416, Js until the client's S is heard and 0.3 s more, TRN2A 8320, TRN2B at least 4080) instead of SM56's; no S within 11 s of Js: `V90M_END_K56_FAILED`. `v90m_k56.profile` says which ran; calling: ignored |
 | `V90M_OPT_K56_V1_NO_TRN1B` | 0x1000000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_OPT_K56_V1`: a client whose MS selected version 1 gets the training without TRN1B, the grid of 24 then counted from TRN1C (our choice). Alone it changes nothing; for a live WebTV test. `v90m_k56.trn1b` says whether TRN1B went out; calling: ignored |
-| `V90M_OPT_K56_ALAW` | 0x4000000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_MOD_K56` on an A-law line: K56flex offered there too (V.8bis with the CL's law octet 0xc0, INFO1c 0x009 taken, INFO1a 0x005, the training on A-law codes, data on the A-law tables at 0 dB; a 3 or 6 dB pad ends the call at the client's J24); see [limits.md](limits.md). Without it an A-law line offers no K56flex; calling: ignored |
+| `V90M_OPT_K56_ALAW` | 0x4000000 | an option (added in 0.8.0), off by default, **experimental**. Answering, with `V90M_MOD_K56` on an A-law line: K56flex offered there too (V.8bis with the CL's law octet 0xc0, INFO1c 0x009 taken, INFO1a 0x005, the training on A-law codes, data on the A-law tables at 0 dB; a 3 or 6 dB pad ends the call at the client's J24); see [limits.md](limits.md). Without it an A-law line offers no K56flex. Calling (0.8.0): our K56flex client on an A-law line (our MS's law octet A-law, INFO1c 0x009, MICA's data sign); without it an A-law line calls without K56flex |
+| `V90M_OPT_X2_SERVER_RETRAIN` | 0x400000 | an option (added in 0.8.0), off by default. Answering, with `V90M_MOD_X2`: our upstream lost in data mode starts our retrain (spec X1). Calling: ignored (our client answers the server's Tone B in any case) |
+| `V90M_OPT_X2_ALAW` | 0x2000000 | an option (added in 0.8.0), off by default. Answering, with `V90M_MOD_X2` on an A-law line: x2 offered there (INFO0a bit 21, the script XOR 0x2A). Calling: our x2 client on an A-law line, taking a server whose INFO0a has bit 21 |
+| `V90M_OPT_X2_UP31200` | 0x8000000 | an option (added in 0.8.0), off by default. Answering, with `V90M_MOD_X2`: our record allows the client 31200 upstream (F37C). Calling: our MP offers 31200 when the server's record allows N 13 and our measure of the line (the downstream TRN) gives it |
+| `V90M_OPT_K56_58_60` | 0x10000000 | an option (added in 0.8.0), off by default, **experimental**, either role, with `V90M_MOD_K56`: 58000 and 60000 (rate codes 14, 15) between two modems of this library only, on tables of our own construction (mu-law; 60000 not behind a 3 dB pad). Answering: served when the client's MP asks (without it, 56000 as before). Calling: our MP asks up to 60000 where the line allows |
 
 What each does in each role: [answering.md](answering.md),
 [calling.md](calling.md), and the header's comments above `v90m_role` and
@@ -203,9 +207,13 @@ after every sample, and after the end (`end` says why).
 `V90M_CONN_V32BIS` 6, `V90M_CONN_V92` 7, `V90M_CONN_BELL103` 8,
 `V90M_CONN_BELL212A` 9 (V.22 at 1200 bit/s begun on the 2225 Hz Bell answer
 tone), `V90M_CONN_X2` 10 (x2: PCM downstream, `tx_bps` 32000 to 56000;
-V.34 upstream), `V90M_CONN_K56FLEX` 11 (K56flex: PCM downstream, `tx_bps`
-32000 to 56000 in steps of 2000, the figure a Rockwell modem prints; V.34
-upstream in `rx_bps`), `V90M_CONN_HST` 12 (HST: `tx_bps` the channel we
+V.34 upstream; as a caller, 0.8.0, the same call from the other end:
+`rx_bps` the PCM downstream, `tx_bps` our V.34 upstream),
+`V90M_CONN_K56FLEX` 11 (K56flex: PCM downstream, `tx_bps`
+32000 to 56000 in steps of 2000, the figure a Rockwell modem prints, or
+58000 / 60000 with `V90M_OPT_K56_58_60`; V.34
+upstream in `rx_bps`; as a caller, 0.8.0, `rx_bps` the PCM downstream and
+`tx_bps` our upstream), `V90M_CONN_HST` 12 (HST: `tx_bps` the channel we
 send on, `rx_bps` the one we receive; they swap at a channel reversal;
 `tx_bps` 9600 at `CONNECTED`, the opening rate, then the best agreed rate
 after the retrain that follows MNP's LRs). The last five were appended;
@@ -403,9 +411,14 @@ Added in 0.7.2. `void v90m_get_k56(const v90m_t *m, v90m_k56 *k)`:
 answering with `V90M_MOD_K56`, what our V.8bis CL offered and what the
 client's MS chose (see [answering.md](answering.md), "K56flex versions").
 Settled when V.8bis ends (2 to 4 s into the call), kept after the end until
-`v90m_reset`; cheap, fine after every sample. All 0 when calling, without
+`v90m_reset`; cheap, fine after every sample. All 0 without
 `V90M_MOD_K56`, on an A-law line without `V90M_OPT_K56_ALAW` (no V.8bis
-there) and before V.8bis ended. A struct and a function of their own, as
+there) and before V.8bis ended. Calling (0.8.0), the same fields from our
+side: `offered` the versions our MS could select (2, or 3 with
+`V90M_OPT_K56_V1`), `exchanged` our MS went out, `chosen` the version it
+selected, `declined` the server's NAK, `agreed` its ACK(1); `profile`,
+`law`, `trn1b` and `js_words` the training as we received it (`profile` 1
+when TRN1C ran 12000 symbols or more, a real server's). A struct and a function of their own, as
 `v90m_get_restarts`: `v90m_stats` keeps its size within 0.7. `v90m_k56`
 kept its size from 0.7.2 to 0.7.6; 0.8.0 appends four fields (20 -> 36
 octets): rebuild against the new header.
@@ -428,6 +441,25 @@ the disassembly of its controller, V1.101, and the simulator; not yet seen
 on a live call); a version-2 client
 `3, 1, 2, 0, 1`; before 0.7.2 (or with `V90M_OPT_K56_V2_ONLY`) the WebTV
 read `2, 0, 0, 0, 0`: it dropped our CL without a word.
+
+## x2's figures
+
+Added in 0.8.0. `void v90m_get_x2(const v90m_t *m, v90m_x2 *x)`: with
+`V90M_MOD_X2`, what the x2 start-up took up, kept after the end until
+`v90m_reset`; cheap. All 0 without x2 (`marker` -1). The header's
+comments give each field; when calling (our x2 client, 0.8.0) the same
+fields read from our side:
+
+| `v90m_x2` | answering | calling |
+|---|---|---|
+| `offered` | x2 offered in this call | x2 offered (on an A-law line only with `V90M_OPT_X2_ALAW`) |
+| `law` | 1: A-law x2 | 1: A-law x2 |
+| `marker` | the client's start-up marker (0x4d from a Courier) | the marker we sent, 0x4d |
+| `retrains_far`, `retrains_ours` | the client's Tone A / ours | the server's Tone B / ours |
+| `rec_w0`, `rec_w1` | our record's words 0 and 1 | the server's record as we received it |
+| `asked_index` | the index of the client's latest MP | the index of our latest MP |
+| `cap_ignored` | MPs asking more than `max_down_bps`, served | 0 |
+| `up_bps` | the client's upstream | our upstream |
 
 ## Quick Connect
 

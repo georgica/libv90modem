@@ -56,8 +56,70 @@ when answering. At least one is required (0 gives `V90M_EINVAL`).
 | `V90M_MOD_V92` | with `V90M_MOD_V90` only (else `V90M_ENOTSUP`): PCM upstream when the answerer offers it in Phase 2, V.90 otherwise | either end | either end | either way |
 | `V90M_MOD_BELL103` | 300 bit/s FSK | | | |
 | `V90M_MOD_BELL212A` | V.22 at 1200 bit/s on the Bell answer tone | | | |
+| `V90M_MOD_X2` | with `V90M_MOD_V34` (0.8.0): x2's client, PCM downstream 32000 to 56000, V.34 upstream 28800 (31200 with `V90M_OPT_X2_UP31200`) | either end (two a call) | ours, 2 s into data | |
+| `V90M_MOD_K56` | with `V90M_MOD_V34` (0.8.0): K56flex's client, V.8bis as the responding station, PCM downstream 32000 to 56000 (60000 with `V90M_OPT_K56_58_60`), V.34 upstream | | | |
 
 (From the header and the top-level README's standards table.)
+
+## x2 and K56flex (0.8.0)
+
+Both clients are test peers for this library's own answerer (plan
+decision D-C2): they take the server's octets as the codec gives them, on
+a digital (4-wire) path, with no echo canceller, equaliser or timing
+recovery, and have been run against our answerer only
+([limits.md](limits.md), "x2 (calling)", "K56flex (calling)").
+
+- **x2**: our CM is an x2 client's (the V.21 carrier inverted after each
+  CM, ten marks before each); a server whose INFO0a has bit 24 gets our
+  marker `4d` in place of L1, L2 and INFO1c, anything else goes on as
+  V.34 (or V.90). Then the server's script, our Phase 3 and 4, data at
+  index 1 (32000), and 2 s later our rate change to the highest index the
+  line and `max_up_bps` allow. `v90m_retrain` starts our retrain (spec
+  X1); the server's Tone B is answered; the third retrain ends the call. A
+  start-up that fails after the marker ends `V90M_END_X2_FAILED`.
+- **K56flex**: V.8bis first (the server's CRe or MRe, our CRd, its CL, our
+  MS, its ACK(1)), then V.8 with V.34 and no PCM in our CM, V.34's Phase 2
+  with INFO1c's K56flex flag; an INFO1a flagged K56flex starts the
+  client: the server's training, our upstream, data. A NAK, no V.8bis, or
+  an INFO1a without the flag: V.34 as before. A start-up that fails after
+  the flagged INFO1a ends `V90M_END_K56_FAILED`. Our own rate
+  renegotiation and retrain are not there: a downstream lost ends the
+  call (`V90M_END_LOST`).
+- With both offered, K56flex by V.8bis first, then x2 by its CM and marker.
+- The options with a calling meaning: `V90M_OPT_X2_ALAW` and
+  `V90M_OPT_K56_ALAW` (offer the client on an A-law line),
+  `V90M_OPT_X2_UP31200` (ask 31200 when the server's record and our
+  measure allow), `V90M_OPT_K56_V1` (offer version 1 too in our MS),
+  `V90M_OPT_K56_58_60` (ask 58000 / 60000 of our own server). See
+  [api.md](api.md).
+- `v90m_get_x2` and `v90m_get_k56` fill their fields from our side when
+  calling ([api.md](api.md)).
+
+### Live lines (for the finish plan's F16 / F17 runbook)
+
+Our library client against a second library server, both separate
+programs on the local nsdiald test rig, status fields only (the privacy
+rule: no recording past error control up). Not yet run.
+
+1. Server: `V90M_MOD_V34 | V90M_MOD_X2` (and a run with
+   `V90M_OPT_X2_UP31200`). Client: `V90M_ROLE_ORIGINATE`, `V90M_MOD_V34
+   | V90M_MOD_X2` (and `V90M_OPT_X2_UP31200`). Expect `V90M_CONN_X2`,
+   `rx_bps` 32000 at `CONNECTED`, then the client's rate change about 2 s
+   later (`rx_bps` up, `v90m_get_x2.asked_index` on both ends the same),
+   `tx_bps` 28800 (31200 with the option on both). Log both ends'
+   `v90m_get_x2`, `v90m_get_restarts`, and at the end `v90m_get_data_end`.
+2. The same with `v90m_retrain` on the client 30 s into data: one retrain
+   each end (`retrains_ours` 1 on the client, `retrains_far` 1 on the
+   server), data back within some 10 s.
+3. Server: `V90M_MOD_V34 | V90M_MOD_K56` (and a run with
+   `V90M_OPT_K56_REAL`). Client: `V90M_MOD_V34 | V90M_MOD_K56`. Expect
+   `v90m_get_k56` `agreed 1` on both, `V90M_CONN_K56FLEX`, `rx_bps` on
+   the client the rate its MP asked (56000 on a clean path), `tx_bps` the
+   upstream the server's MP set.
+4. Both ends with `V90M_OPT_K56_58_60`: `rx_bps` 60000 (58000 behind a 3
+   dB pad).
+5. What a failure looks like: the client's `v90m_get_diag` code in the
+   `X2C_ERR_*` (1800s) or `K56C_ERR_*` (1900s) family.
 
 ## V.90 and V.92
 
@@ -174,7 +236,8 @@ start-up failed if, and only if, the call ended and `data_reached` is 0
   takes the lower of the two both ways.
 - `echo_delay`: see [line-interface.md](line-interface.md); V.90 / V.92
   use it as a fixed delay.
-- `send_ci`: CI before the answer tone.
+- `send_ci`: CI before the answer tone (not sent with K56flex offered:
+  its V.8bis comes first).
 - `codec_linear_rx` and `max_tx_code` are unused.
 
 ## Limits
