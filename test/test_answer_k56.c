@@ -403,6 +403,12 @@ typedef struct {
     int no_trn1b;           /* K6: the client expects no TRN1B */
     int alaw, alaw_opt;     /* K7: an A-law line (and the client); ANS_K56_OPT_ALAW */
     int transcode;          /* K7: our downstream through A-law to mu-law to A-law */
+    /* a packet bearer's slip of the client's stream to us, once (as sim/impair's
+     * late packet or jerk): up_slip samples played again (> 0) or dropped (< 0,
+     * at most 40), slip_ms after slip_where's moment: 1 k56d has the client's MP,
+     * 2 our Phase 2 of its retrain receives its L1 / L2; with retrain_ms, in the
+     * training after its (first) retrain */
+    int up_slip, slip_where, slip_ms;
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -425,6 +431,7 @@ typedef struct {
      * samples from its retrain to data again without retraining set (and
      * not ended), answer_retrain in ANS_K56RT */
     long rt_at, k56rt_at, rt_in, rt_not_retraining, move_at;
+    long slip_at;           /* kd_opts.up_slip: when the slip came, -1 none */
     int rt_ret;
     long click_at, click_bad, click_n;  /* the click, the upstream errors and bits 2 s after it */
     /* K1: the sample k56d first had the client's E, our first MP' octet, our
@@ -490,6 +497,8 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     uint8_t arx = 0xff;
     long n;
     int passed = 0, rn = 0, was_mv = 0;
+    int uslip = 0;          /* kd_opts.up_slip once it has come ... */
+    long slip_due = -1;     /* ... at this sample */
     memset(o, 0, sizeof *o);
     o->k56_at = o->flag_at = o->quiet_at = o->end_at = o->data_at = -1;
     memset(down, 0xff, sizeof down); memset(up, 0, sizeof up); memset(dl, 0, sizeof dl);
@@ -523,7 +532,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.prof = ko->real ? (ko->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real) : ko->no_trn1b ? &k56tx_prof_sm56_v1 : NULL;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
     k56call_init(&K, &kc);
-    o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = -1;
+    o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = o->slip_at = -1;
     o->rt_ret = 1;
     o->click_at = -1;
     o->e_det_at = o->mpa_at = o->b1_at = -1; o->max_seg = -1; o->j_sil2 = -1; o->trn2b_at = -1; o->js_at = -1;
@@ -557,7 +566,15 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
          * network's pad (its robbed bit, one level step, left out) */
         dl[i] = ko->alaw ? (double)alaw_to_linear(atx) : (double)ulaw_to_linear(x2call_pad(atx, ko->pad));
         up[i] = k56call_tick(&K, down[(n - d_ac) & (XD - 1)]);
-        v = 0.5 * up[(n - d_ca) & (XD - 1)]
+        if (ko->up_slip && o->slip_at < 0) {
+            /* the moment, then slip_ms on: the client's stream to us moves */
+            int here = (!ko->retrain_ms || K.retrains)
+                       && (ko->slip_where == 1 ? A.phase == ANS_K56 && A.u.k56.got_mp && A.u.k56.state < K56D_DATA
+                           : A.phase == ANS_K56RT && A.v34.p2.state == P2N_PROBE_RX);
+            if (here && slip_due < 0) slip_due = n + 8L * ko->slip_ms;
+            if (slip_due >= 0 && n >= slip_due) { o->slip_at = n; uslip = ko->up_slip; }
+        }
+        v = 0.5 * up[(n - d_ca - uslip) & (XD - 1)]
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
             + 2.0 * rng_gauss(&rng);
         arx = ko->alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
@@ -1526,6 +1543,60 @@ static void k56_retrain_tests(void)
 #endif
 }
 
+/* ---- a packet bearer's slip in the start-up (production, 2026-12-01) ----
+ *
+ * BinModem's K56flex client over a rough bearer (an adaptive 200 ms jitter
+ * buffer, spikes of 130 ms): its retrain, then K56flex failed; another call
+ * NO_E in its first start-up. A playout that re-times moves the client's
+ * stream to us by whole packets or a few samples. Between its MP and its E
+ * (the 2 s our Phase 4 receiver decides on 16 points) that turned the
+ * carrier by the slip's length, and the 16-point decisions drove the
+ * carrier loop's frequency away for good: no MP', no E (K56D_ERR_NO_E). In
+ * the retrain's Phase 2, a slip during its L1 / L2 measured the line at
+ * 10 dB, 2400 baud was chosen, INFO1a went out without the flag, and the
+ * call ended (no way back to V.34). Slips of 2, 5 and 10 ms, either way. */
+static void k56_slip_tests(void)
+{
+    static const struct { int slip, where, ms, retrain; const char *what; } C[] = {
+        { -40, 1, 1500, 0, "40 samples dropped 1.5 s after its MP" },
+        {  15, 1, 1500, 0, "15 samples again 1.5 s after its MP" },
+        { -40, 1, 1500, 1, "its retrain: 40 samples dropped 1.5 s after its MP" },
+        {  15, 1, 1500, 1, "its retrain: 15 samples again 1.5 s after its MP" },
+        {  80, 2,  300, 1, "its retrain: 80 samples again 300 ms into its L1 / L2" },
+        { -40, 2,  300, 1, "its retrain: 40 samples dropped 300 ms into its L1 / L2" },
+    };
+    unsigned k;
+    for (k = 0; k < sizeof C / sizeof C[0]; k++) {
+        kd_opts ko; kd_out o;
+        char what[128];
+        kd_default(&ko);
+        ko.up_slip = C[k].slip; ko.slip_where = C[k].where; ko.slip_ms = C[k].ms;
+        if (C[k].retrain) { ko.retrain_ms = RN_MS; ko.retrains = 1; }
+        kd_call(&ko, 60, &o);
+        snprintf(what, sizeof what, "K56flex client, a slip of its stream to us: %s", C[k].what);
+        kd_report(what, &o);
+        printf("     slip at %.3f s; Phase 2: %d baud, INFO1a flagged %d\n", o.slip_at / 8000.0, A.v34.p2.sym_rate,
+               A.v34.p2.k56);
+        CHECK(o.slip_at > 0);
+        CHECK_EQ_I(o.k56_failed, 0); CHECK_EQ_I(o.error, 0); CHECK(o.phase != ANS_FAILED);
+        CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA);
+        CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.down, 56000);
+        CHECK_EQ_I(A.v34.p2.k56, 1); CHECK_EQ_I(A.v34.p2.sym_rate, 3200);
+        if (C[k].retrain) {
+            int s;
+            CHECK_EQ_I(K.retrains, 1); CHECK_EQ_I(A.retrains, 1); CHECK_EQ_I(K.k56_starts, 2);
+            CHECK(o.slip_at > o.rt_at);
+            CHECK_EQ_I(o.nseg, 2); CHECK_EQ_I(o.nmove, 2);
+            for (s = 0; s < 2; s++) {
+                CHECK(o.seg[s].dn >= DBITS); CHECK(o.seg[s].un >= DBITS);
+                CHECK_EQ_I(o.seg[s].dbad, 0); CHECK_EQ_I(o.seg[s].ubad, 0);
+            }
+        } else {
+            CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
+        }
+    }
+}
+
 /* ---- a caller without V.8bis: sim/v34peer over test/line34.h ---- */
 
 static v34peer_t C; static line34_t L;
@@ -1949,6 +2020,7 @@ int main(void)
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();
+    k56_slip_tests();
     v34peer_tests();
     k56_far_echo_tests();
 #ifndef TEST_SHORT          /* on ARM under qemu (test.h): the K56flex client and v34peer only */

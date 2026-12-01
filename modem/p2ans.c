@@ -275,6 +275,13 @@ static int decide(p2ans_t *p)
     for (k = 4; k >= 0; k--) {
         int c, hi_ok[2], snr = -1, hi = 0, rate, top, fine, score;
         if (!((p->cfg.sr_mask >> k) & 1) || (k != 0 && k != 3 && k != 4)) continue;
+        /* a K56flex retrain (P2N_K56_KEEP) whose INFO1c asks for K56flex
+         * again: 3200 baud or nothing. There is no way back to V.34 from
+         * there, and the first training ran at 3200 on this line; a probing
+         * measured through a slip of a packet bearer's stream (an SNR of
+         * 10 dB for 37) took 2400 and so ended the call */
+        if ((p->cfg.k56 & P2N_K56_KEEP) && k != 4
+            && p->info1c.freq_off == ((p->cfg.k56 & 3) == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG)) continue;
         if (p->info1c.sr[k].max_rate == 0) continue;        /* "the symbol rate cannot be used" */
         /* which carriers the caller can transmit (INFO0c bits 15:18; both at 2400) */
         hi_ok[0] = k == 3 ? p->info0c.lo3000 : k == 4 ? p->info0c.lo3200 : 1;
@@ -327,8 +334,8 @@ static int decide(p2ans_t *p)
          * the client takes it up and its upstream is to be 3200 baud, the
          * only rate it is seen at; else plain V.34, the offset kept off the
          * flag's pattern */
-        if (p->info1c.freq_off == (p->cfg.k56 == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG) && best == 4) {
-            p->info1a.freq_off = p->cfg.k56 == 2 ? K56_INFO1A_ALAW : K56_INFO1_FLAG;
+        if (p->info1c.freq_off == ((p->cfg.k56 & 3) == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG) && best == 4) {
+            p->info1a.freq_off = (p->cfg.k56 & 3) == 2 ? K56_INFO1A_ALAW : K56_INFO1_FLAG;
             p->k56 = 1;
         } else {
             p->info1a.freq_off = (int16_t)p2ans_k56_nudge(p->info1a.freq_off);
