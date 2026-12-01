@@ -8,6 +8,42 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## 0.7.7 (unreleased)
+
+A fix for V.34 calls over a packet bearer (VoIP), found by the 0.8.0
+robustness tests. The ABI of 0.7.6 kept: no struct changes size,
+`v90m_mem_size()` unchanged (x86-64 106320); one enum value added.
+Simulation and own answerer only.
+
+Fixed:
+- V.34 calls (either end) and V.90 calls (our receiver of the caller's
+  upstream) no longer go on with their data silently wrong after the
+  stream moves by whole symbols. On a packet bearer that happens when a
+  late packet is played after the fill (silence or comfort noise) that was
+  played in its place, or when the gateway's clock jumps: Grandstream's
+  HT802v2 does that at its hourly time sync. Our V.34 receiver then counted
+  its data frames out of step with the far modem's: the call stayed up and
+  data kept moving, but 5 to 40 % of the bits were wrong for the rest of
+  the call, and nothing noticed. With error control that showed as
+  throughput collapsing under retransmissions. The receiver now watches
+  whether the far modem's frames and its own still agree, using the bit
+  inversions V.34 sends for that purpose, and when they do not (within
+  about 2.6 s) it retrains, which starts the frames again. In our tests
+  every such case is back to error-free data; a clean line, a noisy one and
+  a lost packet whose timing was kept do not trigger it.
+
+Added:
+- `V90M_CAUSE_RX_FRAMES` ("rx_frames"), appended to `v90m_cause`: the
+  cause `v90m_get_restarts` reports for such a retrain. A host that logs
+  restarts sees it; a call that ends because one more retrain was past the
+  limit reports it as `v90m_restarts.last` with `V90M_STOP_RETRAINS`, as
+  for the other causes.
+
+Changed, behaviour: on a V.34 or V.90 call whose stream moved by whole
+symbols, a retrain (some 3 to 7 s without data) where there was none.
+x2 and K56flex share the receiver but have no retrain; they behave as
+before.
+
 ## 0.7.6 (2026-11-30)
 
 Two fixes found by replaying Gough Lui's public modem recordings (used with
