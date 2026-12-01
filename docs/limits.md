@@ -1108,13 +1108,13 @@ makes it about 122 M counted instructions a second.
 
 Every cost target is counted by `make cost-check` and compared with
 `test/golden/costs.txt`: a count more than 1 % over its stored value
-fails (docs/testing.md, "make cost-check"). The 0.8.0 figures are those
-counts. 0.6.0's are from its audit (`docs/history/audit-0.6.md`, "after
-Phase 3"), 0.7.5's from audit 2's measurement of 0.7.5's code
-(`docs/history/audit-0.8.md`, "Figures"). M instructions a second of
-line, data mode, unless the row says otherwise:
+fails (docs/testing.md, "make cost-check"). The figures of audit 2 (for
+0.8.0) are those counts. 0.6.0's are from its audit
+(`docs/history/audit-0.6.md`, "after Phase 3"), 0.7.5's from audit 2's
+measurement of 0.7.5's code (`docs/history/audit-0.8.md`, "Figures").
+M instructions a second of line, data mode, unless the row says otherwise:
 
-| count (`costs.txt` name) | 0.6.0 (0.7.0 for HST) | 0.7.5 | 0.8.0 |
+| count (`costs.txt` name) | 0.6.0 (0.7.0 for HST) | 0.7.5 | audit 2 (for 0.8.0) |
 |---|---|---|---|
 | answering x2, 32000 (`x2`) | 56.58 | 56.70 | 55.25 |
 | answering V.90 (`v90`; `v90.s10` the same at second 10) | 31.19 | 31.36 | 30.74 |
@@ -1154,7 +1154,7 @@ The history of these counts:
     tone detector and the Phase 4 check of the 9.4.1 limit. HST's 0.7.0
     figures were already 0.4 to 4 % low at the 0.7.0 tag, and 0.7.1 to
     0.7.5 added 0.11 / 0.13 M to holding forward / back.
-- **0.8.0 (audit 2)**, every change proven bit-identical (golden outputs,
+- **Audit 2 (for 0.8.0)**, every change proven bit-identical (golden outputs,
   742 replays, bench hashes, exhaustive or wide random tests of each
   replaced expression): the 64-bit software divisions with a 32-bit
   numerator or divisor done in 32 bits (`div_s64_u32`, `divrcp_rcp`,
@@ -1213,8 +1213,8 @@ The history of these counts:
   and the link on every bit.
 - **HST, as 0.7.0's work measured it.** The HST items below are the
   counts of 0.7.0's tasks, kept for their targets, profiles and levers;
-  the table above has 0.8.0's (holding forward 13.48 M, back 28.32 M).
-  0.8.0's G.711 encoder by segment took 0.97 M from each, and V.42's
+  the table above has audit 2's (holding forward 13.48 M, back 28.32 M).
+  Audit 2's G.711 encoder by segment took 0.97 M from each, and V.42's
   fast paths and MNP's attention part skipped when it has nothing to do
   0.11 / 0.15 M more; the link is still polled at every bit.
 - **HST's forward receiver (0.7.0 work):** 25.43 M instructions a second

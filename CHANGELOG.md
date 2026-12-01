@@ -63,7 +63,6 @@ Fixed:
   (`V92D_ERR_CARRIER`). The same watch makes the rate drop come on a
   noisy line where the decoder's flagged frames did not (the 0.6 audit's
   T21.10, in part; docs/limits.md).
-
 - V.90's 9.4.1 limit is now checked from INFO1a in every pre-data state,
   not only from Ri on (the silence a caller's CPs ask for in Phase 4
   included); a Phase 3 whose own limits have not fired cannot
@@ -102,7 +101,6 @@ Fixed:
   call with `V90M_END_RETRAIN_FAILED`, is counted in `v90m_stats.retrains`
   and as the far end's in `v90m_get_restarts`, as K56flex's is (0.7.5 left
   it out of both).
-
 - Calling V.90: `v90m_cleardown` with the downstream already gone ends as
   `V90M_END_CLEARDOWN_OURS` (0.7.5's carrier and renegotiation limits fired
   first and ended it as lost), and our cleardown is no longer counted as a
@@ -127,7 +125,6 @@ Fixed:
   switch until the 5 s watchdog took the forward channel back: 5 s with no
   data either way, a retrain counted, and `v90m_stats.reversals` one short
   of the far end's. Simulation and own answerer only.
-
 - HST: an 0x3R announced but never carried out no longer unlocks the
   receiver at 2 s and turns into a retrain one rate down. The receiver
   stays armed past the pump's 4 s bound, which drops the change with no

@@ -50,7 +50,7 @@ check-ubsan` once per task. Other platforms from GitHub CI at the merge.
 | R11 | The gates per commit are x86-64 only; the cost targets Phase 3 changes run on ARMv5 too. |
 | R12 | Author, attribution, test-first commit bodies; clean room; private recordings only through the replay tool. |
 | R13 | V.42's fast path waits for Track C's v42.c fixes, and tests the protocol first so that HST's MNP gets no slower. |
-| R14 | Of the 0.6.0 queue, fixed here: S-M2 for V.90 and V.92 (CALL-B1, CALL-B2), the v92 Su note, the sres overflow (CALL-B6); the rest goes to the 0.8.0 list. |
+| R14 | Of the 0.6.0 queue, fixed here: S-M2 for V.90 and V.92 (CALL-B1, CALL-B2), the v92 Su note, the sres overflow (CALL-B6, 23cc65e); the rest goes to the 0.8.0 list. |
 
 ## Findings, per area
 
@@ -64,7 +64,7 @@ found nothing (ANS-C4, ANS-C5, API-P1) or lists of known gaps (ANS-C6).
 | ANS-B1 | V.90/V.92 answering: the host's retrain at the limit ended the call | fixed, R2 (557041e) |
 | ANS-B2 | TONEq missed under the echo of our ANSpcm | deferred to 0.8.0, R8; bound in docs/limits.md |
 | ANS-B3 | a never-connected start-up could end RETRAIN_FAILED | fixed, R4 (1d4d4b6) |
-| ANS-B4 | 9.4.1's limit only from Ri | fixed, R5 (acbc0e5) |
+| ANS-B4 | 9.4.1's limit only from Ri | fixed, R5 (acbc0e5); P34_SIL and P34_RT outside a renegotiation too (35e66c8) |
 | ANS-B5 | after a QC fallback, the HST wait although "decided" | fixed (407cd99) |
 | ANS-B6 | x2's client retrain not counted | fixed (ccf50d8) |
 | ANS-B7 | `tonedet_t.blocks` not saturated | fixed (acbc0e5) |
@@ -101,7 +101,7 @@ found nothing (ANS-C4, ANS-C5, API-P1) or lists of known gaps (ANS-C6).
 | MNP-B2 | our LN resent on every wrong LNA, uncounted | fixed (f4b6692) |
 | MNP-B3 | T401 counted toward N400 during an HST attention hold | fixed (f4b6692) |
 | MNP-B4 | LAPM releases on an SABME after data | R6: not a bug; documented (7394ae0) |
-| MNP-B5 | NULL data pointers; NULL predicates read as yes | fixed (d5c05d6) |
+| MNP-B5 | NULL data pointers; NULL predicates read as yes | fixed (d5c05d6); `v90m_ec_tx_idle(NULL)` 1, the answer that ends its wait (cf45dbf) |
 | MNP-B6 | an XID response above our proposal | changed scope: V.42 bis 5.1 and V.44 7.4 take the lesser value, as the code does; a test pins it (7394ae0) |
 | MNP-B7 | `V42_MAX_N401` below 256 broke MNP's LTs | build check (7394ae0) |
 | MNP-C1, C2 | MNP's unbounded-by-design waits; the tick's timer list | documented (7394ae0) |
@@ -121,7 +121,7 @@ found nothing (ANS-C4, ANS-C5, API-P1) or lists of known gaps (ANS-C6).
 | CALL-B2 | V.92 answering: noise or a tone held data mode for good | fixed, S-M2 and T21.10's noise case (3f364e0) |
 | CALL-B3, B4 | V.90 calling: our cleardown ended LOST and counted as the far end's | fixed (329c655) |
 | CALL-B5 | V.34 calling: Phase 2 retrains on the wrong side, lost on failure | fixed (329c655) |
-| CALL-B6 | `sres_symbol`'s int64 overflow on hostile tap growth | not done: R14 put it here, but no track had it; 0.8.0 list |
+| CALL-B6 | `sres_symbol`'s int64 overflow on hostile tap growth | fixed after the final review: points held to +-(2^30 - 1) (23cc65e) |
 | CALL-C1 | V.22bis counts a retrain when it completes | documented (3281c1f) |
 | CALL-C2 | `V90M_CAUSE_RX_ERRORS` also covers an engine-asked V.34 renegotiation | open (internal only: no public renegotiate call) |
 | CALL-C3 | docs/limits.md did not list S-M2 | moot: S-M2 fixed; the bound in docs/answering.md |
@@ -146,7 +146,7 @@ found nothing (ANS-C4, ANS-C5, API-P1) or lists of known gaps (ANS-C6).
 | API-R2, R3, R4 | `v90m_conn_name` in the examples; the cause names; one rule for the dev-archive tests | done (2bd99a7) |
 | API-R5 | an explicit flag for the `v21mark` coupling | not done: no room in `answer_t` on every target without changing the pinned size |
 | API-I1 | consolidate the getters for `.so.0.8` | 0.8.0 list |
-| API-T1 | every public struct's size pinned | done (a259359, 28f54b3) |
+| API-T1 | every public struct's size pinned | done (a259359, 28f54b3); by type width, not CPU, so i386 passes (24b5700) |
 | API-T2 | `v90m_get_data_end` at the API | in part (S-M2's cases: `reneg_mp`, `signal`); the other stages and stops open |
 | API-T3, T4 | the QC fallback with no CM; destroy and retrain from a negotiation callback | done (407cd99, a259359) |
 | API-T5 | API outputs not compared across targets | open |
@@ -259,6 +259,21 @@ From the plan (§6):
   S-M2's fix).
 - HST via V.42 XID (a real Courier starts HST after CM, V.22bis and an
   XID; it never reaches our HST wait now).
+- CALL-B2's watch, cheaper and byte-identical (the final review's Minor
+  1): v92_slice, base_step and on_watch each look up `cidx[i % 12]` per
+  symbol (v92_lc twice, v92_point three times); one helper returning lc,
+  the point row and the neighbour on e's side, shared by base_step and
+  on_watch, and on_bad evaluated once per closed window instead of every
+  tick, should win back most of its ~65 instructions a symbol. Measure
+  with qprof.
+
+Live tests before 0.8.0:
+- S-M2 for V.90 (CALL-B1, the final review's Important 4): verify on a
+  live call that callers answer our Rd; otherwise calls drop ~6 s after
+  our rate drop. An Rd of ours that no S answers now ends the call
+  `V90M_END_LOST` where 0.7.5 retrained (9.6.1); the only real-modem
+  evidence is the four x2r replays (USR 56K, 1998), open loop. A live
+  V.90 call through a rate drop (the ISP, or the Zoom test), or its log.
 
 Deferred by this audit:
 - HST-R4: split hst_fwd.c and hst.h, after 0.8.0's HST training changes.
@@ -267,8 +282,6 @@ Deferred by this audit:
 - MNP-P1's full early-out of `mnp_hst_poll` (some 0.5 M of HST holding):
   its exact condition reads nearly every input of the poll; it goes with
   the HST-via-XID rework of that path.
-- CALL-B6: `sres_symbol`'s int64 sums (uint64 or a clamp; no replay
-  change).
 - CPU-B2: Bell 212A's per-sample retrain bookkeeping (-0.05 M).
 - CPU-E1, E3, E4, E5, E6 and ANS-P1: the smaller CPU candidates.
 - Test gaps: API-T2's remaining stages, API-T5, API-T7, MNP-C6; the

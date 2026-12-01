@@ -252,11 +252,11 @@ real ARM926 have not been measured): the box v90d runs on, an ARM926EJ-S
 at 400 MHz, runs the answering modem's V.90 data mode of 0.5.0 at 32 % of
 its CPU, which makes it about 122 M counted instructions a second. `make
 cost-check` counts every figure below and fails when one grows by more
-than 1 % over `test/golden/costs.txt` (docs/testing.md). 0.6.0 and 0.8.0
-each did the same arithmetic in fewer instructions, with output identical
+than 1 % over `test/golden/costs.txt` (docs/testing.md). 0.6.0 and audit 2
+(for 0.8.0) each did the same arithmetic in fewer instructions, with output identical
 bit for bit (`docs/history/audit-0.6.md`, `docs/history/audit-0.8.md`):
 
-| | M instructions per second of line, data mode: 0.8.0 (0.6.0; 0.5.0) | heaviest single tick |
+| | M instructions per second of line, data mode: audit 2, for 0.8.0 (0.6.0; 0.5.0) | heaviest single tick |
 |---|---|---|
 | answering, V.90 | 30.74 (31.19; 39.20) | 87 k at 0.5.0 |
 | answering, V.92 (PCM upstream) | 28.97 (not counted) | not measured |
