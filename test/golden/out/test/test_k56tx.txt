@@ -16,4 +16,5 @@ k56tx
   renegotiation in our MP: data after 1418 symbols, R2 after 1426
   renegotiation in our MP': data after 714 symbols, R2 after 722
   renegotiation in our E: data after 10 symbols, R2 after 18
-k56tx: 110 checks, 0 failures
+  mpa_hold: MP' held, released after 0 .. 2000: 0 off 704 + 264 k or the grid
+k56tx: 111 checks, 0 failures

@@ -50,6 +50,10 @@ typedef enum {
 /* symbols from TRN2B's end to the first data symbol (MP, MP', E) */
 #define K56TX_TO_DATA     (2 * K56TX_MP_N + K56TX_E_N)
 #define K56TX_RN_TO_DATA  (2 * K56TX_MP_N + K56TX_RN_E_N)
+/* a held MP' (k56tx_hold_mpa) grows in steps of this many symbols: a whole
+ * number of MPs at 2 bits a symbol (6 x 44) and at 1 (3 x 88), and 11 x 24,
+ * so the first data symbol stays on the grid of 24 (spec K1) */
+#define K56TX_MPA_STEP    264
 
 typedef struct {
     k56enc_t   enc;          /* the data encoder, new at each data start */
@@ -78,6 +82,7 @@ typedef struct {
     uint8_t    d_rate, d_pad, d_rbs;      /* k56tx_data's */
     uint8_t    fpos;         /* next octet of frame, K56ENC_N: none */
     uint8_t    b1;           /* B1 frames still to send */
+    uint8_t    mpa_hold;     /* MP' open until k56tx_release_mpa (spec K1) */
 } k56tx_t;
 
 /* from silence 1: the scrambler, its history and the running sum cleared */
@@ -100,6 +105,14 @@ void k56tx_got_j(k56tx_t *t, uint8_t j_octet);
  * once it is at least 2048 long and the data will start on the grid of
  * 24: (k56tx_sym + 1420) % 24 == 0, in a renegotiation + 1432. */
 void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp);
+
+/* spec K1: our MP' runs open from its start (it is held until the client's
+ * E has been heard and a while more: k56d) ... */
+void k56tx_hold_mpa(k56tx_t *t);
+/* ... until this: MP' then ends at the first symbol count 704 + 264 k
+ * (k >= 0) at or after the symbols of it sent; a release before MP' (or
+ * before 704 of it) gives 704. E and the data follow as before. */
+void k56tx_release_mpa(k56tx_t *t);
 
 /* the data: rate code 1..13 (30000 + 2000 rate bit/s), pad 0..2, robbed
  * bits (bits 0-5, counted from TRN1B's first symbol), and the source of

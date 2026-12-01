@@ -609,6 +609,15 @@ code `k56_make_mp`] for the K56flex meanings; [doc] (V.34 Table
   `k56_step`].
 - **Data start**: 1420 symbols after TRN2B ends (MP 704 + MP' 704 + E 12),
   1432 in a renegotiation (E 24). [RE: D-Modem, notes 4, 5].
+- **MP' held until the client's E (0.8.0, spec K1).** A Lucent server
+  repeats its MP' until about 120 ms after it has the client's E, then
+  sends E and B1; B1 sent at once after the client's MP' made an MT5634MU
+  send marks for 5 s and give up [spec K1, HW]. V.34 11.4.1.1.5: the call
+  modem conditions its receiver for the far B1 only after sending its E
+  [spec K1, DOC]. Ours since 0.8.0: MP' from 704 symbols in steps of 264
+  (6 MPs at 2 bits a symbol, 3 at 1, 11 x 24: the grid holds) until the
+  client's E + 120 ms (`K56D_E_HOLD`); no E: `K56D_ERR_NO_E` at 2 s, as
+  before [OURS: the step keeps the data start on the grid]. Settles 3.7.
 - D-Modem's waits: the client's J within 3000 ms of silence 2 (else R2
   anyway); the client's MP within 8000 ms of TRN2B's start (else fail).
   [RE: D-Modem, code `k56_step`].

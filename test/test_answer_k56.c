@@ -418,6 +418,9 @@ typedef struct {
     long rt_at, k56rt_at, rt_in, rt_not_retraining, move_at;
     int rt_ret;
     long click_at, click_bad, click_n;  /* the click, the upstream errors and bits 2 s after it */
+    /* K1: the sample k56d first had the client's E, our first MP' octet, our
+     * first data (B1) octet; the furthest segment of ours (k56tx_seg) */
+    long e_det_at, mpa_at, b1_at; int max_seg;
 } kd_out;
 
 /* the data check from here on: the counts cleared, the 64 good bits again */
@@ -446,14 +449,15 @@ static void kd_default(kd_opts *k)
 /* the client behind a packet network (an ATA's jitter buffers), for the
  * next kd_call (which clears it): d samples each way, and our echo off its
  * line's hybrid a round trip late, 20 dB down; 0: the line above */
-static struct { int d; } KFAR;
+static struct { int d, near; } KFAR;     /* near: our echo off our own side's hybrid only (as the
+                                           line above), the network's delay d each way (K1) */
 
 static void kd_call(const kd_opts *ko, long secs, kd_out *o)
 {
     static uint8_t down[XD]; static int16_t up[XD]; static double dl[XD];
     const int d_ac = KFAR.d ? KFAR.d : 37, d_ca = KFAR.d ? KFAR.d : 41;
-    const int e = KFAR.d ? d_ac + d_ca : 0;
-    const double g = KFAR.d ? 0.65 : 1.0;
+    const int e = KFAR.d && !KFAR.near ? d_ac + d_ca : 0;
+    const double g = KFAR.d && !KFAR.near ? 0.65 : 1.0;
     answer_cfg ac; k56call_cfg kc; rng_t rng;
     uint8_t arx = 0xff;
     long n;
@@ -481,6 +485,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     o->rn_at = o->reneg_seen = o->rt_at = o->k56rt_at = -1;
     o->rt_ret = 1;
     o->click_at = -1;
+    o->e_det_at = o->mpa_at = o->b1_at = -1; o->max_seg = -1;
     for (n = 0; n < 8000L * secs; n++) {
         int i = (int)(n & (XD - 1));
         double v;
@@ -494,6 +499,14 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
         if (A.phase == ANS_K56 && o->k56_at < 0) o->k56_at = n;
         if (A.connected) { o->connected_once = 1; o->mod = A.modulation; o->down = A.bitrate; o->up = A.rx_bitrate; }
         if (A.phase == ANS_K56 && A.connected && o->data_at < 0) o->data_at = n;
+        if (A.phase == ANS_K56 && A.u.k56.state != K56D_ENDED) {
+            /* (the segment of the octet the next tick sends) */
+            int sg = (int)k56tx_segment(&A.u.k56.tx);
+            if (A.u.k56.got_e && o->e_det_at < 0) o->e_det_at = n;
+            if (sg == K56TX_MPA && o->mpa_at < 0) o->mpa_at = n + 1;
+            if (sg == K56TX_DATA && o->b1_at < 0) o->b1_at = n + 1;
+            if (sg > o->max_seg) o->max_seg = sg;
+        }
         down[i] = atx;
         /* the echo is of what the client's line card plays: after the
          * network's pad (its robbed bit, one level step, left out) */
@@ -555,7 +568,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
             if (!ko->silent && !ko->hold) break;
         }
     }
-    KFAR.d = 0;
+    KFAR.d = KFAR.near = 0;
     o->quiet_at = K.quiet_at; o->e_at = K.e_at;
     o->k56_failed = answer_end(&A) == ANS_END_K56_FAILED; o->k56_lost = answer_end(&A) == ANS_END_LOST;
     o->cleared = cleared_of(&A); o->phase = A.phase;
@@ -623,7 +636,7 @@ static void k56_data_tests(void)
     CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
     CHECK(BALANCED(DA)); CHECK(BALANCED(DC));
     CHECK_EQ_I(seg_bad_sum(), 0);
-    CHECK_EQ_I(K.js_ok, 1); CHECK_EQ_I(K.mp_good, 16); CHECK_EQ_I(K.mpa_good, 16); CHECK_EQ_I(K.mp_wrong, 0);
+    CHECK_EQ_I(K.js_ok, 1); CHECK_EQ_I(K.mp_good, 16); CHECK(K.mpa_good >= 16);   /* MP' held to its E + 120 ms: 16 and 6 a step (K1) */ CHECK_EQ_I(K.mp_wrong, 0);
     CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0);
     CHECK_EQ_I(K.sil2_n % 8, 0); CHECK(K.sil2_n >= K56TX_SIL2_MIN); CHECK_EQ_I(K.trn2a_n, K56TX_TRN2A_N);
     CHECK(K.trn2b_n >= K56TX_TRN2B_MIN);
@@ -794,7 +807,7 @@ static void kr_call(int rate, int pad, int rbs)
     CHECK_EQ_I(A.u.k56.tx.pad, pad);
     CHECK_EQ_I(A.u.k56.tx.d_rate, rate); CHECK_EQ_I(A.u.k56.tx.d_pad, pad); CHECK_EQ_I(A.u.k56.tx.d_rbs, oct & 0x3f);
     CHECK(K.data_at > K.trn1b_at); CHECK_EQ_I((K.data_at - K.trn1b_at) % 24, 0);
-    CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.mp_good, 16); CHECK_EQ_I(K.mpa_good, 16); CHECK_EQ_I(K.mp_wrong, 0);
+    CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.mp_good, 16); CHECK(K.mpa_good >= 16);   /* MP' held to its E + 120 ms: 16 and 6 a step (K1) */ CHECK_EQ_I(K.mp_wrong, 0);
     CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0);
     CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
     CHECK(BALANCED(DA)); CHECK(BALANCED(DC));
@@ -883,6 +896,42 @@ static void k56_type1_tests(void)
     CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA);
 }
 
+/* ---- K1 (spec K1): our MP' held until the client's E + 120 ms ----
+ * rt0, rt250, rt500: the client behind a link of that round trip (KFAR,
+ * near: our own hybrid's echo, as the plain line's; a far echo that late
+ * is beyond our canceller's reach, docs/limits.md) reaches data, and our first B1 octet leaves at least
+ * K56D_E_HOLD samples after k56d had its E. no_e: the client silent from
+ * its E on: K56D_ERR_NO_E within K56D_T_E of our MP' start, our MP' never
+ * past it (no E or data of ours). */
+static void k56_k1_tests(void)
+{
+    static const int rt[3] = { 0, 250, 500 };
+    kd_opts ko; kd_out o;
+    int k;
+    for (k = 0; k < 3; k++) {
+        char what[64];
+        kd_default(&ko); ko.rate = 1;
+        if (rt[k]) { KFAR.d = rt[k] * 4; KFAR.near = 1; }
+        kd_call(&ko, 60, &o);
+        snprintf(what, sizeof what, "K1: K56flex client, round trip %d ms", rt[k]);
+        kd_report(what, &o);
+        printf("     its E had at %.3f s, our MP' from %.3f s, our B1 from %.3f s (%.1f ms after its E)\n",
+               o.e_det_at / 8000.0, o.mpa_at / 8000.0, o.b1_at / 8000.0, (o.b1_at - o.e_det_at) / 8.0);
+        CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(o.error, 0);
+        CHECK(o.e_det_at > 0); CHECK(o.b1_at > 0);
+        CHECK(o.b1_at - o.e_det_at >= K56D_E_HOLD);
+        CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
+        CHECK_EQ_I(seg_bad_sum(), 0);
+    }
+    kd_default(&ko); ko.rate = 1; ko.silent = K56C_SIL_BEFORE_E;
+    kd_call(&ko, 60, &o);
+    printf("  K1: K56flex client silent from its E: ended %.3f s after our MP' began, error %d, our furthest segment %d\n",
+           (o.end_at - o.mpa_at) / 8000.0, o.error, o.max_seg);
+    CHECK_EQ_I(o.error, K56D_ERR_NO_E); CHECK_EQ_I(o.k56_failed, 1);
+    CHECK(o.mpa_at > 0); CHECK(o.end_at - o.mpa_at <= MS(K56D_T_E) + 80);
+    CHECK_EQ_I(o.max_seg, K56TX_MPA);
+}
+
 static void k56_reneg_tests(void)
 {
     kd_opts ko; kd_out o;
@@ -923,7 +972,7 @@ static void k56_reneg_tests(void)
         CHECK_EQ_I(o.down, 54000); CHECK_EQ_I(o.client_down, 54000); CHECK_EQ_I(o.mp.max_ac, 12);
         CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(o.client_up, 31200);
         CHECK_EQ_I(seg_bad_sum(), 0);
-        CHECK_EQ_I(K.mp_good, 16 + 2 * 8); CHECK_EQ_I(K.mpa_good, 16 + 2 * 8); CHECK_EQ_I(K.mp_wrong, 0);
+        CHECK_EQ_I(K.mp_good, 16 + 2 * 8); CHECK(K.mpa_good >= 16 + 2 * 8); CHECK_EQ_I(K.mp_wrong, 0);
         CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0); CHECK_EQ_I(K.r_unasked, 0);
         CHECK_EQ_I(K.trn2a_n, K56TX_RN_TRN2A_N); CHECK(K.trn2b_n >= K56TX_TRN2B_MIN);
         CHECK(K.data_at > K.trn1b_at); CHECK_EQ_I((K.data_at - K.trn1b_at) % 24, 0);
@@ -1128,7 +1177,7 @@ static void kt_one(int rbs)
         CHECK_EQ_I(o.seg[k].dbad, 0); CHECK_EQ_I(o.seg[k].ubad, 0); CHECK(o.seg[k].balanced);
     }
     CHECK_EQ_I(seg_bad_sum(), 0);
-    CHECK_EQ_I(K.mp_good, 2 * 16); CHECK_EQ_I(K.mpa_good, 2 * 16); CHECK_EQ_I(K.mp_wrong, 0);
+    CHECK_EQ_I(K.mp_good, 2 * 16); CHECK(K.mpa_good >= 2 * 16); CHECK_EQ_I(K.mp_wrong, 0);
     CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0); CHECK_EQ_I(K.r_unasked, 0);
     CHECK(K.data_at > K.trn1b_at); CHECK_EQ_I((K.data_at - K.trn1b_at) % 24, 0);
     CHECK_EQ_I(A.phase, ANS_K56); CHECK_EQ_I(A.u.k56.state, K56D_DATA); CHECK(answer_moving(&A));
@@ -1540,7 +1589,7 @@ static void k56_version_tests(void)
     CHECK_EQ_I(o43.client_down, o42.client_down); CHECK_EQ_I(o43.client_up, o42.client_up);
     CHECK(dn43 >= DBITS); CHECK(un43 >= DBITS); CHECK(dn42 >= DBITS); CHECK(un42 >= DBITS);
     CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0); CHECK_EQ_I(seg_bad_sum(), 0);
-    CHECK_EQ_I(K.js_ok, 1); CHECK_EQ_I(K.mp_good, 16); CHECK_EQ_I(K.mpa_good, 16);
+    CHECK_EQ_I(K.js_ok, 1); CHECK_EQ_I(K.mp_good, 16); CHECK(K.mpa_good >= 16);   /* MP' held to its E + 120 ms: 16 and 6 a step (K1) */
     /* the CL one bit longer (its FCS stuffs one zero more): our ANSam 3.4
      * ms later. Data mode moves more, either way by line delay: the
      * simulated caller detects ANSam in 20 ms blocks (sim/v8call), and at
@@ -1614,6 +1663,7 @@ int main(void)
     k56_version_tests();
     k56_data_tests();
     k56_type1_tests();
+    k56_k1_tests();
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();

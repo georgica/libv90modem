@@ -31,6 +31,15 @@ transmitted and received signal are as 0.7.6's):
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
 
+Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
+- Our MP' is held until 120 ms after the client's E is heard, then E and
+  B1 (V.34 11.4.1.1.5; a Lucent server does so, and a real client given
+  B1 before its E gave up). MP' grows from 704 symbols in steps of 264,
+  so the data still starts on the grid of 24. Before, MP' was 704 and B1
+  went out on a fixed schedule, before the client's E on any path with a
+  round trip. No E: the call ends as before (`K56D_ERR_NO_E`, 2 s after
+  our MP' began). Simulation and own answerer only.
+
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets
   worse) waits for the caller's answer. 0.7.5

@@ -12,7 +12,8 @@
  *   K56D_TRAIN2: R2, TRN2A, MARK, TRN2B; the client's J', TRN (16 points:
  *   our Js asked for them), its MP. The MP decides the rates; ours goes into
  *   k56tx, and TRN2B ends on the grid of 24 ->
- *   K56D_MP: our MP, MP', E; the client's MP', E, B1 ->
+ *   K56D_MP: our MP, MP' (held until K56D_E_HOLD after the client's E,
+ *   ending on the grid: spec K1), E; the client's MP', E, B1 ->
  *   K56D_DATA: k56enc frames down (B1 first), V.34 up (16 states, linear,
  *   minimum shaping: what our MP asked; GPC) through v34up, as in
  *   x2d and p34d. A client whose B1 fails under that is tried under x2's
@@ -68,6 +69,10 @@
 #define K56D_T_E    2000    /* the start of our MP' to its E */
 #define K56D_T_B1   1000    /* its E to B1 received, our B1 sent */
 #define K56D_T_RENEG 6000   /* its renegotiation's S to data again both ways (as x2d's) */
+/* spec K1: our MP' goes on until this long (samples, 120 ms) after the
+ * client's E was heard, then E and B1 (a real client conditions its
+ * receiver for our B1 only after sending its E) */
+#define K56D_E_HOLD 960
 
 typedef struct {
     int rtd;                /* round-trip delay from Phase 2, samples */
@@ -137,6 +142,7 @@ typedef struct {
     uint8_t    fbuf[K56D_FBUF]; int fn; seqhunt_t sh;
     v34_mp_t   far_mp, cand; int cand_ok;
     int        got_mp, got_e;
+    uint32_t   e_at;                /* the sample its E was heard (CLK_NONE before): K56D_E_HOLD */
     int        pad;                 /* from the J24: 0..2 */
     uint8_t    rbs;                 /* ... robbed symbols, bits 0-5 */
     int        rate;                /* the downstream rate code r, 1..13 */

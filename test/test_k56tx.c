@@ -619,6 +619,66 @@ static void test_reneg_frame(void)
     printf("  renegotiation in mid-frame: R2 at the frame's end\n");
 }
 
+/* K1 (spec K1): with MP' held, a release after MP' symbol m ends MP' at
+ * 704 + 264 k symbols, the first at or after m + 1; the first data symbol
+ * stays on the grid of 24, in a renegotiation too (E 24) */
+static int32_t mpa_held(int reneg, int32_t m, int32_t *data_sym)
+{
+    static k56tx_t t;
+    v34_mp_t mp;
+    int32_t n, len = 0;
+    int released = 0;
+    k56tx_init(&t);
+    our_mp(&mp);
+    k56tx_data(&t, 13, 0, 0, NULL, NULL);
+    k56tx_hold_mpa(&t);
+    k56tx_set_mp(&t, &mp);
+    *data_sym = -1;
+    for (n = 0; n < 400000; n++) {
+        k56tx_seg s = k56tx_segment(&t);
+        if (s == K56TX_SIL2) k56tx_got_j(&t, 0x00);
+        if (s == K56TX_DATA) {
+            if (reneg && !(t.reneg)) {
+                /* the first data: a renegotiation at the frame's end */
+                int k;
+                for (k = 0; k < K56ENC_N; k++) (void)k56tx_tick(&t);
+                k56tx_reneg(&t);
+                k56tx_hold_mpa(&t);
+                k56tx_set_mp(&t, &mp);
+                len = 0; released = 0;
+                continue;
+            }
+            *data_sym = k56tx_sym(&t);
+            break;
+        }
+        (void)k56tx_tick(&t);
+        if (s == K56TX_MPA) {
+            len++;
+            if (len == m + 1 && !released) { k56tx_release_mpa(&t); released = 1; }
+        }
+    }
+    return len;
+}
+
+static void test_mpa_hold(void)
+{
+    static const int32_t m[6] = { 0, 100, 704, 705, 968, 2000 };
+    int i, r, bad = 0;
+    for (r = 0; r < 2; r++)
+        for (i = 0; i < 6; i++) {
+            int32_t ds, want = 704, over = m[i] + 1 - 704, len;
+            if (over > 0) want += K56TX_MPA_STEP * ((over + K56TX_MPA_STEP - 1) / K56TX_MPA_STEP);
+            len = mpa_held(r, m[i], &ds);
+            if (len != want || ds < 0 || ds % 24 != 0) {
+                printf("  mpa_hold%s: released after %d: MP' %d (want %d), data at sym %d\n",
+                       r ? " (renegotiation)" : "", (int)m[i], (int)len, (int)want, (int)ds);
+                bad++;
+            }
+        }
+    printf("  mpa_hold: MP' held, released after 0 .. 2000: %d off 704 + 264 k or the grid\n", bad);
+    CHECK_EQ_I(bad, 0);
+}
+
 int main(void)
 {
     printf("k56tx\n");
@@ -633,5 +693,6 @@ int main(void)
     test_early_j();
     test_reneg_training();
     test_reneg_in_e();
+    test_mpa_hold();
     T_REPORT("k56tx");
 }

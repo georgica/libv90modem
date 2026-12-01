@@ -53,7 +53,8 @@ static void enter(k56tx_t *t, int seg)
     case K56TX_MARK:  t->len = K56TX_MARK_N; break;
     case K56TX_TRN2B: t->len = -1; t->nb = 2; break;
     case K56TX_MP:
-    case K56TX_MPA:   t->len = K56TX_MP_N; t->nb = t->reneg ? 1 : 2; break;
+    case K56TX_MPA:   t->len = seg == K56TX_MPA && t->mpa_hold ? -1 : K56TX_MP_N;
+                      t->nb = t->reneg ? 1 : 2; break;
     case K56TX_E:     t->len = t->reneg ? K56TX_RN_E_N : K56TX_E_N; break;
     default:          /* data: a new encoder and scrambler (Ruling C4) */
         t->len = -1;
@@ -125,6 +126,27 @@ void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp)
     (void)v34_mp_build(&m, t->mpbits[1]);
     t->mp_in = 1;
     settle(t);
+}
+
+void k56tx_hold_mpa(k56tx_t *t)
+{
+    t->mpa_hold = 1;
+    if (t->seg == K56TX_MPA && t->len >= 0 && t->n < t->len)
+        t->len = -1;
+}
+
+void k56tx_release_mpa(k56tx_t *t)
+{
+    int32_t over;
+    t->mpa_hold = 0;
+    if (t->seg != K56TX_MPA || t->len >= 0)
+        return;
+    over = t->n - K56TX_MP_N;
+    t->len = K56TX_MP_N;
+    if (over > 0)
+        t->len += K56TX_MPA_STEP * ((over + K56TX_MPA_STEP - 1) / K56TX_MPA_STEP);
+    if (t->n >= t->len)
+        enter(t, K56TX_E);
 }
 
 void k56tx_data(k56tx_t *t, int rate, int pad, uint8_t rbs,

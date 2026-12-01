@@ -209,6 +209,7 @@ static int16_t responder(k56call_t *c, int16_t x)
 #define J24_SYMS    12
 #define B1_FRAMES   6
 #define PATIENCE    6000        /* its J24 to our R2: about 0.75 s ("Training down") */
+#define E_RUN       18          /* ones in a row that are the server's E, not an MP */
 #define RN_TRN      512         /* its renegotiation's TRN, T (4 points, as modem/v34dx's) */
 
 /* SIG_RTRN: a renegotiation's TRN; there, TRN, MP, MP' and E are on 4 points
@@ -553,7 +554,12 @@ static void down_octet(k56call_t *c, uint8_t r)
     case K56TX_MPA:
         if (c->rn_down) { if (p1_octet(c, r, &d) && d >= 0) mp_bit(c, d); }
         else if (p4_octet(c, r, in) && in[0] >= 0) { mp_bit(c, in[0]); mp_bit(c, in[1]); }
-        if (++c->dn == K56TX_MP_N) go_seg(c, c->dseg + 1);
+        ++c->dn;
+        if (c->dseg == K56TX_MP) { if (c->dn == K56TX_MP_N) go_seg(c, K56TX_MPA); break; }
+        /* MP' runs until the server has our E and a while more (spec K1):
+         * its length is not known; a run of E_RUN ones is E (inside an MP
+         * a start bit breaks every run at 17), begun E_RUN bits ago */
+        if (c->mpones >= E_RUN) { go_seg(c, K56TX_E); c->dn = c->rn_down ? E_RUN : E_RUN / 2; }
         break;
     case K56TX_E:
         if (c->rn_down) { if (p1_octet(c, r, &d) && d != 1) bad(c); }

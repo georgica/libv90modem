@@ -7400,3 +7400,24 @@ texts and the recordings only.
   Gates (x86-64): make check, golden 174 identical, replay proof 742
   identical, bench hashes 19 identical, check-version 0.7.6, check-soname
   .so.0.7.
+
+## v080 3: K1, MP' held until the client's E + 120 ms (2026-11-30)
+
+Branch 080-k56 (line B of 0.8.0). Spec K1, plan Task 3.
+- `modem/k56tx`: `k56tx_hold_mpa` / `k56tx_release_mpa`; MP' 704 + 264 k
+  symbols (`K56TX_MPA_STEP`), so the first data symbol stays on the grid
+  of 24 (`test_k56tx` `mpa_hold`: release after 0, 100, 704, 705, 968,
+  2000; first training and a renegotiation).
+- `modem/k56d`: hold from our MP on, release `K56D_E_HOLD` (960 samples)
+  after the client's E (`e_at`); no E: `K56D_ERR_NO_E` at `K56D_T_E`.
+- `sim/k56call`: the server's MP' of any length; E is a run of 18 ones.
+- `test_answer_k56` `k56_k1_tests`: round trips 0, 250, 500 ms (near echo
+  only: a far echo 500 ms late is beyond `ECDLY_HIST`, see the line-B
+  report): before, our B1 left less than 120 ms after its E (0 and 250
+  ms: the check failed); after, B1 126-151 ms after E, all three to data. The
+  client silent from its E: ends `K56D_ERR_NO_E` 2.000 s after our MP',
+  nothing past MP'.
+- SM56 (`make test-k56-sm56 MODS=k56`, RBS 0 and 24): PASS.
+- Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
+  api/test_api (the K56flex call's SNR 38.1 -> 37.7 dB); replay 742
+  identical; bench: `k56 tx` only.

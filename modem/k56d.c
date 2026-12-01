@@ -57,6 +57,7 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     qamrx_init(&d->up.rx, SYM_RATE, d->car_num, d->car_den);
     d->rxmode = RX_OFF;
     d->t_mark = CLK_NONE;
+    d->e_at = CLK_NONE;
     d->state = K56D_TRAIN1;
     if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0) { end(d, K56D_ERR_CFG); return -1; }
     return 0;
@@ -147,6 +148,8 @@ static void on_mp(k56d_t *d, const v34_mp_t *m)
     d->mp.rates = MP_MASK;
     d->mp.asym = 1;
     k56tx_data(&d->tx, d->rate, d->pad, d->rbs, d->cfg.getbit, d->cfg.user);
+    /* spec K1: our MP' until its E + K56D_E_HOLD (k56d_tick) */
+    k56tx_hold_mpa(&d->tx);
     k56tx_set_mp(&d->tx, &d->mp);
 }
 
@@ -238,6 +241,7 @@ static void seq_bit(k56d_t *d, int bit)
         /* inside an MP a start bit breaks every run at 17 */
         if (d->sh.ones == E_ONES && d->got_mp && !d->got_e) {
             d->got_e = 1;
+            d->e_at = d->now;
             TR("K56D %.3f E\n", d->now / 8000.0);
             rx_begin_data(d);
         }
@@ -275,6 +279,7 @@ static void reneg_begin(k56d_t *d)
     d->tx_ready = 0;
     tonedet_init(&d->tone_b, TONEDET_1200);                     /* its tone B here too: a retrain */
     d->got_mp = d->got_e = 0; d->cand_ok = 0;
+    d->e_at = CLK_NONE;
     d->fn = d->sh.ones = 0;
     sres_resume(&d->sres);
     d->rxmode = RX_SRES;
@@ -521,6 +526,10 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
 
     d->now++; d->t++;
     if (d->state == K56D_ENDED || d->state == K56D_RETRAIN) return 0xff;
+    /* spec K1: our MP' ends (on the grid: k56tx) K56D_E_HOLD after its E;
+     * no E: K56D_T_E ends the call, MP' still going */
+    if (d->tx.mpa_hold && d->got_e && d->e_at != CLK_NONE && clk_diff(d->now, d->e_at) >= K56D_E_HOLD)
+        k56tx_release_mpa(&d->tx);
     seg = k56tx_segment(&d->tx);
     octet = k56tx_tick(&d->tx);
     /* the echo of this octet begins ecd.delay samples from now */

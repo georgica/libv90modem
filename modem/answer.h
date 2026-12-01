@@ -289,6 +289,9 @@ typedef struct {
 typedef char hst_size_check[sizeof(hst_t) <= sizeof(v92d_t) ? 1 : -1];
 /* and so does short Phase 1's */
 typedef char qcd_size_check[sizeof(qcd_t) <= sizeof(v92d_t) ? 1 : -1];
+/* and K56flex's engine, which 0.8.0 grows (spec K1-K8): within the union,
+ * answer_t does not grow */
+typedef char k56d_size_check[sizeof(k56d_t) <= sizeof(v92d_t) ? 1 : -1];
 
 void    answer_init(answer_t *a, const answer_cfg *cfg);
 /* The same modem at the G.711 interface: one received codeword in, one out
