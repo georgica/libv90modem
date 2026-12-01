@@ -1,0 +1,49 @@
+none   unlinked         clean bits  : A to B 284657da, B to A fd3a5057; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   linked none      clean bits  : A to B 284657da, B to A fd3a5057; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   linked undecided clean bits  : A to B 284657da, B to A fd3a5057; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   mnp off          clean bits  : A to B 284657da, B to A fd3a5057; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   unlinked         clean octets: A to B bb21ec61, B to A 8bbc9ca2; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   linked none      clean octets: A to B bb21ec61, B to A 8bbc9ca2; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   linked undecided clean octets: A to B bb21ec61, B to A 8bbc9ca2; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   mnp off          clean octets: A to B bb21ec61, B to A 8bbc9ca2; A read 12928 bffd38e9, B read 13056 80f73a90; B frames 107 good, 0 bad FCS, 1 aborts; A 108 good, 0 bad FCS, 1 aborts
+none   unlinked         noisy bits  : A to B 17145e37, B to A 0ad23abd; A read 2432 a350ec47, B read 2176 706dcc21; B frames 58 good, 10 bad FCS, 9 aborts; A 61 good, 12 bad FCS, 10 aborts
+none   linked none      noisy bits  : A to B 17145e37, B to A 0ad23abd; A read 2432 a350ec47, B read 2176 706dcc21; B frames 58 good, 10 bad FCS, 9 aborts; A 61 good, 12 bad FCS, 10 aborts
+none   linked undecided noisy bits  : A to B 17145e37, B to A 0ad23abd; A read 2432 a350ec47, B read 2176 706dcc21; B frames 58 good, 10 bad FCS, 9 aborts; A 61 good, 12 bad FCS, 10 aborts
+none   mnp off          noisy bits  : A to B 17145e37, B to A 0ad23abd; A read 2432 a350ec47, B read 2176 706dcc21; B frames 58 good, 10 bad FCS, 9 aborts; A 61 good, 12 bad FCS, 10 aborts
+none   unlinked         noisy octets: A to B 9ddbbf54, B to A 7e53ea71; A read 2304 a2257504, B read 2048 c97bc16b; B frames 57 good, 11 bad FCS, 8 aborts; A 61 good, 10 bad FCS, 10 aborts
+none   linked none      noisy octets: A to B 9ddbbf54, B to A 7e53ea71; A read 2304 a2257504, B read 2048 c97bc16b; B frames 57 good, 11 bad FCS, 8 aborts; A 61 good, 10 bad FCS, 10 aborts
+none   linked undecided noisy octets: A to B 9ddbbf54, B to A 7e53ea71; A read 2304 a2257504, B read 2048 c97bc16b; B frames 57 good, 11 bad FCS, 8 aborts; A 61 good, 10 bad FCS, 10 aborts
+none   mnp off          noisy octets: A to B 9ddbbf54, B to A 7e53ea71; A read 2304 a2257504, B read 2048 c97bc16b; B frames 57 good, 11 bad FCS, 8 aborts; A 61 good, 10 bad FCS, 10 aborts
+v42bis unlinked         clean bits  : A to B b259ed29, B to A 7f3b461d; A read 272320 d818b828, B read 274368 a0a90ae5; B frames 143 good, 0 bad FCS, 1 aborts; A 144 good, 0 bad FCS, 1 aborts
+v42bis linked none      clean bits  : A to B b259ed29, B to A 7f3b461d; A read 272320 d818b828, B read 274368 a0a90ae5; B frames 143 good, 0 bad FCS, 1 aborts; A 144 good, 0 bad FCS, 1 aborts
+v42bis linked undecided clean bits  : A to B b259ed29, B to A 7f3b461d; A read 272320 d818b828, B read 274368 a0a90ae5; B frames 143 good, 0 bad FCS, 1 aborts; A 144 good, 0 bad FCS, 1 aborts
+v42bis mnp off          clean bits  : A to B b259ed29, B to A 7f3b461d; A read 272320 d818b828, B read 274368 a0a90ae5; B frames 143 good, 0 bad FCS, 1 aborts; A 144 good, 0 bad FCS, 1 aborts
+v42bis unlinked         clean octets: A to B e7781352, B to A 01ba0ecb; A read 270272 d7157587, B read 272320 d818b828; B frames 142 good, 0 bad FCS, 1 aborts; A 143 good, 0 bad FCS, 1 aborts
+v42bis linked none      clean octets: A to B e7781352, B to A 01ba0ecb; A read 270272 d7157587, B read 272320 d818b828; B frames 142 good, 0 bad FCS, 1 aborts; A 143 good, 0 bad FCS, 1 aborts
+v42bis linked undecided clean octets: A to B e7781352, B to A 01ba0ecb; A read 270272 d7157587, B read 272320 d818b828; B frames 142 good, 0 bad FCS, 1 aborts; A 143 good, 0 bad FCS, 1 aborts
+v42bis mnp off          clean octets: A to B e7781352, B to A 01ba0ecb; A read 270272 d7157587, B read 272320 d818b828; B frames 142 good, 0 bad FCS, 1 aborts; A 143 good, 0 bad FCS, 1 aborts
+v42bis unlinked         noisy bits  : A to B 5a69679b, B to A 26b4a483; A read 114624 58acab44, B read 104384 2614e7d0; B frames 108 good, 18 bad FCS, 13 aborts; A 116 good, 16 bad FCS, 14 aborts
+v42bis linked none      noisy bits  : A to B 5a69679b, B to A 26b4a483; A read 114624 58acab44, B read 104384 2614e7d0; B frames 108 good, 18 bad FCS, 13 aborts; A 116 good, 16 bad FCS, 14 aborts
+v42bis linked undecided noisy bits  : A to B 5a69679b, B to A 26b4a483; A read 114624 58acab44, B read 104384 2614e7d0; B frames 108 good, 18 bad FCS, 13 aborts; A 116 good, 16 bad FCS, 14 aborts
+v42bis mnp off          noisy bits  : A to B 5a69679b, B to A 26b4a483; A read 114624 58acab44, B read 104384 2614e7d0; B frames 108 good, 18 bad FCS, 13 aborts; A 116 good, 16 bad FCS, 14 aborts
+v42bis unlinked         noisy octets: A to B 9da14bce, B to A 9919d1e6; A read 47040 32b36a7e, B read 32704 f957a0fa; B frames 71 good, 9 bad FCS, 8 aborts; A 77 good, 9 bad FCS, 9 aborts
+v42bis linked none      noisy octets: A to B 9da14bce, B to A 9919d1e6; A read 47040 32b36a7e, B read 32704 f957a0fa; B frames 71 good, 9 bad FCS, 8 aborts; A 77 good, 9 bad FCS, 9 aborts
+v42bis linked undecided noisy octets: A to B 9da14bce, B to A 9919d1e6; A read 47040 32b36a7e, B read 32704 f957a0fa; B frames 71 good, 9 bad FCS, 8 aborts; A 77 good, 9 bad FCS, 9 aborts
+v42bis mnp off          noisy octets: A to B 9da14bce, B to A 9919d1e6; A read 47040 32b36a7e, B read 32704 f957a0fa; B frames 71 good, 9 bad FCS, 8 aborts; A 77 good, 9 bad FCS, 9 aborts
+v44    unlinked         clean bits  : A to B 66c50bef, B to A 1d69cbba; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    linked none      clean bits  : A to B 66c50bef, B to A 1d69cbba; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    linked undecided clean bits  : A to B 66c50bef, B to A 1d69cbba; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    mnp off          clean bits  : A to B 66c50bef, B to A 1d69cbba; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    unlinked         clean octets: A to B 014637dd, B to A 45338b3d; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    linked none      clean octets: A to B 014637dd, B to A 45338b3d; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    linked undecided clean octets: A to B 014637dd, B to A 45338b3d; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    mnp off          clean octets: A to B 014637dd, B to A 45338b3d; A read 630784 add109ff, B read 632832 d24d0485; B frames 314 good, 0 bad FCS, 1 aborts; A 315 good, 0 bad FCS, 1 aborts
+v44    unlinked         noisy bits  : A to B 7f025899, B to A b506f91c; A read 96256 b85b1c50, B read 100352 feeabfc7; B frames 93 good, 7 bad FCS, 5 aborts; A 88 good, 6 bad FCS, 4 aborts
+v44    linked none      noisy bits  : A to B 7f025899, B to A b506f91c; A read 96256 b85b1c50, B read 100352 feeabfc7; B frames 93 good, 7 bad FCS, 5 aborts; A 88 good, 6 bad FCS, 4 aborts
+v44    linked undecided noisy bits  : A to B 7f025899, B to A b506f91c; A read 96256 b85b1c50, B read 100352 feeabfc7; B frames 93 good, 7 bad FCS, 5 aborts; A 88 good, 6 bad FCS, 4 aborts
+v44    mnp off          noisy bits  : A to B 7f025899, B to A b506f91c; A read 96256 b85b1c50, B read 100352 feeabfc7; B frames 93 good, 7 bad FCS, 5 aborts; A 88 good, 6 bad FCS, 4 aborts
+v44    unlinked         noisy octets: A to B 797a6bb6, B to A aa4eee16; A read 129024 43f2d204, B read 188416 73f4d450; B frames 154 good, 9 bad FCS, 7 aborts; A 130 good, 7 bad FCS, 6 aborts
+v44    linked none      noisy octets: A to B 797a6bb6, B to A aa4eee16; A read 129024 43f2d204, B read 188416 73f4d450; B frames 154 good, 9 bad FCS, 7 aborts; A 130 good, 7 bad FCS, 6 aborts
+v44    linked undecided noisy octets: A to B 797a6bb6, B to A aa4eee16; A read 129024 43f2d204, B read 188416 73f4d450; B frames 154 good, 9 bad FCS, 7 aborts; A 130 good, 7 bad FCS, 6 aborts
+v44    mnp off          noisy octets: A to B 797a6bb6, B to A aa4eee16; A read 129024 43f2d204, B read 188416 73f4d450; B frames 154 good, 9 bad FCS, 7 aborts; A 130 good, 7 bad FCS, 6 aborts
+test_ec_paths: 240 checks, 0 failures
