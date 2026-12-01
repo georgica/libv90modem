@@ -23,7 +23,10 @@ extern const k56_rate_t k56_rates[K56_NRATES];   /* index r - 1 */
 const uint8_t *k56_ring(int rate, int pad);
 
 /* The constellation: M[pad] << (u - 1) mu-law magnitude indices (0..127, 0
- * the smallest), one per point p = g << (u - 1) | q bits. */
+ * the smallest), one per point p = g << (u - 1) | q bits. On A-law (spec
+ * K7) the same indices are A-law magnitude indices: the A-law tables'
+ * facts (MICA-firmware-derived data, owner's ruling) are these, index for
+ * index. */
 const uint8_t *k56_bios(int rate, int pad);
 
 #endif

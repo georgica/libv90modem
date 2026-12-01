@@ -272,10 +272,12 @@ typedef enum {
  * (alaw): K56flex is offered there too (V.8bis first, our CL's law octet
  * saying A-law), its Phase 2 in A-law (INFO1c 0x009, INFO1a 0x005) and its
  * training on A-law codes (spec K7; the levels a real A-law server sent,
- * measured from Gough Lui's recording: our mu-law indices, R its own).
- * There are no checked A-law data tables: the call ends where data would
- * begin (V90M_END_K56_FAILED, the engine's error K56D_ERR_LAW). A pad of 3
- * or 6 dB (no A-law levels known) ends it at the client's J24. For a test
+ * measured from Gough Lui's recording: our mu-law indices, R its own), and
+ * its data on A-law tables (MICA-firmware-derived data, owner's ruling:
+ * our mu-law tables' indices as A-law codes, a data sign bit of 1 sent
+ * negative), validated on that recording at 48000 / 0 dB. A pad of 3 or
+ * 6 dB (no A-law training levels) ends it at the client's J24
+ * (V90M_END_K56_FAILED, the engine's error K56D_ERR_LAW). For a test
  * number only. Without it an A-law line offers no K56flex. Calling:
  * ignored. */
 #define V90M_OPT_K56_ALAW 0x4000000u

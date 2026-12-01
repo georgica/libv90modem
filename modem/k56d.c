@@ -586,9 +586,6 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
     if (d->tx.mpa_hold && d->got_e && d->e_at != CLK_NONE && clk_diff(d->now, d->e_at) >= K56D_E_HOLD)
         k56tx_release_mpa(&d->tx);
     seg = k56tx_segment(&d->tx);
-    /* spec K7: A-law has no data tables (none checked): the training is
-     * done, the call ends where our data (B1) would begin */
-    if (d->cfg.alaw && seg == K56TX_DATA) { end(d, K56D_ERR_LAW); return d->sil; }
     octet = k56tx_tick(&d->tx);
     /* the echo of this octet begins ecd.delay samples from now */
     ecdly_put(&d->ecd, (int16_t)v90_octet_linear(d->cfg.alaw != 0, octet));
@@ -641,8 +638,9 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
             /* a pad code we have no levels for (Ruling F3: refused here,
              * k56tx_got_j would only keep silence 2 going) */
             if (pad > 2) { end(d, K56D_ERR_J); break; }
-            /* A-law: levels known at 0 dB only (spec K7) */
-            if (d->cfg.alaw && pad != 0) { end(d, K56D_ERR_CFG); break; }
+            /* A-law: training levels at 0 dB only (spec K7: MICA has no
+             * A-law 3 / 6 dB training lists) */
+            if (d->cfg.alaw && pad != 0) { end(d, K56D_ERR_LAW); break; }
             d->pad = pad; d->rbs = (uint8_t)(d->j_octet & 0x3f);
             k56tx_got_j(&d->tx, d->j_octet);
             d->t_mark = CLK_NONE;

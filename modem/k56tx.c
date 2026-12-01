@@ -76,6 +76,9 @@ static void enter(k56tx_t *t, int seg)
     default:          /* data: a new encoder and scrambler (Ruling C4) */
         t->len = -1;
         k56enc_init(&t->enc, t->d_rate, t->d_pad, t->d_rbs);
+        /* spec K7: A-law codes, a sign bit of 1 negative (the A-law tables'
+         * facts: MICA's sense, Gough's call); mu-law keeps SM56's */
+        k56enc_set_line(&t->enc, t->alaw, t->alaw);
         v90_scr_init(&t->dscr);
         t->b1 = B1_FRAMES;
         t->fpos = K56ENC_N;

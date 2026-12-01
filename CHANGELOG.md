@@ -120,10 +120,16 @@ Added, answering K56flex:
 - `v90m-replay -R`: with `-k`, `V90M_OPT_K56_REAL`.
 - `V90M_OPT_K56_ALAW` (EXPERIMENTAL, spec K7): K56flex offered on an
   A-law line through V.8bis (the CL's law octet 0xc0), Phase 2 (INFO1c
-  0x009 taken, INFO1a 0x005) and the training on A-law codes (those of
-  the real A-law server in Gough Lui's recording); the call then ends
-  where data would begin (`V90M_END_K56_FAILED`; the engine's new error
-  `K56D_ERR_LAW`): no A-law data tables, their bit labelling unvalidated.
+  0x009 taken, INFO1a 0x005), the training on A-law codes (those of the
+  real A-law server in Gough Lui's recording) and data at 0 dB on the
+  A-law tables: MICA-firmware-derived data from cryan209/v90modem, used
+  by owner ruling (2026-12-01), which are our mu-law tables' indices read
+  as A-law codes, with a data sign bit of 1 sent negative (MICA's sense;
+  mu-law keeps SM56's, which SM56 alone accepts) and the shaping signs on
+  the A-law running sum. Validated on Gough's A-law call at 48000 / 0 dB
+  (B1 265 of 265 ones, 16 V.42 frames with good FCS). A client asking 3
+  or 6 dB (no A-law training levels) ends the call at its J24
+  (`V90M_END_K56_FAILED`; the engine's new error `K56D_ERR_LAW`).
   `v90m_k56.law` 1. `v90m-replay -L`. Simulation, and replay of Gough's
   call (the client's S and J24, then the recording's open-loop limits).
 - `v90m_diag.sd_phase48` (`sizeof(v90m_diag)` 16 -> 20): answering V.90,

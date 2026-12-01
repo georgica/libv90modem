@@ -176,7 +176,8 @@ built and why; `docs/history/` keeps the development logs.
   needs it).
 - x2: answering only, off unless `V90M_MOD_X2` is set; no A-law, no
   robbed-bit lines, no calling side. K56flex: answering only, experimental,
-  off unless `V90M_MOD_K56` is set; no A-law, no calling side, and we never
+  off unless `V90M_MOD_K56` is set; A-law only with an experimental option
+  and at 0 dB only, no calling side, and we never
   renegotiate or retrain ourselves ([docs/limits.md](docs/limits.md)).
 - Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
 

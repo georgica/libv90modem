@@ -462,6 +462,9 @@ static void data_begin(k56call_t *c)
     c->data_at = c->line_n + 1;         /* (this octet is E's last) */
     if ((c->data_at - c->trn1b_at) % 24) c->seg_bad[K56TX_TRN2B]++;     /* the grid of 24 */
     k56enc_init(&c->dec, c->r_used ? c->r_used : 1, pad_of(c), rbs);
+    /* A-law (spec K7): the octets come as mu-law indices (a2u_index); a
+     * sign bit of 1 is a negative level there */
+    k56enc_set_line(&c->dec, 0, c->cfg.alaw);
     v90_scr_init(&c->ddscr);
     c->dfpos = 0; c->dframes = 0; c->rmatch = 0;
     c->rn_down = 0;

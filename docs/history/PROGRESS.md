@@ -7614,3 +7614,16 @@ and its 4-point Js, as the recording facts found); with `-R` the same to
   fields and the sizes), CHANGELOG header, k56 facts (Gough's server
   starts data at 12 mod 24: k56_shift 12 first in the live A/B), limits
   (K5 off when io_delay > about 151).
+
+## v080 17: K7 finished, A-law data (2026-12-01)
+
+- Owner ruling: the A-law tables from the MICA-firmware-derived data of
+  cryan209/v90modem (facts file only). They are our tables index for
+  index; the change is the line: `k56enc_set_line` (A-law codes, a data
+  sign bit of 1 negative, shaping on the A-law sum), used by k56tx for
+  A-law data. 3 / 6 dB A-law: `K56D_ERR_LAW` at the J24.
+- Sign sense on mu-law against SM56: MICA's sense never connects, ours
+  PASSes: mu-law unchanged.
+- Simulated A-law client: 48000 / 0 dB data, 0 bad bits both ways.
+  Gough's call through k56enc's A-law path: B1 265 / 265, 16 good V.42
+  frames. Its open-loop replay still ends `K56D_ERR_NO_MP` before data.

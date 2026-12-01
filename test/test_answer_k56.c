@@ -1156,36 +1156,40 @@ static void k56_k6_tests(void)
 /* ---- K7 (spec K7): A-law K56flex, ANS_K56_OPT_ALAW ----
  * alaw: an A-law client: our CL's law octet A-law, its INFO1c 0x009 and
  * our INFO1a 0x005 (the client receives it), the whole training on A-law
- * codes checked by the client octet by octet through our E, then the end
- * where data would begin: K56D_ERR_LAW (no A-law data tables), K56flex's
- * failure, never connected; v90m_k56's law 1 (the engine's cfg).
- * alaw_unknown: its J24 says a 3 dB pad (no A-law levels): K56D_ERR_CFG at
- * the J24. alaw_off: the A-law line without the option: no V.8bis, no
- * K56flex. alaw_transcoded (Review Focus 4): our downstream through A-law
- * to mu-law to A-law: never in data, the end within its bounds. */
+ * codes checked by the client octet by octet, then data at 48000 / 0 dB on
+ * the A-law tables (the A-law tables' facts: our mu-law indices as A-law
+ * codes, a data sign bit of 1 negative, shaping on the A-law sum), both
+ * ways with no bad bit; v90m_k56's law 1 (the engine's cfg).
+ * alaw_unknown: its J24 says a 3 dB pad (no A-law training levels):
+ * K56D_ERR_LAW at the J24. alaw_off: the A-law line without the option: no
+ * V.8bis, no K56flex. alaw_transcoded (Review Focus 4): our downstream
+ * through A-law to mu-law to A-law: no data that is not the client's (it
+ * fails, or it gets the bits right), the end within its bounds. */
 static void k56_k7_tests(void)
 {
     kd_opts ko; kd_out o;
     kd_default(&ko); ko.rate = 9; ko.alaw = 1; ko.alaw_opt = 1;
     kd_call(&ko, 60, &o);
     kd_report("K7: an A-law client", &o);
-    printf("     INFO1a offset at the client %d, our furthest segment %d, ended %.3f s after ANS_K56, error %d; law %d\n",
-           K.peer.p2.info1a.freq_off, o.max_seg, (o.end_at - o.k56_at) / 8000.0, o.error, A.u.k56.cfg.alaw);
+    printf("     INFO1a offset at the client %d, our furthest segment %d, error %d; law %d\n",
+           K.peer.p2.info1a.freq_off, o.max_seg, o.error, A.u.k56.cfg.alaw);
     CHECK_EQ_I(K.cl_ok, 1); CHECK_EQ_I(K.got_ack, 1);
     CHECK_EQ_I(K.peer.p2.info1a.freq_off, 5); CHECK(o.k56_at > 0);
     CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.js_ok, 1); CHECK(K.mp_good >= 16); CHECK(K.mpa_good >= 16);
     CHECK_EQ_I(K.mp_wrong, 0);
-    /* our E sent whole (the call ends on the sample data would begin; the
-     * client, 37 samples away, has not had its last octets when the loop
-     * stops: its E check is not reached) */
     CHECK_EQ_I(o.max_seg, K56TX_DATA);
-    CHECK_EQ_I(o.error, K56D_ERR_LAW); CHECK_EQ_I(o.k56_failed, 1); CHECK_EQ_I(o.connected_once, 0);
+    CHECK_EQ_I(o.error, 0); CHECK_EQ_I(o.k56_failed, 0); CHECK_EQ_I(o.connected_once, 1);
+    CHECK_EQ_I(o.down, 48000); CHECK_EQ_I(o.client_down, 48000); CHECK_EQ_I(o.client_up, o.up);
+    CHECK(DA.n >= DBITS); CHECK(DC.n >= DBITS); CHECK_EQ_I(DA.bad, 0); CHECK_EQ_I(DC.bad, 0);
+    CHECK(BALANCED(DA)); CHECK(BALANCED(DC));
+    CHECK_EQ_I(K.e_seen, 1); CHECK_EQ_I(K.b1_bad, 0); CHECK_EQ_I(K.data_lost, 0);
+    CHECK_EQ_I(A.u.k56.state, K56D_DATA);
     CHECK_EQ_I(A.u.k56.cfg.alaw, 1);
     kd_default(&ko); ko.rate = 9; ko.alaw = 1; ko.alaw_opt = 1; ko.j_octet = 0x40;
     kd_call(&ko, 60, &o);
     printf("  K7: an A-law client asking a 3 dB pad: error %d, our furthest segment %d, k56_failed %d\n",
            o.error, o.max_seg, o.k56_failed);
-    CHECK_EQ_I(o.error, K56D_ERR_CFG); CHECK_EQ_I(o.k56_failed, 1); CHECK(o.max_seg <= K56TX_SIL2);
+    CHECK_EQ_I(o.error, K56D_ERR_LAW); CHECK_EQ_I(o.k56_failed, 1); CHECK(o.max_seg <= K56TX_SIL2);
     kd_default(&ko); ko.rate = 9; ko.alaw = 1;
     kd_call(&ko, 30, &o);
     printf("  K7: the A-law line without the option: ANS_K56 %ld, k56 %02X, V.8bis CL %d\n", o.k56_at, A.k56, K.got_cl);
@@ -1194,7 +1198,8 @@ static void k56_k7_tests(void)
     kd_call(&ko, 60, &o);
     printf("  K7: transcoded A to mu to A: phase %d, error %d, connected %d, ended %.3f s after ANS_K56\n",
            o.phase, o.error, o.connected_once, o.k56_at >= 0 ? (o.end_at - o.k56_at) / 8000.0 : -1.0);
-    CHECK_EQ_I(o.connected_once, 0); CHECK_EQ_I(o.phase, ANS_FAILED); CHECK(o.end_at > 0);
+    printf("     transcoded: down %ld bits %ld bad\n", DC.n, DC.bad);
+    CHECK(!o.connected_once || DC.bad == 0); CHECK(o.end_at > 0 || o.connected_once);
 }
 
 static void k56_reneg_tests(void)

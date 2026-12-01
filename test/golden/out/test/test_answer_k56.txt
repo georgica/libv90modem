@@ -86,11 +86,12 @@
   K3: the real profile, the client silent from our Js: ended 11.000 s after our Js began, error 2, our furthest segment 5, Js words 2750
   K6: K56flex client of version 1 alone, no TRN1B: K56flex 32000 / 28800 bit/s (client 32000 / 28800), data 108521 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3394 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
   K6: the option alone (version 2): TRN1B sent; ANS_MODE_K56_V1 alone (version 1): TRN1B sent
-  K7: an A-law client: NO K56FLEX 0 / 0 bit/s (client 0 / 28800), data 0 bits 0 bad down, 1929 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 27 (0 wrong), E 0, B1 bad 0, frames 0 lost 0; end: phase 3 error 13 k56_failed 1 lost 0
-     INFO1a offset at the client 5, our furthest segment 14, ended 8.395 s after ANS_K56, error 13; law 1
-  K7: an A-law client asking a 3 dB pad: error 1, our furthest segment 6, k56_failed 1
+  K7: an A-law client: K56flex 48000 / 28800 bit/s (client 48000 / 28800), data 162825 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3394 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
+     INFO1a offset at the client 5, our furthest segment 14, error 0; law 1
+  K7: an A-law client asking a 3 dB pad: error 13, our furthest segment 6, k56_failed 1
   K7: the A-law line without the option: ANS_K56 -1, k56 00, V.8bis CL 0
   K7: transcoded A to mu to A: phase 3, error 7, connected 0, ended 10.240 s after ANS_K56
+     transcoded: down 0 bits 0 bad
   r = 1, pad 0, robbed 24 (J octet 09): K56flex 32000 / 28800 bit/s (client 32000 / 28800), data 108521 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3394 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
   r = 1, pad 2, robbed 24 (J octet 89): K56flex 32000 / 26400 bit/s (client 32000 / 26400), data 118601 bits 0 bad down, 100035 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3709 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
   r = 1, pad 0, robbed 00 (J octet 00): K56flex 32000 / 28800 bit/s (client 32000 / 28800), data 108521 bits 0 bad down, 100065 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 28 (0 wrong), E 1, B1 bad 0, frames 3394 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
@@ -178,4 +179,4 @@
   our calling modem in V.90, K56flex offered: mod 4, 52000 / 28800 bit/s, 180570 / 100008 bits, 0 / 0 fail (without: mod 4, 52000 / 28800)
   our calling modem in V.92, K56flex offered: mod 7, 52000 / 36000 bit/s, 144456 / 100008 bits, 0 / 0 fail (without: mod 7, 52000 / 36000)
   x2 client, x2 and K56flex offered: x2 32000 / 24000 bit/s, down 118512 bits 0 bad, up 100020 bits 0 bad (without K56flex: 32000 / 24000)
-answer_k56: 2147 checks, 0 failures
+answer_k56: 2159 checks, 0 failures
