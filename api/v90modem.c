@@ -861,8 +861,9 @@ size_t v90m_ec_write(v90m_ec_t *e, const uint8_t *d, size_t n) { return e && d ?
 size_t v90m_ec_write_space(const v90m_ec_t *e) { return e ? v42ec_write_space(&e->e) : 0; }
 size_t v90m_ec_read(v90m_ec_t *e, uint8_t *d, size_t max) { return e && d ? v42ec_read(&e->e, d, max) : 0; }
 size_t v90m_ec_read_avail(const v90m_ec_t *e) { return e ? v42ec_read_avail(&e->e) : 0; }
-/* the yes-or-no ones (tx_idle, tx_busy, get_break) say no for NULL */
-int    v90m_ec_tx_idle(const v90m_ec_t *e) { return e ? v42ec_tx_idle(&e->e) : 0; }
+/* the yes-or-no ones give for NULL the answer that ends a wait on them:
+ * tx_idle yes (nothing is owed), tx_busy and get_break no */
+int    v90m_ec_tx_idle(const v90m_ec_t *e) { return e ? v42ec_tx_idle(&e->e) : 1; }
 int    v90m_ec_tx_busy(const v90m_ec_t *e) { return e ? v42ec_tx_busy(&e->e) : 0; }
 void   v90m_ec_release(v90m_ec_t *e) { if (e) v42ec_release(&e->e); }
 void   v90m_ec_abort(v90m_ec_t *e) { if (e) v42ec_abort(&e->e); }

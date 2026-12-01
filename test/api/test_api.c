@@ -2165,7 +2165,8 @@ static void test_null(void)
     v90m_ec_release(NULL); v90m_ec_abort(NULL); v90m_ec_get_status(NULL, &es);
     CHECK(v90m_ec_write(NULL, b, 4) == 0); CHECK(v90m_ec_write_space(NULL) == 0);
     CHECK_EQ_I(v90m_ec_read(NULL, b, 4), 0); CHECK(v90m_ec_read_avail(NULL) == 0);
-    CHECK_EQ_I(v90m_ec_tx_idle(NULL), 0); CHECK_EQ_I(v90m_ec_tx_busy(NULL), 0);   /* yes or no: no */
+    /* yes or no: the answer that ends a wait for it (idle, not busy) */
+    CHECK_EQ_I(v90m_ec_tx_idle(NULL), 1); CHECK_EQ_I(v90m_ec_tx_busy(NULL), 0);
     CHECK_EQ_I(v90m_ec_send_break(NULL, V90M_BRK_DESTRUCTIVE_EXPEDITED, 1), V90M_EINVAL);
     CHECK_EQ_I(v90m_ec_get_break(NULL, &opt, &len), 0);
     CHECK_EQ_I(v90m_ec_state(NULL), V90M_EINVAL);

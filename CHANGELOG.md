@@ -141,8 +141,9 @@ Fixed (V.42/MNP and the API):
 - MNP on an HST call: a T401 that runs out while an attention holds our
   LTs (until the reversal or rate change is done, at most 12 s) counts no
   retry. With `mnp.n400` 2 or 3 the link ended inside a reversal.
-- `v90m_ec_tx_idle`, `v90m_ec_tx_busy` and `v90m_ec_get_break` return 0
-  for a NULL endpoint (0.7.5: `V90M_EINVAL`, which reads as yes), and
+- For a NULL endpoint `v90m_ec_tx_busy` and `v90m_ec_get_break` return 0
+  and `v90m_ec_tx_idle` 1, the answers that end a wait on them (0.7.5:
+  `V90M_EINVAL` from all three, which reads as yes), and
   `v90m_ec_get_break` 0 for a NULL `opt` or `len10ms`, the break kept.
   `v90m_ec_write`, `v90m_ec_read`, `v90m_async_write` and `v90m_async_read`
   return 0 for a NULL buffer; they read through it before.

@@ -44,8 +44,8 @@
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
  * v90m_get_negotiation and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
  * returning size_t or unsigned long 0, a void one does nothing; the three that
- * read as yes or no, v90m_ec_tx_idle, v90m_ec_tx_busy and v90m_ec_get_break,
- * return 0. A NULL buffer with a length above 0 is refused the same way:
+ * read as yes or no give the answer that ends a wait on them: v90m_ec_tx_idle
+ * 1 (nothing is owed), v90m_ec_tx_busy and v90m_ec_get_break 0. A NULL buffer with a length above 0 is refused the same way:
  * v90m_process_* return V90M_EINVAL, the write and read functions 0 (nothing
  * moved), and v90m_ec_get_break with opt or len10ms NULL returns 0 and keeps
  * the break. Except the four called for every bit, v90m_ec_tx_bit,
