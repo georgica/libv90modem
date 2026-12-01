@@ -8408,3 +8408,15 @@ done 81 ms sooner), test_qcsig (the harder no-false lines), test_v44
 identical. Replay: the same 12 files as F10, re-recorded (the three L2
 cases end P2D_ERR_TONE_A 3.6-3.7 s after the retrain; usr1 no longer
 retrains, P2D_ERR_INFO1A at 35.056 s). Bench 19 identical.
+
+## v080 F10 re-review: rt_cause cleared when the retrain is answered (2026-12-01)
+
+N1: `rt_cause` stayed set after the caller answered our retrain, so a
+later 9.2.1.2.3 recovery's P2D_ERR_REV (or P2D_ERR_TIME) was reported as
+the retrain's cause, and a WAIT_REV1 re-entered from RECOVER or INFO0 had
+the short 2.3 s + 2 RTD bound instead of 10 s (9.2.1.2.2). It is now
+cleared where WAIT_REV1 takes the caller's reversal. `test_p2v90`, new
+case: the retrain answered, then the second reversal lost in every
+WAIT_REV2: four recoveries, then P2D_ERR_REV at 10545 ms, rt_cause 0
+(before the fix: P2D_ERR_TONE_A, rt_cause 3). tonedet.h: the
+tonedet_less_t size comment says 64 bytes on x86-64, 60 on i386.

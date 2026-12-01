@@ -43,6 +43,8 @@ typedef struct {
                                    INFO1d, in place of Tone A (9.2.2.2.4's, early) */
     int a_quiet;                /* the caller silent once our INFO1d has gone out */
     int answer_rt;              /* the caller answers our retrain (9.5.2.2): Tone B again */
+    int mute_rev2_after_rt;     /* analogue -> digital dead in every P2D_WAIT_REV2 after our
+                                   retrain within Phase 2 (its second reversal lost) */
     int seconds;
 } scen_t;
 
@@ -93,6 +95,8 @@ static void run(const scen_t *s, run_t *r)
         xd = s->g_ad * ba[(n - s->d_ad + MAXD) % MAXD] + s->echo * bd[(n - 1 + MAXD) % MAXD] + s->noise * noise1();
         xa = s->g_da * bd[(n - s->d_da + MAXD) % MAXD] + s->echo * ba[(n - 1 + MAXD) % MAXD] + s->noise * noise1();
         if (n < s->mute_ad_to || (s->mute_ad_in && !r->d.n_restart && r->d.state == (p2d_state)s->mute_ad_in))
+            xd = s->echo * bd[(n - 1 + MAXD) % MAXD];
+        if (s->mute_rev2_after_rt && r->rt_sil > 0 && r->d.state == P2D_WAIT_REV2)
             xd = s->echo * bd[(n - 1 + MAXD) % MAXD];
         if (s->mute_first_in && !r->d.n_recover && !r->a_rt && r->d.state == (p2d_state)s->mute_first_in)
             xd = s->echo * bd[(n - 1 + MAXD) % MAXD];
@@ -280,6 +284,17 @@ int main(void)
            r.d.state, r.d.error, r.d_done / 8, r.rt_sil);
     CHECK_EQ_I(r.d.state, P2D_FAILED); CHECK_EQ_I(r.d.error, P2D_ERR_TONE_A); CHECK_EQ_I(r.rt_sil, 1);
     CHECK(r.d_done > 0 && r.d_done < 8 * 6500);
+
+    /* ... a caller that answers our retrain (its reversal heard), then
+     * whose second reversal is lost every time: 9.2.1.2.3's recoveries,
+     * each WAIT_REV1 with its own 10 s, and the end is that recovery's
+     * P2D_ERR_REV, not the retrain's cause (the retrain was answered) */
+    s = base(); s.mute_first_in = P2D_L2; s.answer_rt = 1; s.mute_rev2_after_rt = 1; s.seconds = 40;
+    run(&s, &r);
+    printf("  our retrain answered, then the second reversal lost: digital %d, error %d at %d ms, "
+           "retrains in Phase 2 %d, recoveries %d\n", r.d.state, r.d.error, r.d_done / 8, r.rt_sil, r.d.n_recover);
+    CHECK_EQ_I(r.d.state, P2D_FAILED); CHECK_EQ_I(r.d.error, P2D_ERR_REV); CHECK_EQ_I(r.rt_sil, 1);
+    CHECK_EQ_I(r.d.rt_cause, 0);
 
     /* 9.2.1.2.6: INFO1a lost; the caller, its Phase 3 never begun, retrains
      * (Tone A, 9.5.2.1) 1.2 s after it: we answer it (9.5.1.2) */

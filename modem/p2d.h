@@ -96,7 +96,9 @@ typedef struct {
     int       tone_blocks;
     int       rt_cause;             /* the error that began our retrain within Phase 2
                                    (9.2.1.2.5, .6): reported if this Phase 2 then times
-                                   out (P2D_ERR_REV, P2D_ERR_TIME); 0 none */
+                                   out (P2D_ERR_REV, P2D_ERR_TIME) before the caller's
+                                   Tone A reversal answers it; 0 none, and from that
+                                   reversal on */
     int       snr[PROBE_NBIN + 1];  /* probing result per 150 Hz bin, 0.1 dB */
     int       rx_level[PROBE_NBIN + 1];
     /* V.92 (9.3/V.92) */

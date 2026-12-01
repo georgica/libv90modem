@@ -261,6 +261,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
             info0a_back(p);
         } else if (ev & DPSK_EV_REVERSAL) {
             p->act_at = p->now - DPSK_RX_REV_DELAY + TURN - DPSK_TX_DELAY - p->cfg.io_delay;
+            p->rt_cause = 0;                /* our retrain answered: what follows is its own */
             go(p, P2D_REPLY1);
         } else if (p->t > MS(10000)
                    || (p->rt_cause && p->t > MS(P2D_RT_REV1_MS) + 2 * p->rtd + MS(300))) {
