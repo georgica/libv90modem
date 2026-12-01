@@ -83,9 +83,9 @@ program's own golden file is not a re-record.
 **The replay proof** (`tools/replay-proof.sh`, `make replay-proof`). The
 106 recordings of real calls (private, never in the repository: `RECS`,
 their names and hashes in `test/golden/recordings.sha256`) go through
-`v90m-replay` in seven flag sets (none, `-9`, `-x`, `-x -9`, `-k`, `-k -9`,
-`-H`; the V.92 ones with `-Q`, as the calls were answered without Quick
-Connect): 742 runs, whose trace, decided bits and exit code are hashed against
+`v90m-replay` in eight flag sets (none, `-9`, `-x`, `-x -9`, `-k`, `-k -9`,
+`-H`, `-H -X`; the V.92 ones with `-Q`, as the calls were answered without Quick
+Connect): 848 runs, whose trace, decided bits and exit code are hashed against
 `test/golden/replay.sha256`. `check` compares (and stops at once on a set
 the manifest has no lines for), `record` writes the manifest, `diff REF`
 replays with this tree and with the tool built from a git REF and prints
@@ -97,7 +97,11 @@ rule on real callers: each of the 105 recordings whose caller sent CM or AA
 gives exactly its `base` trace, bits and exit code under `-H`; the one
 whose caller sent neither (`v21a`, V.21 forced) meets the HST wait, and
 its report says no back channel was detected (a detection there would be a
-detector bug).
+detector bug). The `hstx` set (`-H -X`: HST through the V.42 XID offered
+too, 0.8.0) is the same rule for `V90M_OPT_HST_XID`: each of the 106 gives
+exactly its `hst` trace, bits and exit code (none of them is a V.22bis call
+at 2400, so none reaches the XID state; a caller whose XID had no USR set
+would be declined and answered as with `-H`).
 `V90M_NO_RECS=1` skips it (the CI has no recordings).
 
 **Split programs.** On ARM the slowest programs (`SPLIT_TESTS` in the
@@ -396,7 +400,7 @@ recorded call into the answering modem and reports what it made of it,
 phase by phase:
 
 ```
-v90m-replay [-a] [-9] [-Q] [-x] [-k] [-B] [-H] [-M] [-F] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
+v90m-replay [-a] [-9] [-Q] [-x] [-k] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
 ```
 
 | | |
@@ -408,6 +412,7 @@ v90m-replay [-a] [-9] [-Q] [-x] [-k] [-B] [-H] [-M] [-F] [-u BPS] [-d BPS] [-l D
 | `-k` | K56flex offered (`V90M_MOD_K56`): V.8bis first; the recording is lined up with our answer tone after it |
 | `-B` | Bell 103 and Bell 212A offered too (`V90M_MOD_BELL103`, `V90M_MOD_BELL212A`), as a host may offer them (nsdiald's sidecar: `bell103`, `bell212`); without them a caller without V.8 hears no 2225 Hz from us 4 s into the V.22 wait |
 | `-H` | HST offered (`V90M_MOD_HST`) and the V.42 endpoint linked for it (MNP on, `v90m_ec_link_hst` before the first sample, the rates and the line's stops passed on as `docs/error-control.md` says): a caller without CM or AA meets the HST wait, and the report ends with `HST:` lines (the wait and what the detector heard, our forward training's segments and codes, the back receivers' locks, the rates and MNP's agreed rates, the reversals, the end). A caller with CM or AA gets exactly the report it gets without `-H` |
+| `-X` | with `-H`: HST through the V.42 XID offered too (`V90M_OPT_HST_XID`): a V.22bis caller at 2400 whose XID carries the USR "HST" set gets ours and switches to HST on its DM. With `-F`, `hst-xid:` lines follow the report, each with its time in ms from the file's start: our XID response's octets, the commit and its trigger, our last V.22bis sample, our first AB symbol and each forward segment with its symbols, the back lane's first lock, every MNP frame taken (type, N(R) or N(SA), code) and every rate change carried out. A caller whose XID has no such set gets exactly the report of `-H` |
 | `-M` | in data mode transmit mark only (binary 1) in place of what the V.42 endpoint sends: "differs in 0" then proves the recording modem sent nothing but mark |
 | `-F` | print the caller's V.42 frames, found in the bits the V.42 endpoint receives: a line each with the time, length, address, control, type (`SABME`, `UA`, `I N(S) N(R)`, `RR`, `XID`, ...) and whether its FCS (16 or 32 bits) held; their count at the end |
 | `-u`, `-d BPS` | upstream / downstream rate ceilings |

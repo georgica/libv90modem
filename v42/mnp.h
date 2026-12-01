@@ -230,6 +230,8 @@ typedef struct {
      * LRs); rx_n401, the longest LT taken (n401 on the LR path; 256 here,
      * while we send at most n401) */
     int xid, heard, rx_n401;
+    /* the caller's LR's 0xC0 (v42ec_get_hst_info): there, its flags, rates */
+    uint8_t lr_c0_have, lr_c0_flags, lr_c0_rates;
 
     /* timers, ms left, 0 stopped; held while the line is stopped */
     int t401, t402, t404, ln_t, est_t;

@@ -7494,3 +7494,33 @@ texts and the recordings only.
   answer_t's union (v92d_t 45096 / 45008): answer_t unchanged.
 - Gates (x86-64): make check (-k) with the one pin check, golden as above,
   replay proof 742 identical, bench hashes 19 identical.
+
+## 0.8 6: API, option, diagnostics, replay (2026-11-30)
+
+- V90M_OPT_HST_XID 0x80000u (the bit 0.7.4 kept free), in V90M_OPTS; set
+  ANS_MODE_HST_XID only with HST offered (after the max_down_bps drop).
+  v90m_hst_info, V90M_HST_VIA_*, V90M_HST_BY_*, v90m_ec_get_hst_info (SAME
+  checks against v42.h and hst_link.h). The LR path fills the info from
+  the LRs' 0xC0 (mnp_t lr_c0_have, lr_c0_flags, lr_c0_rates).
+- test_api opt_hst_xid (and the "next bit up is nothing" check moved from
+  0x80000 to 0x400000); test_ec_hstlink info_lr (via 1, 0x01/0x7C both,
+  f1 -1, trigger 0). check-symbols: v90m_ec_get_hst_info is the only new
+  public function (the header's v90m_ functions against 0cf476d's);
+  check-diag-names passes.
+- v90m-replay -X (with -H), and with -F the hst-xid report. The replay
+  proof's hstx set (-H -X): 848 runs; record added 318 lines (hstx only);
+  each of the 106 hstx traces, bits files and exit codes equals its hst
+  one. None of the 106 recordings reached the XID state (none is a
+  V.22bis call at 2400), so none was offered a set.
+- The public recording (local only, sha256 02145b0f...17c6 checked):
+  `v90m-replay -s 7040 -H -X -F`: our response with the set at 5580 ms,
+  commit at the DM 5815 ms, last V.22bis sample 5817, first AB 6752
+  (935 ms on), AB 72 / CD 8 / A C C B 4 / TRN 189, the 450 lane locked at
+  7117 ms, LA 05 00 08 first (7390), LN 0x35 and 0x36 (N(SA) 1) carried
+  out at 10432 and 12364 ms, 0x37 not.
+- mnp_t 3384 -> 3392 (x86-64), 3324 -> 3328 (ARMv7): lr_c0_have,
+  lr_c0_flags, lr_c0_rates; within v42ec_t's union (LAPM is larger).
+- Gates (x86-64): make check (-k) with the one pin check, golden with
+  api/test_api.txt and api/test_ec_hstlink.txt re-recorded (new lines),
+  replay proof 848 identical, bench hashes 19 identical; test-fixtures'
+  usage check kept by writing the usage "[-B] [-H] [-M] [-F] [-X]".

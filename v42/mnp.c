@@ -165,6 +165,9 @@ int mnp_accept_lr(mnp_t *m, const uint8_t *f, int len, int framing_in)
     if (m->state != MNP_S_IDLE) return MNP_R_PROTOCOL;
     m->est_framing = framing_in == 2 ? 2 : 3;
     r = mnp_lr_parse(f, len, &theirs);
+    if (r >= 0 && theirs.have_c0) {
+        m->lr_c0_have = 1; m->lr_c0_flags = theirs.c0_flags; m->lr_c0_rates = theirs.c0_rates;
+    }
     if (r == MNP_LR_BAD_CONST1) {                         /* A.7.1.5.1 */
         finish(m, LD_CONST1, MNP_R_NEGOTIATION);
         return MNP_R_NEGOTIATION;

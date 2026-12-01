@@ -505,6 +505,16 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
             L->agreed = 1;
             L->agreed_rates = m->hst ? m->hst_rates : 0;
             L->back300 = m->hst ? m->back300 : 0;
+            if (m->hst) {
+                /* v42ec_get_hst_info: the LRs' 0xC0 */
+                e->hinfo.via = V42EC_HST_VIA_LR;
+                e->hinfo.t_flags = m->lr_c0_have ? m->lr_c0_flags : -1;
+                e->hinfo.t_rates = m->lr_c0_have ? m->lr_c0_rates : -1;
+                e->hinfo.o_flags = m->lr.have_c0 ? m->lr.c0_flags : -1;
+                e->hinfo.o_rates = m->lr.have_c0 ? m->lr.c0_rates : -1;
+                e->hinfo.t_f1 = e->hinfo.o_f1 = -1;
+                e->hinfo.by = HST_XID_BY_NONE;
+            }
         }
         mnp_hst_poll(m, L, ms, e->txr.len);
     }

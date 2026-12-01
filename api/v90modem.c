@@ -91,7 +91,7 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_HST_XID)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -205,6 +205,9 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         if (cfg->modulations & V90M_OPT_K56_V2_ONLY) ac.modes |= ANS_MODE_K56_V2_ONLY;
         if (cfg->modulations & V90M_OPT_K56_V1) ac.modes |= ANS_MODE_K56_V1;
         if (cfg->modulations & V90M_OPT_NO_QC) ac.modes |= ANS_MODE_NO_QC;
+        /* HST through the V.42 XID: only with HST offered (after the
+         * max_down_bps drop above) */
+        if ((cfg->modulations & V90M_OPT_HST_XID) && (ac.modes & ANS_MODE_HST)) ac.modes |= ANS_MODE_HST_XID;
         ac.getbit = cfg->getbit;
         ac.putbit = cfg->putbit;
         ac.user = cfg->user;
@@ -881,6 +884,23 @@ void v90m_ec_get_status(const v90m_ec_t *e, v90m_ec_status *st)
     if (!e || !st) return;
     v42ec_get_status(&e->e, &s);
     status_out(st, &s, &e->e);
+}
+
+/* the endpoint's values are the API's (v42.h, hst_link.h) */
+typedef char v90m_check_hst_info[(SAME(V42EC_HST_VIA_NONE, V90M_HST_VIA_NONE) && SAME(V42EC_HST_VIA_LR, V90M_HST_VIA_LR)
+                                  && SAME(V42EC_HST_VIA_XID, V90M_HST_VIA_XID) && SAME(HST_XID_BY_NONE, V90M_HST_BY_NONE)
+                                  && SAME(HST_XID_BY_DM, V90M_HST_BY_DM) && SAME(HST_XID_BY_CARRIER, V90M_HST_BY_CARRIER)) ? 1 : -1];
+
+int v90m_ec_get_hst_info(const v90m_ec_t *e, v90m_hst_info *info)
+{
+    v42ec_hst_info_t h;
+    if (!e || !info) return V90M_EINVAL;
+    v42ec_get_hst_info(&e->e, &h);
+    info->via = h.via;
+    info->their_flags = h.t_flags; info->their_rates = h.t_rates; info->their_f1 = h.t_f1;
+    info->our_flags = h.o_flags; info->our_rates = h.o_rates; info->our_f1 = h.o_f1;
+    info->trigger = h.by;
+    return V90M_OK;
 }
 
 v42ec_t *v90m__ec(v90m_ec_t *e) { return &e->e; }

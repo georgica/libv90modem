@@ -22,6 +22,7 @@
 #include "v32call.h"
 #include "v32line.h"
 #include "mnppeer.h"
+#include "hstcall.h"
 
 static uint32_t fnv(uint32_t h, const void *p, size_t n)
 {
@@ -504,6 +505,46 @@ static void hst_offered_now(void)
            conn[0], conn[1], proto[0], proto[1], h[1] == h[0] ? "the same" : "DIFFER");
 }
 
+
+/* v90m_ec_get_hst_info on the LR path (0.8.0): an HST call of sim/hstcall's
+ * defaults (its LR with 0xC0 flags 0x01, rates 0x7C), straight onto our
+ * samples, the documented host; the info once MNP is agreed */
+static hstcall_t HC;
+static void info_lr(void)
+{
+    ans_t *a = &K.a;
+    hstcall_cfg hc;
+    v90m_hst_info i;
+    int16_t x = 0;
+    now_ms = 0;
+    ans_init(a, V90M_MOD_V22 | V90M_MOD_V21 | V90M_MOD_HST, 1, 0);
+    hstcall_defaults(&hc);
+    hstcall_init(&HC, &hc);
+    memset(&i, 0, sizeof i);
+    while (now_ms < 20000) {
+        int k;
+        for (k = 0; k < 8; k++) {
+            int16_t rx = hstcall_tick(&HC, x), tx;
+            v90m_process_linear(a->m, &rx, &tx, 1);
+            x = tx;
+        }
+        if (a->ec_on) v90m_ec_tick(a->ec, 1);
+        now_ms++;
+        if (v90m_ec_get_hst_info(a->ec, &i) != V90M_OK) break;
+        if (i.via != V90M_HST_VIA_NONE && HC.linked) break;
+    }
+    CHECK_EQ_I(v90m_ec_get_hst_info(a->ec, &i), V90M_OK);
+    printf("info_lr: an LR-path HST call: via %d, theirs 0x%02X / 0x%02X f1 %d, ours 0x%02X / 0x%02X f1 %d, trigger %d (%ld ms)\n",
+           i.via, i.their_flags, i.their_rates, i.their_f1, i.our_flags, i.our_rates, i.our_f1, i.trigger, now_ms);
+    CHECK_EQ_I(i.via, V90M_HST_VIA_LR);
+    CHECK_EQ_I(i.their_flags, 0x01); CHECK_EQ_I(i.their_rates, 0x7C);
+    CHECK_EQ_I(i.our_flags, 0x01); CHECK_EQ_I(i.our_rates, 0x7C);
+    CHECK_EQ_I(i.their_f1, -1); CHECK_EQ_I(i.our_f1, -1);
+    CHECK_EQ_I(i.trigger, V90M_HST_BY_NONE);
+    v90m_destroy(a->m);
+    v90m_ec_destroy(a->ec);
+}
+
 int main(void)
 {
     linked_v32_odp();
@@ -513,5 +554,6 @@ int main(void)
     role_change();
     lifetimes();
     hst_offered_now();
+    info_lr();
     T_REPORT("test_ec_hstlink");
 }
