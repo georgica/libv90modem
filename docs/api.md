@@ -37,7 +37,7 @@ called for every bit, `v90m_ec_tx_bit`, `v90m_ec_rx_bit`,
 `v90m_async_getbit` and `v90m_async_putbit`: their object must not be
 NULL. The three that read as yes or no give for NULL the answer that ends
 a wait on them: `v90m_ec_tx_idle` 1 (nothing is owed), `v90m_ec_tx_busy`
-and `v90m_ec_get_break` 0 (up to 0.7.6 all three returned `V90M_EINVAL`,
+and `v90m_ec_get_break` 0 (up to 0.7.7 all three returned `V90M_EINVAL`,
 -1, which is true in C). A NULL buffer with a
 length above 0 is refused the same way: `v90m_process_*` return
 `V90M_EINVAL`, `v90m_ec_write`, `v90m_ec_read`, `v90m_async_write` and
@@ -48,8 +48,8 @@ length above 0 is refused the same way: `v90m_process_*` return
 
 | | |
 |---|---|
-| `V90M_VERSION_MAJOR`, `V90M_VERSION_MINOR`, `V90M_VERSION_PATCH` | the header's version: 0, 7, 6 |
-| `const char *v90m_version(void)` | "0.7.6": the version of the library linked in (may differ from the header) |
+| `V90M_VERSION_MAJOR`, `V90M_VERSION_MINOR`, `V90M_VERSION_PATCH` | the header's version: 0, 7, 7 |
+| `const char *v90m_version(void)` | "0.7.7": the version of the library linked in (may differ from the header) |
 
 ## Error codes
 
@@ -369,6 +369,7 @@ after the end until `v90m_reset`. A struct and a function of their own, as
 | `V90M_CAUSE_RX_ERRORS` (`rx_errors`) | ours: our receiver's errors too many for the rate. V.34 and answering V.90: the rate drop (a renegotiation, or a retrain with no lower rate; the only renegotiation of ours these begin); V.92's upstream drop; the calling V.90 / V.92 receiver's watch (a renegotiation down, or a retrain); V.32bis's; HST's frame errors (our 0x2R one rate lower) |
 | `V90M_CAUSE_RX_LOST` (`rx_lost`) | ours: our receiver lost the far end's data or signal (V.34's and answering V.90's dead receiver; HST holding back: the receiver out of data, or the forward carrier gone) |
 | `V90M_CAUSE_HOST` (`host`) | ours: `v90m_retrain` |
+| `V90M_CAUSE_RX_FRAMES` (`rx_frames`; added in 0.7.7) | ours: our V.34 receiver found itself out of step with the far end's data frames, and retrained (V.34 in either role, and answering V.90's V.34 upstream). The stream moved by whole symbols: on a packet bearer, a late packet played after the fill that took its place, or a clock jerk (Grandstream HT802v2's hourly SNTP sync). Before 0.7.7 such a call went on with 5 to 40 % of its bits wrong. The evidence that it does not fire otherwise is simulation (v34/README.md, "Resynchronisation"): a host should log it. The name has nothing to do with V.42's frame counter `v90m_ec_status.rx_frames` |
 
 V.22bis's retrains are counted calling only (answering, `v90m_stats.retrains`
 has none either). The far end's and the host's counts stop at 65535 (where

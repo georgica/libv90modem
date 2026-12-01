@@ -307,8 +307,11 @@ static void rx_symbol(x2d_t *d)
         int ev = v34up_data(&d->up, d->state == X2D_DATA, 0);
         if (ev == V34UP_B1_BAD || (!was_ready && d->up.rx_ready))
             TR("X2D %.3f B1 %d of %d bits wrong\n", d->now / 8000.0, (int)d->up.vrx.b1_errors, (int)d->up.vrx.b1_bits);
+        /* out of step with the client's frames (V34UP_FRAMES): x2 has no
+         * retrain to start them again, and the call goes on as before
+         * 0.7.7 (docs/limits.md, "A packet bearer's faults") */
         if (ev == V34UP_B1_BAD) end(d, X2D_ERR_B1);
-        else if (ev != V34UP_NONE) end(d, X2D_ERR_CARRIER);
+        else if (ev != V34UP_NONE && ev != V34UP_FRAMES) end(d, X2D_ERR_CARRIER);
         break;
     }
 

@@ -576,6 +576,76 @@ static V90M_NOINLINE uint32_t acs(const uint32_t *pm, const uint32_t *bm, const 
     return best;
 }
 
+/* The frame watch (README "Resynchronisation"). 9.6.3: the encoder makes
+ * the parity of every 4D symbol's two subset labels Y0 ^ V0, Y0 from its
+ * state and V0 the bit inversion "for purposes of superframe
+ * synchronization", which falls only on the first 4D symbol of a half data
+ * frame (Table 12). A contradiction: the best pair of the parity the
+ * decoder's best state asks for costs FA_MARGIN more than the best pair of
+ * the other parity (the nearest pair of the other parity is 4 units^2 away
+ * from a clean point; noise, or a signal gone, seldom does it). In step
+ * with the frames there are few, spread evenly. Out of step:
+ *  - by an odd number of symbols the pairs straddle 4D symbols, and a large
+ *    share of all 4D symbols contradict;
+ *  - by an even number the decoder's inversions fall where the encoder made
+ *    none and the encoder's where the decoder expects none: contradictions
+ *    at the decoder's half data frame starts (of every 14 or 16, 4 to 6
+ *    when the move is whole half data frames: no rotation of Table 12's
+ *    patterns matches them), or, when the two are a few 4D symbols apart
+ *    (the trellis then explains both with one cheap error event), within
+ *    FA_NEAR 4D symbols of the starts.
+ * Counted over FA_WIN half data frames (1.3 s at 3200 baud): a window is
+ * out of step when a quarter of all its 4D symbols contradict; or a quarter
+ * of its starts do, FA_RATIO times as often as all of its 4D symbols; or
+ * FA_NR_MIN or more do near its starts, FA_NR_RATIO times as often as away
+ * from them. Lost after FA_WINS such windows in a row. Measured
+ * (v34/test/test_framewatch.c): every slip of 1 to 128 symbols either way
+ * found within two windows (three for the 32-state code after some), at
+ * all six symbol rates, with and without precoding; never on a clean line,
+ * nor on bursts of garbage, silence or noise with the timing kept. In
+ * white noise (simulation, some 1.2 million windows) never two windows in
+ * a row out of step; single ones at most about 2e-3 of windows, 0.5 to 2 dB
+ * below the rate's 1e-3 point. Bursty real-line noise is untested. */
+#define FA_MARGIN   (2u << 8)       /* 2 units^2 (metric: 256 per unit^2) */
+#define FA_WIN      64
+#define FA_RATIO    4
+#define FA_NEAR     4
+#define FA_NR_MIN   20
+#define FA_NR_RATIO2 5              /* FA_NR_RATIO, 2.5, twice */
+#define FA_WINS     2
+#define FA_LOST     0x80u           /* rx->fa_bad: lost (the rest: windows in a row) */
+/* one 4D symbol: bm[] its branch metrics (the inversion folded in), pos
+ * its place in the half data frame (0 the start) */
+static void frame_watch(v34_rx_t *rx, const uint32_t *bm, unsigned pos)
+{
+    const v34_params_t *p = rx->p;
+    unsigned y0 = v34_conv_y0(p->cfg.trellis, rx->best), i, hp = 2u * p->map.P;
+    uint32_t want = 0xFFFFFFFFu, other = 0xFFFFFFFFu;
+
+    for (i = 0; i < rx->nlab; i++) {
+        if ((i & 1u) == y0) { if (bm[i] < want) want = bm[i]; }
+        else if (bm[i] < other) other = bm[i];
+    }
+    if (want > other + FA_MARGIN) {
+        if (rx->fa_all < 0xFFFFu) rx->fa_all++;
+        if (pos == 0) rx->fa_hf++;
+        else if ((pos <= FA_NEAR || pos >= hp - FA_NEAR) && rx->fa_near < 0xFFu) rx->fa_near++;
+    }
+    if (pos == 0 && ++rx->fa_n == FA_WIN) {
+        /* 4D symbols in the window: all, at the starts, near them, the rest */
+        uint32_t n = (uint32_t)FA_WIN * hp, n_nr = (uint32_t)FA_WIN * (2u * FA_NEAR + 1u), n_far = n - n_nr;
+        uint32_t all = rx->fa_all, hf = rx->fa_hf, nr = hf + rx->fa_near, far = all - nr;
+        int bad = all * 4u > n ||
+                  (hf * 4u >= FA_WIN && hf * n > FA_RATIO * all * FA_WIN) ||
+                  (nr >= FA_NR_MIN && 2u * nr * n_far > FA_NR_RATIO2 * (far + 1u) * n_nr);
+        if (!bad) rx->fa_bad &= FA_LOST;
+        else if ((rx->fa_bad & 0x7Fu) + 1u >= FA_WINS) {
+            rx->fa_bad = FA_LOST;
+        } else rx->fa_bad++;
+        rx->fa_all = 0; rx->fa_hf = 0; rx->fa_near = 0; rx->fa_n = 0;
+    }
+}
+
 static void rx_trellis_step(v34_rx_t *rx, const uint32_t *m2)
 {
     const v34_params_t *p = rx->p;
@@ -584,10 +654,11 @@ static void rx_trellis_step(v34_rx_t *rx, const uint32_t *m2)
     uint8_t bpair[32];
     const uint32_t *m1 = rx->m1, *pm = rx->pm;
     const unsigned ns = p->nstates, nk = rx->nkeys, nlab = rx->nlab, npairs = rx->npairs;
-    unsigned i, t, v0 = 0, bs = 0;
+    unsigned i, t, v0 = 0, bs = 0, pos;
 
     /* superframe bit inversion at the start of each half data frame */
-    if (rx->m_in == 0)
+    pos = rx->m_in;
+    if (pos == 0)
         v0 = v34_v0(p->map.J, rx->half_in);
     if (++rx->m_in == 2u * p->map.P) {
         rx->m_in = 0;
@@ -607,6 +678,7 @@ static void rx_trellis_step(v34_rx_t *rx, const uint32_t *m2)
         uint32_t sum = m1[pr >> 3] + m2[pr & 7];
         if (sum < bm[l]) { bm[l] = sum; bpair[l] = (uint8_t)pr; }
     }
+    frame_watch(rx, bm, pos);
 
     /* add-compare-select, per target state. A state that cannot be reached
      * yet has metric PM_INF and never wins. st->pair first receives the
@@ -908,4 +980,9 @@ void v34_rx_flush_before(v34_rx_t *rx, unsigned n)
 uint32_t v34_rx_quality(const v34_rx_t *rx)
 {
     return rx->err_avg >> 5;        /* Q4 per 4D symbol -> per 2D symbol */
+}
+
+int v34_rx_frames_lost(const v34_rx_t *rx)
+{
+    return (rx->fa_bad & FA_LOST) != 0;
 }
