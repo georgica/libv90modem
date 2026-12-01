@@ -254,12 +254,46 @@ wrong (`test_resync.c`, numbers from `make test`):
 * 4800 bit/s at 3200 has no shell mapper (K = 0), so `shell_errors` stays
   0 there; only the quality metric is available.
 
-So: the caller should watch `v34_rx_quality()` (alarm at about 0.35
-units^2, or better relative to its settled value) and the rate of
-`shell_errors` per `frames`, and recover the way V.34 does, by a retrain or
+So the caller must notice and recover the way V.34 does, by a retrain or
 rate renegotiation, which ends with a new B1 and a new `v34_rx_init()`.
-`b1_errors` out of `b1_bits` tells whether the start was right. There is no
-superframe (bit inversion) search in this library.
+`b1_errors` out of `b1_bits` tells whether the start was right.
+
+**The frame watch (0.7.7).** `v34_rx_quality()` misses every even slip and
+`shell_errors` misses rates without a shell mapper or without high and low
+frames, and the whole data frame. The decoder now watches its alignment
+itself, from what 9.6.3 gives for it: the bit inversions V0 "for purposes
+of superframe synchronization". The encoder makes the parity of each 4D
+symbol's two subset labels Y0 ^ V0. A contradiction is a 4D symbol whose
+best pair of the parity the decoder's best state asks for costs 2 units^2
+more than the best pair of the other parity (from a clean point the other
+parity is 4 units^2 away; noise rarely gets that far). In step there are few
+and they fall anywhere. Out of step by an odd number of symbols a large
+share of all 4D symbols contradict; by an even number the decoder's
+inversions and the encoder's fall in different places, so the starts of the
+decoder's half data frames contradict (2 to 6 of every 14 or 16 even when
+the move is whole half data frames: no rotation of Table 12's patterns
+matches them), or, when the two places are a few 4D symbols apart and the
+trellis explains both with one cheap error event, the 4D symbols near the
+starts do. Counted over windows of 64 half data frames (1.3 s at 3200
+baud), two windows in a row out of step set `v34_rx_frames_lost()` until
+the next `v34_rx_init()`. The receivers that share `modem/v34up` see it as
+`V34UP_FRAMES`: V.34 (either role) and V.90's upstream retrain (cause
+`rx_frames`); x2 and K56flex have no retrain and go on as before.
+
+Measured (`test_framewatch.c`, numbers from `make test`): every slip of 1,
+2, 3, 6, 8, 16, 32, 40, 64 and 128 symbols, dropped or inserted, is found
+within two windows (8321 symbols at 3200 baud; the 32-state code after a
+slip of 6 within three), at 2400, 3000, 3200 and 3429 baud, 4800 to 33600
+bit/s, 16, 32 and 64 states, with and without precoding. Never on 200000
+clean symbols, nor at the rate's 1e-3 point or 2 dB under it, nor on 32 to
+9600 symbols of garbage, silence or noise in place of the signal with the
+timing kept, nor after a slip of a whole superframe (which leaves every
+frame where it was: no error after it). In a longer run at and around the
+1e-3 point (some 20000 windows over eight configurations) single windows
+came out of step 4 times, never two in a row. The watch costs a pass over
+the branch metrics per 4D symbol; it changes nothing the decoder delivers.
+There is still no alignment search: the decoder does not find the frames
+again by itself.
 
 ## Cost
 
@@ -325,7 +359,8 @@ A server that dictates the trellis in its MP should ask for 16 states: the
 * **MP, CP, INFO, E sequence contents.** Only the modulation (J-type
   modulator and demodulator); the bit formats and CRCs are not here.
 * **Detection of S, S-bar, PP.** Not here by design.
-* **Superframe or frame resynchronisation.** None, see above.
+* **Superframe or frame resynchronisation.** None: the frame watch (0.7.7,
+  see above) finds the decoder out of step, and the owner retrains.
 * **Interoperability.** Nothing was tested against an independent V.34
   implementation or a real modem. The encoder and decoder agree with each
   other and with hand-derived vectors for the shell mapper, mapper,

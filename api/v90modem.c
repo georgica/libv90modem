@@ -563,6 +563,7 @@ void v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c)
 typedef char v90m_check_cause[(SAME(V90M_CAUSE_NONE, CEV_NONE) && SAME(V90M_CAUSE_FAR, CEV_FAR)
                                && SAME(V90M_CAUSE_OURS, CEV_OF(WHY_OURS)) && SAME(V90M_CAUSE_RX_ERRORS, CEV_OF(WHY_RX_ERRORS))
                                && SAME(V90M_CAUSE_RX_LOST, CEV_OF(WHY_RX_LOST)) && SAME(V90M_CAUSE_HOST, CEV_HOST)
+                               && SAME(V90M_CAUSE_RX_FRAMES, CEV_OF(WHY_RX_FRAMES))
                                && WHY_RX_ERRORS == 2) ? 1 : -1];      /* (v32/'s rt_why says 2) */
 
 void v90m_get_restarts(const v90m_t *m, v90m_restarts *r)
@@ -655,7 +656,7 @@ void v90m_get_qc(const v90m_t *m, v90m_qc *q)
 
 const char *v90m_cause_name(v90m_cause c)
 {
-    static const char *const names[] = { "none", "far", "ours", "rx_errors", "rx_lost", "host" };
+    static const char *const names[] = { "none", "far", "ours", "rx_errors", "rx_lost", "host", "rx_frames" };
     return (unsigned)c < sizeof names / sizeof names[0] ? names[c] : "?";
 }
 

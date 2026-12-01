@@ -361,6 +361,9 @@ static void rx_symbol(p34d_t *p)
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
+        /* out of step with the caller's frames: a retrain (V.34 11.5,
+         * which V.90's upstream keeps) starts them again with B1 */
+        case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
         default: break;
         }
         break;

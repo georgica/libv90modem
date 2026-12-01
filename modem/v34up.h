@@ -52,7 +52,10 @@ enum {
     V34UP_B1_BAD,   /* B1 complete, more than one bit in 8 wrong */
     V34UP_DEAD,     /* nothing received for V34UP_BAD_SYMS (watch_dead) */
     V34UP_SLOW,     /* the error above mse_limit for V34UP_BAD_SYMS (watch_slow) */
-    V34UP_LOST      /* no signal for V34UP_LOSS_SYMS */
+    V34UP_LOST,     /* no signal for V34UP_LOSS_SYMS */
+    V34UP_FRAMES    /* the decoder out of step with the far encoder's frames
+                       (v34_rx_frames_lost: the stream moved by whole symbols);
+                       with watch_dead, once B1 has passed, after the others */
 };
 
 static inline int16_t clip16(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }

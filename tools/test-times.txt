@@ -283,6 +283,7 @@
 0.8 v34/test_bench
 4.9 v34/test_ber
 0.2 v34/test_constel
+3.5 v34/test_framewatch
 0.0 v34/test_nl
 0.0 v34/test_params
 2.3 v34/test_precoder

@@ -318,6 +318,8 @@ typedef struct {
     int16_t   hard_y[2];     /* first point of the 4D symbol in that mode */
 #endif
     uint16_t  xd_w, xd_r;    /* write / read positions in xd */
+    uint16_t  fa_all;        /* frame watch (v34_rx_frames_lost, v34_rx.c): 4D
+                                symbols of the window whose parity contradicts */
     uint32_t  m1[8];         /* subset metrics of the first 2D symbol */
     /* Viterbi */
     uint8_t   pred[V34_MAX_STATES][16][2]; /* the nkeys branches into each
@@ -333,10 +335,13 @@ typedef struct {
     v34_vstep_t hist[V34_VIT_DEPTH];
     uint16_t  head;          /* next slot of hist to write */
     uint8_t   best;          /* state with the smallest path metric */
+    uint8_t   fa_hf;         /* frame watch: contradictions at half data frame starts */
     uint32_t  nsteps;        /* 4D symbols pushed so far */
     uint32_t  nout;          /* 4D symbols decided so far */
     uint8_t   half_in;       /* half data frame the trellis input is in */
-    uint16_t  m_in;          /* 4D symbol index within that half frame */
+    uint8_t   fa_n;          /* frame watch: half data frames begun in the window */
+    uint8_t   m_in;          /* 4D symbol index within that half frame */
+    uint8_t   fa_near;       /* frame watch: contradictions near the starts, not at them */
     /* back end (decided symbols) */
     int32_t   xh[3][2];      /* reconstructed x(n-1..n-3), Q7 */
     int32_t   pn[2], cn[2];  /* p(n), c(n) of the next decided symbol */
@@ -344,6 +349,8 @@ typedef struct {
     uint8_t   j;             /* 4D symbol within the mapping frame */
     uint8_t   mf, swc, b1;
     uint8_t   ring[8];
+    uint8_t   fa_bad;        /* frame watch: windows in a row out of step, and 0x80
+                                once found lost (until v34_rx_init) */
     uint16_t  qv[8];
     uint8_t   ibits[4];      /* I1 | I2 << 1 | I3 << 2 */
     /* statistics */
@@ -424,5 +431,13 @@ void v34_rx_flush_before(v34_rx_t *rx, unsigned n);
  * roughly the squared minimum distance scale when symbol or frame alignment
  * is lost; see README "Resynchronisation". */
 uint32_t v34_rx_quality(const v34_rx_t *rx);
+
+/* 1 once the frame watch has found the decoder out of step with the far
+ * encoder's 4D symbols, mapping frames or data frames (a stream that moved
+ * by whole symbols: a late packet played late, a clock jerk), 0 before;
+ * it stays 1 until v34_rx_init. The owner
+ * recovers the way V.34 does (a retrain); nothing else in the decoder
+ * changes. See README "Resynchronisation". */
+int v34_rx_frames_lost(const v34_rx_t *rx);
 
 #endif
