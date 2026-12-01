@@ -36,4 +36,19 @@ alaw:
     in 3000 ms of data: caller got 549 good / 0 bad, answerer 304 good / 0 bad
 alaw_sign_wrong:
   A-law, our data sign flipped: caller phase 4 k56c 3 err 6 ds 5 us 0, 0 down / 0 up; answerer 15 k56d 4 err 0 52000/28800; frames caller 0/0 bad, answerer 8/0 bad; pad 0 rbs 00 rate 11; 16.51 s
-test_orig_k56: 95 checks, 0 failures
+r58:
+  58000: caller phase 10 k56c 2 err 0 ds 5 us 10, 58000 down / 28800 up; answerer 15 k56d 4 err 0 58000/28800; frames caller 653/0 bad, answerer 332/0 bad; pad 0 rbs 00 rate 14; 19.71 s
+    in 3000 ms of data: caller got 613 good / 0 bad, answerer 304 good / 0 bad
+r60:
+  60000: caller phase 10 k56c 2 err 0 ds 5 us 10, 60000 down / 28800 up; answerer 15 k56d 4 err 0 60000/28800; frames caller 675/0 bad, answerer 332/0 bad; pad 0 rbs 00 rate 15; 19.71 s
+    in 3000 ms of data: caller got 633 good / 0 bad, answerer 304 good / 0 bad
+  60000 asked, 6 dB pad: caller phase 10 k56c 2 err 0 ds 5 us 10, 60000 down / 28800 up; answerer 15 k56d 4 err 0 60000/28800; frames caller 675/0 bad, answerer 332/0 bad; pad 2 rbs 00 rate 15; 19.71 s
+    in 3000 ms of data: caller got 633 good / 0 bad, answerer 304 good / 0 bad
+    behind 6 dB: 60000 bit/s down
+  60000 asked, 3 dB pad: caller phase 10 k56c 2 err 0 ds 5 us 10, 58000 down / 28800 up; answerer 15 k56d 4 err 0 58000/28800; frames caller 653/0 bad, answerer 332/0 bad; pad 1 rbs 00 rate 14; 19.71 s
+    in 3000 ms of data: caller got 613 good / 0 bad, answerer 304 good / 0 bad
+    behind 3 dB: 58000 bit/s down
+r14_no_opt:
+  15 asked, no option at the answerer: caller phase 10 k56c 2 err 0 ds 5 us 10, 56000 down / 28800 up; answerer 15 k56d 4 err 0 56000/28800; frames caller 433/0 bad, answerer 231/0 bad; pad 0 rbs 00 rate 15; 18.71 s
+    in 2000 ms of data: caller got 394 good / 0 bad, answerer 203 good / 0 bad
+test_orig_k56: 135 checks, 0 failures

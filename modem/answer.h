@@ -177,6 +177,8 @@ typedef enum {
                                            (spec K6): V90M_OPT_K56_V1_NO_TRN1B */
 #define ANS_K56_OPT_ALAW        0x04u   /* K56flex offered on an A-law line too (spec K7), through
                                            Phase 2 and the training: V90M_OPT_K56_ALAW */
+#define ANS_K56_OPT_58_60       0x08u   /* rate codes 14 and 15 served (our own tables, 0.8.0
+                                           calling plan C7): V90M_OPT_K56_58_60 */
 /* with ANS_MODE_HST and ANS_MODE_HST_LINKED: HST started through the V.42
  * XID on a V.22bis call (V90M_OPT_HST_XID; ans_hst.c ans_start_hst_xid) */
 #define ANS_MODE_HST_XID 0x10000000u

@@ -95,6 +95,8 @@ typedef struct {
                                MD this long, S, S-bar, PP, TRN (V.34 11.3.1.2; spec K4) */
     int shift;              /* our first data symbol this many symbols past the grid of 24,
                                0..23 (k56tx_set_shift; spec K2, experimental); else K56D_ERR_CFG */
+    int ours58_60;          /* rate codes 14 and 15 served when the client's MP asks (our own
+                               tables; 0.8.0 calling plan C7) */
     int  (*getbit)(void *); /* data to send */
     void (*putbit)(void *, int);    /* data received */
     void *user;

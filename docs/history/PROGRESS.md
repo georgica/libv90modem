@@ -8316,3 +8316,37 @@ caller tells ANSam at 23239 and goes to V.34 on the recorded JM.
 - Gough, information only: the client finds the real server's R1 (about
   700 symbols after its INFO1a) but no Js in 10 s: the capture's signs do
   not descramble. `-a` gets no further than mu-law here.
+
+## v080 C7: K56flex 58000 and 60000, our own pair only (2026-12-01)
+
+- `tools/gen_k56_tables.py --ours` writes `modem/k56tab_ours.c` (no input
+  file): codes 14 (K 27, u 4, r 8, M 11) and 15 (K 29, u 4, r 8, M 13),
+  the facts' ladder with the largest spacing that fits under index 127,
+  behind each pad as the pad re-quantises; rings 0 .. M - 1. 60000 has no
+  constellation behind 3 dB (fewer than 104 levels arrive): `NULL`, and
+  both ends fall to 58000 there. `k56tab.h`: `K56_NRATES_OURS`,
+  `k56_rate()` / `k56_ring_any()` / `k56_bios_any()` for codes 1..15
+  (the generated `k56tab.c` untouched). k56enc, k56dec, the client take
+  them; `k56tx_data` accepts 14 and 15.
+- `V90M_OPT_K56_58_60` 0x10000000 (the plan's bit): answering
+  `ANS_K56_OPT_58_60` (`answer_cfg.k56_opts`, `k56d_cfg.ours58_60`:
+  `pick_rate` up to 15 where the pad has it; inside answer_t's union,
+  k56d_t 22904 of its 45096: no growth), calling `K56C_OPT_58_60` (our
+  rate rule up to 15). Without the option nothing changes on either side.
+- `v34_mp_build_k56`: an MP with rate_ac 15 (V.34's builder refuses
+  above 14; the parser never did; a real server sends 15 as its
+  ceiling). Used by k56tx's MP and ours.
+- Tests: test_k56tab (4920 checks: codes 14 and 15 against the plan's
+  K, u, r, M, the identity, M^8, each constellation increasing and at
+  most 127, the rings, the one missing table), test_k56dec (the round
+  trip at 14 and 15 where they exist, 3 robbed patterns), test_orig_k56
+  r58 (58000), r60 (60000; behind 6 dB 60000; behind 3 dB 58000),
+  r14_no_opt (our client asking 15 of an answerer without the option:
+  56000). **Ruling**: r14_no_opt sits in test_orig_k56 (our library
+  client asks), not test_answer_k56 (sim/k56call), so that program's
+  golden stays. test_k56enc's "an invalid rate" pin moves from code 14
+  to 16 (same check count, golden unchanged).
+- **Ruling**: no A-law rows for 14 and 15: D-C1 puts A-law in the calling
+  scope, but the A-law tables are MICA's indices taken as data, and a
+  ladder "on the A-law segment table" would be a third kind of table for
+  a rate no one uses; A-law K56flex stops at 56000 (our rule caps it).

@@ -14,6 +14,7 @@
 #define TR(...) ((void)0)
 #endif
 #include "k56d.h"
+#include "k56tab.h"
 #include "clock.h"
 #include "p2ans.h"
 #include "../v90/v90_pcm.h"
@@ -124,10 +125,15 @@ static int pick_up_rate(k56d_t *d, const v34_mp_t *m)
     return 0;
 }
 
-/* the downstream rate code: the client's, our ceiling's, 13 at most */
+/* the downstream rate code: the client's, our ceiling's, 13 at most (15
+ * with our own 58000 / 60000, where they exist behind the client's pad) */
 static int pick_rate(const k56d_t *d, int asked)
 {
     int r = asked > 13 ? 13 : asked;
+    if (d->cfg.ours58_60 && asked > 13 && !d->cfg.alaw) {
+        r = asked > K56_NRATES_OURS ? K56_NRATES_OURS : asked;
+        while (r > 13 && !k56_bios_any(r, d->pad)) r--;
+    }
     if (d->cfg.max_down_rate > 0) {
         int cap = (d->cfg.max_down_rate - 30000) / 2000;
         if (cap < 1) cap = 1;           /* below 32000: 32000, the lowest there is */

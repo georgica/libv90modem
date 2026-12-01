@@ -63,6 +63,8 @@ Added, calling: the x2 client (0.8.0 calling plan, spec X6). Calling with
   two a call, the third ends it (`V90M_END_RETRAIN_FAILED`). A start-up
   that fails after the marker ends `V90M_END_X2_FAILED`, as answering.
 - A-law with `V90M_OPT_X2_ALAW`, against our own answerer only.
+- Diag: the family `X2C_ERR_*` (code 1800 and up, after the families of
+  0.7). Simulation against our own answerer only.
 
 Added, calling: the K56flex client, Phase 1 and 2 (0.8.0 calling plan C5).
 Calling with `V90M_MOD_K56 | V90M_MOD_V34` is no longer `V90M_ENOTSUP`:
@@ -96,8 +98,14 @@ Calling with `V90M_MOD_K56 | V90M_MOD_V34` is no longer `V90M_ENOTSUP`:
   (`V90M_END_K56_FAILED`). Not here: our rate renegotiation and our
   retrain (docs/limits.md "K56flex (calling)"). Simulation against our
   own answerer only.
-- Diag: the family `X2C_ERR_*` (code 1800 and up, after the families of
-  0.7). Simulation against our own answerer only.
+
+Added, either role: K56flex at 58000 and 60000 between our own ends
+(0.8.0 calling plan C7, `V90M_OPT_K56_58_60` 0x10000000, experimental):
+rate codes 14 and 15 with tables of our own construction (mu-law;
+60000 not behind a 3 dB pad). Answering, a client's MP asking 14 or 15 is
+served it with the option, 56000 without (as before); calling, our MP
+asks up to 15 where the line allows. `v34_mp_build_k56` carries rate code
+15 in an MP. Simulation, our own pair only.
 
 Added, answering: HST started through the V.42 XID, as a U.S. Robotics
 Courier calling a Courier starts it (`V90M_OPT_HST_XID`, off by default;

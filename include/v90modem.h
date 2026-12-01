@@ -327,6 +327,15 @@ typedef enum {
  * number only. Without it an A-law line offers no K56flex. Calling:
  * ignored. */
 #define V90M_OPT_K56_ALAW 0x4000000u
+/* EXPERIMENTAL (0.8.0), with V90M_MOD_K56, either role: K56flex at 58000
+ * and 60000 bit/s (rate codes 14 and 15) between two modems of this
+ * library only. No client or server we know of has them; their tables
+ * are of our own construction (docs/limits.md "Included tables
+ * (K56flex)"), mu-law only, 60000 not behind a 3 dB pad. Answering: a
+ * client's MP that asks code 14 or 15 is served it (without the option,
+ * 56000, as before). Calling: our MP asks up to 60000 where the line and
+ * our measure allow. */
+#define V90M_OPT_K56_58_60 0x10000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {

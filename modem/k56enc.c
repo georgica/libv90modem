@@ -18,15 +18,16 @@ void k56enc_init(k56enc_t *e, int rate, int pad, uint8_t rbs)
     int j, n6 = 0;
 
     memset(e, 0, sizeof *e);
-    if (rate < 1 || rate > K56_NRATES || pad < 0 || pad > 2)
+    /* 1..13 the facts' tables; 14 and 15 ours, where they exist (0.8.0, C7) */
+    if (rate < 1 || rate > K56_NRATES_OURS || pad < 0 || pad > 2 || !k56_bios_any(rate, pad))
         return;
-    t = &k56_rates[rate - 1];
+    t = k56_rate(rate);
     e->rate = (uint8_t)rate;
     e->K = t->K;
     e->q = (uint8_t)(t->u - 1);
     e->r = t->r;
-    e->ring = k56_ring(rate, pad);
-    e->bios = k56_bios(rate, pad);
+    e->ring = k56_ring_any(rate, pad);
+    e->bios = k56_bios_any(rate, pad);
     v34_shell_tables(&e->shell, t->M[pad]);
 
     rbs &= 0x3f;

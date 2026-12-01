@@ -71,6 +71,7 @@
 #define K56C_OPT_ALAW    0x20u  /* V90M_OPT_K56_ALAW: K56flex on an A-law line */
 #define K56C_OPT_V1_ONLY 0x40u  /* tests only: version 1 alone */
 #define K56C_OPT_SIGN_FLIP 0x80u    /* tests only: our decoder's data sign the other way */
+#define K56C_OPT_58_60   0x100u /* V90M_OPT_K56_58_60: ask 58000 / 60000 (our own pair's) */
 
 /* INFO1c's frequency offset from a K56flex client (k56-facts.md "Phase 2") */
 #define K56C_INFO1C_MU   0x001

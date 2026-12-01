@@ -1282,6 +1282,12 @@ minimum-distance ladder in linear terms behind the pad reproduces 25 of
 the 39 constellations, and only when each table's first point and
 spacing are given, and none of the 3 dB tables but 32000's.
 
+Rate codes 14 and 15 (58000, 60000; `V90M_OPT_K56_58_60`, experimental,
+0.8.0) are of our own construction (`modem/k56tab_ours.c`,
+`tools/gen_k56_tables.py --ours`; k56-facts.md "Tables"): a ladder rule,
+not a vendor's tables, for our own pair only; mu-law; 60000 has no
+constellation behind a 3 dB pad.
+
 ## Included tables (HST)
 
 HST has no published specification. Its tables are in `modem/hst_tabs.c`,

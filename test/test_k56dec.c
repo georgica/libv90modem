@@ -64,6 +64,19 @@ int main(void)
                     CHECK_EQ_I((int)b, 0);
                 }
     printf("13 rates x (3 pads mu-law, 1 A-law) x 3 robbed patterns: %ld frames, %ld wrong\n", frames, all);
+    /* 0.8.0 C7: our own 58000 and 60000, mu-law, where they exist */
+    all = 0; frames = 0;
+    for (p = 0; p < 3; p++)
+        for (k = 0; k < 3; k++)
+            for (r = 14; r <= 15; r++) {
+                long b;
+                if (!k56_bios_any(r, p)) continue;
+                b = trip(r, p, rbs[k], 0, 500);
+                frames += 500; all += b;
+                if (b) printf("  rate %d pad %d rbs %02x: %ld of 500 frames wrong\n", r, p, rbs[k], b);
+                CHECK_EQ_I((int)b, 0);
+            }
+    printf("58000 and 60000 x pads x 3 robbed patterns: %ld frames, %ld wrong\n", frames, all);
     /* a sign the wrong way on A-law: frames do not come back */
     {
         k56enc_t e; k56dec_t d;

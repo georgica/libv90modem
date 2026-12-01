@@ -50,9 +50,9 @@ int32_t k56c_dmin(int rate, int pad)
     const uint8_t *b;
     int n, k;
     int32_t d = 0;
-    if (rate < 1 || rate > K56_NRATES || pad < 0 || pad > 2) return 0;
-    b = k56_bios(rate, pad);
-    n = k56_rates[rate - 1].M[pad] << (k56_rates[rate - 1].u - 1);
+    if (rate < 1 || rate > K56_NRATES_OURS || pad < 0 || pad > 2 || !k56_bios_any(rate, pad)) return 0;
+    b = k56_bios_any(rate, pad);
+    n = k56_rate(rate)->M[pad] << (k56_rate(rate)->u - 1);
     for (k = 0; k < n; k++) {
         int32_t a = v90_ucode_linear(0, b[k]), e, j;
         e = 2 * a;                          /* against its mirror */
@@ -104,11 +104,14 @@ static void js_found(k56c_t *c)
     c->line_n = v34up_rate_n(probe_db10(m * m + 1, v > 0 ? v : 1), SYM);
     /* our rate code: under max_rx_bps, the levels 8 sigma apart [OURS] */
     s2 = v > 0 ? v : 0;
-    top = K56_NRATES;
-    if (c->cfg.max_rx_bps > 0) { top = (c->cfg.max_rx_bps - 30000) / 2000; if (top < 1) top = 1; if (top > K56_NRATES) top = K56_NRATES; }
+    /* 58000 and 60000 (codes 14, 15) only with the option, and where they
+     * exist behind our pad (C7) */
+    k = (c->cfg.opts & K56C_OPT_58_60) && !c->cfg.alaw ? K56_NRATES_OURS : K56_NRATES;
+    top = k;
+    if (c->cfg.max_rx_bps > 0) { top = (c->cfg.max_rx_bps - 30000) / 2000; if (top < 1) top = 1; if (top > k) top = k; }
     for (r = top; r > 1; r--) {
         int32_t d = k56c_dmin(r, c->pad);
-        if ((int64_t)d * d >= 64 * s2) break;
+        if (d > 0 && (int64_t)d * d >= 64 * s2) break;
     }
     c->rate = r;
     /* our MP: type 0, our upstream at most the line's, our rate code, every
@@ -130,7 +133,8 @@ static void build_mp(k56c_t *c, int ack)
     v34_mp_t m = c->mp;
     m.ack = (uint8_t)(ack != 0);
     c->mpn = 0; c->mp_ack = ack;
-    if (v34_mp_build(&m, c->mpbits) < 0) memset(c->mpbits, 0, sizeof c->mpbits);
+    /* (K56flex's rate code may be 15: v34_mp_build_k56) */
+    if (v34_mp_build_k56(&m, c->mpbits) < 0) memset(c->mpbits, 0, sizeof c->mpbits);
 }
 
 /* the upstream after our E: the rate the server's MP set (its rate_ca, as

@@ -61,6 +61,7 @@ void ans_start_k56(answer_t *a)
     c.alaw = a->p2cfg.alaw;
     c.md_ms = a->v34.p2.md_len * 35;
     c.real = (a->cfg.k56_opts & ANS_K56_OPT_REAL) != 0;
+    c.ours58_60 = (a->cfg.k56_opts & ANS_K56_OPT_58_60) != 0;
     /* spec K6: no TRN1B when the MS selected version 1, with both options */
     c.no_trn1b = (a->cfg.modes & ANS_MODE_K56_V1) && (a->cfg.k56_opts & ANS_K56_OPT_V1_NO_TRN1B)
                  && ((a->k56 & ANS_K56_VER_MASK) >> ANS_K56_VER_SHIFT) == 1;

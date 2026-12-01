@@ -234,6 +234,44 @@ static void alaw_sign_wrong(void)
     CHECK_EQ_I(O.e.k56.error, K56C_ERR_B1);
 }
 
+
+/* ---- C7: 58000 and 60000, our own pair only ---- */
+
+static void r58(void)
+{
+    lc_reset(); LC.max_rx = 58000; LC.k56_opts = ANS_K56_OPT_58_60;
+    start(K56A, K56O, K56C_OPT_58_60, 0);
+    call_ok("58000", 3000, 58000);
+}
+
+static void r60(void)
+{
+    lc_reset(); LC.k56_opts = ANS_K56_OPT_58_60;
+    start(K56A, K56O, K56C_OPT_58_60, 0);
+    call_ok("60000", 3000, 60000);
+    /* behind 6 dB: what is reached */
+    lc_reset(); LC.k56_opts = ANS_K56_OPT_58_60; LC.pad = 2;
+    start(K56A, K56O, K56C_OPT_58_60, 0);
+    call_ok("60000 asked, 6 dB pad", 3000, 0);
+    printf("    behind 6 dB: %d bit/s down\n", O.rx_bitrate);
+    /* behind 3 dB 60000 has no constellation: 58000 */
+    lc_reset(); LC.k56_opts = ANS_K56_OPT_58_60; LC.pad = 1;
+    start(K56A, K56O, K56C_OPT_58_60, 0);
+    call_ok("60000 asked, 3 dB pad", 3000, 0);
+    printf("    behind 3 dB: %d bit/s down\n", O.rx_bitrate);
+    CHECK(O.rx_bitrate <= 58000);
+}
+
+/* our client asking 60000 of an answerer without the option: 56000, as
+ * before (the answering side unchanged without it) */
+static void r14_no_opt(void)
+{
+    lc_reset();
+    start(K56A, K56O, K56C_OPT_58_60, 0);
+    call_ok("15 asked, no option at the answerer", 2000, 56000);
+    CHECK_EQ_I(O.e.k56.rate, 15);
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(void); } cases[] = {
@@ -241,7 +279,7 @@ int main(int argc, char **argv)
         { "no_v8bis_server", no_v8bis_server }, { "v1_only_server", v1_only_server },
         { "data_52000", data_52000 }, { "rbs24", rbs24 }, { "pad6", pad6 }, { "real_profile", real_profile },
         { "v1_no_trn1b", v1_no_trn1b }, { "shift_any", shift_any }, { "rt250", rt250 }, { "alaw", alaw },
-        { "alaw_sign_wrong", alaw_sign_wrong },
+        { "alaw_sign_wrong", alaw_sign_wrong }, { "r58", r58 }, { "r60", r60 }, { "r14_no_opt", r14_no_opt },
     };
     int ncases = (int)(sizeof cases / sizeof cases[0]), only = t_case_arg(argc, argv, ncases), i;
     for (i = 0; i < ncases; i++) {

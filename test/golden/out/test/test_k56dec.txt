@@ -1,3 +1,4 @@
 13 rates x (3 pads mu-law, 1 A-law) x 3 robbed patterns: 78000 frames, 0 wrong
+58000 and 60000 x pads x 3 robbed patterns: 7500 frames, 0 wrong
 A-law with the sign the other way: 0 of 100 frames come back
-test_k56dec: 157 checks, 0 failures
+test_k56dec: 172 checks, 0 failures

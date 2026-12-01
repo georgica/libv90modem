@@ -143,10 +143,10 @@ void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp)
     v34_mp_t m = *mp;
     m.type = 0;
     m.ack = 0;
-    if (v34_mp_build(&m, t->mpbits[0]) != V34_MP0_BITS)
+    if (v34_mp_build_k56(&m, t->mpbits[0]) != V34_MP0_BITS)
         return;
     m.ack = 1;
-    (void)v34_mp_build(&m, t->mpbits[1]);
+    (void)v34_mp_build_k56(&m, t->mpbits[1]);
     t->mp_in = 1;
     settle(t);
 }
@@ -198,7 +198,7 @@ void k56tx_data(k56tx_t *t, int rate, int pad, uint8_t rbs,
                 int (*getbit)(void *), void *user)
 {
     /* out of range: an encoder that sends zeros (k56enc_init) */
-    t->d_rate = (uint8_t)(rate >= 1 && rate <= K56_NRATES ? rate : 0);
+    t->d_rate = (uint8_t)(rate >= 1 && rate <= K56_NRATES_OURS ? rate : 0);     /* 14, 15: ours (C7) */
     t->d_pad = (uint8_t)(pad >= 0 && pad <= 2 ? pad : 3);
     t->d_rbs = rbs;
     t->getbit = getbit;

@@ -216,11 +216,12 @@ static void test_sizes(void)
         }
         CHECK(same);
     }
-    /* an invalid rate or pad takes no bits */
+    /* an invalid rate or pad takes no bits (0.8.0: 14 and 15 are our own
+     * 58000 and 60000, so 16 is the first invalid code above them) */
     {
         k56enc_t e;
         k56enc_init(&e, 0, 0, 0); CHECK_EQ_I(k56enc_bits(&e), 0);
-        k56enc_init(&e, 14, 0, 0); CHECK_EQ_I(k56enc_bits(&e), 0);
+        k56enc_init(&e, 16, 0, 0); CHECK_EQ_I(k56enc_bits(&e), 0);
         k56enc_init(&e, 5, 3, 0); CHECK_EQ_I(k56enc_bits(&e), 0);
     }
 }

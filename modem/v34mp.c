@@ -66,6 +66,25 @@ int v34_mp_build(const v34_mp_t *mp, uint8_t *bits)
     return total;
 }
 
+int v34_mp_build_k56(const v34_mp_t *mp, uint8_t *bits)
+{
+    v34_mp_t m = *mp;
+    uint8_t info[16 * (MAX_WORDS - 1)];
+    uint16_t crc;
+    int n, k, nw;
+    if (mp->max_ac <= 14) return v34_mp_build(mp, bits);
+    if (mp->max_ac > 15) return -1;
+    m.max_ac = 14;
+    if ((n = v34_mp_build(&m, bits)) < 0) return n;
+    /* word 0 bits 6-9 (V.34 bits 24:27) to 15, and the CRC over the words */
+    nw = mp->type ? 9 : 3;
+    for (k = 0; k < 4; k++) bits[17 + 1 + 6 + k] = 1;
+    for (k = 0; k < 16 * nw; k++) info[k] = bits[17 + 17 * (k / 16) + 1 + k % 16];
+    crc = info_crc(info, 16 * nw);
+    for (k = 0; k < 16; k++) bits[17 + 17 * nw + 1 + k] = (uint8_t)((crc >> k) & 1);
+    return n;
+}
+
 int v34_mp_parse(const uint8_t *bits, int n, v34_mp_t *mp)
 {
     uint16_t w[MAX_WORDS];

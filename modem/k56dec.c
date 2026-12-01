@@ -38,15 +38,15 @@ void k56dec_init(k56dec_t *d, int rate, int pad, uint8_t rbs, int alaw, int sign
     memset(d, 0, sizeof *d);
     k56enc_init(&d->e, rate, pad, rbs);
     k56enc_set_line(&d->e, alaw, sign_neg);
-    if (rate < 1 || rate > K56_NRATES || pad < 0 || pad > 2 || !d->e.rate) return;
-    bios = k56_bios(rate, pad);
-    n = k56_rates[rate - 1].M[pad] << (k56_rates[rate - 1].u - 1);
+    if (rate < 1 || rate > K56_NRATES_OURS || pad < 0 || pad > 2 || !d->e.rate) return;
+    bios = k56_bios_any(rate, pad);
+    n = k56_rate(rate)->M[pad] << (k56_rate(rate)->u - 1);
     d->ok = 1;
     for (r = 0; r < 2; r++) {
         uint8_t set[256];
         /* on a robbed symbol the server sends only points whose bit 0 is
          * clear (k56-facts.md "Robbed bits"; none to rob at u = 1) */
-        int step = r && k56_rates[rate - 1].u > 1 ? 2 : 1;
+        int step = r && k56_rate(rate)->u > 1 ? 2 : 1;
         memset(set, 0, sizeof set);
         for (k = 0; k < n; k += step)
             for (s = 0; s < 2; s++) {
