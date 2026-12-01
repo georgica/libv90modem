@@ -65,4 +65,4 @@
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
      sync 1667 frames (0 bad), records 44 (0 bad), start 680 (0 bad), data frames 4877 (0 lost)
      echo at 802 samples, round trip of Phase 2 801
-answer_x2: 532 checks, 0 failures
+answer_x2: 544 checks, 0 failures

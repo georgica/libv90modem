@@ -50,6 +50,9 @@ typedef struct { int limit; int32_t forget_ms; } rt_policy_t;
 /* a retrain is due: counted, or the call ends (phase ANS_FAILED); why
  * (WHY_*, modem/callev.h) is who began it, for v90m_get_restarts */
 void ans_rt_begin(answer_t *, const rt_policy_t *, int why);
+/* the next retrain due would end the call: the host's (answer_retrain) is
+ * refused then, as on the calling side, and the call kept */
+int  ans_rt_full(const answer_t *, const rt_policy_t *);
 /* a retrain is counted (answer_t.retrains) that began for why (WHY_*): the
  * schemes that count their own (K56flex, HST) */
 void ans_rt_count(answer_t *a, int why);

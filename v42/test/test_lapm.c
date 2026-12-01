@@ -790,6 +790,34 @@ static void test_v44_negotiation(void)
     }
 }
 
+/* compression values in the XID response above our proposal: "the lower
+ * value shall be selected and assigned ... in both DCEs" (V.42 bis 5.1;
+ * V.44 7.4: "the lesser value of two proposals is used"), so ours, and
+ * no release; a far end that then encodes above them is a C-ERROR */
+static void test_xid_response_comp_larger(void)
+{
+    static const uint8_t bis[] = { XID_CMD_HEAD,
+                                   0xF0, 0x00, 0x0F, 0x00, 0x03, 'V', '4', '2', 0x01, 0x01, 0x03,
+                                   0x02, 0x02, 0x10, 0x00, 0x03, 0x01, 0x40 };      /* P1 4096, P2 64 */
+    static const uint8_t v44[] = { XID_CMD_HEAD, V44_SET(3, 4096, 4096, 250, 250, 8192, 8192) };
+    static const v44want ours = { 1, 1, 1024, 2048, 32, 255, 2048, 4096 };
+    uint8_t f[V42HDLC_MAX_PAYLOAD]; int fcs;
+    setup(); ca.comp_tx = ca.comp_rx = 1; ca.comp_p1 = 2048; ca.comp_p2 = 32; init_pair(); v42lapm_start(&A);
+    v42lapm_tx_frame(&A, f, &fcs);
+    v42lapm_rx_frame(&A, bis, sizeof bis, 0);
+    CHECK_EQ_I(A.state, V42LAPM_ESTABLISHING);
+    CHECK(A.comp_tx && A.comp_rx);
+    CHECK_EQ_I(A.comp_n2, 2048); CHECK_EQ_I(A.comp_n7, 32);
+    setup(); v44cfg(&ca, ours); init_pair(); v42lapm_start(&A);
+    v42lapm_tx_frame(&A, f, &fcs);
+    v42lapm_rx_frame(&A, v44, sizeof v44, 0);
+    CHECK_EQ_I(A.state, V42LAPM_ESTABLISHING);
+    CHECK(A.v44_tx && A.v44_rx);
+    CHECK_EQ_I(A.v44_n2_tx, 1024); CHECK_EQ_I(A.v44_n2_rx, 2048);
+    CHECK_EQ_I(A.v44_n7_tx, 32); CHECK_EQ_I(A.v44_n7_rx, 250);
+    CHECK_EQ_I(A.v44_n8_tx, 2048); CHECK_EQ_I(A.v44_n8_rx, 4096);
+}
+
 static void test_data(void)
 {
     /* both directions at once, more than 128 frames each way */
@@ -1548,6 +1576,7 @@ int main(void)
     test_negotiation();
     test_xid_command_form();
     test_xid_response_smaller();
+    test_xid_response_comp_larger();
     test_xid_long_values();
     test_v44_negotiation();
     test_data();

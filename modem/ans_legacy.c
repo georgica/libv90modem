@@ -45,7 +45,7 @@ void ans_start_v22(answer_t *a)
     bpf_reset(a, bell103_bpf);
     tonedet_init(&a->bell, BELL103_1270);
     tonedet_init(&a->v21mark, V21L_980);
-    v21mod_init(&a->fmod, BELL103_A_MARK, BELL103_A_SPACE, 8000, 300, (int16_t)(a->cfg.level * 181 / 128));
+    v21mod_init(&a->fmod, BELL103_A_MARK, BELL103_A_SPACE, 8000, 300, ans_msg_amp(a));
     a->via_bell = 0;
     ans_enter(a, ANS_V22); a->t = 0;
 }
@@ -55,7 +55,7 @@ void ans_start_v22(answer_t *a)
 static void start_fsk(answer_t *a, int bell)
 {
     /* peak amplitude of a sine with the configured RMS */
-    v21mod_init(&a->fmod, bell ? BELL103_A_MARK : V21H_MARK, bell ? BELL103_A_SPACE : V21H_SPACE, 8000, 300, (int16_t)(a->cfg.level * 181 / 128));
+    v21mod_init(&a->fmod, bell ? BELL103_A_MARK : V21H_MARK, bell ? BELL103_A_SPACE : V21H_SPACE, 8000, 300, ans_msg_amp(a));
     v21demod_init(&a->fdem, bell ? BELL103_O_MARK : V21L_MARK, bell ? BELL103_O_SPACE : V21L_SPACE, 8000, 300);
     arx_init(&a->uart, 8000, 300);
     a->cd_thresh = v21demod_energy_of(&a->fdem, V21_CD_AMP);

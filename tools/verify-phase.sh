@@ -14,8 +14,8 @@
 #             bench-v92c bench-bell (armv5), then each recording replayed on
 #             the host and under qemu: the hashes must be the same
 #   crd       make crd-scan RECS=...: 0 CRd detections
-#   costs     cost-x2 cost-k56 cost-v34 cost-v90a cost-v90c cost-v92c
-#             cost-bell (armv5, COST_TICKS=0): their lines in build/costs.txt
+#   costs     the cost gate, tools/cost-check.sh check (armv5): every cost-*
+#             against test/golden/costs.txt, +1 %; the counts in build/costs.txt
 # then "VERIFY-PHASE PASS (<seconds> s)" or "VERIFY-PHASE FAILED". Logs:
 # build/verify-phase/<stage>.log.
 #
@@ -54,24 +54,13 @@ run() {
     else printf '%-8s FAIL  %5ss  %s (build/verify-phase/%s.log)\n' "$n" "$t" "$l" "$n"; tail -15 "$V/$n.log" | sed 's/^/    /'; fail=1; fi
 }
 
-# the costs (instruction counts, the same whatever the load): each cost-*
-# in a build tree of its own, all at once, in the background from the
-# start, beside the other stages; their lines in build/costs.txt (cost-v90c
-# and cost-v92c without the slowest ticks counted one by one, COST_TICKS=0)
-COSTS="x2 k56 v34 v90a v90c v92c bell"
-line_costs() { echo "$(grep -vc '^#' "$ROOT/build/costs.txt" 2>/dev/null || echo 0) lines in build/costs.txt"; }
+# the cost gate (instruction counts, the same whatever the load):
+# tools/cost-check.sh check, in the background from the start, beside the
+# other stages; its counts also in build/costs.txt
+line_costs() { grep -E '^COST-CHECK' "$V/costs.log" | tail -1; }
 costs() {
-    for c in $COSTS; do
-        ( make -s -j4 ARM_CC="$A5" BUILD=build/vp-cost/$c COST_TICKS=0 cost-$c > "$V/cost-$c.log" 2>&1; echo $? > "$V/cost-$c.rc" ) &
-    done
-    wait
-    st=0
-    for c in $COSTS; do
-        [ "$(cat "$V/cost-$c.rc")" = 0 ] || { echo "cost-$c FAILED ($V/cost-$c.log)" >&2; st=1; }
-        echo "# cost-$c"
-        grep -E 'ARM instructions|ratio' "$V/cost-$c.log"
-    done > "$ROOT/build/costs.txt"
-    cat "$ROOT/build/costs.txt"
+    A5="$A5" tools/cost-check.sh check; st=$?
+    cp "$ROOT/build/cost-check/costs.txt" "$ROOT/build/costs.txt" 2>/dev/null
     return $st
 }
 ( s=$(now); costs > "$V/costs.log" 2>&1; echo $? > "$V/costs.rc"; echo $(( $(now) - s )) > "$V/costs.time" ) &

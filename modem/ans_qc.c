@@ -15,7 +15,7 @@ void ans_start_qc(answer_t *a)
     int wxyz = 0, lapm = 0;
     int lm = qc_lm(a->p2cfg.tx_dbm0, a->p2cfg.max_tx_code);
     (void)qc1a_parse(r->oct, &wxyz, &lapm);
-    qcd_init(&a->u.qc, a->p2cfg.alaw, (int16_t)(a->cfg.level * 181 / 128), r->oct, lm);
+    qcd_init(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);
     /* our P mirrors the caller's, as our JM mirrors its CM's LAPM: both
      * set, V.42's ODP/ADP is bypassed (9.2.5) */
     r->flags |= V8A_QC_ACCEPTED;
@@ -39,6 +39,9 @@ static int16_t tick_qc(answer_t *a, int16_t rx)
         /* 9.2.4.3: ANSam from the next sample, V.8 as for any caller; a V.8
          * start-up has no grid of QTS's */
         r->flags &= (uint8_t)~V8A_QC_GRID;
+        /* no V.8 spoken yet: its CM sets it again; a caller that sends
+         * none gets the fallbacks of any caller without V.8 */
+        a->used_v8 = 0;
         v8ans_restart_ansam(&a->v8);
         ans_enter(a, ANS_V8); a->t = 0;
     }

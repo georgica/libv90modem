@@ -90,7 +90,8 @@ void v90a__watch(v90a_t *a)
     if (a->ds == D_DILEND && clk_diff(a->now, a->t_dil_end) > MS(T_RI_MS)) { v90a__end(a, V90A_ERR_RI); return; }
     if ((a->state == V90A_P3 || a->state == V90A_P4)
         && clk_diff(a->now, a->t_info1a) > (a->pcm ? MS(T_P4_92_MS) + 6 * rtd : MS(T_P4_MS) + 5 * rtd)) { v90a__end(a, V90A_ERR_PHASE4); return; }
-    if (a->state == V90A_RENEG && (int64_t)a->t > (a->pcm ? MS(T_RENEG92_MS) : MS(T_RENEG_MS)) + 2 * rtd) { v90a__end(a, V90A_ERR_CARRIER); return; }
+    if (a->state == V90A_RENEG && !a->clearing
+        && (int64_t)a->t > (a->pcm ? MS(T_RENEG92_MS) : MS(T_RENEG_MS)) + 2 * rtd) { v90a__end(a, V90A_ERR_CARRIER); return; }
     if ((a->state == V90A_P4 || a->state == V90A_RENEG) && a->rx_ready && a->tx_ready && !a->clearing) {
         if (a->state == V90A_RENEG) a->renegs++;
         if (a->reneg_ours >= 2) a->since_auto = 0;

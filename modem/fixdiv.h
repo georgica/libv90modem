@@ -5,8 +5,9 @@
  *   divlu(u1, u0, v)     (u1 2^32 + u0) / v, for u1 < v (the quotient then
  *                        fits 32 bits): Hacker's Delight's divlu, two 32 by
  *                        16 bit quotient digits, each corrected
- *   div_s64_u32(n, d)    n / d truncated as C truncates, d > 0; divlu when
- *                        |n| / d fits 32 bits, C's division otherwise
+ *   div_s64_u32(n, d)    n / d truncated as C truncates, d > 0; one 32-bit
+ *                        division when |n| < 2^32, divlu when |n| / d fits
+ *                        32 bits, C's division otherwise (audit 2, CPU-P1)
  *
  * Both give C's quotient for every input in their domain. */
 #ifndef V90M_FIXDIV_H
@@ -44,7 +45,8 @@ static inline uint32_t divlu(uint32_t u1, uint32_t u0, uint32_t v)
 static inline int64_t div_s64_u32(int64_t n, uint32_t d)
 {
     uint64_t u = n < 0 ? (uint64_t)0 - (uint64_t)n : (uint64_t)n, q;
-    q = (u >> 32) < d ? divlu((uint32_t)(u >> 32), (uint32_t)u, d) : u / d;
+    q = (u >> 32) == 0 ? (uint32_t)u / d
+      : (u >> 32) < d ? divlu((uint32_t)(u >> 32), (uint32_t)u, d) : u / d;
     if (n >= 0) return (int64_t)q;
     /* -q without converting a q of 2^63 (n = INT64_MIN, d = 1) to int64_t */
     return q ? -(int64_t)(q - 1) - 1 : 0;

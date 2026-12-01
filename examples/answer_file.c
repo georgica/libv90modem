@@ -27,8 +27,6 @@
 #include <string.h>
 #include "v90modem.h"
 
-static const char *const conn_name[] = { "none", "V.21", "V.22", "V.22bis", "V.90", "V.34", "V.32bis", "V.92", "Bell 103", "Bell 212A" };
-
 typedef struct { const uint8_t *d; long n, bs, txo; int lin; } rec_t;
 
 static uint8_t rec_sent(const rec_t *r, long i) { return r->d[(i / 80) * r->bs + r->txo + i % 80]; }
@@ -140,14 +138,14 @@ int main(int argc, char **argv)
             was_connected = 1;
             v90m_get_stats(m, &sx);
             printf("CONNECT %d/%d %s at %.3f s%s; SNR %.1f dB, round trip %d samples\n", st.tx_bps, st.rx_bps,
-                   conn_name[st.modulation], i / 8000.0, st.used_v8 ? "" : " (no V.8)", sx.snr_db10 / 10.0, sx.rtd);
+                   v90m_conn_name(st.modulation), i / 8000.0, st.used_v8 ? "" : " (no V.8)", sx.snr_db10 / 10.0, sx.rtd);
         }
         if (st.end != V90M_END_NONE) break;
     }
     v90m_get_state(m, &st);
     v90m_get_stats(m, &sx);
     if (!was_connected) printf("NO CARRIER: no connection was made\n");
-    else printf("at the end: %s %d/%d, %u retrains, %u renegotiations, %ld bits received%s\n", conn_name[sx.modulation],
+    else printf("at the end: %s %d/%d, %u retrains, %u renegotiations, %ld bits received%s\n", v90m_conn_name(sx.modulation),
                 sx.tx_bps, sx.rx_bps, sx.retrains, sx.renegotiations, bits,
                 st.end == V90M_END_NONE ? "" : st.end == V90M_END_CLEARDOWN_FAR ? "; the caller cleared down" : "; the line was lost");
     v90m_destroy(m);

@@ -20,4 +20,28 @@ data end: how a call ended after data mode
   V.90, the answerer retrains into a line gone silent:
     answerer end 8 (P2D_ERR_REV): retrain_failed in retrain phase2, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
     caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
-data_end: 88 checks, 0 failures
+  V.90, the caller gone, noise in its place:
+    the answerer ended 7103 ms after the caller went
+    answerer end 2 (P34_ERR_CARRIER): signal in reneg_mp, renegotiation ours, 6087 ms in; again tx 0 rx 0; asked 0, offered 14400; SNR 27.8 dB, level -10.0 dB, quiet 0 ms
+    caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+  V.90, the caller gone, a reorder tone:
+    the answerer ended 7105 ms after the caller went
+    answerer end 2 (P34_ERR_CARRIER): signal in reneg_mp, renegotiation ours, 6087 ms in; again tx 0 rx 0; asked 0, offered 12000; SNR 28.6 dB, level -7.7 dB, quiet 0 ms
+    caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+  V.92, the caller gone, noise in its place:
+    the answerer ended 8345 ms after the caller went
+    answerer end 2 (V92D_ERR_CARRIER): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+    caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+  V.92, the caller gone, a reorder tone:
+    the answerer ended 8665 ms after the caller went
+    answerer end 2 (V92D_ERR_CARRIER): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+    caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+  V.92, the caller there, the line noisy:
+    the answerer after 46 s: modulation 4, moving 1, 26400 bit/s up; retrains 1, renegotiations 1
+    answerer end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+    caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+  V.90, the caller there, the line noisy:
+    the answerer after 49 s: modulation 4, moving 1, 28800 bit/s up; retrains 0, renegotiations 0
+    answerer end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+    caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
+data_end: 132 checks, 0 failures

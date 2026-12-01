@@ -142,7 +142,7 @@ static void on_cp(p34d_t *p)
         if (r != 0) { fail(p, P34_ERR_CPT); return; }
         p->got_cpt = 1;
         /* what the equaliser made of the 4-point CPt: mse is |e|^2 / |d|^2 in Q16 */
-        p->snr_db10 = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
+        p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
         return;
     }
     if (!p->got_cp) {
@@ -242,12 +242,22 @@ static void retrain(p34d_t *p, int ours)
 
 /* ---- rate renegotiation ---- */
 
+/* A renegotiation begins (ours, or the caller's S): what Phase 4 or the last
+ * one heard of CP, CP' and E is not this one's answer (9.6.1.1.1: MP until
+ * CP). They are heard again only after the caller's S-bar. */
+static void reneg_begin(p34d_t *p, int far)
+{
+    p->stop_note = (int16_t)(far ? p->stop_note | P34_NOTE_FAR : p->stop_note & ~P34_NOTE_FAR);
+    p->got_cp = p->got_cp_ack = p->got_e = 0;
+    p->got_cps = p->got_cps_ack = 0;
+    p->in_reneg = 1;
+}
+
 /* Rd begins on the next data frame boundary; Rd-bar and TRN2d follow by themselves */
 static void start_rd(p34d_t *p)
 {
-    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note & ~P34_NOTE_FAR);     /* ours */
+    if (!p->in_reneg) reneg_begin(p, 0);                            /* ours */
     p->tx_ready = 0;
-    p->in_reneg = 1;
     p->t_mark = p->now;
     (void)v90tx_select(&p->tx, V90TX_RD);
     enter(p, P34_RD);
@@ -258,9 +268,8 @@ static void start_rd(p34d_t *p)
  * is nothing lower. */
 static void rate_down(p34d_t *p)
 {
-    int32_t snr = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - Q_MARGIN_DB10;
-    int32_t b10 = (snr - V34UP_SNR0_DB10) * 10 / 30;
-    int drn = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400, now = p->up_rate / 2400;
+    int32_t snr = v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10;
+    int drn = v34up_rate_n(snr, p->cfg.sym_rate), now = p->up_rate / 2400;
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 rate_down: snr %d, now %d, wanted %d\n", (int)snr, now, drn);
 #endif
@@ -280,11 +289,9 @@ static void rate_down(p34d_t *p)
  * would otherwise lose the call. */
 static void reneg_limit(p34d_t *p)
 {
-    int32_t b10;
     int drn;
     if (p->rxmode != RX_SEQ) return;
-    b10 = (probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - 90) * 10 / 30;
-    drn = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+    drn = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
     if (drn < 2) drn = 2;
     if (drn < p->mp.max_rate) p->mp.max_rate = (uint8_t)drn;
 }
@@ -301,8 +308,7 @@ static void s_heard(p34d_t *p)
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 S heard in data mode (state %d), mse %d\n", (int)p->state, (int)p->up.rx.mse);
 #endif
-    if (!p->in_reneg) p->stop_note = (int16_t)(p->stop_note | P34_NOTE_FAR);
-    p->in_reneg = 1;
+    if (!p->in_reneg) reneg_begin(p, 1);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
     if (p->state == P34_DATA) enter(p, P34_RENEG_S);
@@ -361,6 +367,9 @@ static void rx_symbol(p34d_t *p)
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
+        /* out of step with the caller's frames: a retrain (V.34 11.5,
+         * which V.90's upstream keeps) starts them again with B1 */
+        case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
         default: break;
         }
         break;
@@ -390,6 +399,18 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
     p34d_trace(p, rxs, x);      /* live/replay.c: what the canceller left */
 #endif
     sig = v90tx_signal(&p->tx);
+
+    /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
+     * INFO1a, not from the start of each state of Phase 4: a caller that
+     * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
+     * before limits of each state would have run out at 36 s; 9.4.1 has
+     * about 24.7 s there (2026-11-28). Every state before data mode: P34_SIL
+     * and P34_RT, after P34_DATA in the enum, are one too outside a
+     * renegotiation (the caller's CPs in the start-up's Phase 4) */
+    if (!p->in_reneg && (p->state < P34_DATA || p->state == P34_SIL || p->state == P34_RT)
+        && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
+        retrain(p, WHY_OURS); return octet;
+    }
 
     /* receiver */
     if (p->state == P34_WAIT_S) {
@@ -435,16 +456,6 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         if (tonedet_tick(&p->tone_a, x)) { retrain(p, 0); return octet; }
     } else if (p->in_reneg && tonedet_tick(&p->tone_a, x)) {
         retrain(p, 0); return octet;
-    }
-
-    /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
-     * INFO1a, not from the start of each state of Phase 4: a caller that
-     * gave up in our MP (and whose Tone A we did not hear) hung up at 32 s,
-     * before limits of each state would have run out at 36 s; 9.4.1 has
-     * about 24.7 s there (2026-11-28) */
-    if (!p->in_reneg && p->state >= P34_RI && p->state <= P34_ED
-        && (int64_t)p->now > MS(T_PHASE4_MS) + 5 * (int64_t)p->cfg.rtd) {
-        retrain(p, WHY_OURS); return octet;
     }
 
     /* transmitter sequencing and time limits */
@@ -508,13 +519,10 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             /* upstream rate from what the line gave the 4-point signal: each
              * 3 dB above about 9 dB is worth one bit per symbol (16-state
              * trellis code, a margin of 3 dB) */
-            int32_t b10;
             /* measured now, at the end of TRN2d, not when CPt arrived: the
              * loops have had 0.3 s more to settle after the re-acquisition */
-            p->snr_db10 = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
-            b10 = (p->snr_db10 - 90) * 10 / 30;                         /* bits per symbol x 10 */
-            int32_t rate = (int32_t)(((int64_t)p->cfg.sym_rate * b10) / 10);
-            int drn = rate / 2400;
+            p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
+            int drn = v34up_rate_n(p->snr_db10, p->cfg.sym_rate);
             if (drn > 14) drn = 14;
             if (drn < 2) drn = 2;
             if (p->cfg.max_up_rate && drn * 2400 > p->cfg.max_up_rate) drn = p->cfg.max_up_rate / 2400;
@@ -532,7 +540,13 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             (void)v90tx_select(&p->tx, V90TX_MP_ACK);
             enter(p, P34_MP_ACK);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
-            retrain(p, 1);                                              /* 9.6.1 */
+            /* 9.6.1 asks for a retrain. But a caller that never answered
+             * our Rd with S (the receiver is still on its data) has gone:
+             * what the line brings is noise or a tone after its hang-up,
+             * and nothing would answer a retrain either. That is a lost
+             * call, as the calling side's renegotiation that runs out */
+            if (p->rxmode == RX_DATA) fail(p, P34_ERR_CARRIER);
+            else retrain(p, 1);
         }
         break;
 

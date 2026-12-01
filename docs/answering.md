@@ -26,6 +26,7 @@ V.92 and Bell:
 | `V90M_MOD_BELL212A` | Bell 212A, with `V90M_MOD_V22`, for a caller without V.8 | off |
 | `V90M_MOD_X2` | x2, U.S. Robotics' 56k of 1997, as its server; only with `V90M_MOD_V34` (without: `V90M_ENOTSUP`) | off |
 | `V90M_MOD_K56` | K56flex, Rockwell's and Lucent's 56k of 1997, as its server, experimental; only with `V90M_MOD_V34` (without: `V90M_ENOTSUP`) | off |
+| `V90M_MOD_HST` | U.S. Robotics HST, answering, with an HST error-control endpoint linked (`v90m_ec_cfg.hst`); experimental | off |
 
 At least one is required (0 gives `V90M_EINVAL`). Bits 16 and up are
 options, not modulations: `V90M_OPT_V34_TX_CAP` (off by default) caps our
@@ -54,6 +55,10 @@ first: below, "K56flex".) The menu decides:
   ([error-control.md](error-control.md)).
 - **V.34**, **V.32bis**, **V.22bis / V.22** or **V.21**, as V.8 selects.
   For V.34 see also "The V.34 transmit cap" below.
+- **HST** (`V90M_MOD_HST` with an HST endpoint linked): a caller that sends
+  no V.8 is first listened to for HST's back channel for 650 ms, and for up
+  to 2 s while its band holds energy. Other pre-V.8 callers therefore meet
+  this wait first; without an HST signal the legacy offers below follow.
 - **No V.8 at all**: the V.22bis answer sequence after ANSam, V.32bis AA,
   V.21 after 8 s.
 - **Bell 103** (`V90M_MOD_BELL103`): a caller without V.8 that sends 1270 Hz
@@ -149,7 +154,8 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
 - **No way back to V.34.** Once the marker has come, a start-up or rate
   change that does not complete, or a request we cannot serve, ends the
   call with `V90M_END_X2_FAILED`; the client's Tone A (a retrain it asks
-  for) ends it with `V90M_END_RETRAIN_FAILED`. `v90m_retrain` gives
+  for) ends it with `V90M_END_RETRAIN_FAILED`, counted in
+  `v90m_stats.retrains` as the far end's retrain. `v90m_retrain` gives
   `V90M_ESTATE`; `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`).
 - **What has been shown.** The owner's U.S. Robotics 56K FAX EXT (flash
   5.1.4) called the box (v90d with this library, 2026-11-21): x2 at 56000 /
@@ -158,8 +164,8 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   2 link NAKs, block error rate 0; pings across PPP 90 of 90 (average 148
   ms, worst 590 ms). Not shown on a live call: a client's retrain (it ends
   the call), pads, robbed bits, another x2 modem ([limits.md](limits.md)).
-- **CPU.** x2 data mode costs about 1.8 times V.90's (56.58 M ARM
-  instructions a second against 31.19 M; the upstream the client
+- **CPU.** x2 data mode costs about 1.8 times V.90's (55.25 M ARM
+  instructions a second against 30.74 M; the upstream the client
   dictates): one x2 call per ARM926 box, with V.42bis too; two do not fit
   ([limits.md](limits.md)).
 
@@ -258,7 +264,7 @@ answering, on a mu-law line: never with `alaw` set.
   data mode, with `V90M_END_LOST`.
 - **CPU.** K56flex data mode costs about the same as V.90's (it asks the
   client for V.90's upstream options); with a client that ignores our MP,
-  about x2's (58.60 M ARM instructions a second against 32.12 M; 84 M and
+  about x2's (57.22 M ARM instructions a second against 31.52 M; 84 M and
   39 M before 0.6.0's CPU work), and, as measured before that work, up
   to 128 M a second
   for the 110 ms of catching up after its B1, about the box's whole CPU:
@@ -351,7 +357,10 @@ exactly as in 0.7.3.
 - **The 2 s fallback** (V.92 9.2.4.3). With no TONEq within 2 s of the end
   of QCA1d, ANSam begins again exactly 16000 samples after it, and V.8
   goes on as for any caller: the caller's CM, our JM. The QC1a is not
-  taken a second time. `v90m_get_qc` says `fallback`. A TONEq run that
+  taken a second time. `v90m_get_qc` says `fallback`, and
+  `v90m_state.used_v8` reads 0 until the caller's CM: one that sends none
+  gets what any caller without V.8 gets (V.22bis, the Bell tone, V.21),
+  but never the HST wait, which the QC1a ruled out (from 0.8.0). A TONEq run that
   began before the 2 s are over is followed to its end: it can be taken
   up to about 2.1 s after QCA1d; one that begins in the last 10 to 20 ms
   before the deadline has not yet shown a full detector block and is
@@ -421,14 +430,20 @@ exactly as in 0.7.3.
   listened for through Phase 4 and data mode, with its 1800 Hz guard tone
   as V.34 10.1.2.1 sends it (1 dB above Tone A; from 0.7.5); our own retrain
   is 70 ms of silence and Phase 2 again from Tone B. Ours also comes when
-  V.90's Phase 4 has not reached B1 15 s plus five round trips after INFO1a
-  (9.4.1; from 0.7.5, where 0.7.4 counted 15 s in each state and then
+  V.90 has not reached B1 15 s plus five round trips after INFO1a
+  (9.4.1; from 0.7.5, and from 0.8.0 before Ri too, where 0.7.4 counted 15 s in each state and then
   failed), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
   call there, as lost). `v90m_get_data_end` says which check ended a V.34 or
-  V.90 call after data mode, and where (`docs/api.md`). A call is let go at the fourth
-  retrain in a row (`DESIGN.md`, 4.2), V.90, V.92 and V.34 with
-  `V90M_END_RETRAIN_FAILED`, as on the calling side; so does a retrain of
-  theirs that does not get back to data mode.
+  V.90 call after data mode, and where (`docs/api.md`). Too many retrains
+  in a row let a call go with `V90M_END_RETRAIN_FAILED` (`DESIGN.md`,
+  4.2): in V.90, V.92, and V.34 after a V.90 Phase 2, the fourth due when
+  three began without a minute of data mode between them (one is
+  forgotten per minute of data mode), as on the calling side; in V.34 the
+  fifth in a row without data mode between. `v90m_retrain` is refused
+  (`V90M_ESTATE`) where its retrain would be that one, and the call is
+  kept, as on the calling side (from 0.8.0; 0.7.5 took it and ended the
+  call). A retrain that does not get back to data mode ends the call the
+  same way.
 - **Rate renegotiation** in V.32bis, V.34, V.90 and V.92 (the standards
   table of the top-level README); `v90m_stats.renegotiations` counts those
   of V.34, V.90 and V.92 (V.32bis's are not seen apart from its retrains),
@@ -453,6 +468,31 @@ exactly as in 0.7.3.
   `v90m_process_*`.
 - **Carrier.** V.92 has no carrier detector of its own in data mode; a
   carrier watch ends the call when the caller is gone.
+- **When the caller hangs up** in V.90 or V.92 data mode, the line brings
+  silence, or noise or a tone (a reorder tone, a trunk's noise). Silence:
+  our receiver's signal watch (V.92: the carrier watch) ends the call in
+  half a second (`V90M_END_LOST`). Noise or a tone as loud as the caller
+  was:
+  - V.90: the receiver's error starts a renegotiation of ours within
+    about a second; no S answers its Rd, and when V.90 9.6.1's time for it
+    runs out (6 s) the call ends, `V90M_END_LOST` (`v90m_data_end`:
+    `signal` in `reneg_mp`), about 7.1 s after the caller went
+    (simulation: noise of RMS 700 to 20000, a reorder tone; under 700 the
+    signal watch ends it first).
+  - V.92: what the decoder decides no longer sits on the constellation's
+    points (the decisions' watch, [limits.md](limits.md)); that starts a
+    rate drop, a renegotiation of ours; no Ru answers its Rd, and when its
+    time runs out (8 s) the call ends, `V90M_END_LOST`, about 8.3 s after
+    the caller went (8.7 s with a reorder tone; simulation, noise of any
+    RMS the carrier watch does not take for silence).
+
+  9.6.1 (V.92 9.8) asks for a retrain there; a caller that never answered
+  our Rd is not there to answer one, as the calling side's renegotiation
+  that runs out. A caller that answers and then stalls is retrained, as
+  the text says. An upstream with no lower rate to drop to (V.90 at 4800
+  bit/s, V.92 under 28000) retrains at once, and that retrain's Phase 2
+  ends the call (`V90M_END_RETRAIN_FAILED`). Before 0.8.0 such a call
+  stayed up.
 
 ## Configuration that matters here
 
@@ -462,6 +502,19 @@ exactly as in 0.7.3.
   upstream (up to 48000; 33600 holds it at 33333). `max_down_bps` caps the
   PCM downstream.
 - `echo_delay` -1 measures the driver's delay in every start-up.
+
+## HST
+
+With `V90M_MOD_HST` and an HST error-control endpoint linked, the answerer
+can hold either channel: 7200 to 16800 bit/s forward, and the 450 or
+300 bit/s back channel. Channel reversals, rate changes by marks or
+training, retrains and the bounded loss watchdogs are implemented. MNP
+carries the data, including USR's link-request parameters and attention
+frames; see [error-control.md](error-control.md), [api.md](api.md)'s HST
+configuration and [limits.md](limits.md), "HST (answering)" for the
+watchdogs, evidence and remaining limits. It is experimental: tested in
+simulation and against the library's own HST peer, not yet against the
+owner's real Courier, whose start-up through V.42 XID is 0.8.0 work.
 
 ## Limits
 

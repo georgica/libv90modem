@@ -103,6 +103,8 @@ int v34up_watch(v34up_t *u, int watch_dead, int watch_slow)
     } else {
         u->quiet = 0;
     }
+    /* out of step with the far end's frames (0.7.7) */
+    if (u->rx_ready && watch_dead && v34_rx_frames_lost(&u->vrx)) return V34UP_FRAMES;
     return V34UP_NONE;
 }
 

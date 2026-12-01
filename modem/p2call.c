@@ -83,14 +83,16 @@ void p2call_init_retrain(p2call_t *p, const p2call_cfg *cfg, const info0_t *info
 
 /* a retrain we begin, or answer (11.2.2.1.5, 11.2.2.1.6): silence, then as
  * the retrain entry */
-static void self_retrain(p2call_t *p, int why)
+static void counted_retrain(p2call_t *p, int why, int far)
 {
-    if (p->retrains >= P2L_MAX_RETRAINS) { fail(p, why); return; }
-    p->retrains++;
+    if (P2CALL_RETRAINS(p) >= P2L_MAX_RETRAINS) { fail(p, why); return; }
+    p->retrains += far ? 65537 : 1;
     dpsktx_off(&p->tx);
     p->probing = 0;
     go(p, P2L_RT_SILENCE);
 }
+
+static void self_retrain(p2call_t *p, int why) { counted_retrain(p, why, 0); }
 
 /* ---- the INFO1c decision ---- */
 
@@ -413,7 +415,7 @@ int16_t p2call_tick(p2call_t *p, int16_t x)
             /* 11.2.2.1.6: Tone A is the answerer's retrain, answered
              * (11.5.1.2); nothing, or INFOMARKSa (which we do not tell from
              * other signals): we begin one (11.5.1.1) */
-            if (p->rx.steady >= MS(50)) self_retrain(p, P2L_ERR_INFO1A);
+            if (p->rx.steady >= MS(50)) counted_retrain(p, P2L_ERR_INFO1A, 1);
             else if (p->t > MS(T_INFO1A_MS + T_TONE_A_MS) + p->rtd) self_retrain(p, P2L_ERR_INFO1A);
         }
         break;

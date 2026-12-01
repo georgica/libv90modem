@@ -3,6 +3,7 @@
  * docs/history/hst-facts.md, by section, tagged there. */
 #include <string.h>
 #include "mnp.h"
+#include "v42_util.h"
 
 /* establishment LD reasons (Table A.5); 4, retries out, and 255, the
  * user's, in the data phase (`MNP frames`) */
@@ -10,10 +11,6 @@
 #define LD_CONST1   2
 #define LD_RETRY    4
 #define LD_USER   255
-
-static int imin(int a, int b) { return a < b ? a : b; }
-
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* a timer in ms: 1 when it runs out on this tick */
 static int timer_run(int *t, int ms)
@@ -55,17 +52,24 @@ int mnp_brk_of_ln(int ln_type)
     }
 }
 
+/* Lb, Lf by framing; Llt, Lla by layout (A.7.5.1; `MNP frames`), shared by
+ * the public formula and HST's extra LT ahead of its LA (MNP-R1) */
+static void frame_parts(int framing, int layout, uint64_t *lb, uint64_t *lf, uint64_t *llt, uint64_t *lla)
+{
+    *lb = framing == 2 ? 10u : 8u; *lf = framing == 2 ? 7u : 4u;
+    switch (layout) {
+    case MNP_LAYOUT_OPT: *llt = 3; *lla = 4; break;
+    case MNP_LAYOUT_STREAM: *llt = 2; *lla = 3; break;
+    default: *llt = 5; *lla = 8; break;
+    }
+}
+
 int mnp_t401_ms(int framing, int layout, int k, int n401, int tx_bps, int rx_bps, int floor_ms)
 {
-    /* Lb, Lf by framing; Llt, Lla by layout (A.7.5.1; `MNP frames`) */
-    uint64_t lb = framing == 2 ? 10u : 8u, lf = framing == 2 ? 7u : 4u, llt, lla;
+    uint64_t lb, lf, llt, lla;
     uint64_t tx = (uint64_t)clampi(tx_bps, 75, 10000000), rx = (uint64_t)clampi(rx_bps, 75, 10000000);
     uint64_t kk = (uint64_t)clampi(k, 1, 255), n = (uint64_t)clampi(n401, 1, 65535), num, den, ms;
-    switch (layout) {
-    case MNP_LAYOUT_OPT: llt = 3; lla = 4; break;
-    case MNP_LAYOUT_STREAM: llt = 2; lla = 3; break;
-    default: llt = 5; lla = 8; break;
-    }
+    frame_parts(framing, layout, &lb, &lf, &llt, &lla);
     /* 2 x ((k/2) Lb (Lf + Llt + N401) / tx + Lb (Lf + Lla) / rx) in ms,
      * over the common denominator tx rx, rounded up */
     num = 1000u * (kk * lb * (lf + llt + n) * rx + 2u * lb * (lf + lla) * tx);
@@ -80,10 +84,12 @@ int mnp_t401_ms(int framing, int layout, int k, int n401, int tx_bps, int rx_bps
  * receive is the back channel */
 static int hst_t401_extra(const mnp_t *m)
 {
-    uint64_t lb = m->framing == 2 ? 10u : 8u, lf = m->framing == 2 ? 7u : 4u;
-    uint64_t llt = m->layout == MNP_LAYOUT_STREAM ? 2u : m->layout == MNP_LAYOUT_OPT ? 3u : 5u;
-    uint64_t rx = (uint64_t)clampi(m->rx_bps, 75, 10000000), bits = lb * (lf + llt + (uint64_t)m->n401);
-    int lat = m->rx_bps <= 300 ? MNP_HST_LAT_300_MS : m->rx_bps <= 450 ? MNP_HST_LAT_450_MS : 0;
+    uint64_t lb, lf, llt, lla, rx, bits;
+    int lat;
+    frame_parts(m->framing, m->layout, &lb, &lf, &llt, &lla);
+    rx = (uint64_t)clampi(m->rx_bps, 75, 10000000);
+    bits = lb * (lf + llt + (uint64_t)m->n401);
+    lat = m->rx_bps <= 300 ? MNP_HST_LAT_300_MS : m->rx_bps <= 450 ? MNP_HST_LAT_450_MS : 0;
     return (int)((bits * 1000u + rx - 1u) / rx) + lat;
 }
 
@@ -419,6 +425,11 @@ static void on_lna(mnp_t *m, int nr)
         m->ln_send = 0;
         m->ln_t = 0;
         if (m->brk_wait) { m->brk_wait = 0; brk_reset(m); }   /* Table 4 note a */
+    } else if (m->ln_tries - 1 >= m->cfg.n400) {
+        /* sent again on each wrong LNA (A.7.4.7), counted with T401's
+         * retransmissions (A.7.4.8): a far end that keeps answering so
+         * does not hold the link for ever */
+        finish(m, LD_RETRY, MNP_R_N400);
     } else {
         m->ln_send = 1;                                   /* A.7.4.7 */
     }
@@ -720,7 +731,11 @@ void mnp_tick(mnp_t *m, unsigned ms)
         m->t401_expiries++;
         m->gb_nr = -1;                                    /* a repeated N(R) may go back again */
         if (stored(m) > 0) {
-            if (m->credit > 0) {
+            /* HST: while an attention holds our LTs (bounded,
+             * MNP_HST_HOLD_MAX_MS) none can go, so an expiry counts no retry */
+            if (m->attn_hold) {
+                if (m->credit > 0) m->nxt = (uint8_t)(m->ack + 1);
+            } else if (m->credit > 0) {
                 /* again from the first unacknowledged LT; N400 of them (A.7.3.6) */
                 if (m->retries >= m->cfg.n400) { finish(m, LD_RETRY, MNP_R_N400); return; }
                 m->retries++;
@@ -780,48 +795,10 @@ void mnp_hst_offer(mnp_t *m, const hst_link_t *L)
     m->hst_epoch = L->epoch;
 }
 
-void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
+/* mnp_hst_poll's last part: our attention LN, if one is due (below) */
+static void hst_attention(mnp_t *m, hst_link_t *L, size_t queued)
 {
-    int t = ms > 60000u ? 60000 : (int)ms, code = 0;
-
-    if (!m->hst_offer || L == NULL) return;
-    L->rx_bad = m->rx_bad;
-    if (m->state == MNP_S_CONNECTED && !m->la_told) { m->la_told = 1; L->la_rx = 1; }
-    if (m->state == MNP_S_DISCONNECTED && m->reason == MNP_R_PEER_DISC) L->far_ld = 1;
-    if (!m->hst || m->state != MNP_S_CONNECTED) return;
-
-    /* the pump's state: a role taken anew starts the far end's time */
-    if (L->role != m->hst_role) { m->hst_role = L->role; m->far_ms = 0; m->attn_cmp = 0; }
-    else if (m->hst_role == HST_ROLE_BACK && m->far_ms < 1000000) m->far_ms += t;
-    m->hst_cap = L->cap_up_code;
-    if (L->epoch != m->hst_epoch) {
-        /* a reversal or rate change done: LTs go again; a reversal
-         * granted above the cap is followed by our 0x2R now */
-        m->hst_epoch = L->epoch;
-        m->attn_hold = 0;
-        /* the far end's last code compared against no more once the change
-         * done is not that code's: a reversal (any role change), a rate
-         * other than its R (a retrain or a rate change of another's) */
-        if (m->attn_cmp && ((m->attn_rx >> 4) == 1 || (m->attn_rx & 15) != L->fwd_code)) m->attn_cmp = 0;
-        m->la_due = 1;          /* the LAs in flight at the switch are lost: acknowledge anew [OURS] */
-        if (L->tx_bps > 0 && L->rx_bps > 0) mnp_set_rates(m, L->tx_bps, L->rx_bps);
-        if (m->cap_due == 1 && m->hst_role == HST_ROLE_BACK) m->cap_due = 2;
-    }
-    if (m->attn_hold) {
-        m->attn_hold_ms += t;
-        if (m->attn_hold_ms >= MNP_HST_HOLD_MAX_MS) m->attn_hold = 0;
-    }
-    /* what goes to the pump */
-    if (m->rate_order) { L->rate_order = m->rate_order; m->rate_order = 0; }
-    if (m->rev_rx) { m->rev_rx = 0; L->rev_lna_rx = 1; L->rev_code = m->rev_code; }
-    /* recovery's watch: holding forward, LTs out, credit given, N(R) still */
-    if (m->hst_role == HST_ROLE_FWD && stored(m) > 0 && m->credit > 0 && m->ack == m->rec_ack) {
-        if (!m->stopped) m->noack_ms += t;
-        if (m->noack_ms >= 2 * m->t401_ms) { m->noack_ms = 0; L->recover = 1; }
-    } else {
-        m->noack_ms = 0;
-        m->rec_ack = m->ack;
-    }
+    int code = 0;
 
     /* our attention, one LN at a time: the pump's, the cap, the policy.
      * Holding back, the pump's request supersedes our 0x2R/0x3R still
@@ -863,4 +840,55 @@ void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
         hst_hold(m);
         L->ln_acted = 0;                     /* evidence is for the LN it was seen for */
     }
+}
+
+void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
+{
+    int t = ms > 60000u ? 60000 : (int)ms;
+
+    if (!m->hst_offer || L == NULL) return;
+    L->rx_bad = m->rx_bad;
+    if (m->state == MNP_S_CONNECTED && !m->la_told) { m->la_told = 1; L->la_rx = 1; }
+    if (m->state == MNP_S_DISCONNECTED && m->reason == MNP_R_PEER_DISC) L->far_ld = 1;
+    if (!m->hst || m->state != MNP_S_CONNECTED) return;
+
+    /* the pump's state: a role taken anew starts the far end's time */
+    if (L->role != m->hst_role) { m->hst_role = L->role; m->far_ms = 0; m->attn_cmp = 0; }
+    else if (m->hst_role == HST_ROLE_BACK && m->far_ms < 1000000) m->far_ms += t;
+    m->hst_cap = L->cap_up_code;
+    if (L->epoch != m->hst_epoch) {
+        /* a reversal or rate change done: LTs go again; a reversal
+         * granted above the cap is followed by our 0x2R now */
+        m->hst_epoch = L->epoch;
+        m->attn_hold = 0;
+        /* the far end's last code compared against no more once the change
+         * done is not that code's: a reversal (any role change), a rate
+         * other than its R (a retrain or a rate change of another's) */
+        if (m->attn_cmp && ((m->attn_rx >> 4) == 1 || (m->attn_rx & 15) != L->fwd_code)) m->attn_cmp = 0;
+        m->la_due = 1;          /* the LAs in flight at the switch are lost: acknowledge anew [OURS] */
+        if (L->tx_bps > 0 && L->rx_bps > 0) mnp_set_rates(m, L->tx_bps, L->rx_bps);
+        if (m->cap_due == 1 && m->hst_role == HST_ROLE_BACK) m->cap_due = 2;
+    }
+    if (m->attn_hold) {
+        m->attn_hold_ms += t;
+        if (m->attn_hold_ms >= MNP_HST_HOLD_MAX_MS) m->attn_hold = 0;
+    }
+    /* what goes to the pump */
+    if (m->rate_order) { L->rate_order = m->rate_order; m->rate_order = 0; }
+    if (m->rev_rx) { m->rev_rx = 0; L->rev_lna_rx = 1; L->rev_code = m->rev_code; }
+    /* recovery's watch: holding forward, LTs out, credit given, N(R) still */
+    if (m->hst_role == HST_ROLE_FWD && stored(m) > 0 && m->credit > 0 && m->ack == m->rec_ack) {
+        if (!m->stopped) m->noack_ms += t;
+        if (m->noack_ms >= 2 * m->t401_ms) { m->noack_ms = 0; L->recover = 1; }
+    } else {
+        m->noack_ms = 0;
+        m->rec_ack = m->ack;
+    }
+
+    /* our attention (hst_attention) acts only on a request of the pump's
+     * (ln_req) or, with no LN of ours in flight (ln_code < 0), on the
+     * cap's 0x2R due (cap_due 2) or, holding back, the reversal policy;
+     * otherwise it is skipped (holding forward: every bit's poll) */
+    if (L->ln_req || (m->ln_code < 0 && (m->cap_due == 2 || m->hst_role == HST_ROLE_BACK)))
+        hst_attention(m, L, queued);
 }

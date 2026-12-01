@@ -20,6 +20,7 @@ caller-owned struct with arrays sized by compile-time maxima.
 | `v42_comp.c` | V.42 bis |
 | `v44_comp.c` | V.44, stream method (clauses 6 and 7) |
 | `v42.c` | the endpoint: all of the above behind `v42ec_write()` / `v42ec_read()` |
+| `v42_mnp.c` | the endpoint's MNP part: detection picking MNP, the MNP link's frames, the HST link's window and setup (`v42_priv.h`: what `v42.c` and it share) |
 
 ## Build and test
 

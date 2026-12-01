@@ -144,10 +144,8 @@ static void set_mp_limits(v34dx_t *p, int measure)
     int nrx, ntx = p->cfg.max_tx_rate ? p->cfg.max_tx_rate / 2400 : 14;
     int top = p->cfg.peer_1664 ? 14 : 12, low = p->cfg.sym_rate == 2400 ? 1 : 2;
     if (measure) {
-        int32_t b10;
-        p->snr_db10 = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
-        b10 = (p->snr_db10 - V34UP_SNR0_DB10) * 10 / 30;
-        p->line_n = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+        p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
+        p->line_n = v34up_rate_n(p->snr_db10, p->cfg.sym_rate);
     }
     nrx = p->line_n;
     if (p->cfg.max_rx_rate && nrx > p->cfg.max_rx_rate / 2400) nrx = p->cfg.max_rx_rate / 2400;
@@ -413,9 +411,7 @@ static void start_reneg_tx(v34dx_t *p)
 static void reneg_limits(v34dx_t *p)
 {
     if (p->rxmode == RX_SEQ) {
-        int32_t snr = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1);
-        int32_t b10 = (snr - V34UP_SNR0_DB10) * 10 / 30;
-        int n = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400;
+        int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
         if (n < p->line_n) p->line_n = n;
     }
     set_mp_limits(p, 0);
@@ -424,9 +420,7 @@ static void reneg_limits(v34dx_t *p)
 /* the receiver's error has been above what the rate needs for a second */
 static void rate_down(v34dx_t *p)
 {
-    int32_t snr = probe_db10(65536, p->up.rx.mse > 0 ? p->up.rx.mse : 1) - Q_MARGIN_DB10;
-    int32_t b10 = (snr - V34UP_SNR0_DB10) * 10 / 30;
-    int n = (int)(((int64_t)p->cfg.sym_rate * b10) / 10) / 2400, cur = p->rx_rate / 2400;
+    int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10, p->cfg.sym_rate), cur = p->rx_rate / 2400;
     if (n >= cur) n = cur - 1;
     if (n < (p->cfg.sym_rate == 2400 ? 1 : 2)) { retrain(p, WHY_RX_ERRORS); return; }
     p->line_n = n;
@@ -546,6 +540,9 @@ static void rx_symbol(v34dx_t *p)
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         case V34UP_SLOW:   rate_down(p); break;
         case V34UP_LOST:   fail(p, DX_ERR_CARRIER); break;
+        /* out of step with the far end's frames: a retrain (11.5) starts
+         * them again with B1 */
+        case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
         default: break;
         }
         break;

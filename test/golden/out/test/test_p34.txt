@@ -17,19 +17,19 @@
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 0 mp' 0 ed 0
     digital: rxmode 2, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 2
     call ended 152 ms after the request
-  we renegotiate: state 11 err 0, data at 2.95 s, down 50666 bit/s (297882 bits, 0 bad), up 31200 bit/s (178854 bits, 0 bad), up SNR 45.1 dB
+  we renegotiate: state 11 err 0, data at 2.95 s, down 50666 bit/s (287812 bits, 0 bad), up 31200 bit/s (178854 bits, 0 bad), up SNR 45.1 dB
     back in data mode 347 ms after the request
   we clear down: state 17 err 12, data at 2.95 s, down 50666 bit/s (51452 bits, 0 bad), up 31200 bit/s (33696 bits, 0 bad), up SNR 45.1 dB
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
-    digital: rxmode 4, s_events 2, cpt 1 cp 1 cp' 0 e 1, tx signal 0, mse 2
+    digital: rxmode 4, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 2
     call ended 102 ms after the request
   caller renegotiates with silence: state 11 err 0, data at 2.95 s, down 49333 bit/s (262359 bits, 0 bad), up 31200 bit/s (163176 bits, 0 bad), up SNR 45.1 dB
     back in data mode 797 ms after the request; silence 1902 octets (0 not silent), Rt 64 + 4 units
-  line drops to 28 dB in mid-call: state 11 err 0, data at 2.95 s, down 50666 bit/s (551190 bits, 0 bad), up 19200 bit/s (231264 bits, 15681 bad), up SNR 45.1 dB
+  line drops to 28 dB in mid-call: state 11 err 0, data at 2.95 s, down 50666 bit/s (541120 bits, 0 bad), up 19200 bit/s (231264 bits, 15681 bad), up SNR 45.1 dB
     rate lowered 1 time(s); after the last: 165744 bits, 0 bad
-  line drops to 3 dB in mid-call: state 16 err 0, data at 2.95 s, down 50666 bit/s (404586 bits, 0 bad), up 31200 bit/s (65676 bits, 16986 bad), up SNR 45.1 dB
-    peer: up state 16, down state 8; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 1
-    digital: rxmode 4, s_events 2, cpt 1 cp 1 cp' 0 e 1, tx signal 18, mse 0
+  line drops to 3 dB in mid-call: state 16 err 0, data at 2.95 s, down 50666 bit/s (102676 bits, 0 bad), up 31200 bit/s (65676 bits, 16986 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 4, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 0
     retrain asked for 7.1 s after the line went bad
   Tone A during our MP, guard 1 dB above: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
     peer: up state 16, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 0
@@ -49,8 +49,27 @@
     digital: rxmode 2, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 1
   the caller silent in our MP: state 16 err 0, data at -0.00 s, down 50666 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 45.1 dB
     peer: up state 16, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 1 ed 0
-    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 64843
+    digital: rxmode 2, s_events 2, cpt 1 cp 1 cp' 0 e 0, tx signal 15, mse 64852
     retrain of ours 15.027 s after INFO1a (limit 15.027 s)
+  waiting for S past 9.4.1's limit: state 16, retrain ours 1
   caller renegotiates as the line drops to 28 dB: state 11 err 0, data at 2.95 s, down 50666 bit/s (288952 bits, 0 bad), up 19200 bit/s (120714 bits, 59 bad), up SNR 45.1 dB
     back in data mode 382 ms after the request; up after: 88656 bits, 0 bad
-p34: 398 checks, 0 failures
+  we renegotiate, 300 ms round trip: state 11 err 0, data at 4.04 s, down 50666 bit/s (265278 bits, 0 bad), up 31200 bit/s (170508 bits, 4848 bad), up SNR 45.1 dB
+    back in data mode 906 ms after the request; the caller's own renegotiations seen 0
+  the caller gone, noise RMS 600: state 17 err 11, data at 2.95 s, down 50666 bit/s (103246 bits, 0 bad), up 31200 bit/s (252954 bits, 110748 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 59
+    call ended 7.11 s after the caller went, rate lowered 1 time(s)
+  the caller gone, noise RMS 2000: state 17 err 11, data at 2.95 s, down 50666 bit/s (103170 bits, 0 bad), up 31200 bit/s (252954 bits, 110977 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
+    call ended 7.11 s after the caller went, rate lowered 1 time(s)
+  the caller gone, noise RMS 8000: state 17 err 11, data at 2.95 s, down 50666 bit/s (102676 bits, 0 bad), up 31200 bit/s (252642 bits, 110084 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 57
+    call ended 7.10 s after the caller went, rate lowered 1 time(s)
+  the caller gone, a reorder tone: state 17 err 11, data at 2.95 s, down 50666 bit/s (103170 bits, 0 bad), up 31200 bit/s (252954 bits, 110281 bad), up SNR 45.1 dB
+    peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
+    call ended 7.11 s after the caller went, rate lowered 1 time(s)
+p34: 438 checks, 0 failures

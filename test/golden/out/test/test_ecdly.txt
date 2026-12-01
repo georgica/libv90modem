@@ -3,4 +3,4 @@
   echo at 270 under a slow tail: found 262 (differences)
   2400 Hz: on after 479 samples
   Tone A 1 dB under its guard tone: on after 479 samples
-ecdly: 1028 checks, 0 failures
+ecdly: 1029 checks, 0 failures

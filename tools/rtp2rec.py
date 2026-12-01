@@ -21,7 +21,9 @@ with tcpdump), read with build/hst-scan and build/v90m-replay.
                 redundant blocks are G.711 (0 or 8) and a lost packet's audio
                 is taken from the next packet's redundant block. Without it, a
                 dynamic payload type (96..127) that parses as RFC 2198 over
-                G.711 is taken for it
+                G.711 is taken for it, but not a packet of a primary block
+                alone shorter than 10 ms: an RFC 4733 telephone-event reads
+                as one
   --from S, --to S  only from / up to S seconds of the timeline
 
 Reads classic pcap (either byte order, micro- or nanosecond times) and pcapng
@@ -234,6 +236,11 @@ def g711_blocks(s, red_pt):
         elif (red_pt is not None and pt == red_pt) or (red_pt is None and 96 <= pt <= 127):
             b = red_blocks(pl)
             if not b or any(x[0] not in (0, 8) for x in b):
+                continue
+            # without --red, a primary alone shorter than 10 ms is not taken:
+            # an RFC 4733 telephone-event (4 octets an event, the event code
+            # first, below 128) reads as one such block
+            if red_pt is None and len(b) == 1 and len(b[0][2]) < 80:
                 continue
             for i, (bpt, off, d) in enumerate(b):
                 out.append(((ts - off) & 0xFFFFFFFF, bpt, d, 1 if i < len(b) - 1 else 0, t))
@@ -451,16 +458,31 @@ def self_test():
         def write(self, s):
             pass
 
+    def events(fr):
+        """RFC 4733 telephone-events (PT 101: digits 8 and 0) in the heard
+        direction, in its stream and in one of their own"""
+        ev = []
+        for k, (ssrc, code) in enumerate(((0xB6B6, 8), (0xB6B6, 0), (0xC7C7, 8), (0xC7C7, 0))):
+            pl = bytes([code, 0x8A, 0x00, 0xA0])
+            ev.append((1000.5 + 0.1 * k, udp4("10.0.0.2", 6000, "10.0.0.1", 5004, rtp(101, 900 + k, 1234 + 4000, ssrc, pl))))
+        return fr + ev
+
     ok = True
     pk = lambda *ks: set(i for k in ks for i in range(160 * k, 160 * k + 160))
     for name, cap, lost in (
             ("pcap, IPv4", pcap(frames(False, 0)), pk(7, 8, 40)),
+            ("telephone-events beside G.711", pcap(events(frames(False, 0))), pk(7, 8, 40)),
             ("pcapng, IPv6, RFC 2198", pcapng(frames(True, 1)), pk(7)),
             ("RFC 2198 from the first packet", pcap(frames(False, 1, first=True)), pk(7)),
             ("RFC 2198, two layers, from the first packet", pcap(frames(False, 2, first=True)), set()),
             ("RFC 2198, an empty redundant block, from the first packet", pcap(frames(False, 1, first=True, empty=True)),
              pk(7, 8, 40))):
-        r = convert(cap, log=Null())
+        try:
+            r = convert(cap, log=Null())
+        except ValueError as e:
+            print("rtp2rec self-test: %s: FAIL (%s)" % (name, e))
+            ok = False
+            continue
         nb = len(r) // 160
         h = b"".join(r[160 * i:160 * i + 80] for i in range(nb))
         s = b"".join(r[160 * i + 80:160 * i + 160] for i in range(nb))

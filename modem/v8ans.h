@@ -30,6 +30,8 @@ typedef enum { V8A_SILENCE, V8A_ANSAM, V8A_JM, V8A_POST, V8A_DONE } v8a_state;
 #define V8A_JM_MS      5000    /* our bound on JM (V.8 8.2.3 leaves it open) */
 #define V8A_X2_FLIP_MS 2000    /* x2: the JM inverted only this long (see V8A_JM) */
 #define V8A_POST_MS    75
+#define V8A_CJ_CUT_MS  10      /* V8RX_CJ_CUT: the carrier gone within this long is
+                                  the end of CJ (V8A_JM) */
 /* the JM's bits: 15 octets need 20 + 10 x 15 = 170; 172 is kept because it
  * leaves v8ans_t its size once the 8-octet qc record is carved from the
  * tail of the 180 of V8_MAX_OCTETS (180 - 8). Our JM never exceeds 15
@@ -73,6 +75,9 @@ typedef struct {
     int        x2_offer;           /* v8ans_offer_x2 on a mu-law line */
     int        x2;                 /* this JM is x2's (see v8ans_x2) */
     int16_t    jm_sign;            /* +1, -1: the carrier's sign in this JM */
+    int16_t    cj_wait;            /* samples left for the carrier's end after a
+                                      cut third CJ octet (V8RX_CJ_CUT), 0 none;
+                                      in the tail padding: v8ans_t keeps its size */
 } v8ans_t;
 
 void v8ans_init(v8ans_t *v, int fs, int16_t amp, const v8_menu_t *local);

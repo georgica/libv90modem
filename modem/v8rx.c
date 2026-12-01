@@ -36,7 +36,11 @@ static int step(v8rx_t *r, int level, int *ch, int *pre_out)
     int c = arx_tick(&r->u, level), pre;
 
     *ch = c; *pre_out = 0;
-    if (c == ARX_FRAMEERR) { r->in_msg = 0; r->zeros = 0; r->carry = 0; return 0; }
+    if (c == ARX_FRAMEERR) {                    /* after 00 00: CJ's third, maybe cut (v8rx.h) */
+        ev = r->zeros == 2 ? V8RX_CJ_CUT : 0;
+        r->in_msg = 0; r->zeros = 0; r->carry = 0;
+        return ev;
+    }
     if (c == ARX_NONE) {
         /* the mark run just reached preamble length: the sequence has ended */
         if (r->in_msg && was_idle_bits < PREAMBLE_BITS && arx_idle_bits(&r->u) + r->carry >= PREAMBLE_BITS)
@@ -53,7 +57,12 @@ static int step(v8rx_t *r, int level, int *ch, int *pre_out)
     }
     r->carry = 0;
     *pre_out = pre;
-    if (c == 0) { if (++r->zeros == 3) ev |= V8RX_CJ; } else r->zeros = 0;
+    if (c == 0) { if (++r->zeros == 3) ev |= V8RX_CJ; }
+    else {
+        unsigned lo = (unsigned)~c & 0xFFu;     /* the bits read as space: b0 up */
+        if (r->zeros == 2 && (lo & (lo + 1)) == 0) ev |= V8RX_CJ_CUT;
+        r->zeros = 0;
+    }
 
     if (pre >= PREAMBLE_BITS) {
         if (r->in_msg) ev |= finalize(r);

@@ -135,8 +135,7 @@ int16_t hst_btx_tick(hst_btx_t *t)
                 int32_t c, s;
                 for (j = 0; j < HST_BL; j++) { bi += (int64_t)L->si[j] * h[j]; bq += (int64_t)L->sq[j] * h[j]; }
                 bi >>= 14; bq >>= 14;                    /* Q14 pulse */
-                c = sin_q15(L->cph + (1u << 30));
-                s = sin_q15(L->cph);
+                sincos_q15(L->cph, &c, &s);
                 v += (int32_t)((bi * c - bq * s) >> 15);
             }
             L->acc += lanes[l].step;
@@ -218,6 +217,12 @@ static int ones(uint32_t v)
     return n;
 }
 
+/* a ring entry's three bits (hst_brx_t.dly, rel), the first in bits[0] */
+static void unpack3(uint8_t *bits, uint8_t v)
+{
+    bits[0] = v & 1; bits[1] = (v >> 1) & 1; bits[2] = (v >> 2) & 1;
+}
+
 
 void hst_brx_init(hst_brx_t *r, int bps)
 {
@@ -273,19 +278,6 @@ static void rx_acquire(hst_brx_t *r)
     r->qbad = r->nfade = r->nweak = 0; r->fok = 0; rx_window_clear(r);
     r->ndly = r->pdly = 0; r->conf = r->nconf = 0;
     scr_init(&r->scr);
-}
-
-/* floor(sqrt(v)), the bit-pair method in 32 bits (fixmath's isqrt_u64 in 64) */
-static uint32_t isqrt_u32(uint32_t v)
-{
-    uint32_t r = 0, b = 1u << 30;
-    while (b > v) b >>= 2;
-    while (b) {
-        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; }
-        else r >>= 1;
-        b >>= 2;
-    }
-    return r;
 }
 
 /* a confirmed lock lost: the held bits are given (hst_brx_band) up to the
@@ -768,7 +760,7 @@ static int rx_symbol(hst_brx_t *r, int32_t yr, int32_t yi)
         r->dly[r->pdly] = in;
         if (++r->pdly == n) r->pdly = 0;
         if (r->ndly < n) { r->ndly++; return 0; }
-        r->bits[0] = out & 1; r->bits[1] = (out >> 1) & 1; r->bits[2] = (out >> 2) & 1;
+        unpack3(r->bits, out);
         return 3;
     }
 }
@@ -780,12 +772,12 @@ int hst_brx_flush(hst_brx_t *r, uint8_t *bits)
     const int32_t n = HST_BRX_DLY;
     int32_t k, m = 0, p;
     for (k = r->prel; k < r->prel + r->nrel; k++, m += 3) {
-        bits[m] = r->rel[k] & 1; bits[m + 1] = (r->rel[k] >> 1) & 1; bits[m + 2] = (r->rel[k] >> 2) & 1;
+        unpack3(bits + m, r->rel[k]);
     }
     if (r->locked && r->conf == 0 && r->nconf == 0) {
         p = (r->pdly - r->ndly + n) % n;
         for (k = 0; k < r->ndly; k++, m += 3) {
-            bits[m] = r->dly[p] & 1; bits[m + 1] = (r->dly[p] >> 1) & 1; bits[m + 2] = (r->dly[p] >> 2) & 1;
+            unpack3(bits + m, r->dly[p]);
             if (++p == n) p = 0;
         }
     }
@@ -801,7 +793,7 @@ int hst_brx_band(hst_brx_t *r, int32_t y)
     int nb = rx_band(r, y);
     if (nb == 0 && r->nrel > 0) {
         uint8_t v = r->rel[r->prel++];
-        r->bits[0] = v & 1; r->bits[1] = (v >> 1) & 1; r->bits[2] = (v >> 2) & 1;
+        unpack3(r->bits, v);
         if (--r->nrel == 0) r->prel = 0;
         return 3;
     }
@@ -882,11 +874,6 @@ void hst_det_init(hst_det_t *d)
 }
 
 
-static int ones30(uint32_t v)
-{
-    return ones(v & 0x3FFFFFFFu);
-}
-
 /* the energy stage over the last 100 ms: the band over the threshold, and
  * 10 dB over the high band */
 int hst_det_energy(const hst_det_t *d)
@@ -918,27 +905,31 @@ static int det_band(hst_det_t *d)
     return 1;
 }
 
-/* the input into xh (moved down when full); no bits yet this sample */
-static void det_input(hst_det_t *d, int16_t x)
+/* the input into xh (moved down when full, keeping the n - 1 samples the
+ * longest filter read from it needs); no bits yet this sample */
+static void det_input(hst_det_t *d, int16_t x, int32_t n)
 {
     if (d->xn == HST_DET_XL) {
-        memmove(d->xh, d->xh + HST_DET_XL - (HST_HBPF_N - 1), (HST_HBPF_N - 1) * sizeof d->xh[0]);
-        d->xn = HST_HBPF_N - 1;
+        memmove(d->xh, d->xh + HST_DET_XL - (n - 1), (size_t)(n - 1) * sizeof d->xh[0]);
+        d->xn = n - 1;
     }
     d->xh[d->xn++] = x;
     d->nb[0] = d->nb[1] = 0;
 }
 
+/* (the receivers' band-pass alone reads xh: the moves keep its length, not
+ * the high band's, and come every HST_DET_XL - HST_BBPF_N + 1 samples;
+ * audit 2, HST-P2) */
 void hst_det_rx(hst_det_t *d, int16_t x)
 {
-    det_input(d, x);
+    det_input(d, x, HST_BBPF_N);
     (void)det_band(d);
 }
 
 int hst_det_tick(hst_det_t *d, int16_t x)
 {
     int32_t y;
-    det_input(d, x);
+    det_input(d, x, HST_HBPF_N);
 
     /* the high band, at every 3rd and 5th sample in turn */
     if (--d->hcnt == 0) {
@@ -970,8 +961,8 @@ int hst_det_tick(hst_det_t *d, int16_t x)
         d->pb = d->ph = 0;
         d->nblk = d->nh = 0;
         if (!d->fired && hst_det_energy(d)) {
-            if (ones30(d->ok[0]) >= DET_MIN) d->fired = HST_DET_450;
-            else if (ones30(d->ok[1]) >= DET_MIN) d->fired = HST_DET_300;
+            if (ones(d->ok[0] & 0x3FFFFFFFu) >= DET_MIN) d->fired = HST_DET_450;
+            else if (ones(d->ok[1] & 0x3FFFFFFFu) >= DET_MIN) d->fired = HST_DET_300;
         }
     }
     return d->fired;

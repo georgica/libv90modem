@@ -47,6 +47,7 @@
 #include "../v90/v90_pcm.h"
 #include "../v42/v42_hdlc.h"
 #include "../v42/mnp_frame.h"
+#include "rec.h"
 
 #define FS 8000
 #define DBM0 15770.0
@@ -65,20 +66,18 @@ static uint8_t file[(24 << 20) + 64];
 /* a recording of v90m-replay's formats */
 static int load_rec(long len, int alaw)
 {
-    const uint8_t *d = file;
-    long bs = 160, nb, i, j;
-    int lin = 0;
-    if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
-    nb = len / bs;
-    if (nb * 80 > (long)(sizeof ch[0] / sizeof ch[0][0])) nb = (long)(sizeof ch[0] / sizeof ch[0][0]) / 80;
-    for (i = 0; i < nb; i++) {
-        const uint8_t *b = d + i * bs;
-        for (j = 0; j < 80; j++) {
-            ch[0][i * 80 + j] = lin ? (int16_t)le16(b + 2 * j) : (int16_t)v90_octet_linear(alaw, b[j]);
-            ch[1][i * 80 + j] = (int16_t)v90_octet_linear(alaw, b[(lin ? 160 : 80) + j]);
-        }
+    rec_t r;
+    long i;
+    rec_open(&r, file, len);
+    if (r.n > (long)(sizeof ch[0] / sizeof ch[0][0])) {
+        r.n = (long)(sizeof ch[0] / sizeof ch[0][0]) / 80 * 80;
+        fprintf(stderr, "hst-scan: only the first %ld s scanned\n", r.n / FS);
     }
-    nch[0] = nch[1] = nb * 80;
+    for (i = 0; i < r.n; i++) {
+        ch[0][i] = rec_heard(&r, i, alaw);
+        ch[1][i] = (int16_t)v90_octet_linear(alaw, rec_sent(&r, i));
+    }
+    nch[0] = nch[1] = r.n;
     nchan = 2;
     return 0;
 }
@@ -111,7 +110,7 @@ static int load_wav(long len, const char *name)
     n = dlen / (2 * chans);
     nchan = (int)chans;
     if (rate == 8000) {
-        if (n > cap) n = cap;
+        if (n > cap) { n = cap; fprintf(stderr, "hst-scan: only the first %ld s scanned\n", n / FS); }
         for (i = 0; i < n; i++) {
             ch[0][i] = (int16_t)le16(data + 2 * chans * i);
             if (chans == 2) ch[1][i] = (int16_t)le16(data + 2 * chans * i + 2);
@@ -126,7 +125,7 @@ static int load_wav(long len, const char *name)
             double v = t == 0 ? 2 * 3600.0 / 16000 : sin(2 * PI * 3600.0 * t / 16000) / (PI * t);
             h[k] = v * (0.42 - 0.5 * cos(2 * PI * k / 62) + 0.08 * cos(4 * PI * k / 62));
         }
-        if (n / 2 > cap) n = 2 * cap;
+        if (n / 2 > cap) { n = 2 * cap; fprintf(stderr, "hst-scan: only the first %ld s scanned\n", cap / FS); }
         for (c = 0; c < chans; c++) {
             for (i = 0; 2 * i < n; i++) {
                 double acc = 0, v;
@@ -237,14 +236,6 @@ enum { SEG_NONE, SEG_AB, SEG_CD, SEG_ALT, SEG_TRN, SEG_DATA };
 static const char *seg_n[] = { "none", "AB", "CD", "alternation", "TRN", "data" };
 static const int set_size[7] = { 0, 0, 4, 16, 32, 64, 128 };
 
-/* nearest of A B C D (as modem/hst_fwd.c decides them in training) */
-static int slice4(int32_t zr, int32_t zi)
-{
-    int64_t a = 2 * (int64_t)zr - zi, b = 2 * (int64_t)zi + zr;
-    if (a >= 0) return b >= 0 ? 2 : 1;
-    return b >= 0 ? 3 : 0;
-}
-
 static double snr_db(const hst_frx_t *r)
 {
     int64_t num = 0, den = 0;
@@ -291,7 +282,7 @@ static int scan_f(const char *name, int c, const char *side)
             int x, y, kind;
             int64_t dr, di, er, ei;
             int na = 0;
-            int st = slice4(zr, zi);
+            int st = hst_slice4(zr, zi);
             v32_state_point(st, &x, &y);
             dr = (int64_t)x * HST_FRX_U; di = (int64_t)y * HST_FRX_U;
             er = zr - dr; ei = zi - di;
@@ -418,11 +409,8 @@ int main(int argc, char **argv)
     }
     if (arg >= argc || (back && fwd)) { fprintf(stderr, "usage: hst-scan [-a] [-w] [-b | -f] FILE...\n"); return 2; }
     for (; arg < argc; arg++) {
-        FILE *f = fopen(argv[arg], "rb");
-        long len;
-        if (!f) { fprintf(stderr, "hst-scan: cannot open %s\n", argv[arg]); return 2; }
-        len = (long)fread(file, 1, sizeof file, f);
-        fclose(f);
+        long len = rec_read("hst-scan", argv[arg], file, sizeof file);
+        if (len < 0) { fprintf(stderr, "hst-scan: cannot open %s\n", argv[arg]); return 2; }
         if (wav ? load_wav(len, argv[arg]) : load_rec(len, alaw)) return 2;
         if (back) hits += scan_b(argv[arg]) > 0;
         else if (fwd) {

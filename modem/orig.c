@@ -323,6 +323,72 @@ static void ev_retrains_why(orig_t *o, int total, int why, uint32_t at)
     if (d > 0) ev_retrains_at(o, total, o->rt_ours_seen + (why != WHY_FAR ? d : 0), why, at);
 }
 
+/* V.22bis's retrains: one counts as it ends; who began it is the state
+ * that began it, our S1 (retrain_send) or the far end's heard, and it
+ * began there */
+static void v22_retrains(orig_t *o)
+{
+    if (o->e.leg.v22.retraining && !o->v22_why) {
+        o->v22_why = 1 + (o->e.leg.v22.state == V22S_S1_RX ? WHY_FAR : WHY_OURS);
+        o->v22_at = o->ev.now;
+    }
+    if (o->e.leg.v22.retrains != o->rt_seen)
+        ev_retrains_why(o, o->e.leg.v22.retrains, o->v22_why ? o->v22_why - 1 : WHY_OURS, o->v22_why ? o->v22_at : o->ev.now);
+    if (!o->e.leg.v22.retraining) o->v22_why = 0;
+}
+
+/* ORIG_LEGACY: listening for which modulation a pre-V.8 answerer starts */
+static int16_t tick_legacy(orig_t *o, int16_t rx)
+{
+    int16_t tx = 0;
+    /* V.22bis: its caller is silent until the answerer's unscrambled
+     * binary 1 (6.3.1.1), so it runs as it is; V.21: a steady mark on
+     * channel 2 while there is no V.22bis carrier. With V.32bis: Annex A
+     * (orig.h) */
+    int carrier, level = v21_rx(o, rx, &carrier), v32 = (o->cfg.modes & V8_MOD_V32) != 0;
+    if ((o->cfg.modes & BELL_MODES) && belltone_tick(&o->btone, rx)) { bell_on_tone(o); return tx; }
+    if (v32) {
+        int16_t t32 = v32_tick(&o->e.leg.v32, rx);
+        annex_a(o, rx);
+        /* A.2.1.1, A.2.1.3: AC (64 T of it), or already its reversal */
+        if (o->e.leg.v32.state != V32S_FAILED && (o->e.leg.v32.rx.ac_run >= 2 * 64 || o->e.leg.v32.state != V32S_C_AA)) {
+            o->aa = 1;
+            o->phase = ORIG_V32; o->t = 0;
+            return t32;
+        }
+        if (o->aa) tx = t32;
+        if (o->tc >= 0 && o->tc < MS(60000)) o->tc++;
+    }
+    if (o->cfg.modes & V8_MOD_V22) {
+        /* A.2.1.2: during Tc the V.22bis caller waits; then it hears
+         * the unscrambled binary 1 for 155 ms once more */
+        if (v32 && o->tc == MS(TC_MS - 155)) v22m_init(&o->e.leg.v22, V22_CALLER, 1, o->cfg.level, o->cfg.getbit, o->cfg.putbit, o->cfg.user);
+        if (!v32 || o->tc < 0 || o->tc >= MS(TC_MS - 155)) tx += v22m_tick(&o->e.leg.v22, rx);
+        /* it is V.22bis once its caller has heard 155 ms of the
+         * unscrambled binary 1 and left V22S_WAIT (its carrier flag
+         * alone also rises on a V.21 channel 2 mark) */
+        if (o->e.leg.v22.state != V22S_WAIT) {
+            if (v32 && o->tc < 0 && !(o->t_aa >= 0 && (o->ans_rest < 0 || o->ans_rest > MS(ANS_LONG_MS)))) {
+                /* A.2.1.3 with ANS no longer than 800 ms from the
+                 * start of AA, or no AA at all: A.2.1.2, Tc (the
+                 * V.22bis caller waits again, held) */
+                o->tc = 0;
+                v22m_init(&o->e.leg.v22, V22_CALLER, 1, o->cfg.level, o->cfg.getbit, o->cfg.putbit, o->cfg.user);
+            } else {
+                /* AA stops (the V.32bis caller is left), 456 ms of
+                 * silence, S1 (v22m) */
+                o->cd_run = 0;
+                o->phase = ORIG_V22;                              /* the start-up goes on */
+                return tx;
+            }
+        }
+    }
+    if (carrier && level == 1 && !(v32 && o->aa)) o->mark_run++; else o->mark_run = 0;
+    if ((o->cfg.modes & V8_MOD_V21) && o->mark_run >= MS(V21_MARK_MS)) { start_v21(o); return tx; }
+    if (o->t > MS(LEGACY_MS)) fail(o, ORIG_END_NO_CARRIER);
+    return tx;
+}
+
 int16_t orig_tick(orig_t *o, int16_t rx)
 {
     int16_t tx = 0;
@@ -375,68 +441,13 @@ int16_t orig_tick(orig_t *o, int16_t rx)
         }
         break;
 
-    case ORIG_LEGACY: {
-        /* V.22bis: its caller is silent until the answerer's unscrambled
-         * binary 1 (6.3.1.1), so it runs as it is; V.21: a steady mark on
-         * channel 2 while there is no V.22bis carrier. With V.32bis: Annex A
-         * (orig.h) */
-        int carrier, level = v21_rx(o, rx, &carrier), v32 = (o->cfg.modes & V8_MOD_V32) != 0;
-        if ((o->cfg.modes & BELL_MODES) && belltone_tick(&o->btone, rx)) { bell_on_tone(o); break; }
-        if (v32) {
-            int16_t t32 = v32_tick(&o->e.leg.v32, rx);
-            annex_a(o, rx);
-            /* A.2.1.1, A.2.1.3: AC (64 T of it), or already its reversal */
-            if (o->e.leg.v32.state != V32S_FAILED && (o->e.leg.v32.rx.ac_run >= 2 * 64 || o->e.leg.v32.state != V32S_C_AA)) {
-                o->aa = 1;
-                o->phase = ORIG_V32; o->t = 0;
-                tx = t32;
-                break;
-            }
-            if (o->aa) tx = t32;
-            if (o->tc >= 0 && o->tc < MS(60000)) o->tc++;
-        }
-        if (o->cfg.modes & V8_MOD_V22) {
-            /* A.2.1.2: during Tc the V.22bis caller waits; then it hears
-             * the unscrambled binary 1 for 155 ms once more */
-            if (v32 && o->tc == MS(TC_MS - 155)) v22m_init(&o->e.leg.v22, V22_CALLER, 1, o->cfg.level, o->cfg.getbit, o->cfg.putbit, o->cfg.user);
-            if (!v32 || o->tc < 0 || o->tc >= MS(TC_MS - 155)) tx += v22m_tick(&o->e.leg.v22, rx);
-            /* it is V.22bis once its caller has heard 155 ms of the
-             * unscrambled binary 1 and left V22S_WAIT (its carrier flag
-             * alone also rises on a V.21 channel 2 mark) */
-            if (o->e.leg.v22.state != V22S_WAIT) {
-                if (v32 && o->tc < 0 && !(o->t_aa >= 0 && (o->ans_rest < 0 || o->ans_rest > MS(ANS_LONG_MS)))) {
-                    /* A.2.1.3 with ANS no longer than 800 ms from the
-                     * start of AA, or no AA at all: A.2.1.2, Tc (the
-                     * V.22bis caller waits again, held) */
-                    o->tc = 0;
-                    v22m_init(&o->e.leg.v22, V22_CALLER, 1, o->cfg.level, o->cfg.getbit, o->cfg.putbit, o->cfg.user);
-                } else {
-                    /* AA stops (the V.32bis caller is left), 456 ms of
-                     * silence, S1 (v22m) */
-                    o->cd_run = 0;
-                    o->phase = ORIG_V22;                              /* the start-up goes on */
-                    break;
-                }
-            }
-        }
-        if (carrier && level == 1 && !(v32 && o->aa)) o->mark_run++; else o->mark_run = 0;
-        if ((o->cfg.modes & V8_MOD_V21) && o->mark_run >= MS(V21_MARK_MS)) { start_v21(o); break; }
-        if (o->t > MS(LEGACY_MS)) fail(o, ORIG_END_NO_CARRIER);
+    case ORIG_LEGACY:
+        tx = tick_legacy(o, rx);
         break;
-    }
 
     case ORIG_V22:
         tx = v22m_tick(&o->e.leg.v22, rx);
-        /* a retrain counts as it ends: who began it is the state that
-         * began it, our S1 (retrain_send) or the far end's heard, and it
-         * began there */
-        if (o->e.leg.v22.retraining && !o->v22_why) {
-            o->v22_why = 1 + (o->e.leg.v22.state == V22S_S1_RX ? WHY_FAR : WHY_OURS);
-            o->v22_at = o->ev.now;
-        }
-        if (o->e.leg.v22.retrains != o->rt_seen)
-            ev_retrains_why(o, o->e.leg.v22.retrains, o->v22_why ? o->v22_why - 1 : WHY_OURS, o->v22_why ? o->v22_at : o->ev.now);
-        if (!o->e.leg.v22.retraining) o->v22_why = 0;
+        v22_retrains(o);
         if (!o->connected) {
             if (o->e.leg.v22.tx_ready && o->e.leg.v22.rx_ready) {
                 o->connected = 1; o->bitrate = o->e.leg.v22.bitrate;
@@ -583,10 +594,14 @@ int orig_snr_db10(const orig_t *o)
 
 int orig_reneg_cev(const orig_t *o)
 {
-    if (o->phase == ORIG_V34)       /* the answerer's S heard (DX_RN_S), else ours: rate_down's */
-        return o->e.v34.dx.state == DX_RN_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
-    if (o->phase == ORIG_V90)       /* its Rd, ours asked for, ours for the line: down, or up again */
+    if (o->phase == ORIG_V34) {     /* the answerer's S heard (DX_RN_S), else ours: rate_down's */
+        if (o->e.v34.dx.clearing) return CEV_NONE;   /* our cleardown is not a renegotiation */
+        return v34dx_reneg_cev(&o->e.v34.dx);
+    }
+    if (o->phase == ORIG_V90) {     /* its Rd, ours asked for, ours for the line: down, or up again */
+        if (o->e.v90.clearing) return CEV_NONE;
         return o->e.v90.reneg_ours == 0 ? CEV_FAR : o->e.v90.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);   /* 3: up */
+    }
     if (o->phase == ORIG_V32) return CEV_FAR;      /* only the answerer begins one (8.2) */
     return CEV_OF(WHY_OURS);
 }

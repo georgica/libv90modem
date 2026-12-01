@@ -397,6 +397,9 @@ The digest the next stage works from. Clause numbers are V.92 unless noted.
 5. Detect Su (144T of +a 0 +a -a 0 -a, a = sqrt(3/2) LU: a 1333 Hz
    pattern), then the change to Su-bar (24.5T), then Su again; measure the
    sampling phase of the upstream symbols on it (9.5.1.1.6, 9.5.1.1.7).
+   The sequence (8.5.6) has a third of its power at 1333 Hz and two thirds
+   at 4000 Hz; the transmit low-pass and the line take the 4000 Hz away, so
+   what arrives is a 1333 Hz sine 4.77 dB under the sequence's power.
    Timeout: 5100 ms + round trip delay from the start of TRN1d
    (9.5.1.2.2).
 6. Finish the current Jd, send Jp repeatedly (Table 22): the fraction of a

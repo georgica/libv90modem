@@ -139,6 +139,22 @@ const char *v90m_stage_name(v90m_stage s)
     return (unsigned)s < sizeof stage_names / sizeof stage_names[0] ? stage_names[s] : "?";
 }
 
+static const char *const cause_names[] = { "none", "far", "ours", "rx_errors", "rx_lost", "host", "rx_frames" };
+typedef char dg_cause_rows[sizeof cause_names / sizeof cause_names[0] == (unsigned)DG_LAST_CAUSE + 1 ? 1 : -1];
+
+const char *v90m_cause_name(v90m_cause c)
+{
+    return (unsigned)c < sizeof cause_names / sizeof cause_names[0] ? cause_names[c] : "?";
+}
+
+const char *v90m_basis_name(v90m_basis b)
+{
+    static const char *const names[] = { "none", "trying", "heard", "v8", "qc" };
+    typedef char rows[sizeof names / sizeof names[0] == (unsigned)V90M_BASIS_QC + 1 ? 1 : -1];
+    (void)sizeof(rows);
+    return (unsigned)b < sizeof names / sizeof names[0] ? names[b] : "?";
+}
+
 /* ------------------------------------------- the phase and the choice */
 /* V.8's choice (JM), as the modems go on with it (answer.c tick_v8,
  * orig.c ORIG_V8): V90M_CONN_NONE where nothing follows. The V.22 item is
@@ -539,7 +555,9 @@ static void p34_stage(const p34d_t *p, v90m_data_end *e)
 {
     int note = p->stop_note, st = note & P34_STOPPED ? note & 0xFF : (int)p->state;
     uint32_t at = p->now - p->t;
-    if (!p->in_reneg && st < P34_DATA) { in_retrain(e, st < P34_RI ? V90M_PHASE_PHASE3 : V90M_PHASE_PHASE4); return; }
+    /* SIL and RT are Phase 4 states too when a protocol-error caller got
+     * there outside a renegotiation; they are not data mode (ANS-B8) */
+    if (!p->in_reneg && st != P34_DATA) { in_retrain(e, st < P34_RI ? V90M_PHASE_PHASE3 : V90M_PHASE_PHASE4); return; }
     rx_figures(&p->up, p->cfg.sym_rate, e);
     if (!p->in_reneg) { e->stage = V90M_STAGE_DATA; return; }
     switch (st) {
