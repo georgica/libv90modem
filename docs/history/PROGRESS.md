@@ -8396,3 +8396,15 @@ such a build. `make -C v42 EXTRA_CPPFLAGS=-DV44COMP_MAX_HISTORY=4096
 BUILD=... test`: all 19 programs pass (test_lapm 13817 checks, 0
 failures). The default build: test_lapm's v44_history_8192 line now
 prints the first offer's figures (it printed the constant 8192 before).
+
+## v080 review fix round: gates (2026-12-01)
+
+HEAD of the round, x86-64, -j2: make check passes but for the three
+pins (unchanged, F15); headers, diag names, symbols, deps, the BinModem
+profile and 0.7.7's examples (fixtures) pass. Golden: test_p2v90 (the
+unanswered-retrain case; INFOMARKSa now taken from the hunter's ones,
+done 81 ms sooner), test_qcsig (the harder no-false lines), test_v44
+(one check fewer) and test_api (the pins, not recorded); 190 of 194
+identical. Replay: the same 12 files as F10, re-recorded (the three L2
+cases end P2D_ERR_TONE_A 3.6-3.7 s after the retrain; usr1 no longer
+retrains, P2D_ERR_INFO1A at 35.056 s). Bench 19 identical.

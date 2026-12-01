@@ -305,7 +305,7 @@ int main(void)
     s = base(); s.quiet_info1d = 1; s.marks = 1; s.answer_rt = 1; s.seconds = 20;
     run(&s, &r);
     report("INFO1d lost, the caller's INFOMARKSa (9.2.1.2.6)", &s, &r);
-    printf("    INFOMARKSa from %d ms; our retrains in Phase 2 %d, the caller re-made %d, its own restarts %d\n", r.marks_ms, r.rt_sil, r.a_rt, r.a.restarts);
+    printf("    INFOMARKSa from %d ms; our retrains in Phase 2 %d, the caller's %d\n", r.marks_ms, r.rt_sil, r.a_rt);
     check_ok(&s, &r);
     CHECK(r.marks_ms > 0);
     CHECK_EQ_I(r.rt_sil, 1); CHECK_EQ_I(r.a_rt, 1);

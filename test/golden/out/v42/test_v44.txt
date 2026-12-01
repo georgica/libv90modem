@@ -11,4 +11,4 @@ history_8192
   runs (generated)        300000 |   8.94    9.23 |  20.04   39.22   21.56   39.60
   all256 (generated)      300000 |   0.98    1.49 |   0.98    0.98    0.98    0.98
   mixed (generated)       300000 |   1.54    1.60 |   1.49    1.55    1.59    1.60
-test_v44: 149268 checks, 0 failures
+test_v44: 149267 checks, 0 failures

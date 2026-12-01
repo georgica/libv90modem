@@ -13,11 +13,12 @@ recovery
   the caller back at INFO0a in RECOVER (9.2.1.2.1) analogue 13 (err 0) at 4397 ms, digital 12 at 4402 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
   no Tone A after our L2: our retrain (9.2.1.2.5) analogue 13 (err 0) at 3835 ms, digital 12 at 3840 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1, recoveries 1
+  no Tone A after our L2, our retrain unanswered: digital 13, error 3 at 4396 ms, retrains in Phase 2 1
   INFO1a lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4982 ms, digital 12 at 4986 ms; rtd 161 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1, recoveries 1
   INFO1d lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4614 ms, digital 12 at 4619 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1
-  INFO1d lost, the caller's INFOMARKSa (9.2.1.2.6) analogue 13 (err 0) at 4714 ms, digital 12 at 4718 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  INFO1d lost, the caller's INFOMARKSa (9.2.1.2.6) analogue 13 (err 0) at 4637 ms, digital 12 at 4641 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     INFOMARKSa from 1616 ms; our retrains in Phase 2 1, the caller's 1
   INFO1d lost, the caller silent: digital 13, error 4 at 4786 ms, retrains in Phase 2 0
   Tone A never heard after L2: digital 13, error 3 at 9836 ms, retrains in Phase 2 4
@@ -30,4 +31,4 @@ time-outs
   digital modem gone after INFO0: analogue 14, error 2 at 9038 ms
 a retrain's Phase 2 bounded (spec D5)
   INFO0d for ever: analogue 14, error 2 at 1807 ms, restarts 4, INFO0a sent 10, digital started 5 times
-p2v90: 196 checks, 0 failures
+p2v90: 200 checks, 0 failures
