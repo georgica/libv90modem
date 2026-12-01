@@ -14,6 +14,7 @@ recovery
   no Tone A after our L2: our retrain (9.2.1.2.5) analogue 13 (err 0) at 3835 ms, digital 12 at 3840 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1, recoveries 1
   no Tone A after our L2, our retrain unanswered: digital 13, error 3 at 4396 ms, retrains in Phase 2 1
+  our retrain answered, then the second reversal lost: digital 13, error 2 at 10545 ms, retrains in Phase 2 1, recoveries 4
   INFO1a lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4982 ms, digital 12 at 4986 ms; rtd 161 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1, recoveries 1
   INFO1d lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4614 ms, digital 12 at 4619 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
@@ -31,4 +32,4 @@ time-outs
   digital modem gone after INFO0: analogue 14, error 2 at 9038 ms
 a retrain's Phase 2 bounded (spec D5)
   INFO0d for ever: analogue 14, error 2 at 1807 ms, restarts 4, INFO0a sent 10, digital started 5 times
-p2v90: 200 checks, 0 failures
+p2v90: 204 checks, 0 failures
