@@ -1,0 +1,17 @@
+xid_off: our response 43 octets, a set 0; LAPM 1, compression 1
+  no set in our response; LAPM with V.42 bis: pass
+xid_sabme: modulation 3, RATES 0; a set read 1; via 0; 4096 octets each way read, 0 wrong
+  V.22bis to the end, LAPM, no compression, via none: pass
+  LAPM, compression none: pass
+  4 KiB each way intact: pass
+xid_no_set: our response is xid_off's; LAPM 1
+  our response is xid_off's; LAPM with V.42 bis: pass
+xid_unlinked: our response is xid_off's; LAPM 1
+  as xid_off: pass
+xid_no_rate: max_down_bps 7200: a set 0; LAPM 1
+  no set; LAPM: pass
+xid_1200: CONNECTED 2 at 1200; a set 0; LAPM 1
+  V.22, no set, LAPM: pass
+xid_no_mod_hst: a set 0; LAPM 1
+  no set; LAPM: pass
+test_answer_hst_xid: 44 checks, 0 failures

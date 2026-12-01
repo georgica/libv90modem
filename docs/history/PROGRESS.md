@@ -7524,3 +7524,26 @@ texts and the recordings only.
   api/test_api.txt and api/test_ec_hstlink.txt re-recorded (new lines),
   replay proof 848 identical, bench hashes 19 identical; test-fixtures'
   usage check kept by writing the usage "[-B] [-H] [-M] [-F] [-X]".
+
+## 0.8 7: end to end through the API (2026-11-30)
+
+- api/test_answer_hst_xid_{1,2,3} (HSTX_PARTS, -DHSTX_PART=k): 30, 44 and
+  54 checks. Part 1: the events CONNECTED (V.22bis 2400/2400),
+  DATA_MOVING (V.22bis), DATA_STOPPED, RATES (HST 9600/450), DATA_MOVING
+  (the plan's list left out V.22bis's own DATA_MOVING); the info; the
+  caller's 0x35 and 0x36 give RATES 12000 and 14400, 0x37 nothing; data
+  never stopped; 16 KiB / 512 octets; a reversal; 300 back. Part 2: SABME
+  (LAPM, no compression, 4 KiB each way), no set, the option off,
+  unlinked, max_down 7200, V.22 at 1200, no V90M_MOD_HST. Part 3: a caller
+  without V.8 (the HST wait ran out at 650 ms, then the XID path), a
+  V.32bis caller with the set (LAPM), 0.7's caller the same with the
+  option on, blocks of 1 / 160 / 4000 the same. xid_no_cm checks that the
+  wait ran out and the XID path followed, not the plan's "HST_W_MS later
+  than with V.8" (the two calls differ by V.8 itself).
+- test_answer_hst_4 legacy_unchanged runs again with the option on: the
+  same lines.
+- The public recording's local acceptance (docs/testing.md, "HST through
+  the V.42 XID: its checks"): every line as Task 6 recorded it.
+- Gates (x86-64): make check (-k) with the one pin check, golden: the
+  three new parts, test_answer_hst_4.txt re-recorded (its repeated lines,
+  the count line), replay proof 848 identical, bench hashes 19 identical.

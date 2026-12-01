@@ -393,6 +393,54 @@ deliberately a second copy). All of them are in `make check`:
 - Memory pins: the sizes of 0.7.3 hold on x86-64 and on ARMv5 and ARMv7
   (`api_test_api`).
 
+## HST through the V.42 XID: its checks
+
+`V90M_OPT_HST_XID` (0.8.0) is checked against a simulated Courier,
+`sim/hstxid`, written from the recording report and V.42 (never from
+`v42/` or the HST pump): `sim/v42xid`, its V.42 stage at bit level (ODP,
+ADP, the recorded XID command with the USR "HST" set, DM or SABME, a small
+LAPM data phase), on `sim/callpeer`'s V.8 and V.22bis, then `sim/hstcall`
+in its `xid_start` mode. `test_hstxid` checks that caller;
+`v42/test_lapm_hst`, `v42/test_mnp_xid` and `v42/test_ec_xid` the set, MNP
+with no LR and the endpoint's commit; `test_ans_hstxid` the modem's switch
+(our V.22bis off, 935 ms, the Courier's training, the agreed lane);
+`api/test_answer_hst_xid_1..3` the whole call through the API (the event
+order, the caller's 0x35 / 0x36 / 0x37, a reversal, 300 bit/s back, the
+callers that stay in LAPM, a caller without V.8, block sizes);
+`api/test_answer_hst_4`'s `legacy_unchanged` runs a second time with the
+option on. The replay proof's `hstx` set holds it to `hst` on every real
+caller.
+
+**Local acceptance: the public Courier recording.** A Courier V.Everything
+calling a Courier I-Modem, published on YouTube (two clips, "US Robotics
+Courier HST" and "After Connecting"), cut to the replay format as
+`hst-call.rec` (sha256
+`02145b0f9837ef23eb593f44e359ffb7d43cf6436d7495368cb3be042b2f17c6`; its
+linear cut `hst-call.lin.rec`
+`7df3cf2d84e17e320f68df8b8a4693b9fe5472b5aea9735fc0767dabce97a6ea`).
+It is third-party audio: it stays out of the repository, and only its
+hashes are here. Not part of `make check`. Check the hash, then
+
+```
+v90m-replay -s 7040 -H -X -F hst-call.rec
+```
+
+and read the `hst-xid:` lines in the recording's time. Expected (and seen
+at 0.8.0's line A):
+
+- our XID response carries `FF FF 03 48 53 54 C0 02 07 7C F1 01 06`
+  (5580 ms);
+- the commit at the caller's DM, 5.815 s (+-20 ms), trigger the DM;
+- our last V.22bis sample at most 100 ms after it (5817 ms);
+- our first AB 935 +-10 ms after that (6752 ms), segments 72 / 8 / 4 / 189;
+- the back lane at 450 bit/s locked before 7.300 s (7117 ms);
+- the caller's LA `05 00 08` the first MNP frame taken (7390 ms);
+- its LN 0x35 and 0x36 (N(SA) 1) carried out (12000, 14400), 0x37 not.
+
+From our switch on the replay is open-loop on our transmit side (the
+caller was trained by the real answerer, not by us); what it says of our
+receiver holds.
+
 ## Recorded calls and the replay tool
 
 `v90m-replay` (`make replay`, installed by `make install`) plays a
