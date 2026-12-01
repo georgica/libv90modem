@@ -198,6 +198,31 @@ Added, answering K56flex:
   the struct on 64-bit hosts (`sizeof(v90m_cfg)` 80 there); on 32-bit
   ARM it grows 56 -> 60.
 
+Fixed, answering K56flex:
+- Phase 4 locks again after a slip of the client's stream. An adaptive
+  jitter buffer on a packet bearer re-times its playout and moves the
+  stream by a few samples to some 20 ms (2 to 20 ms). During the client's
+  MP and up to its E, the 2 s our Phase 4 receiver decides on 16 points,
+  that turned the carrier by the slip's length, the carrier loop's
+  frequency was driven away for good, the client's MP' and E were never
+  decoded, and the call ended `K56D_ERR_NO_E`. When a decision is far from
+  every point and the receiver's MSE is -18 dB or worse, the carrier and
+  timing loops now take the quadrant's centre in place of the 16-point
+  decision (`V34UP_GATE_LOCK`, K56flex's receiver only: x2's is as it
+  was). In lock, and on a line without a slip, nothing changes.
+- A K56flex retrain whose INFO1c flags K56flex again keeps 3200 baud
+  (`P2N_K56_KEEP`, set by the retrain only). A slip during its L1 / L2
+  made the probing measure the line at 10 dB, 2400 baud was chosen, INFO1a
+  went out without the flag, and the call ended (no way back to V.34 from
+  there). Now one bad probe no longer drops K56flex.
+- Seen live with BinModem 6.1.2 on 2026-12-01 over a rough bearer: its
+  retrain, then K56flex lost. Found and checked in simulation:
+  `k56_slip_tests` in `test_answer_k56` (6 cases: 40 samples dropped or 15
+  played again 1.5 s after the client's MP, in a first start-up and in a
+  retrain's; 80 played again or 40 dropped 300 ms into a retrain's
+  L1 / L2), each ending in K56flex at 3200 baud and 56000 down, no bad bit.
+  Simulation and own answerer only.
+
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets
   worse) waits for the caller's answer. 0.7.5

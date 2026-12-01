@@ -1,6 +1,11 @@
 /* The shared V.34 upstream receiver. See v34up.h. */
 #include "v34up.h"
 
+/* v34up_dec16 with gate_eq V34UP_GATE_LOCK: the receiver's MSE (qamrx_t.mse,
+ * Q16) from which it is taken to be out of lock: -18 dB, worse than any
+ * line 16 points are decided on */
+#define V34UP_LOCK_MSE 1024
+
 void v34up_sync_pp(v34up_t *u, const sdet_t *sd, int sym_rate)
 {
     int32_t d = (int32_t)(((int64_t)132000 * 256) / sym_rate) - (SDET_DELAY(sd) + 1) * 256;
@@ -40,7 +45,26 @@ unsigned v34up_dec16(v34up_t *u, int gate_eq)
         int32_t er = r->zr - dr, ei = r->zi - di;
         if (er < 0) er = -er;
         if (ei < 0) ei = -ei;
-        if (!(er < lev / 2 && ei < lev / 2)) eq = 0;
+        if (!(er < lev / 2 && ei < lev / 2)) {
+            eq = 0;
+            /* far from every point, and the receiver out of lock (its MSE
+             * V34UP_LOCK_MSE or worse, where a noisy line in lock is well
+             * below): the carrier and timing loops take the quadrant's
+             * centre (2 lev, 2 lev), which the 16 points average to, not
+             * the 16-point decision. A phase detector without bias that
+             * pulls in over 45 degrees either way (90 is the differential
+             * decoder's). A packet bearer's slip of the stream (a late
+             * packet played late, a jerk) turns the carrier by its length;
+             * past 20 degrees or so the 16-point decisions alone drove the
+             * loop's frequency away for good, and the client's MP' and E
+             * were never decoded (K56flex: K56D_ERR_NO_E). In lock, as
+             * before (the quadrant's centre is a noisy detector there).
+             * K56flex only (0.7.8): x2d (gate_eq 1) is as it was */
+            if (gate_eq == V34UP_GATE_LOCK && r->mse >= V34UP_LOCK_MSE) {
+                dr = r->zr < 0 ? -2 * lev : 2 * lev;
+                di = r->zi < 0 ? -2 * lev : 2 * lev;
+            }
+        }
     }
     qamrx_update(r, dr, di, eq | QRX_CARRIER | QRX_TIMING | QRX_DENSE, 12);
     pt.re = (int16_t)(qr * V34_ONE); pt.im = (int16_t)(qi * V34_ONE);
