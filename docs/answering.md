@@ -136,7 +136,13 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   and records, then data at the rate the client asks for, at first
   32000 bit/s (rate index 1). `V90M_EV_CONNECTED` with `V90M_CONN_X2`;
   `tx_bps` is the downstream payload (32000 to 56000), `rx_bps` the
-  client's V.34 upstream (up to 28800). U.S. Robotics prints a rate one
+  client's V.34 upstream (up to 31200 from 0.8.0: our record's word 0
+  `F37C`; up to 28800 under `max_up_bps` below 31200, `F33C`).
+  `max_down_bps` is advisory for x2: a client that asks for more is served
+  (its levels are the only ones it takes) and counted in
+  `v90m_x2.cap_ignored`; our record's word 1 names every index, since the
+  U.S. Robotics client does not take it as a cap and retrains when served
+  one outside it. U.S. Robotics prints a rate one
   step of 1333 above the payload (33333 for 32000); the emulated
   Courier's CONNECT figure did not follow our rate at all (48000 or
   50666; `docs/history/x2-facts.md`, "Harness").

@@ -16,7 +16,7 @@ void ans_start_x2(answer_t *a)
     c.marker = a->v34.p2.x2_marker;
     c.rtd = a->v34.p2.rtd;
     c.echo_delay = a->echo_delay;
-    c.max_up_rate = a->max_up;
+    c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
     c.level = a->v34.cfg.level;
     c.server_rt = (a->cfg.modes & ANS_MODE_X2_SERVER_RT) != 0;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;

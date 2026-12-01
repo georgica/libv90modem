@@ -124,7 +124,7 @@ static void test_calls(void)
     CHECK_EQ_I(o.s.end, V90M_END_CLEARDOWN_OURS);
     CHECK_EQ_I(o.x.offered, 1); CHECK_EQ_I(o.x.marker, 0x4d);
     CHECK_EQ_I(o.x.retrains_far, 1); CHECK_EQ_I(o.x.retrains_ours, 0);
-    CHECK_EQ_I(o.x.rec_w0, 0xF33C); CHECK_EQ_I(o.x.rec_w1, 0x7FFF);
+    CHECK_EQ_I(o.x.rec_w0, 0xF37C); CHECK_EQ_I(o.x.rec_w1, 0x7FFF);
     CHECK_EQ_I(o.x.asked_index, 1); CHECK_EQ_I(o.x.up_bps, 24000);
     CHECK_EQ_I(o.r.retrain_far, 1); CHECK_EQ_I(o.r.retrain_ours, 0); CHECK_EQ_I(o.r.last, V90M_CAUSE_FAR);
     CHECK_EQ_I(o.e.check, V90M_STOP_CLEARDOWN_OURS); CHECK_EQ_I(o.e.stage, V90M_STAGE_DATA);

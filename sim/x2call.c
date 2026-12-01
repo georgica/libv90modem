@@ -80,12 +80,13 @@ static void build_mp(x2call_t *c, int ack)
     c->mp_ack = ack;
 }
 
-/* the upstream rate: the highest of mask, at most 28800 */
+/* the upstream rate: the highest of mask, at most N 13 (31200) and what
+ * the server's record allows (spec X2) once one has come */
 static void pick_up(x2call_t *c, uint16_t mask)
 {
-    int n;
+    int n, top = c->seen.srv_up_n ? c->seen.srv_up_n : 13;
     c->up_rate = 0;
-    for (n = 12; n >= 1; n--) {
+    for (n = top > 13 ? 13 : top; n >= 1; n--) {
         v34_cfg_t vc;
         if (!((mask >> (n - 1)) & 1)) continue;
         memset(&vc, 0, sizeof vc);
@@ -160,6 +161,7 @@ static void rt_phase3(x2call_t *c)
     memset(&c->seen, 0, sizeof c->seen);
     c->seen.data_frames = k.data_frames; c->seen.data_lost = k.data_lost; c->seen.data_up = k.data_up;
     c->seen.retrains = k.retrains; c->seen.rt_answered = k.rt_answered; c->seen.rt_done = k.rt_done;
+    c->seen.srv_up_n = k.srv_up_n;
     c->k = -1; c->j_from = -1; v90_scr_init(&c->dscr); c->jw = 0; c->fpos = 0; c->rn = c->rones = 0;
     c->e_sent = 0; c->in_start = c->in_data = 0; c->rr = 0;
     c->mp_count = 0; c->mp_ack = 0; c->mpn = 0;
@@ -254,6 +256,8 @@ static void tx_symbol(x2call_t *c, int32_t *re, int32_t *im)
         pt = v34_tmod_put(&c->tmod, c->renegs ? 3 : 15);
         if (!c->renegs) g = c->g16;
         if (++c->sn * (c->renegs ? 2 : 4) >= 20) {
+            /* its rate, now that the server's record is in */
+            pick_up(c, c->renegs ? c->cfg.reneg_mask : c->cfg.up_mask);
             v34_tx_init(&c->vtx, &c->tpar, up_bit, c);
             /* a rate change's B1 as HDLC flags (its first data frame) */
             if (c->cfg.reneg_b1_flags && c->renegs) { c->vtx.b1 = 0; c->flags_n = 8 * (int32_t)c->tpar.map.P; }
@@ -283,16 +287,23 @@ static int16_t tx_sample(x2call_t *c)
 
 static int dbit(x2call_t *c, uint8_t o) { return v90_descramble_gpc(&c->dscr, (o & 0x80) ? 0 : 1); }
 
-/* our record, F33C (733C) 7FFF 0000 (word 1: all 15 indices, x2-facts.md
- * "Records"): in the start-up, F33C alone; in a rate change 733C, then
- * F33C */
+/* our record: word 0 from its fields (spec X2: ceiling 15, 64 states,
+ * non-linear, expanded shaping, N 12 or 13; x2rec_w0), 7FFF 0000 (word 1:
+ * all 15 indices, x2-facts.md "Records"): in the start-up acknowledged
+ * alone; in a rate change without, then with */
+static int rec_ok(const uint16_t *w)
+{
+    int n = x2rec_w0_up_n(w[0]);
+    return (n == 12 || n == 13) && (w[0] & 0x7fff) == (x2rec_w0(15, n, 1, 1, 1, 0) & 0x7fff) && w[1] == 0x7FFF && w[2] == 0;
+}
 static void rec_bit(x2call_t *c, int bit)
 {
     if (c->rn > 0) {
         c->rb[c->rn++] = (uint8_t)bit;
         if (c->rn == X2REC_BITS(3)) {
             uint16_t w[3];
-            int ok = x2rec_parse(c->rb, c->rn, w, 3) == 3 && (w[0] & 0x7fff) == 0x733C && w[1] == 0x7FFF && w[2] == 0;
+            int ok = x2rec_parse(c->rb, c->rn, w, 3) == 3 && rec_ok(w);
+            if (ok) c->seen.srv_up_n = x2rec_w0_up_n(w[0]);
             if (!c->rr) {
                 if (ok && (w[0] >> 15)) c->seen.rec_good++; else c->seen.rec_bad++;
             } else if (!ok) {

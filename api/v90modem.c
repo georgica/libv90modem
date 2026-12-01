@@ -669,8 +669,8 @@ void v90m_get_x2(const v90m_t *m, v90m_x2 *x)
     d = &a->u.x2;
     x->marker = a->v34.p2.x2_marker;
     x->retrains_far = d->rt_far; x->retrains_ours = d->rt_ours;
-    x->rec_w0 = X2TX_REC_W0; x->rec_w1 = X2TX_REC_W1;
-    x->asked_index = d->asked_index;
+    x->rec_w0 = d->tx.rec_w0; x->rec_w1 = d->tx.rec_w1;
+    x->asked_index = d->asked_index; x->cap_ignored = d->cap_ignored;
     x->up_bps = d->up_rate;
 }
 

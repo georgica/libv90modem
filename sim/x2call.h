@@ -12,7 +12,8 @@
  *   (the 20367th octet of its script) S, S-bar, TRN (512 symbols on 4
  *   points, then 16, 5120 in all), our MP until its record has been
  *   decoded, one MP', E, then V.34 data (B1 first; GPA, expanded shaping,
- *   64 states, non-linear encoding) at the highest rate of up_mask.
+ *   64 states, non-linear encoding) at the highest rate of up_mask that the
+ *   server's record allows (its word 0 bits 6-9, N: 12 or 13, spec X2).
  *   reneg_ms into data mode, its rate change (docs/history/x2-facts.md
  *   "Rate change"; D-Modem's client, x2-details.md "Our renegotiation"):
  *   S, S-bar, TRN (512 symbols on 4 points), its MP (reneg_index,
@@ -117,7 +118,9 @@ typedef struct {
     int  jw_last;           /* the 100th was 099F */
     long ones_bad, align_bad;
     long sync_frames, sync_bad;     /* frames of ones before the first record; others */
-    int  rec_good, rec_bad; /* records F33C 7FFF 0000, others (CRC or words) */
+    int  rec_good, rec_bad; /* our records (x2rec_w0's fields: ceiling 15, 64 states, non-linear,
+                               expanded shaping, N 12 or 13; 7FFF 0000), others (CRC or words) */
+    int  srv_up_n;          /* the upstream N the last good record allowed; 0 none */
     long start_ones, start_bad;     /* the start segment's frames in the data levels */
     long data_frames, data_lost;    /* data frames; ones that did not decode */
     int  data_up;           /* our upstream in data (after B1) */
@@ -126,7 +129,7 @@ typedef struct {
     long mark_frames;       /* +++--- frames after its MP */
     int  mark_last;         /* the ---+++ frame came */
     long mark_bad;          /* other frames in the marker */
-    int  rr_nak, rr_ack;    /* records 733C / F33C 7FFF 0000 in levels B */
+    int  rr_nak, rr_ack;    /* our records without / with the acknowledge, in levels B */
     int  rr_bad, rr_order;  /* others; a 733C after an F33C */
     int  rr_ones;           /* the frames of ones in levels B after them (one each) */
     long rstart_ones, rstart_bad;   /* the 681 frames at the new rate */
@@ -157,7 +160,7 @@ typedef struct {
     int          renegs;            /* rate changes begun */
     int          reneg_due, reneg_mp;   /* time for one; its first MP has gone out */
     int          rr_base;           /* the server's records counted before this rate change */
-    int          rr_acked;          /* an F33C has come in this rate change */
+    int          rr_acked;          /* an acknowledged record has come in this rate change */
     /* downstream */
     int16_t      ra[256];           /* octet received -> levels A octet sent, -1 none */
     int32_t      k;                 /* octets since the preamble began, -1 before */

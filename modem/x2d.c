@@ -78,6 +78,14 @@ int x2d_init(x2d_t *d, const x2d_cfg *cfg)
     d->cfg = *cfg;
     if (d->cfg.echo_delay > X2D_MAX_ECHO_DELAY) d->cfg.echo_delay = X2D_MAX_ECHO_DELAY;
     x2tx_init(&d->tx);
+    /* our record: the client may send N 13 (31200), or what the host's
+     * upstream ceiling allows (spec X2: F37C, or F33C at 28800) */
+    {
+        int up_n = 13;
+        if (d->cfg.max_up_rate > 0 && d->cfg.max_up_rate / 2400 < up_n) up_n = d->cfg.max_up_rate / 2400;
+        if (up_n < 1) up_n = 1;
+        x2tx_record(&d->tx, x2rec_w0(15, up_n, 1, 1, 1, 1), X2TX_REC_W1);
+    }
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);
     ecdly_near(&d->ecd, d->cfg.rtd);
@@ -115,11 +123,13 @@ static void up_cfg(const x2d_t *d, v34_cfg_t *c, int rate)
 }
 
 /* the highest rate of the client's upstream mask (word 1, bit n - 1 for
- * n x 2400 bit/s; at most 28800, "Upstream") that we can receive */
+ * n x 2400 bit/s) that our record allows (its N: spec X2) and we can
+ * receive. No second carrier tracker behind v34up's loop at 31200 (spec
+ * X2's trap) */
 static int pick_up_rate(x2d_t *d, uint16_t w1)
 {
     int n;
-    for (n = 12; n >= 1; n--) {
+    for (n = x2rec_w0_up_n(d->tx.rec_w0); n >= 1; n--) {
         v34_cfg_t c;
         if (!((w1 >> (n - 1)) & 1)) continue;
         if (d->cfg.max_up_rate && n * 2400 > d->cfg.max_up_rate) continue;
@@ -155,6 +165,13 @@ static void on_mp(x2d_t *d, const uint16_t *w)
     if (!d->up_rate) { end(d, X2D_ERR_UP); return; }
     d->got_mp = 1;
     d->asked_index = d->index;
+    /* above the host's ceiling: served all the same (a client given other
+     * levels hangs up; word 1 is no cap: x2-facts.md), counted */
+    if (d->cfg.max_down_rate > 0) {
+        x2map_t m;
+        x2map_init(&m, d->index, d->pad_mode, 0);
+        if (x2map_bits(&m) * 8000 / X2MAP_N > d->cfg.max_down_rate) d->cap_ignored++;
+    }
     x2tx_data(&d->tx, d->index, d->pad_mode, d->cfg.getbit, d->cfg.user);
     /* our record after the sync frames; in a rate change, our marker after
      * the data frame being sent ("Rate change": never before its MP) */
@@ -282,7 +299,7 @@ static void rt_restart(x2d_t *d)
 {
     x2d_cfg c = d->cfg;
     uint32_t now = d->now;
-    int far = d->rt_far, ours = d->rt_ours, nw = d->rt_new, st = d->rt_stage, ai = d->asked_index;
+    int far = d->rt_far, ours = d->rt_ours, nw = d->rt_new, st = d->rt_stage, ai = d->asked_index, ci = d->cap_ignored;
     int m = x2rt_marker(&d->rt);
     /* the start-up's form of it: bit 0 the carrier, bits 1..3 PCM (6),
      * bits 4..6 the symbol rate index (0x69 -> 0x4d) */
@@ -291,7 +308,7 @@ static void rt_restart(x2d_t *d)
     TR("X2D %.3f retrain marker %02X: Phase 3 again\n", d->now / 8000.0, m);
     (void)x2d_init(d, &c);             /* (X2D_ERR_CFG ends it: not with 0x69) */
     d->now = now;
-    d->rt_far = far; d->rt_ours = ours; d->rt_new = nw; d->rt_stage = st; d->asked_index = ai;
+    d->rt_far = far; d->rt_ours = ours; d->rt_new = nw; d->rt_stage = st; d->asked_index = ai; d->cap_ignored = ci;
     d->in_rt = 1;
 }
 

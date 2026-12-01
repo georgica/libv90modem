@@ -170,6 +170,16 @@ plan). Simulation and own answerer only, apart from what is said:
   ours as rx_errors (a bad B1) or rx_lost (the option).
 - `v90m_diag.phase` reads `V90M_PHASE_PHASE2` during an x2 retrain's
   exchange; a new error `X2D_ERR_RETRAINS` (one past the limit).
+- Changed: our x2 record is `F37C 7FFF 0000` (was `F33C`): its word 0 is
+  built from its fields (spec X2) and lets the client send 31200 upstream
+  (N 13; 28800 before). With `max_up_bps` below 31200 it is `F33C` again.
+  The upstream taken is the highest of the client's mask our record
+  allows.
+- `max_down_bps` stays advisory for x2: a client's MP asking above it is
+  served and counted in `v90m_x2.cap_ignored`. Word 1 is not used as a
+  cap: the emulated Courier ignores it and retrains when served an index
+  outside it, also with our retrain answering (docs/history/x2-facts.md
+  "Our record's word 1").
 - No public struct changes size; `v90m_mem_size()` is unchanged (the x2
   engine grows inside the answerer's union, which V.92's engine sizes).
 

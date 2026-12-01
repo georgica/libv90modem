@@ -7478,3 +7478,33 @@ Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
   (x2-facts "Our record's word 1"). Word 1 stays 7FFF.
 - Gates: make check, golden 180 identical, replay proof 742 identical,
   bench 19 identical.
+
+## v080 9: X2, our record from its fields, 31200 upstream; max_down advisory (2026-11-30)
+
+- `x2rec_w0()`, `x2rec_w0_up_n()`, `x2rec_w1_cap()` (x2rec.h); `x2tx_record()`
+  and `x2tx_t.rec_w0/rec_w1`; x2d builds its record at init: `F37C 7FFF 0000`,
+  or N = max_up_bps / 2400 below 13 (`F33C` at 28800). The upstream: the
+  highest of the client's mask up to the record's N. `x2d_cfg.max_down_rate`
+  (from max_down_bps): an MP above it is served, `cap_ignored`++ (Task 8:
+  word 1 is no cap). `v90m_x2.rec_w0/rec_w1/cap_ignored` filled.
+- Tests first. Before: test_x2rec did not compile (x2rec_w0 missing),
+  test_x2tx expected F37C and got F33C, test_answer_x2's rate change to
+  mask 1FFE gave 28800 (now 31200). After: test_x2rec (F37C/737C/F33C/733C,
+  CRCs 7122, FB77, 80E4, the cap mask), test_x2tx (records F37C / 737C;
+  x2tx_record F33C), test_answer_x2 up31200 (case 4), up_cap (record F33C,
+  28800, the client reads N 12), cap_ignored (max_down 44000, asks 14:
+  served 54666, cap_ignored 1, downstream intact).
+- Sim: x2call checks our record by its fields and honours its N (its rate
+  picked again at its E). Two edges moved with the record's bits (what goes
+  down, so what the echo canceller trains on): case 4 behind 6 dB has one
+  57-bit error event at 31200 (33.2 dB; asserted <= 100 there, 0 elsewhere);
+  the noise case's clean line is rms 64 (rms 68 now one 79-bit event).
+- Courier (MODS=x2, PAD 0/3/6): its rate change now at 31200, its B1 280 to
+  627 of 1248 wrong; our retrain, then no MP: the call ends
+  X2D_ERR_NO_MP. Recorded (x2-facts "Our record F37C on the emulated
+  Courier"); the spec's evidence is a hardware Courier.
+- Gates: make check; golden re-recorded: test_x2rec, test_x2tx,
+  test_answer_x2, api/test_x2 (the record's words, 31200, the SNR lines);
+  bench: the x2 tx line (the record's octets); Gough x2u (the replay's
+  transmit-difference count: 109345 -> 109346, our record in it); replay
+  proof 742 identical.

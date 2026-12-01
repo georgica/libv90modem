@@ -54,13 +54,14 @@ typedef enum {
 #define X2TX_MARK_FRAMES 9      /* a rate change: the marker's frames (8 + 1) */
 #define X2TX_RREC_NAK 10        /* ... our records without the acknowledge, */
 #define X2TX_RREC_N   43        /* ... of all (x2-facts.md "Rate change") */
-/* our record's words: word 0 and 2 as the I-modem sends them (word 0 bit
- * 15 the acknowledge); word 1 the downstream rate indices we have level
- * banks for, bit n - 1 for index n as in the MP's word 1: all 15, in each
- * pad mode (x2tab.h), as the I-modem's 7FFF. The Courier takes 0001 as it
- * takes 7FFF and hangs up on 0002 (x2-facts.md "Records"); what else it
- * does with the field is not known. */
-#define X2TX_REC_W0   0xF33C
+/* our record's words (x2tx_record sets words 0 and 1): word 0 from its
+ * fields (x2rec_w0, spec X2), by default the I-modem's F37C (the client
+ * may send 31200; bit 15 the acknowledge); word 1 the downstream rate
+ * indices we have level banks for, bit n - 1 for index n as in the MP's
+ * word 1: all 15, in each pad mode (x2tab.h), as the I-modem's 7FFF. The
+ * Courier does not take it as a cap, and retrains when it is served an
+ * index outside it (x2-facts.md "Our record's word 1"); word 2 zero. */
+#define X2TX_REC_W0   0xF37C
 /* (a build may set word 1 alone, for the emulator run of 0.8.0 Task 8:
  * make test-x2-courier X2_W1=...; never for a library) */
 #ifndef X2TX_REC_W1
@@ -79,6 +80,7 @@ typedef struct {
     x2map_t   map;
     uint8_t   frame[X2MAP_N]; int fpos;     /* the frame being sent */
     uint8_t   rec[X2TX_REC_BITS], rec0[X2TX_REC_BITS];    /* with the acknowledge, without */
+    uint16_t  rec_w0, rec_w1;   /* their words 0 (acknowledge set) and 1 */
     int       rec_frame;        /* frame of the record being sent, 0..3 */
     int32_t   records;          /* records begun */
     int       index, pad_mode;  /* the data levels (x2tx_data) */
@@ -88,6 +90,9 @@ typedef struct {
 
 /* silent until x2tx_start(); the data levels index 1, no pad, data all ones */
 void     x2tx_init(x2tx_t *t);
+/* our record's words 0 and 1 (word 0's bit 15 is set or cleared as each
+ * record needs); before x2tx_start */
+void     x2tx_record(x2tx_t *t, uint16_t w0, uint16_t w1);
 /* the client's J has come: the script begins with the next octet */
 void     x2tx_start(x2tx_t *t);
 /* the data levels (rate index, pad mode) and the source of the data; given

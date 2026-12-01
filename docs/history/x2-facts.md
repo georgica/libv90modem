@@ -264,8 +264,17 @@ place of the next sync. **RE (D-Modem, courier-emu)**. Fields (**RE
 
 The server's record: 3 words `F33C 7FFF 0000` (bit 15 of word 0 the
 acknowledge; `733C` without it), padded with zeros to 96 bits (4 frames of
-24 bits); the meaning of the other bits is not known. We send word 1 as the indices we have banks for: see "Our record's word 1" below. **RE (D-Modem,
-courier-emu)**. The words are not in the DSP image (the host supplies
+24 bits). **RE (D-Modem, courier-emu)**. Word 0's fields [spec X2, 3.3,
+FW]: bits 2-5 the highest downstream index allowed (a ceiling), 6-9 the
+highest V.34 upstream N the client may send (12: 28800, 13: 31200), 12 the
+client's 64-state trellis, 13 its non-linear encoder, 14 its expanded
+shaping, 15 the acknowledge; 0-1 and 10-11 zero; word 2 zero. So `F33C`
+held the client at 28800; the I-modem sends `F37C` (N 13; CRC `7122`,
+`737C` `FB77`), as we do from 0.8.0 (`x2rec_w0`; `F33C` under a host's
+max_up_bps below 31200). A Courier ran 31200 up on 10 of 10 calls at 50666
+down [spec X2, HW]. The ceiling bits had no effect on the emulated
+Courier's request ("Our record's word 1"). We send word 1 as the indices
+we have banks for: see "Our record's word 1" below. The words are not in the DSP image (the host supplies
 them); **our disassembly** found no `f33c`/`733c` word there.
 
 Our record's word 1 (**derived**, and the Courier runs of "Harness"):
@@ -588,11 +597,14 @@ Where our banks come from (x2 8, 2026-11-20):
 V.34 data at the client's symbol rate (its marker's bits 4-6; 3200 baud
 for the Courier), with GPA, expanded shaping, the 64-state trellis code
 and non-linear encoding (theta 0.3125). The rate: the highest rate of the
-client's MP word 1 mask, at most 12 (28800). The Courier sent 24000, then
-28800 after its renegotiation. V.42 detection after E waits for two
-flags in a row. **RE (D-Modem)**. USR's own figures for the upstream: up
-to 31200 (secondhand, the Sportster manual) — not settled, a server
-takes what the mask says.
+client's MP word 1 mask, at most the N our record's word 0 allows (13,
+31200, from 0.8.0; 12 before, which our own `F33C` imposed: spec 3.3). The
+Courier sent 24000, then 28800 after its renegotiation (under `F33C`).
+V.42 detection after E waits for two flags in a row. **RE (D-Modem)**.
+USR's own figures for the upstream: up to 31200 (the Sportster manual;
+[spec X2, HW]: a Courier at 31200 on 10 of 10 calls). No second carrier
+tracker behind the receiver's own loop [spec X2: theirs cost error bursts
+at 31200].
 
 ## Disagreements settled
 
@@ -707,6 +719,24 @@ Our runs:
   With the B1 check skipped after a retrain (a scratch build, not kept),
   data moved again 9.0 s after its Tone A and the Courier went on to its
   rate change (index 14). Cause not known; a real Courier not tried.
+
+## Our record F37C on the emulated Courier (0.8.0 Task 9)
+
+`[our run: courier-emu 186d653 403, 2026-11-30; this tree with F37C]`,
+`make test-x2-courier MODS=x2` at PAD 0, 3, 6 (400M instructions). The
+start-up as before (index 1, 24000 up, the control burst acknowledged).
+At its rate change the Courier now sends **31200** (B1 of 1248 bits), and
+that B1 is 280, 613 and 627 bits wrong (mse 20, 79, 92), so our retrain
+starts (the bad-B1 rule); the Courier answers our Tone B (its marker
+`69` 1.15 s later), its Phase 3 follows, and then no MP within 6 s: the
+call ends `X2D_ERR_NO_MP` some 12 s after the rate change. Under `F33C`
+(28800) the rate change's B1 had 48 to 72 of 1152 wrong (under the limit)
+and the call stayed up, with its data after the rate change mostly bad
+both ways (the README's emulator failure). The spec's evidence for 31200
+is a hardware Courier, 10 of 10 calls [spec X2, HW]; this emulator's rate
+changes have never carried data cleanly for any server, so F37C is kept
+and the emulator result recorded. A host that sees the same on a real
+Courier sets `max_up_bps` 28800 (our record is then `F33C`).
 
 ## Our record's word 1 (spec 3.1, settled)
 

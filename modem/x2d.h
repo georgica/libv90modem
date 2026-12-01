@@ -16,7 +16,8 @@
  * The client's MP decides: the downstream rate index it asks for (only an
  * index we have a bank for, X2D_RATE_MASK, which our record names, with
  * MD = 5 signs), the digital pad it measured (0, 3 or 6 dB), and the
- * upstream rates it can send (the highest, at most 28800, is taken).
+ * upstream rates it can send (the highest our record allows is taken: N 13,
+ * 31200, or 12 under a host's max_up_rate below it; spec X2).
  * Anything else ends the call: once the marker has come there is no way
  * back to V.34. So does a client that goes silent, at any point, within the
  * time limits below (all well under 10 s).
@@ -74,7 +75,10 @@ typedef struct {
     int echo_delay;         /* as p34d_cfg: samples until our echo starts to come back,
                                0..X2D_MAX_ECHO_DELAY; -1 = not known: measured while the
                                client is quiet during our TRN */
-    int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
+    int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows (at
+                               most 31200: our record's N, spec X2) */
+    int max_down_rate;      /* the host's downstream ceiling in bit/s, 0 none: advisory, an
+                               MP asking above it is served and counted (cap_ignored) */
     int level;              /* our Phase 2 level (a retrain's Tone B and L1), as p2ans_cfg */
     int server_rt;          /* 1: our upstream lost in data mode starts our retrain
                                (V90M_OPT_X2_SERVER_RETRAIN); 0: it ends the call */
@@ -157,6 +161,7 @@ typedef struct {
     int        rt_stage;            /* X2D_STAGE_*: where the last retrain was due */
     int        stop_stage;          /* ... where the call stopped (X2D_ENDED), X2D_STAGE_NONE before */
     int        asked_index;         /* the latest MP's rate index taken, 0 none */
+    int        cap_ignored;         /* MPs taken that asked above cfg.max_down_rate */
 } x2d_t;
 
 /* Returns 0, or -1 (state X2D_ENDED, X2D_ERR_CFG) */

@@ -705,7 +705,9 @@ typedef struct {
                                    "Records"), once the marker came; else 0 */
     int        asked_index;     /* the rate index of the client's latest MP
                                    taken (1..15); 0 none */
-    int        cap_ignored;     /* (a later step of 0.8) */
+    int        cap_ignored;     /* MPs taken that asked for more than max_down_bps:
+                                   served all the same (our record's word 1 is no
+                                   cap for a U.S. Robotics client) */
     int        up_bps;          /* the client's upstream, bit/s, as its latest MP
                                    taken set it (in data mode, the rate in use);
                                    0 none */

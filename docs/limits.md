@@ -284,6 +284,15 @@ delivered).
   Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
   (2026-11-21, then unanswered: "Unable to Retrain";
   `docs/history/x2-facts.md` "Retrain").
+- **No downstream cap for x2.** `max_down_bps` does not lower what an x2
+  client asks for: our record's word 1 is no cap for the emulated Courier,
+  with our retrain answering or not (x2-facts "Our record's word 1"), so a
+  request above it is served and counted (`v90m_x2.cap_ignored`).
+- **31200 upstream: simulation only.** From 0.8.0 our record lets the
+  client send N 13 (spec X2; a hardware Courier did on 10 of 10 calls for
+  the spec's writer). In simulation 31200 needs some 34 dB of upstream
+  SNR for no error event; the emulated Courier sends 28800 at its rate
+  change (it is the Courier's own choice there).
 - **The free sign differs from the I-modem's.** In data mode the sign of
   the one position left free is chosen from a running sum, as D-Modem's
   server does; the I-modem's choice differs in about 25 % of frames (219
