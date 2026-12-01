@@ -7382,3 +7382,21 @@ texts and the recordings only.
   replay proof 742 identical (no private recording has a cut CJ), bench
   hashes 19 identical, check-ubsan, check-headers, check-diag-names,
   check-version.
+
+## release 0.7.6
+
+- Version 0.7.6 in the Makefile, the header (0, 7, 6), test_api (706),
+  README, docs/api.md (both version lines: the header's line still said
+  0, 7, 4), getting-started.md (`.so.0.7.6`, SONAME unchanged `.so.0.7`),
+  testing.md and call_loop's golden.
+- CHANGELOG 0.7.6 (2026-11-30): content as reworded after the review.
+- Review of the branch: no code changes. The CJ wording made exact (a
+  caller still sending CM is never taken; after one that stopped without
+  CJ, echo and noise near the squelch can end JM early, harmlessly), V.8
+  8.2.3 quoted in full, the single-sample squelch test in limits.md,
+  test_v8ans 8b (12 of 303 runs end JM early at echo 0.35-0.5 and
+  -45 dBFS, each after the caller had stopped), K56C_MP1_FRAME below
+  sim/k56call.h's include guard.
+  Gates (x86-64): make check, golden 174 identical, replay proof 742
+  identical, bench hashes 19 identical, check-version 0.7.6, check-soname
+  .so.0.7.

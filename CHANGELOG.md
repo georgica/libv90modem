@@ -8,7 +8,7 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## 0.7.6 (unreleased)
+## 0.7.6 (2026-11-30)
 
 Two fixes found by replaying Gough Lui's public modem recordings (used with
 his permission). The ABI of 0.7.5 kept: no struct changes size,
