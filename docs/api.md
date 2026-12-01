@@ -255,9 +255,11 @@ it with `V90M_END_CLEARDOWN_FAR` once its carrier goes (2 s at most).
 new header. The V.34 transmit cap's status is `v90m_get_v34_cap` (below).
 
 `int v90m_get_mp_snr(const v90m_t *m)` (added in 0.8.0): our receiver's
-signal to error when we built our last MP, the figure our receive rate was
-chosen from; 0.1 dB, 0..600; -1 = none (modulations other than answering
-V.34 and V.90 and calling V.34; before the first MP; `m` NULL). `snr_db10`
+signal to error as the start-up made our MP, the figure our receive rate was
+first chosen from; 0.1 dB, 0..600; -1 = none (modulations other than answering
+V.34 and V.90 and calling V.34; before the first MP; `m` NULL). Start-up only:
+a renegotiation does not change it; through a retrain's Phase 2 the last
+start-up's, from its Phase 3 -1 until that start-up's MP. `snr_db10`
 above is what the receiver measures now, in data mode: after a retrain or
 renegotiation, or on a line gone bad, it can read far lower than what the
 rate was built on (a call read 5.7 dB where its MP was built on 36.6 dB).

@@ -72,7 +72,10 @@ added, `test_impair` checks their slip counts); `test_v90arx_robust`
 holds 10 to 60 ms of fill on a 2 km line with the fill on the network side
 (`test/v90link.h` `dfill`) and checks that no window of a live downstream
 looks like fill; `test_v34dx` and `test_p34` renegotiate back up after a
-drop and do not flap on an edge; `test_answer_x2` and `test_answer_k56`
+drop; edge_no_flap holds a line wandering under the up-step's threshold
+(no flap possible there), and burst_flap (a burst that crosses both
+thresholds every 12 s) makes the grace double to 60 s and bounds the
+up-steps; `test_answer_x2` and `test_answer_k56`
 shift the client's upstream by a late packet in data mode (x2 retrains,
 K56flex ends); `test_data_end` covers a caller gone after an unanswered
 Rd (one retrain, then lost).

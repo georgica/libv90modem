@@ -465,7 +465,9 @@ int main(void)
     /* ---- edge_no_flap (Review Focus 3): after a drop, the answerer's line
      * 0.5 dB above where the up-step to its old rate is taken (Phase 4's
      * rule for 31200 at 3200 baud), wandering +-1 dB (a 40 s period), for
-     * 300 s: at most 2 up-steps ---- */
+     * 300 s: at most 2 up-steps. (The line stays above where it drops, so
+     * this cannot flap: it checks the up-step's side alone; burst_flap
+     * below crosses both) ---- */
     {
         double edge = V34UP_SNR0_DB10 / 10.0 + 3.0 * 31200 / 3200;
         int ups = 0, last_rate;
@@ -489,6 +491,42 @@ int main(void)
         printf("  edge_no_flap: the up-step to 31200 at %.2f dB; 300 s at %.2f +- 1 dB: %d up-step(s), %d drops, grace %d s, %d bit/s\n",
                edge, edge + 0.5, ups, P.a.rate_drops, P.a.up_grace, P.a.rx_rate);
         CHECK(ups <= 2);
+    }
+    /* ---- burst_flap (line E review I3): the answerer's line 0.5 dB above
+     * the up-step's threshold for 31200 with a 3 s burst at 20 dB (under
+     * where it drops) every 12 s, for 300 s: each burst drops the rate,
+     * and an up-step a burst follows within the grace doubles it, to 60 s.
+     * The grace reaches 60 s; the up-steps are bounded by it (each needs 5
+     * s of good line and the grace since the last drop): at most 8 in
+     * 300 s; and our renegotiations (drops, up-steps; a turned-down
+     * up-step doubles the grace too, review I2) at most 14 (measured: 6 and
+     * 6, against 25 bursts) ---- */
+    {
+        double good = V34UP_SNR0_DB10 / 10.0 + 3.0 * 31200 / 3200 + 0.5;
+        int ups = 0, last_rate, max_grace = 0, bursts = 0;
+        long end, t0;
+        mkcfg(&a, &c, 4, 1, 0, &CLEAN);
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1);
+        last_rate = P.a.rx_rate;
+        t0 = P.n; end = P.n + 8000L * 300;
+        while (P.n < end) {
+            long ms = (P.n - t0) / 8;
+            int burst = ms % 12000 < 3000;
+            if (ms % 12000 == 0 && P.n - t0 == ms * 8) bursts++;
+            P.line.c.noise_a = 1500.0 / pow(10, (burst ? 20 : good) / 20.0);
+            pair_run(80);
+            if (P.a.state == DX_DATA && P.a.rx_rate > last_rate) ups++;
+            if (P.a.state == DX_DATA) last_rate = P.a.rx_rate;
+            if (P.a.up_grace > max_grace) max_grace = P.a.up_grace;
+        }
+        printf("  burst_flap: 300 s, a 3 s burst at 20 dB every 12 s (%d): %d drops, %d up-steps, grace %d s (most %d),"
+               " our renegotiations %d (all %d), state %d\n", bursts, P.a.rate_drops, ups, P.a.up_grace, max_grace,
+               P.a.rate_drops + ups, P.a.n_reneg, (int)P.a.state);
+        CHECK_EQ_I(P.a.state, DX_DATA);
+        CHECK_EQ_I(max_grace, 60);
+        CHECK(ups <= 8);
+        CHECK(P.a.rate_drops + ups <= 14);
     }
     /* ---- the far modem renegotiates (to lower our transmit, as an Agere
      * caller behind a FRITZ!Box did, 2026-11-28) just as our receiver's line

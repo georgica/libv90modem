@@ -222,7 +222,7 @@ int main(void)
             call("V.90", v90, V90M_CONN_V90, w, &c, &a);
             CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 28000);
             CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(a.stage, V90M_STAGE_RENEG_MP);
-            CHECK_EQ_I(a.reneg_far, 0); CHECK(a.reneg_ms > 6000 && a.reneg_ms < 7000);
+            CHECK_EQ_I(a.reneg_far, 0); CHECK(a.reneg_ms > 5000 && a.reneg_ms < 6500);   /* 9.6.1: 5000 ms + 2 RTD (review M8) */
             CHECK_EQ_I(an_rs.retrain_ours, 1); CHECK_EQ_I(an_rs.retrain_far, 0);
             CHECK_EQ_I(an_rs.last, V90M_CAUSE_RX_LOST); CHECK_EQ_I(an_rs.last_retrain, 1);
             /* the status after a retrain (0.8.0, E15): the round trip Phase 2

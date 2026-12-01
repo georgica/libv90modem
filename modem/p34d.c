@@ -36,12 +36,16 @@
 #define RD_UNITS       64       /* Rd for 384 T (units completed when Rd-bar is asked for) */
 #define RENEG_TRN2D    48       /* data frames of TRN2d: optional, <= 2000 ms; 36 ms here */
 #define T_RENEG_S_MS   300      /* S heard, but no S-bar: send Rd all the same */
-#define T_RENEG_MS     6000     /* 9.6.1: E within 5000 ms + 2 round trips of Rd-bar */
+#define T_RENEG_MS     5000     /* 9.6.1: E within 5000 ms + 2 round trips of Rd-bar (plus
+                                   T_RENEG_RTD; review M8: was a flat 6000) */
+#define T_RENEG_RTD(p) (MS(T_RENEG_MS) + 2 * (int64_t)(p)->cfg.rtd)
 #define CLEAR_MPS      4        /* MP sequences with drn = 0 before we go silent */
 
 /* is the line still good enough for the upstream rate? (v34up.h: TRN2d's
  * rule, the slack, the watches) */
 #define Q_MARGIN_DB10  30       /* wrong decisions hide noise: allow for it in the new rate */
+#define RESTORE_MS     3000     /* a renegotiation for the frames restores a drop's ceiling within this of
+                                   it: the drop the shift itself brought (review I4) */
 
 #ifdef P34D_TRACE
 void p34d_trace(const p34d_t *p, int16_t rxs, int16_t x);
@@ -338,7 +342,16 @@ static void reneg_limit(p34d_t *p)
     if (p->rxmode != RX_SEQ) return;
     drn = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
     if (drn < 2) drn = 2;
-    if (drn < p->mp.max_rate) p->mp.max_rate = (uint8_t)drn;
+    if (drn < p->mp.max_rate) {
+        /* an up-step of ours that our own measure turns down (as v34dx's
+         * reneg_limits; line E review I2): gaining nothing, a flap; the grace
+         * doubles and the next up-step waits it out */
+        if ((p->up_flags & P34_UP_LAST) && drn <= p->up_rate / 2400) {
+            p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
+            p->up_flags = (uint8_t)(p->up_flags & ~P34_UP_LAST);
+        }
+        p->mp.max_rate = (uint8_t)drn;
+    }
 }
 
 /* S in data mode (9.6.1.2.1): stop delivering data, follow S to its S-bar.
@@ -416,8 +429,12 @@ static void rx_symbol(p34d_t *p)
          * same ceiling (9.6.1), whose B1 starts the decoder in step again
          * (0.8.0; 0.7.7 retrained: several seconds without data) */
         case V34UP_FRAMES:
-            /* with the ceiling a drop of ours came from (as v34dx) */
-            if ((p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > p->mp.max_rate) p->mp.max_rate = (uint8_t)(p->up_flags >> 4);
+            /* with the ceiling a drop of ours came from, that drop within
+             * RESTORE_MS, or once the grace has run out (as v34dx; review I4) */
+            if ((p->up_flags & P34_UP_DROPPED) && !(p->up_flags & P34_UP_LAST) && (p->up_flags >> 4) > p->mp.max_rate
+                && (clk_diff(p->now, p->t_mark) < MS(RESTORE_MS) || clk_diff(p->now, p->t_mark) >= MS(1000 * (int32_t)p->up_grace)))
+                p->mp.max_rate = (uint8_t)(p->up_flags >> 4), p->up_flags |= P34_UP_LAST;   /* as an up-step */
+            p->up.rx_ready = 0;         /* out of step: deliver none of it (review M3) */
             p->up_flags |= P34_RN_FRAMES; start_rd(p); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
@@ -602,7 +619,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
         } else if (sig == V90TX_MP && v90tx_units(&p->tx) >= 1 && (p->got_cp || p->got_cps)) {
             (void)v90tx_select(&p->tx, V90TX_MP_ACK);
             enter(p, P34_MP_ACK);
-        } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
+        } else if (p->in_reneg && (int64_t)p->t > T_RENEG_RTD(p)) {
             /* 9.6.1 asks for a retrain. A caller that never answered our
              * Rd with S (the receiver is still on its data) may have gone,
              * the line bringing noise or a tone after its hang-up; or it is
@@ -612,6 +629,11 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
              * in the call, is the caller gone: a lost call, as the calling
              * side's renegotiation that runs out */
             if (p->rxmode != RX_DATA) retrain(p, 1);
+            /* our Rd for the frames (a stream that moved), unanswered: the
+             * retrain 0.7.7 made at once, cause rx_frames, every time; not
+             * the caller-gone rule, which a caller ignoring our Rd would
+             * otherwise meet at its second slip (line E review I1) */
+            else if (p->up_flags & P34_RN_FRAMES) retrain(p, WHY_RX_FRAMES);
             else if (p->up.quiet > 0 || p->rd_unanswered == P34_RD_SPENT) fail(p, P34_ERR_CARRIER);
             else { p->rd_unanswered = P34_RD_RETRAIN; retrain(p, WHY_RX_LOST); }
         }
@@ -626,8 +648,8 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             v90tx_set_getbit(&p->tx, p->cfg.getbit, p->cfg.user);
             (void)v90tx_select(&p->tx, V90TX_ED);                       /* then B1d, then data */
             enter(p, P34_ED);
-        } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
-            retrain(p, 1);                                              /* 9.6.1 */
+        } else if (p->in_reneg && (int64_t)p->t > T_RENEG_RTD(p)) {
+            retrain(p, (p->up_flags & P34_RN_FRAMES) ? WHY_RX_FRAMES : 1);     /* 9.6.1 */
         }
         break;
 
@@ -638,7 +660,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             fprintf(stderr, "P34 data again (reneg %d), state %d lasted %lu samples, up %d\n", p->in_reneg, (int)p->state, (unsigned long)p->t, (int)p->up_rate);
 #endif
             p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES); enter(p, P34_DATA); }
-        else if (p->in_reneg && p->t > MS(T_RENEG_MS)) retrain(p, 1);
+        else if (p->in_reneg && (int64_t)p->t > T_RENEG_RTD(p)) retrain(p, (p->up_flags & P34_RN_FRAMES) ? WHY_RX_FRAMES : 1);
         break;
 
     case P34_SIL:
@@ -648,7 +670,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             /* 9.6.1.2.6: a CP without the request: Rt, Rt-bar, MP */
             (void)v90tx_select(&p->tx, V90TX_RT);
             enter(p, P34_RT);
-        } else if (p->t > MS(T_RENEG_MS)) {
+        } else if ((int64_t)p->t > T_RENEG_RTD(p)) {
             retrain(p, 1);
         }
         break;
@@ -658,7 +680,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             (void)v90tx_select(&p->tx, V90TX_RT_BAR);                   /* then MP by itself */
         } else if (sig == V90TX_MP) {
             enter(p, P34_MP);
-        } else if (p->t > MS(T_RENEG_MS)) {
+        } else if ((int64_t)p->t > T_RENEG_RTD(p)) {
             retrain(p, 1);
         }
         break;
@@ -682,7 +704,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             else reneg_limit(p);
             if (v90tx_set_mp(&p->tx, &p->mp) != 0 || v90tx_select(&p->tx, V90TX_MP) != 0) { fail(p, P34_ERR_RATE); break; }
             enter(p, P34_MP);
-        } else if (p->t > MS(T_RENEG_MS)) {
+        } else if ((int64_t)p->t > T_RENEG_RTD(p)) {
             retrain(p, 1);
         }
         break;

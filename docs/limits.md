@@ -304,6 +304,12 @@ each way with no error, no lock lost, no retrain.
   directions; the decoder is not yet realigned in place (line E's E10, for
   0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
   retrains). V.90's PCM downstream retrains on a shift (E11, not done).
+- **A slip during x2 or K56flex's Phase 4.** One in the client's MP (its
+  first 2 s) is held (`V34UP_GATE_LOCK`: the carrier and timing loops
+  decide on the quadrant out of lock). One in the client's MP' or E, which
+  follow within tens of ms, ends x2's start-up `X2D_ERR_NO_E` (15 and
+  40 samples, `test_answer_x2`; K56flex's is not tested); the caller
+  dials again.
 - **+-100 ppm as slips** (a sample every 1.25 s): V.32bis 64 to 74 % of
   the data right, some retrains, and with +100 ppm from the start of the
   call lost after 31 s; V.22bis retrains every 4 s or so (about 35 % right);

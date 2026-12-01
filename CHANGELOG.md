@@ -98,6 +98,26 @@ to them; docs/limits.md "A packet bearer's faults"):
 - `v90m_stats.rtd`: a retrain's Phase 2 that has not measured the round
   trip no longer reads 0; the last measured stays (a call read 0 where
   Phase 2 had measured 3041 samples).
+- The renegotiation for the frames, refined (review of line E): an Rd of
+  ours for the frames that the caller never answers retrains with cause
+  `rx_frames`, as 0.7.7 did, every time (before, a caller that ignored it
+  met the caller-gone rule at its second slip); nothing the receiver
+  decodes between the frame watch firing and the renegotiation's B1 is
+  delivered (it was out of step), as 0.7.7's retrain; the ceiling a drop
+  of ours had lowered comes back only when that drop began within 3 s
+  (the shift's own) or the grace against flapping has run out, and counts
+  as an up-step. An up-step our own measure turns down, gaining nothing,
+  doubles the grace (it was asked again every few seconds). A burst
+  crossing both thresholds every 12 s for 300 s: the grace reaches 60 s,
+  6 drops and 6 up-steps (`test_v34dx` burst_flap).
+- A renegotiation of ours that gets no answer retrains at the spec's
+  time: V.34 2500 ms + 2 round trips (11.6.2; was 6 s), answering V.90
+  5000 ms + 2 round trips (9.6.1; was 6 s).
+- Answering V.90 and V.92: the one retrain for an unanswered Rd a call
+  gets is given back after a minute of data.
+- `v90m_get_mp_snr` is the start-up's figure: a renegotiation does not
+  change it; during a retrain's Phase 2 it is the last start-up's, then
+  -1 until the new MP (the header said "the last MP").
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
@@ -299,8 +319,12 @@ Fixed, answering K56flex:
   decoded, and the call ended `K56D_ERR_NO_E`. When a decision is far from
   every point and the receiver's MSE is -18 dB or worse, the carrier and
   timing loops now take the quadrant's centre in place of the 16-point
-  decision (`V34UP_GATE_LOCK`, K56flex's receiver only: x2's is as it
-  was). In lock, and on a line without a slip, nothing changes.
+  decision (`V34UP_GATE_LOCK`; x2's Phase 4 receiver too, line E, which
+  had the same weakness). On a clean line nothing changes; on a noisy
+  line, whose MSE passes -18 dB, decisions move a little (x2 at 23 dB,
+  already about half wrong: 687372 to 736796 bad bits of 1.48 M; at 27
+  dB 89 to 98 bad bits). A slip in the client's MP' or E (x2) still ends
+  the call (docs/limits.md).
 - A K56flex retrain whose INFO1c flags K56flex again keeps 3200 baud
   (`P2N_K56_KEEP`, set by the retrain only). A slip during its L1 / L2
   made the probing measure the line at 10 dB, 2400 baud was chosen, INFO1a

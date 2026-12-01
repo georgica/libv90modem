@@ -47,6 +47,9 @@ typedef struct {
     int a_mute_ms;                              /* the caller falls silent this long after we began MP, for good */
     int a_trn2d_ms;                             /* the caller trains on TRN2d as a known sequence and needs this
                                                    much of it: an MP that comes sooner makes it give up the same way */
+    int shift_ms[2], shift_n;                   /* the caller's stream to us shift_n samples later at each of
+                                                   these ms into data mode (a late packet; 0 = none) */
+    int ignore_rd;                              /* the caller never answers our Rd in data mode */
     int rd_spent;                               /* the engine of a later start-up of a call that has retrained once
                                                    for an unanswered Rd (P34_RD_SPENT, set as the answerer does) */
     int gone_ms; int gone_rms;                  /* the caller hangs up: from then on the line brings noise of this
@@ -68,6 +71,7 @@ typedef struct {
     int d_end_at;           /* sample at which it gave up */
     int silent_after_end;   /* it sent only silence from then on */
     int retrain_ours, rd_unanswered;    /* as it stopped: why its retrain, P34_RD_* */
+    int shifts;             /* the shifts made */
     int up_rate1, up_rate_low, up_back_at;  /* snr2 and snr3: the upstream rate as each came, and the
                                        sample it was back within a step of the first (-1 never) */
     int req_rc;
@@ -85,7 +89,7 @@ static void run(const scen_t *s, out_t *o)
     p34d_cfg dc; p34a_cfg ac; rng_t rng;
     double nrms = s->snr_db > 0 ? s->gain / pow(10.0, s->snr_db / 20.0) : 0;
     uint8_t oct = v90_pcm_octet(s->alaw, 0, 1);
-    int i, k, a_starts = 0, d_rx = 0, d_was = 0;
+    int i, k, a_starts = 0, d_rx = 0, d_was = 0, up_shift = 0;
     const int first = s->a_reneg_ms ? s->a_reneg_ms : s->a_clear_ms ? s->a_clear_ms : s->d_reneg_ms ? s->d_reneg_ms : s->d_clear_ms ? s->d_clear_ms
                     : s->gone_ms ? s->gone_ms : s->snr2_ms;
     rng_t grng;
@@ -109,6 +113,7 @@ static void run(const scen_t *s, out_t *o)
     ac.rot2 = s->rot;
     ac.Kt = 12; ac.Mt = 4; ac.Kd = 32; ac.Md = 41; ac.sr_d = s->sr_d; ac.ld_d = s->ld_d;
     ac.up_rates = 0x1FFF;
+    ac.ignore_rd = s->ignore_rd;
     ac.getbit = src_bit; ac.putbit = sink_bit; ac.user = &aio;
     p34a_init(&a, &ac);
 
@@ -121,14 +126,16 @@ static void run(const scen_t *s, out_t *o)
             /* as measured: a start that changes sign from sample to sample, then a long flat tail
              * (the low frequencies of what we send, through the modem's line transformer) */
             static const double head[7] = { 0.010, 0.011, -0.015, 0.007, 0.012, -0.005, 0.014 }; int k;
-            rx = dl_u[(i - s->d_up + MAXD) % MAXD] + nrms * rng_gauss(&rng);
+            rx = dl_u[(i - s->d_up - up_shift + MAXD) % MAXD] + nrms * rng_gauss(&rng);
             for (k = 0; k < 7; k++) rx += head[k] * dl_e[(i - 9 - k - s->echo_bulk + MAXD) % MAXD];
             for (k = 0; k < 600; k++) rx += 0.010 * exp(-k / 300.0) * dl_e[(i - 16 - k - s->echo_bulk + MAXD) % MAXD];
         } else
-        rx = dl_u[(i - s->d_up + MAXD) % MAXD] + s->echo * dl_e[(i - 9 - s->echo_bulk + MAXD) % MAXD]
+        rx = dl_u[(i - s->d_up - up_shift + MAXD) % MAXD] + s->echo * dl_e[(i - 9 - s->echo_bulk + MAXD) % MAXD]
            + 0.3 * s->echo * dl_e[(i - 14 - s->echo_bulk + MAXD) % MAXD] + nrms * rng_gauss(&rng);
         if (rx > 32767) rx = 32767;
         if (rx < -32768) rx = -32768;
+        for (k = 0; k < 2; k++)
+            if (s->shift_ms[k] && o->d_data_at >= 0 && i == o->d_data_at + s->shift_ms[k] * 8) { up_shift += s->shift_n; o->shifts++; }
         if (s->snr2_ms && o->d_data_at >= 0 && i == o->d_data_at + s->snr2_ms * 8) {
             nrms = s->gain / pow(10.0, s->snr2_db / 20.0); o->up_rate1 = d.up_rate;
         }
@@ -243,7 +250,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 44
+#define NCASES 45
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the
@@ -490,6 +497,33 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.up_bad_before, 0);
     }
     s.snr2_ms = 0; s.seconds = 6;
+
+    /* frames_rd (line E review I1): a whole-symbol shift of the caller's
+     * stream (80 samples, 2 s into data mode) trips the frame watch, and our
+     * Rd at the same ceiling follows. A caller that answers it: data again,
+     * no retrain. One that ignores it: at 9.6.1's time the retrain 0.7.7
+     * made, cause rx_frames, also when the call has already spent its
+     * retrain for an unanswered Rd (P34_RD_SPENT): never the caller-gone
+     * end, at the second slip or any */
+    if (T_CASE(only, 45)) {
+        int v;
+        s.shift_ms[0] = 2000; s.shift_n = 80; s.seconds = 22;
+        for (v = 0; v < 3; v++) {
+            s.ignore_rd = v > 0; s.rd_spent = v == 2;
+            run(&s, &o);
+            report(v == 0 ? "frames_rd: a shift, the caller answers our Rd" : v == 1 ? "frames_rd: a shift, our Rd ignored"
+                   : "frames_rd: a shift, our Rd ignored, retrain spent", &s, &o);
+            printf("    shifts %d; state %d, retrain why %d, rd_unanswered %d, renegotiations %d\n", o.shifts, o.state,
+                   o.retrain_ours, o.rd_unanswered, o.a->renegs);
+            CHECK_EQ_I(o.shifts, 1);
+            if (v == 0) { CHECK_EQ_I(o.state, P34_DATA); CHECK(o.a->renegs >= 1); }
+            else {
+                CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.retrain_ours, WHY_RX_FRAMES);
+                CHECK_EQ_I(o.rd_unanswered, v == 2 ? P34_RD_SPENT : 0);
+            }
+        }
+        s.shift_ms[0] = 0; s.shift_n = 0; s.ignore_rd = 0; s.rd_spent = 0; s.seconds = 6;
+    }
 
     /* up_after_drop (0.8.0, audit §6): the line at 36 dB, 26 dB from 1 s
      * to 6 s into data mode (a drop), then 36 dB again: within 20 s of the

@@ -440,7 +440,7 @@ static void down_octet(p34a_t *p, uint8_t o, const uint8_t *ahead)
         break;
 
     case D_TRAIN: case D_B1D: case D_DATA:
-        if (p->ds == D_DATA && p->fon == 0 && r_unit(p, ahead) != 0) {
+        if (p->ds == D_DATA && p->fon == 0 && r_unit(p, ahead) != 0 && !p->cfg.ignore_rd) {
             p->rd_pol = r_unit(p, ahead);
             p->rx_ready = 0;
             p->mp_seen = p->mpack_seen = p->ed_seen = 0; p->b1d_frames = 0;

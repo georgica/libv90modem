@@ -642,13 +642,15 @@ typedef struct {
     unsigned   reversals;       /* (appended) HST: channel reversals, this call; 0 otherwise */
 } v90m_stats;
 void     v90m_get_stats(const v90m_t *m, v90m_stats *st);
-/* (0.8.0) Our receiver's signal to error when we built our last MP, the
- * figure our receive rate was chosen from: 0.1 dB, 0..600; -1 = none.
+/* (0.8.0) Our receiver's signal to error as the start-up made our MP, the
+ * figure our receive rate was first chosen from: 0.1 dB, 0..600; -1 = none.
  * Answering V.34 and V.90 (V.90: the upstream, measured at the end of the
- * renegotiation's or start-up's TRN2d), calling V.34; -1 for the other
- * modulations and before the first MP. After a retrain, the new
- * start-up's once its MP is made. Kept until v90m_reset. Cheap. (v90m_stats
- * keeps its size: a function of its own) */
+ * start-up's TRN2d), calling V.34; -1 for the other modulations. Start-up
+ * only: a rate renegotiation does not change it (its own measure only
+ * lowers its ceiling). Through a retrain's Phase 2 it is the last
+ * start-up's; from the retrain's Phase 3 -1 until that start-up's MP. Kept
+ * after the end until v90m_reset. Cheap.
+ * (v90m_stats keeps its size: a function of its own) */
 int      v90m_get_mp_snr(const v90m_t *m);
 
 /* Start-up diagnostics (added in 0.6.1): how far the call got, what it

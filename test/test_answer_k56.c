@@ -403,6 +403,8 @@ typedef struct {
     int no_trn1b;           /* K6: the client expects no TRN1B */
     int alaw, alaw_opt;     /* K7: an A-law line (and the client); ANS_K56_OPT_ALAW */
     int transcode;          /* K7: our downstream through A-law to mu-law to A-law */
+    int noise_rms, seed;    /* (0.8.0) the line noise at our side (RMS; 0: 2) and another noise
+                               sequence (added to the seed; 0: none) */
     int late_ms, late_len;  /* (0.8.0, E7) a late packet on its upstream late_ms into data: late_len
                                samples of hole, the stream that much later from then on */
     /* a packet bearer's slip of the client's stream to us, once (as sim/impair's
@@ -506,7 +508,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     o->k56_at = o->flag_at = o->quiet_at = o->end_at = o->data_at = -1;
     memset(down, 0xff, sizeof down); memset(up, 0, sizeof up); memset(dl, 0, sizeof dl);
     p23_init(&DA, 0x1234567); p23_init(&DC, 0x7654321);
-    rng_seed(&rng, kd_seed());
+    rng_seed(&rng, kd_seed() + (uint32_t)ko->seed);
     memset(&ac, 0, sizeof ac);
     ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes);
     ac.k56_opts = (uint8_t)(ko->k56_opts | (ko->real ? ANS_K56_OPT_REAL : 0) | (ko->alaw_opt ? ANS_K56_OPT_ALAW : 0));
@@ -580,7 +582,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
         }
         v = (late_t0 >= 0 && n < late_t0 + ko->late_len ? 0.0 : 0.5 * up[(n - d_ca - uslip - (late_t0 >= 0 ? ko->late_len : 0)) & (XD - 1)])
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
-            + 2.0 * rng_gauss(&rng);
+            + (ko->noise_rms > 0 ? ko->noise_rms : 2.0) * rng_gauss(&rng);
         arx = ko->alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
         if (K.state == K56C_K56 && o->flag_at < 0) o->flag_at = n;
         if (ko->retrain_ms || ko->retrain_in_reneg) {
@@ -2014,7 +2016,8 @@ static void k56_version_tests(void)
  *    whole-symbol shift) 5 s into data: the call ends V90M_END_LOST
  *    (K56D_ERR_FRAMES) within 3 of the watch's windows (about 4 s), not
  *    garbled until the end;
- *  - k56_frames_clean (Review Focus 5): 30 s of data: no end */
+ *  - k56_frames_clean (Review Focus 5): 60 s of data, 10 noise sequences,
+ *    clean and at the noisiest line that connects: no end */
 static void k56_frames_tests(void)
 {
     kd_opts ko; kd_out o;
@@ -2025,10 +2028,24 @@ static void k56_frames_tests(void)
     CHECK_EQ_I(o.connected_once, 1);
     CHECK_EQ_I(answer_end(&A), ANS_END_LOST); CHECK_EQ_I(A.u.k56.error, K56D_ERR_FRAMES);
     CHECK(o.end_at > o.data_at + 5000 * 8 && o.end_at <= o.data_at + 5000 * 8 + 4 * 8000);
-    kd_default(&ko); ko.rate = 1; ko.hold = 30;
-    kd_call(&ko, 60, &o);
-    printf("  k56_frames_clean: 30 s of data, end %d\n", answer_end(&A));
-    CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(answer_end(&A), ANS_END_NONE); CHECK(o.end_at < 0);
+    {
+        /* Review Focus 5 (line E review I5): 60 s of data, 10 noise
+         * sequences, on a clean line and on the noisiest line that still
+         * connects for every sequence (noise RMS 180: the upstream at 9600; at
+         * 220 and 260 some start-ups fail; the
+         * line cap, line B, keeps every rate clean, so the rate's 1e-3
+         * point is never reached) */
+        static const int nz[2] = { 0, 180 };
+        int j, s, ends = 0;
+        for (j = 0; j < 2; j++)
+            for (s = 0; s < 10; s++) {
+                kd_default(&ko); ko.rate = 1; ko.hold = 60; ko.noise_rms = nz[j]; ko.seed = 101 + s;
+                kd_call(&ko, 90, &o);
+                if (!o.connected_once || answer_end(&A) != ANS_END_NONE || o.end_at >= 0) ends++;
+                CHECK_EQ_I(o.connected_once, 1); CHECK_EQ_I(answer_end(&A), ANS_END_NONE); CHECK(o.end_at < 0);
+            }
+        printf("  k56_frames_clean: 60 s of data, 10 noise sequences, clean and at noise RMS 180: %d of 20 ended\n", ends);
+    }
 }
 
 int main(void)

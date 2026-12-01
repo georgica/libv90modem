@@ -28,10 +28,13 @@ int16_t v34dx_trace_tx(int16_t y);
 #define T_FAR_J_MS     2800     /* 11.3.2.1.1 / 11.3.2.2.2, plus two round trips */
 #define T_PHASE4_MS    2500     /* 11.4.2.1.2 / 11.4.2.2.2, plus three round trips */
 #define T_RENEG_S_MS   300      /* S heard but no S-bar: answer with S all the same */
-#define T_RENEG_MS     6000
+#define T_RENEG_MS     2500     /* 11.6.2: a renegotiation's S-bar to E within 2500 ms + 2 round
+                                   trips (review M8; was a flat 6000) */
 #define CLEAR_MPS      6        /* MP sequences of a cleardown before we go silent regardless */
 /* is the line still good enough for the rate? (as p34d; v34up.h) */
 #define Q_MARGIN_DB10  30
+#define RESTORE_MS     3000     /* a renegotiation for the frames restores a drop's ceiling within this of
+                                   it: the drop the shift itself brought (review I4) */
 
 enum { RX_OFF, RX_WAIT_S, RX_KNOWN, RX_SEQ, RX_HOLD, RX_SRES, RX_DATA };
 
@@ -413,7 +416,18 @@ static void reneg_limits(v34dx_t *p)
 {
     if (p->rxmode == RX_SEQ) {
         int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
-        if (n < p->line_n) p->line_n = n;
+        if (n < p->line_n) {
+            /* an up-step of ours that our own measure turns down: the line
+             * was not as good as data mode said. A flap, as an up-step a drop
+             * follows, when it gains nothing (a partial one is progress): the
+             * grace doubles (to 60 s) and the next up-step waits
+             * it out (line E review I2: it was asked again every few seconds) */
+            if ((p->up_flags & DX_UP_LAST) && n <= p->rx_rate / 2400) {
+                p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
+                p->up_flags = (uint8_t)(p->up_flags & ~DX_UP_LAST);
+            }
+            p->line_n = n;
+        }
     }
     set_mp_limits(p, 0);
 }
@@ -587,8 +601,19 @@ static void rx_symbol(v34dx_t *p)
         case V34UP_FRAMES:
             /* and with the ceiling a drop of ours came from, as a retrain's
              * Phase 4 would have it: a shift often brings a drop first (the
-             * error watch is quicker than the frame watch) */
-            if ((p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > p->line_n) { p->line_n = p->up_flags >> 4; set_mp_limits(p, 0); }
+             * error watch is quicker than the frame watch): only when that drop
+             * began within RESTORE_MS (the shift's own drop), or once the grace
+             * against flapping has run out since our last renegotiation, as an
+             * up-step would; not inside the grace
+             * (line E review I4) */
+            if ((p->up_flags & DX_UP_DROPPED) && !(p->up_flags & DX_UP_LAST) && (p->up_flags >> 4) > p->line_n
+                && (clk_diff(p->now, p->t_neg) < MS(RESTORE_MS) || clk_diff(p->now, p->t_neg) >= MS(1000 * (int32_t)p->up_grace))) {
+                p->line_n = p->up_flags >> 4; set_mp_limits(p, 0);
+                p->up_flags |= DX_UP_LAST;      /* as an up-step: a drop soon after doubles the grace */
+            }
+            /* what the decoder makes now is out of step: none of it is
+             * delivered, as 0.7.7's retrain did (review M3) */
+            p->up.rx_ready = 0;
             p->up_flags |= DX_RN_FRAMES; start_reneg_tx(p); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
@@ -716,10 +741,13 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
     case DX_P4_MP:
     case DX_P4_E:
         /* 11.4.2.x.2: E (and here B1 too) within 2500 ms and three round trips */
-        lim = p->in_reneg ? MS(T_RENEG_MS) : MS(T_PHASE4_MS) + 3 * p->cfg.rtd;
+        lim = p->in_reneg ? MS(T_RENEG_MS) + 2 * p->cfg.rtd : MS(T_PHASE4_MS) + 3 * p->cfg.rtd;
         if (clk_diff(p->now, p->t_neg) > lim) {
             /* our cleardown's time-out ends it as itself, not as a retrain */
-            if (p->clearing) fail(p, DX_ERR_HANGUP); else retrain(p, 1);
+            /* (our renegotiation for the frames: cause rx_frames, as 0.7.7's
+             * retrain; line E review I1) */
+            if (p->clearing) fail(p, DX_ERR_HANGUP);
+            else retrain(p, p->in_reneg && (p->up_flags & DX_RN_FRAMES) ? WHY_RX_FRAMES : 1);
             break;
         }
         if (p->state == DX_P4_TRN) {

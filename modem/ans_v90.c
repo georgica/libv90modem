@@ -8,6 +8,7 @@
 #include "../v90/v90_pcm.h"
 
 #define MS(ms) ((int32_t)(ms) * 8)
+#define T_RD_FORGIVE_MS 60000   /* data this long: ANS_RD_SPENT is forgotten (review M5) */
 /* The CPd design of a V.92 start-up takes one step every so many samples:
  * at one per sample the unit's ARM926 fell behind the line by 0.3 s in the
  * first calls with a real V.92 modem (v92/README.md, reading 56). At four
@@ -206,6 +207,12 @@ static int16_t tick_v90(answer_t *a, int16_t rx)
         a->connected = 1; a->modulation = ANS_MOD_V90;
         a->bitrate = a->p34.down_rate; a->rx_bitrate = a->p34.up_rate;
         a->phase = ANS_V90; a->retraining = 0;
+        /* a minute of data since the last start-up or renegotiation: the
+         * caller is plainly there, and the next unanswered Rd gets its
+         * retrain again (review M5) */
+        if ((a->rd_gone & ANS_RD_SPENT) && a->p34.t > (uint32_t)MS(T_RD_FORGIVE_MS)) {
+            a->rd_gone &= (uint8_t)~ANS_RD_SPENT; a->p34.rd_unanswered = 0;
+        }
         ans_rt_data_tick(a, &ans_rt_v90);
     }
     return tx;
@@ -273,6 +280,9 @@ static int16_t tick_v92(answer_t *a, int16_t rx)
         a->connected = 1; a->modulation = ANS_MOD_V92;
         a->bitrate = m->down_rate; a->rx_bitrate = m->up_rate;
         a->phase = ANS_V92; a->retraining = 0; a->v92_data = 1;
+        if ((a->rd_gone & ANS_RD_SPENT) && m->t > (uint32_t)MS(T_RD_FORGIVE_MS)) {   /* (as V.90, review M5) */
+            a->rd_gone &= (uint8_t)~ANS_RD_SPENT; m->rd_unanswered = 0;
+        }
         ans_rt_data_tick(a, &ans_rt_v90);
     }
     return tx;
