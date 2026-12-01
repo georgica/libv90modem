@@ -176,7 +176,8 @@ built and why; `docs/history/` keeps the development logs.
   needs it).
 - x2: answering only, off unless `V90M_MOD_X2` is set; no A-law, no
   robbed-bit lines, no calling side. K56flex: answering only, experimental,
-  off unless `V90M_MOD_K56` is set; no A-law, no calling side, and we never
+  off unless `V90M_MOD_K56` is set; A-law only with an experimental option
+  and at 0 dB only, no calling side, and we never
   renegotiate or retrain ourselves ([docs/limits.md](docs/limits.md)).
 - Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
 
@@ -238,7 +239,7 @@ calling side.
 ## Memory and CPU
 
 One modem, either role, takes `v90m_mem_size()` octets, at most
-`V90M_MEM_SIZE` (108 KiB) on every platform: 106320 on x86-64, 106016 on
+`V90M_MEM_SIZE` (108 KiB) on every platform: 106320 on x86-64, 106032 on
 ARMv5. The answering side's state sets it; the calling side's, whose
 modulations after V.8 share memory, is some 52 KiB, so making the calling
 side smaller no longer lowers `v90m_mem_size()`. A V.42 endpoint takes at

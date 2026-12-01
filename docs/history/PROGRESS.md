@@ -7582,3 +7582,229 @@ After the line C review (build/line-c-review.md) and the controller's rulings.
   (max_sr_diff |= 1, also in the X2_INFO0A=24 build); A-law silence
   documented as 0x55 (7F XOR 2A, what the code sends); test_x2rt shows the
   refused body (0x4d); CHANGELOG lines for 31200 opt-in and bit 23.
+## v080 3: K1, MP' held until the client's E + 120 ms (2026-11-30)
+
+Branch 080-k56 (line B of 0.8.0). Spec K1, plan Task 3.
+- `modem/k56tx`: `k56tx_hold_mpa` / `k56tx_release_mpa`; MP' 704 + 264 k
+  symbols (`K56TX_MPA_STEP`), so the first data symbol stays on the grid
+  of 24 (`test_k56tx` `mpa_hold`: release after 0, 100, 704, 705, 968,
+  2000; first training and a renegotiation).
+- `modem/k56d`: hold from our MP on, release `K56D_E_HOLD` (960 samples)
+  after the client's E (`e_at`); no E: `K56D_ERR_NO_E` at `K56D_T_E`.
+- `sim/k56call`: the server's MP' of any length; E is a run of 18 ones.
+- `test_answer_k56` `k56_k1_tests`: round trips 0, 250, 500 ms (near echo
+  only: a far echo 500 ms late is beyond `ECDLY_HIST`, see the line-B
+  report): before, our B1 left less than 120 ms after its E (0 and 250
+  ms: the check failed); after, B1 126-151 ms after E, all three to data. The
+  client silent from its E: ends `K56D_ERR_NO_E` 2.000 s after our MP',
+  nothing past MP'.
+- SM56 (`make test-k56-sm56 MODS=k56`, RBS 0 and 24): PASS.
+- Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
+  api/test_api (the K56flex call's SNR 38.1 -> 37.7 dB); replay 742
+  identical; bench: `k56 tx` only.
+
+## v080 4: K2, silence 2 puts R2 on the grid of 24; k56_shift (2026-11-30)
+
+Spec K2, plan Task 4.
+- `modem/k56tx`: silence 2 = the smallest length >= max(12288, sent) with
+  R2 at 0 mod 24 from TRN1B (16 mod 24 with our lengths);
+  `k56tx_set_shift` (0..23). `modem/k56d`: `k56d_cfg.shift`, out of range
+  `K56D_ERR_CFG`. `answer_cfg.k56_shift` (uint8_t, beside a uint8_t
+  rx_linear: answer_t keeps its size). Public `v90m_cfg.k56_shift`.
+- Tests: `test_k56tx` `sil2_grid` (72 J times), `data_shift` (0..23),
+  `test_sil2` and `test_early_j` to the new lengths, the D-Modem oracle:
+  6 cases (J at 13000) still byte for byte, 7 (J at 12000, silence 2
+  12304) equal up to Js and in R2 (and TRN2A, MARK), lengths after.
+  `test_answer_k56` `k56_k2_tests`: J24 late at 12400..12447 of our
+  silence 2 (21 of 24 residues of its arrival), robbed 24: before, 32 bad
+  training octets (R2 off the grid in 32 of 48 calls); after, none, data
+  both ways in all 48. `test_api`: k56_shift -1, 24 EINVAL; 0, 23 taken.
+- kd_call's noise seed 4242 -> 4243: see the line-B report (a pre-existing
+  upstream burst the 16-symbol move landed on).
+- SM56 (`make test-k56-sm56 MODS=k56`, RBS 0, 08, 24): PASS.
+- Gates: check pass; goldens re-recorded test_k56tx, test_answer_k56,
+  api/test_api; replay 742 identical; bench `k56 tx` and `k56 rx` (0 bad
+  bits, the count moved with the 16 symbols).
+
+## v080 5: K4, what real clients send upstream (2026-11-30)
+
+Spec K4, plan Task 5. `sim/k56call` knobs: `s_phase`, `jp_off_bits`, `md`
+(with INFO1c's MD and an MD of GPA-scrambled 4-point symbols), `mp_fill`,
+`one_mpa`, `trn_after_jp`, `b1_noreset`, `up_max`, and `up_mask` above
+14 bits as word 1 raw (HSF's 7FFF). `test_answer_k56` `k56_k4_tests`,
+r = 9 unless said. Failing before: `jp_off` 2..22 (11 cases,
+`K56D_ERR_NO_MP`: J' only at 24), `md20` (`K56D_ERR_NO_J`: PP sought on
+the first S). Passing before: `s_phase1`, `jp_off_odd` 1 and 3 (refused,
+NO_MP at 4.000 s from our TRN2B), `jp_once`, `mp_fill11` + `one_mpa`,
+`trn9600` (K56D_T_MP not raised), `b1_noreset`, `hsf_mp` (52000 / 9600),
+`mt5634` 7 and 8. Fixes in `modem/k56d`: J' at an even distance 16..46
+bits from the last J (`JP_LATE`; without the upper bound a 4-point reading
+of its 16-point TRN gave a false J' on both odd cases); `md_ms` from INFO1c
+(`ans_k56`), the first S ignored and S sought again after MD.
+- Gates: check pass; golden test_answer_k56 (new lines and the count
+  only); replay 742 identical; bench 19 identical.
+
+## v080 6: K5, a Tone B reversal needs the silence after it (2026-11-30)
+
+Spec K5, plan Task 6. `modem/p2ans`: `P2N_REV_CHECK` (appended to the
+enum: the states' numbers stay), a 1200 Hz block power check in the place
+of the probing analyser (`p2ans_t.pr` union: answer_t keeps its size);
+Tone B afresh (20 ms from the frame's end) after a repeated INFO0c.
+`sim/p2c`: `info0c_again_ms` (deaf to our reversal, INFO0c led by one
+reversal), `after_rev_div`. `test_p2ans` K5: before, the repeated INFO0c
+was taken for the reversal (REPLY twice, Phase 2 completed by a restart)
+and a Tone B at 1/4 power after the reversal was taken; after, REPLY
+once (the frame at 0.307 s, our reversal 57.5 ms after it) and 1/4 not
+taken, 1/9 taken. `rev_real`, `rev_echo` (-6/-12 dB, 5/60 ms): our
+reversal at sample 1801, as before, from the reversal heard at 1598. At
+1/16 (the plan's figure) `dpskrx` does not report the reversal at all,
+before as after (the level step falls in its confirmation); not changed.
+- Gates: check pass; golden test_p2ans (new lines, count); replay 742
+  identical (no recorded call had a false reversal taken, nor a repeated
+  INFO0c whose Tone B wait moved our reversal); bench 19 identical.
+
+## v080 12: K3, the real-server profile (2026-11-30)
+
+Spec K3, plan Task 12, with Task 11's measurements (Gough's server:
+TRN1C 16416, TRN2A 8320, Js until S + 2400 symbols, TRN2B >= 4080, 40 of
+40 against SM56). `k56tx_prof` / `k56tx_init_prof` / `k56tx_js_end` /
+`k56tx_js_words`; `k56d_cfg.real`, `K56D_JS_HOLD`, `K56D_T_JS` (11 s,
+`K56D_ERR_NO_S`); `ANS_MODE_K56_REAL`, `V90M_OPT_K56_REAL`; `v90m_k56`
++ profile, law, trn1b, js_words (struct v90m + `k56_ran` in the pad
+before u); `v90m-replay -R`; k56-peer bridge `-o OPTS` (run.sh `OPTS=`)
+and its K56flex profile line. Tests: `test_k56tx` `profile_real` (did not
+build before); `test_answer_k56` K3 (r = 9, robbed 0 and 24: data, Js 93
+words; the client silent from Js: `K56D_ERR_NO_S` 11.000 s after Js
+began); `test_api` the new fields (0 before K56flex, after reset, for a
+V.34 fall-back and when calling; SM56 with the option: profile 1, 92 J
+words). SM56 harness, both profiles, RBS 0/08/24: PASS (real: 106 J
+words). Gough `k56flex-48000` (U, `-k -R -s 4000`): as before, K56flex
+agreed at 4.955 s, INFO1c `0x009` (A-law) taken as plain V.34, FAILED at
+23.801 s (the law: Task 17).
+- Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
+  (new and extended lines, counts); replay 742 identical; bench 19
+  identical (the option is off).
+
+## v080 13: K6, no TRN1B for a version-1 MS (2026-11-30)
+
+Spec K6, plan Task 13. `k56tx_prof_sm56_v1`, `k56tx_prof_real_v1` (trn1b
+0: TRN1A then TRN1C, k56tx_sym 0 at TRN1C, `alt` from it);
+`k56d_cfg.no_trn1b` from `ans_k56` (both options and the MS's version 1);
+`ANS_MODE_K56_V1_NO_TRN1B`, `V90M_OPT_K56_V1_NO_TRN1B` (0x1000000). Sim:
+`cfg.prof` with trn1b 0 (the grid and the J octet's robbed cycle from
+TRN1C). Tests: `test_k56tx` `no_trn1b` (both profiles; did not build
+before); `test_answer_k56` K6 (a version-1 client with both options:
+data, no training octet wrong; each option alone: TRN1B sent);
+`test_api` (version 1, both options: K56flex, trn1b 0).
+- Gates: check pass; goldens test_k56tx, test_answer_k56, api/test_api
+  (new lines, counts); replay 742 identical (the `-1` runs too: the option
+  is off); bench 19 identical.
+
+## v080 14: V.90 Agere items, b1/b2 clamp and the Sd phase log (2026-11-30)
+
+Spec 4.3, plan Task 14.
+- `v90/v90_enc.c`: the sign-selection metric with b1, b2 clamped to +-64
+  (Q6). `v90/test/test_enc.c` b_beyond: a1 -64 with b2 -65 (or b1 -65):
+  the 4000 Hz line 12.44, 8.53 and 12.20 % of the power before, 0.00 to
+  0.02 % after; three sets within +-1 give the signs' hashes 67223534,
+  a6f2e4ea, 2b87b271, pinned from the code before the change.
+- `modem/p34d`: `pp_q2` (PP(0)'s centre at our input from v34up_sync_pp),
+  `ja_at` (the first Ja frame's sync, by symbol count from PP(0)),
+  `sd_at` (our first Sd octet), `sd_ph1`; all in what were 4-byte holes
+  (p34d_t 25408, answer_t unchanged). `v90m_diag.sd_phase48`.
+  `test/test_p34` cases 1 and 3: 25 against the simulated caller's 25,
+  15 against 16. Our receiver's first decoded Ja frame is the caller's
+  second on these lines (the first decodes wrong, as before): the figure
+  is against that frame's start, a whole descriptor after Ja's onset (37
+  and 40 from the onset itself). `api_test_diag`: answerer 21, caller -1.
+- Gates: check pass; goldens test_p34, v90/test_enc, api/test_diag (new
+  lines, counts); replay 742 identical (no recorded CP asks |b| > 1);
+  bench 19 identical.
+
+## v080 15: K8, CRd by a 20 ms span of 10 ms windows, or by its 1900 Hz (2026-11-30)
+
+Spec K8, plan Task 15. `modem/v8bis`: two 80-sample windows staggered by
+40; the pair in 3 in a row (`V8B_CRD_SPAN`), or 1900 Hz in 11
+(`V8B_CRD_1900_SPAN`); silence between pair and 1900 Hz waited out
+(another signal: 4 windows); `V8B_CRD_HOLD` retired. `test_v8bis` K8:
+before (0.7.6's detector, run on the same script), the pair muted after
+23, 30, 40 ms and the 1900 Hz alone: `V8B_RES_NO_CRD` (12 checks
+failed); after, taken, CL 120 ms after CRd's end; the pair 15 ms alone:
+not taken; the whole CRd: CL at 12680 (0.7: 12720). `test_detector`: the
+pair taken at 20 ms, END a window after the 1900 Hz ends; a 100 ms pair
+alone is taken but never ends (no CRd). Gough's 48 caller channels
+(scratch scan, not committed): 0.7 found 17 CRds, 0.8 the same 17 (135
+ms sooner) and two more far outside our CRd window.
+- Gates: check pass; goldens test_v8bis (the CL 125 -> 120 ms after CRd's
+  end, the new lines), test_answer_qc (two ANSam starts 5 and 4 ms
+  sooner: V.8bis callers whose CRd ends sooner), test_answer_k56 (the
+  500 ms round-trip K1 line, 20 ms sooner); replay 742 identical; bench
+  19 identical.
+
+## v080 17: K7, A-law K56flex through Phase 2 and the training; data tables gated (2026-11-30)
+
+Spec K7, plan Task 17, with the recording facts' A-law measurements.
+Validation of the 48000 table's bit labelling: not passed (the recording
+facts' decode of its B1 with our labelling: 168 of 288 ones, no V.42
+frame, every variant tried), so the task stops at the data tables, as
+the brief allows. `V90M_OPT_K56_ALAW` / `ANS_MODE_K56_ALAW`; the CL's
+law octet (`V8B_NS_ALAW`: `0xc0`); `p2ans_cfg.k56` 2 (INFO1c 0x009,
+INFO1a 0x005); `k56tx_set_law` (A-law codes, R's own 4-cycle, silence
+0xD5, the sum of A-law values); `k56d_cfg.alaw` (silence, the echo
+reference's law, pad other than 0 `K56D_ERR_CFG`, `K56D_ERR_LAW` where
+data would begin); `v90m_k56.law`; `v90m-replay -L`. Sim: `cfg.alaw`
+(A-law octets read as indices, R's pattern, the sum's values), p2c
+`P2C_K56_ACCEPT_ALAW`, v34peer takes INFO1a 0x005. Tests: `test_v8bis`
+alaw_cl, `test_k56tx` alaw_levels (none built before), `test_answer_k56`
+K7: the A-law client through our E, no octet wrong, INFO1a 0x005 at the
+client, `K56D_ERR_LAW`; 3 dB pad `K56D_ERR_CFG`; without the option no
+V.8bis; transcoded A to mu to A: failed (`K56D_ERR_NO_E`), never in data.
+Gough k56flex-48000 A-law (`-a -k -L -s 4000`): K56flex agreed 4.955 s,
+phase K56 11.296 s, the client's S at 16.82 s, J24 octet 00 at 18.78 s,
+then `K56D_ERR_NO_MP` at 24.864 s (open loop: the recorded server's echo
+and its 4-point Js, as the recording facts found); with `-R` the same to
+23.862 s.
+- Gates: check pass; goldens test_k56tx, test_v8bis, test_answer_k56,
+  api/test_api, api/test_diag (new lines and counts; diag names 119 ->
+  120); replay 742 identical; bench 19 identical; check-diag-names,
+  check-headers.
+
+## v080 review rework, line B (2026-12-01)
+
+- Seed sweep (reviewer's harness, then `tools/k56-seed-sweep.sh`): 0.7.6
+  0 of 25 seeds with a failed check, K1 6 of 25, K2 (HEAD before the
+  rework) 11 of 25. Bisect: K1 without its 120 ms after E (MP' released
+  as E is heard) 0 of 25; K1 with the hold, every failure an upstream
+  burst (46-113 bits) at 35-38 dB SNR, 31200 up, about 2 s into data.
+  The burst depends on where our data falls against the client's
+  upstream: HEAD with `k56_shift` 0..4 lost bits on 4, 0, 0, 4 and 10 of
+  12 seeds; 0.7.6 with the client's link 37..41 samples on 0, 0, 2, 0, 2
+  of 12; halving the echo cleared it. So K1 moved our data onto a bad
+  alignment of a margin that was already thin: 31200 needs 38.2 dB by
+  V.34's own rule, the line gave 35-38 dB, and k56d took the mask's top
+  rate regardless (x2d does too; v34dx and p34d do not).
+- Fix: the upstream rate from the line (`v34up_rate_n` at the client's
+  MP). With it the seeds 4242..4266 are clean (25 of 25), and 5000..5015
+  were too after a second fix: E taken only with signal (seeds 5002,
+  5006 had a false E on a silent line). KD_SEED back to 4242.
+- J' on the J24's grid up to 72 bits (a corrupted last J: was NO_MP).
+- K56flex's experimental options moved out of `answer_cfg.modes` into
+  `answer_cfg.k56_opts` (ANS_K56_OPT_*): lines A and C take the high
+  bits of modes.
+- docs: api.md (k56_shift, the three options, sd_phase48, the v90m_k56
+  fields and the sizes), CHANGELOG header, k56 facts (Gough's server
+  starts data at 12 mod 24: k56_shift 12 first in the live A/B), limits
+  (K5 off when io_delay > about 151).
+
+## v080 17: K7 finished, A-law data (2026-12-01)
+
+- Owner ruling: the A-law tables from the MICA-firmware-derived data of
+  cryan209/v90modem (facts file only). They are our tables index for
+  index; the change is the line: `k56enc_set_line` (A-law codes, a data
+  sign bit of 1 negative, shaping on the A-law sum), used by k56tx for
+  A-law data. 3 / 6 dB A-law: `K56D_ERR_LAW` at the J24.
+- Sign sense on mu-law against SM56: MICA's sense never connects, ours
+  PASSes: mu-law unchanged.
+- Simulated A-law client: 48000 / 0 dB data, 0 bad bits both ways.
+  Gough's call through k56enc's A-law path: B1 265 / 265, 16 good V.42
+  frames. Its open-loop replay still ends `K56D_ERR_NO_MP` before data.

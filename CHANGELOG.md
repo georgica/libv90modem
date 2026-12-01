@@ -10,10 +10,14 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-The ABI of 0.7.6 kept: no struct changes size, `v90m_mem_size()` unchanged
-(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
-are ABI-additive over 0.7.6; the 0.8.0 release sets its own SONAME
-(`libv90modem.so.0.8` by the Makefile rule), not 0.7.6's `.so.0.7`.
+Public struct sizes change in 0.8.0 (rebuild against the new header; the
+0.8.0 release sets its own SONAME, `libv90modem.so.0.8`, by the Makefile
+rule): `v90m_cfg` gains `k56_shift` after `send_ci` (a hole on 64-bit hosts:
+80 octets there unchanged; 32-bit ARM 56 -> 60; `user` moves);
+`v90m_k56` appends four fields (20 -> 36);
+`v90m_diag` appends `sd_phase48` (16 -> 20). `v90m_mem_size()` is
+unchanged on x86-64 (106320); 32-bit ARM 106016 -> 106032;
+`V90M_MEM_SIZE` 110592. Other additions are ABI-additive over 0.7.6.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
@@ -35,6 +39,120 @@ transmitted and received signal are as 0.7.6's):
 - Source compatibility: a `switch` over `v90m_event` without `default` needs
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
+
+Changed, answering K56flex (0.8.0 review):
+- The upstream rate our MP asks of the client is now at most what the
+  line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a
+  bit per symbol, measured on its TRN and MP under the echo of our
+  TRN2B). Before, the highest rate of its mask, whatever the line: on the
+  simulated line (35-38 dB) 31200 where the rule gives 26400 or 28800, and
+  a trellis error event's worth of upstream bits (46 to 113) was lost now
+  and then, at some alignments of our data against its upstream (K1 moved
+  ours onto one). Simulation and own answerer only.
+- Its E is taken only with its signal there: the decisions on a silent
+  line made 20 ones now and then (a client gone silent before its E was
+  taken to have sent one, then B1 failed).
+- Its J' is taken on the J24's own grid too (24, 48 or 72 bits after the
+  last good J), as before 0.8.0's K4 change narrowed it: one J word hit by
+  noise just before J' no longer ends the training.
+
+Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
+- Our MP' is held until 120 ms after the client's E is heard, then E and
+  B1 (V.34 11.4.1.1.5; a Lucent server does so, and a real client given
+  B1 before its E gave up). MP' grows from 704 symbols in steps of 264,
+  so the data still starts on the grid of 24. Before, MP' was 704 and B1
+  went out on a fixed schedule, before the client's E on any path with a
+  round trip. No E: the call ends as before (`K56D_ERR_NO_E`, 2 s after
+  our MP' began). Simulation and own answerer only.
+- Silence 2 now ends where R2 falls on the grid of 24 counted from TRN1B
+  (spec K2): at least 12288 symbols, then up to 16 more. A client that
+  counts its frame grid from R2 (an MT5634MU against a real server) and
+  one that counts from TRN1B (SM56) now see the same data start; before,
+  R2 sat 8 or 16 symbols off it on two calls in three. Simulation, SM56
+  and own answerer only.
+
+- What real clients send upstream (spec K4): their J' is taken at any
+  symbol boundary up to 22 bits past the J24's (an MT5634MU's came one
+  symbol off; an odd bit offset is still refused), and an MD announced in
+  INFO1c is waited out (the upstream S, S-bar, MD, S, S-bar, PP, TRN of
+  V.34 11.3.1.2; before, the first S was taken and the call failed
+  `K56D_ERR_NO_J`). Checked unchanged: S ending out of phase, 96-bit MPs
+  with one MP', a 9600-symbol TRN after J', B1 without a scrambler reset,
+  an HSF-style MP (9600 up, 52000 down). Simulation and own answerer
+  only.
+
+Changed, answering K56flex's V.8bis (spec K8):
+- The client's CRd is taken from 20 ms of its 1529 + 2225 Hz pair (10 ms
+  windows every 5 ms, three in a row), or from 60 ms of its 1900 Hz alone,
+  instead of 150 ms of the pair. A Cisco gateway was seen muting V.8bis's
+  dual tones after 23 to 40 ms; such a CRd was never taken before. A
+  muted pair between the two is waited out. Our CL still follows the CRd's
+  end by 120 ms; that end is now seen up to 5 ms sooner (a CL 5 ms
+  earlier). Simulation, and Gough Lui's recordings: every CRd the 0.7
+  detector found is found, 135 ms sooner.
+
+Changed, answering V.90 (spec 4.3, from D-Modem's emulated Agere client):
+- The sign-selection metric of the downstream encoder clamps the spectral
+  shaping coefficients b1 and b2 to magnitude 1 (V.90 5.4.5.6's limit). An
+  Agere client's CP has asked for b2 = -65/64 in a data-mode retrain; with
+  a Nyquist null asked (a1 near -1) such a b put a coherent 4000 Hz line in
+  the downstream (12 % of the power; 8.5 to 12.4 % in our encoder's test),
+  now none. The client decodes through the trellis, not the metric, so
+  nothing it knows changes; with every coefficient within +-1 the signs
+  are as before. Simulation only.
+
+Changed, answering V.34-family Phase 2 (V.34, V.90, V.92, x2, K56flex):
+- A Tone B phase reversal is taken only when the line is quiet after it
+  (spec K5; V.34 11.2.1.1.3: the caller holds Tone B 10 ms, then is
+  silent): its 1200 Hz power from 12 ms after it to our own reversal must
+  be under 1/8 of Tone B's before it. The start of an INFO0c sent again
+  (an MT5634MU does so 100 ms into its Tone B) read as a reversal; we then
+  started probing against a caller still in INFO0. Our reversal goes out
+  at the same sample as before for every real one. After a repeated
+  INFO0c, Tone B must be heard afresh (20 ms from the frame's end) before
+  our reversal (V.34 11.2.2.2.1). Simulation and own answerer only.
+
+Added, answering K56flex:
+- `V90M_OPT_K56_REAL` (EXPERIMENTAL, spec K3): K56flex's training with a
+  real server's lengths, measured from Gough Lui's server: TRN1C 16416,
+  Js repeated until the client's S is heard and 0.3 s more (no S within
+  11 s: `V90M_END_K56_FAILED`), TRN2A 8320, TRN2B at least 4080. Off by
+  default; SM56 connects with it as without (RBS 0, 08, 24).
+- `v90m_k56` grows four fields (`sizeof` 20 -> 36): `profile` (0 SM56's,
+  1 the real one), `law` (0 mu, 1 A), `trn1b` (TRN1B sent), `js_words`
+  (J words in our Js), all 0 until K56flex's start-up ran in the call. For
+  the host's log of a live A/B.
+- `v90m-replay -R`: with `-k`, `V90M_OPT_K56_REAL`.
+- `V90M_OPT_K56_ALAW` (EXPERIMENTAL, spec K7): K56flex offered on an
+  A-law line through V.8bis (the CL's law octet 0xc0), Phase 2 (INFO1c
+  0x009 taken, INFO1a 0x005), the training on A-law codes (those of the
+  real A-law server in Gough Lui's recording) and data at 0 dB on the
+  A-law tables: MICA-firmware-derived data from cryan209/v90modem, used
+  by owner ruling (2026-12-01), which are our mu-law tables' indices read
+  as A-law codes, with a data sign bit of 1 sent negative (MICA's sense;
+  mu-law keeps SM56's, which SM56 alone accepts) and the shaping signs on
+  the A-law running sum. Validated on Gough's A-law call at 48000 / 0 dB
+  (B1 265 of 265 ones, 16 V.42 frames with good FCS). A client asking 3
+  or 6 dB (no A-law training levels) ends the call at its J24
+  (`V90M_END_K56_FAILED`; the engine's new error `K56D_ERR_LAW`).
+  `v90m_k56.law` 1. `v90m-replay -L`. Simulation, and replay of Gough's
+  call (the client's S and J24, then the recording's open-loop limits).
+- `v90m_diag.sd_phase48` (`sizeof(v90m_diag)` 16 -> 20): answering V.90,
+  our first Sd against the start of the caller's Ja at our port, modulo
+  48 samples (spec 4.3: an Agere's TRN1d verdict depends on it), -1
+  before; for the host's log of the next FRITZ!Box / Agere call. Ja's
+  start as timed from the first Ja frame our receiver decodes (Ja's own,
+  or a whole DIL descriptor after it).
+- `V90M_OPT_K56_V1_NO_TRN1B` (EXPERIMENTAL, spec K6; with
+  `V90M_OPT_K56_V1`): a client whose MS selected version 1 gets the
+  training without TRN1B (R1, TRN1A, TRN1C, Js), the grid of 24 counted
+  from TRN1C (our choice). For the live WebTV test only; alone it changes
+  nothing.
+- `v90m_cfg.k56_shift` (EXPERIMENTAL): our first data symbol this many
+  symbols (0..23) past that grid, for a live A/B with a client found off
+  it; default 0. Outside 0..23: `V90M_EINVAL`. The field fills a hole of
+  the struct on 64-bit hosts (`sizeof(v90m_cfg)` 80 there); on 32-bit
+  ARM it grows 56 -> 60.
 
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets

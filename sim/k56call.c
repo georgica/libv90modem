@@ -209,11 +209,12 @@ static int16_t responder(k56call_t *c, int16_t x)
 #define J24_SYMS    12
 #define B1_FRAMES   6
 #define PATIENCE    6000        /* its J24 to our R2: about 0.75 s ("Training down") */
+#define E_RUN       18          /* ones in a row that are the server's E, not an MP */
 #define RN_TRN      512         /* its renegotiation's TRN, T (4 points, as modem/v34dx's) */
 
 /* SIG_RTRN: a renegotiation's TRN; there, TRN, MP, MP' and E are on 4 points
  * (V.34 11.6, as modem/v34dx sends them) */
-enum { SIG_SIL, SIG_S, SIG_SBAR, SIG_PP, SIG_TRN, SIG_J24, SIG_JP, SIG_TRN16, SIG_MP, SIG_E, SIG_DATA, SIG_RTRN };
+enum { SIG_SIL, SIG_S, SIG_SBAR, SIG_PP, SIG_TRN, SIG_J24, SIG_JP, SIG_TRN16, SIG_MP, SIG_E, SIG_DATA, SIG_RTRN, SIG_MD };
 
 static const uint8_t trn1b_mag[8] = { 0x40, 0x41, 0x4b, 0x4c, 0x50, 0x51, 0x50, 0x51 };
 static const uint8_t pad2_mag[3][4] = {
@@ -264,10 +265,27 @@ static int which(const k56call_t *c, uint8_t r, const uint8_t *mags, int n, int 
     return found;
 }
 
+static const k56tx_prof *prof_of(const k56call_t *c) { return c->cfg.prof ? c->cfg.prof : &k56tx_prof_sm56; }
+
+/* cfg.alaw: an A-law octet as the mu-law octet of the same magnitude index
+ * and sign (the rest reads indices; spec K7) */
+static uint8_t a2u_index(uint8_t a)
+{
+    uint8_t v = (uint8_t)(a ^ 0x55);
+    return (uint8_t)((v & 0x80) ? 0xff - (v & 0x7f) : 0x7f - (v & 0x7f));
+}
+
+/* the line value of the octet sent as magnitude m, sign pos */
+static int32_t sent_linear(const k56call_t *c, int m, int pos)
+{
+    if (c->cfg.alaw) return v90_octet_linear(1, (uint8_t)(((pos ? 0x80 : 0) | m) ^ 0x55));
+    return v90_octet_linear(0, (uint8_t)(pos ? 0xff - m : 0x7f - m));
+}
+
 static void bad(k56call_t *c) { if (c->dseg < K56TX_DATA) c->seg_bad[c->dseg]++; }
 
 /* a sent code into the running sum (of what was sent) */
-static void add_sum(k56call_t *c, int m, int pos) { c->sum += v90_octet_linear(0, mag_octet(m, pos)); }
+static void add_sum(k56call_t *c, int m, int pos) { c->sum += sent_linear(c, m, pos); }
 
 /* the sign of a symbol set against the running sum (before it) */
 static int sum_sign(const k56call_t *c) { return c->sum <= 0; }
@@ -289,6 +307,7 @@ static void our_mp(k56call_t *c, const v34_mp_t *m)
     /* what it must be: type 0, our rate code and its up rate, a mask,
      * asymmetric, for our transmitter 16 states, linear, minimum shaping */
     for (n = 13; n >= 1; n--) if ((c->cfg.up_mask >> (n - 1)) & 1) { up_n = n; break; }
+    if (c->cfg.up_max && up_n > c->cfg.up_max) up_n = c->cfg.up_max;
     if (m->type || !m->max_ac || m->max_ac > 13 || m->max_ac > c->rate_now || !m->max_ca || m->max_ca > up_n
         || !m->rates || !m->asym || m->trellis || m->nonlinear || m->shaping) {
         c->mp_wrong++;
@@ -360,9 +379,14 @@ static void go_seg(k56call_t *c, int seg) { c->dseg = seg; c->dn = 0; }
 /* R1 / R2: 0x54, signs + + - -, the last 24 inverted */
 static void r_octet(k56call_t *c, uint8_t r)
 {
-    int pos = !((c->dn >> 1) & 1);
+    int pos = !((c->dn >> 1) & 1), m = R_MAG;
+    if (c->cfg.alaw) {
+        /* A-law's R: indices 55 3d 3d 55, signs - - + + (spec K7) */
+        m = (c->dn & 1) ^ ((c->dn >> 1) & 1) ? 0x3d : 0x55;
+        pos = (c->dn >> 1) & 1;
+    }
     if (c->dn >= 264) pos = !pos;
-    if (arrive(c, mag_octet(R_MAG, pos)) != r) bad(c);
+    if (arrive(c, mag_octet(m, pos)) != r) bad(c);
     if (++c->dn == 288) {
         if (c->dseg == K56TX_R1) go_seg(c, K56TX_TRN1A);
         else { go_seg(c, K56TX_TRN2A); c->alt = 0; c->tones = 0; c->trn2a_seen = 1; }
@@ -438,6 +462,9 @@ static void data_begin(k56call_t *c)
     c->data_at = c->line_n + 1;         /* (this octet is E's last) */
     if ((c->data_at - c->trn1b_at) % 24) c->seg_bad[K56TX_TRN2B]++;     /* the grid of 24 */
     k56enc_init(&c->dec, c->r_used ? c->r_used : 1, pad_of(c), rbs);
+    /* A-law (spec K7): the octets come as mu-law indices (a2u_index); a
+     * sign bit of 1 is a negative level there */
+    k56enc_set_line(&c->dec, 0, c->cfg.alaw);
     v90_scr_init(&c->ddscr);
     c->dfpos = 0; c->dframes = 0; c->rmatch = 0;
     c->rn_down = 0;
@@ -468,7 +495,12 @@ static void down_octet(k56call_t *c, uint8_t r)
             if (d == 0 || k != (int)((c->hist >> 24) & 1)) bad(c);
             add_sum(c, m[k], pos);
         }
-        if (++c->dn == K56TX_TRN1A_N) { go_seg(c, K56TX_TRN1B); c->alt = 0; c->trn1b_at = c->line_n + 1; }
+        if (++c->dn == K56TX_TRN1A_N) {
+            /* spec K6: without TRN1B, TRN1C at once and the grid from it */
+            go_seg(c, prof_of(c)->trn1b ? K56TX_TRN1B : K56TX_TRN1C);
+            c->alt = 0; c->trn1b_at = c->line_n + 1;
+            if (!prof_of(c)->trn1b) c->tknown = 0;
+        }
         break;
     }
     case K56TX_TRN1B:
@@ -486,20 +518,27 @@ static void down_octet(k56call_t *c, uint8_t r)
         break;
     case K56TX_TRN1C:
         (void)one_octet(c, r, 1);
-        if (++c->dn == K56TX_TRN1C_N) { go_seg(c, K56TX_JS); c->js_ok = 1; }
+        if (++c->dn == prof_of(c)->trn1c_n) { go_seg(c, K56TX_JS); c->js_ok = 1; }
         break;
     case K56TX_JS:
+        if (r == 0xff && c->dn >= K56TX_JS_N) {
+            /* silence 2: Js ended (with an open Js, when the server had our
+             * S), on a J word (32 symbols) */
+            c->js_n = c->dn;
+            if (c->dn % 32 || (!prof_of(c)->js_open && c->dn != K56TX_JS_N)) bad(c);
+            go_seg(c, K56TX_SIL2);
+            c->dn = 1;
+            break;
+        }
         d = one_octet(c, r, -1);
         if (!(c->dn & 1) && d != v34_j16[(c->dn >> 1) & 15]) c->js_ok = 0;
-        if (++c->dn == K56TX_JS_N) {
-            go_seg(c, K56TX_SIL2);
-            if (c->js_ok) c->js_seen = 1;           /* our Phase 3 */
-        }
+        if (++c->dn == K56TX_JS_N && c->js_ok) c->js_seen = 1;      /* our Phase 3: its S */
         break;
     case K56TX_SIL2:
         if (r == 0xff) { c->dn++; break; }
         c->sil2_n = c->dn;
-        if (c->dn < K56TX_SIL2_MIN || (c->dn & 7)) bad(c);
+        /* at least 12288, and R2 on the grid of 24 from TRN1B (spec K2) */
+        if (c->dn < K56TX_SIL2_MIN || (c->line_n - c->trn1b_at) % 24) bad(c);
         if (c->j24_at < 0 || c->line_n - c->j24_at > PATIENCE) bad(c);
         go_seg(c, K56TX_R2);
         r_octet(c, r);
@@ -512,7 +551,7 @@ static void down_octet(k56call_t *c, uint8_t r)
             /* 16 ones, then MARK's zeros */
             if (c->tones < 16) bad(c);
             c->trn2a_n = c->dn - 1;
-            if (c->trn2a_n != (c->rn_down ? K56TX_RN_TRN2A_N : K56TX_TRN2A_N)) bad(c);
+            if (c->trn2a_n != (c->rn_down ? K56TX_RN_TRN2A_N : prof_of(c)->trn2a_n)) bad(c);
             go_seg(c, K56TX_MARK); c->dn = 1;
         }
         break;
@@ -538,7 +577,7 @@ static void down_octet(k56call_t *c, uint8_t r)
         if (in[0] == 1 && in[1] == 1) {
             /* the MP's frame sync: MP from this symbol */
             c->trn2b_n = c->dn;
-            if (c->dn < K56TX_TRN2B_MIN) c->seg_bad[K56TX_TRN2B]++;
+            if (c->dn < prof_of(c)->trn2b_min) c->seg_bad[K56TX_TRN2B]++;
             if ((c->line_n - c->trn1b_at + K56TX_TO_DATA) % 24) c->seg_bad[K56TX_TRN2B]++;
             go_seg(c, K56TX_MP);
             c->mpfn = 0; c->mpones = 0;
@@ -553,7 +592,12 @@ static void down_octet(k56call_t *c, uint8_t r)
     case K56TX_MPA:
         if (c->rn_down) { if (p1_octet(c, r, &d) && d >= 0) mp_bit(c, d); }
         else if (p4_octet(c, r, in) && in[0] >= 0) { mp_bit(c, in[0]); mp_bit(c, in[1]); }
-        if (++c->dn == K56TX_MP_N) go_seg(c, c->dseg + 1);
+        ++c->dn;
+        if (c->dseg == K56TX_MP) { if (c->dn == K56TX_MP_N) go_seg(c, K56TX_MPA); break; }
+        /* MP' runs until the server has our E and a while more (spec K1):
+         * its length is not known; a run of E_RUN ones is E (inside an MP
+         * a start bit breaks every run at 17), begun E_RUN bits ago */
+        if (c->mpones >= E_RUN) { go_seg(c, K56TX_E); c->dn = c->rn_down ? E_RUN : E_RUN / 2; }
         break;
     case K56TX_E:
         if (c->rn_down) { if (p1_octet(c, r, &d) && d != 1) bad(c); }
@@ -586,10 +630,10 @@ static void build_mp(k56call_t *c, int ack)
 {
     v34_mp_t m;
     memset(&m, 0, sizeof m);
-    m.max_ca = 13;
+    m.max_ca = (uint8_t)(c->cfg.up_max ? c->cfg.up_max : 13);
     m.max_ac = (uint8_t)(c->cfg.mp_bad == K56C_MP_RATE0 ? 0 : c->rate_now);
     if (c->rn && c->cfg.reneg_rate0) m.max_ca = m.max_ac = 0;     /* V.34's cleardown (11.7) */
-    m.rates = c->cfg.mp_bad == K56C_MP_MASK0 ? 0 : c->cfg.mp_bad == K56C_MP_UP_NONE ? 0x2000 : c->cfg.up_mask;
+    m.rates = c->cfg.mp_bad == K56C_MP_MASK0 ? 0 : c->cfg.mp_bad == K56C_MP_UP_NONE ? 0x2000 : c->cfg.up_mask & 0x3fff;
     m.asym = 1;
     m.ack = (uint8_t)ack;
     c->mp_len = V34_MP0_BITS;
@@ -603,7 +647,24 @@ static void build_mp(k56call_t *c, int ack)
         c->mp_len = K56C_MP1_FRAME;
         memset(c->mpbits, 0, sizeof c->mpbits);         /* the fill */
         if (v34_mp_build(&m, c->mpbits) != V34_MP1_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
-    } else if (v34_mp_build(&m, c->mpbits) != V34_MP0_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
+    } else {
+        memset(c->mpbits, 0, sizeof c->mpbits);         /* (the fill) */
+        if (v34_mp_build(&m, c->mpbits) != V34_MP0_BITS) memset(c->mpbits, 0, sizeof c->mpbits);
+        if (c->cfg.mp_fill) c->mp_len = V34_MP0_BITS - 3 + c->cfg.mp_fill;    /* its fill: mp_fill zeros */
+        if (c->cfg.up_mask > 0x3fff) {
+            /* up_mask above 14 bits: word 1 as given, its bit 14 (reserved
+             * in our reading) and asymmetric bit 15 too (HSF's 7FFF); the
+             * CRC again */
+            uint8_t info[48];
+            uint16_t crc;
+            int k, w;
+            for (k = 0; k < 16; k++) c->mpbits[17 + 17 + 1 + k] = (uint8_t)((c->cfg.up_mask >> k) & 1);
+            for (w = 0; w < 3; w++)
+                for (k = 0; k < 16; k++) info[16 * w + k] = c->mpbits[17 + 17 * w + 1 + k];
+            crc = info_crc(info, 48);
+            for (k = 0; k < 16; k++) c->mpbits[17 + 17 * 3 + 1 + k] = (uint8_t)((crc >> k) & 1);
+        }
+    }
     c->mp_ack = ack; c->mpn = 0;
 }
 
@@ -641,7 +702,8 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         go_sig(c, SIG_S);
         /* fall through */
     case SIG_S:
-        v34_s(c->sn, V34_S_LEN, re, im);
+        /* s_phase: the alternation of a run one longer, cut at V34_S_LEN */
+        v34_s(c->sn, V34_S_LEN + (c->cfg.s_phase && !c->rn), re, im);
         if (++c->sn == V34_S_LEN) {
             if (c->rn) strike(c, K56C_SIL_RENEG);
             go_sig(c, SIG_SBAR);
@@ -651,6 +713,7 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         v34_sbar(c->sn, re, im);
         if (++c->sn == V34_SBAR_LEN) {
             if (c->rn) { v34_tmod_init(&c->tmod, V34_GPC, 4); go_sig(c, SIG_RTRN); }
+            else if (c->cfg.md && !c->md_done) { v34_tmod_init(&c->tmod, V34_GPA, 4); go_sig(c, SIG_MD); }
             else go_sig(c, SIG_PP);
         }
         return;
@@ -659,31 +722,54 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         if (c->cfg.retrain_in_reneg && !c->retrains && c->sn == RN_TRN / 2) c->rt_due = 1;   /* it gives up */
         if (++c->sn == RN_TRN) { build_mp(c, 0); go_sig(c, SIG_MP); }
         break;
+    case SIG_MD:
+        /* its MD, md x 35 ms (112 symbols at 3200 baud each): 4 points, GPA
+         * (not its TRN's sequence: what MD holds is the maker's), then S, S-bar */
+        pt = v34_tmod_trn(&c->tmod);
+        if (++c->sn >= c->cfg.md * 112) { c->md_done = 1; go_sig(c, SIG_S); }
+        break;
     case SIG_PP:
         v34_pp(c->sn, re, im);
         if (++c->sn == V34_PP_LEN) { v34_tmod_init(&c->tmod, V34_GPC, 4); go_sig(c, SIG_TRN); }
         return;
     case SIG_TRN:
         pt = v34_tmod_trn(&c->tmod);
-        if (++c->sn == P3_TRN) { strike(c, K56C_SIL_BEFORE_J); go_sig(c, SIG_J24); }
+        if (++c->sn >= P3_TRN && (!c->cfg.j24_late || c->dseg > K56TX_SIL2
+                                  || (c->dseg == K56TX_SIL2 && c->dn >= c->cfg.j24_late))) {
+            strike(c, K56C_SIL_BEFORE_J); go_sig(c, SIG_J24);
+        }
         break;
     case SIG_J24:
         k = (int)c->sn * 2;
-        pt = v34_tmod_put(&c->tmod, (unsigned)(c->j24[k] | (c->j24[k + 1] << 1)));
+        {
+            unsigned b = (unsigned)(c->j24[k] | (c->j24[k + 1] << 1));
+            if (c->jbad == 1 && k == 4) b ^= 1;         /* cfg.jp_bad_j: a J word's bit 4 wrong */
+            pt = v34_tmod_put(&c->tmod, b);
+        }
         if (++c->sn == J24_SYMS) {
             if (c->j24_at < 0) c->j24_at = c->now;
             c->sn = 0;
-            if (c->trn2a_seen) { strike(c, K56C_SIL_BEFORE_MP); go_sig(c, SIG_JP); }
+            if (c->trn2a_seen && c->cfg.jp_bad_j && c->jbad == 0) c->jbad = 1;     /* one more, bad */
+            else if (c->trn2a_seen) {
+                c->jbad = 2;
+                int b;
+                strike(c, K56C_SIL_BEFORE_MP); go_sig(c, SIG_JP);
+                /* J', jp_off_bits of the J24 continued before it */
+                c->njp = 0;
+                for (b = 0; b < c->cfg.jp_off_bits && b < 24; b++) c->jpb[c->njp++] = c->j24[b];
+                for (b = 0; b < 16; b++) c->jpb[c->njp++] = v34_jprime[b];
+                if (c->njp & 1) c->jpb[c->njp++] = 1;
+            }
         }
         break;
     case SIG_JP:
         k = (int)c->sn * 2;
-        pt = v34_tmod_put(&c->tmod, (unsigned)(v34_jprime[k] | (v34_jprime[k + 1] << 1)));
-        if (++c->sn == 8) { v34_tmod_init(&c->tmod, V34_GPC, 16); go_sig(c, SIG_TRN16); }
+        pt = v34_tmod_put(&c->tmod, (unsigned)(c->jpb[k] | (c->jpb[k + 1] << 1)));
+        if (++c->sn * 2 >= c->njp) { v34_tmod_init(&c->tmod, V34_GPC, 16); go_sig(c, SIG_TRN16); }
         break;
     case SIG_TRN16:
         pt = v34_tmod_trn(&c->tmod); g = c->g16;
-        if (++c->sn == P4_TRN) { build_mp(c, 0); go_sig(c, SIG_MP); }
+        if (++c->sn == (c->cfg.trn_after_jp ? c->cfg.trn_after_jp : P4_TRN)) { build_mp(c, 0); go_sig(c, SIG_MP); }
         break;
     case SIG_MP: {
         unsigned b = 0;
@@ -702,7 +788,11 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
                 vc.trellis = c->our_mp.trellis; vc.expanded = c->our_mp.shaping;
                 vc.nonlinear = c->our_mp.nonlinear; vc.scrambler = V34_GPC;
                 if (!c->got_our_mpa) {          /* early E: what our MP' will ask for */
-                    vc.data_rate = 31200;     /* the client's best at 3200 baud */
+                    /* the client's best at 3200 baud that its mask allows */
+                    int b;
+                    for (b = 13; b > 1 && !((c->cfg.up_mask >> (b - 1)) & 1); b--)
+                        ;
+                    vc.data_rate = (uint16_t)(2400 * b);
                     vc.trellis = V34_TRELLIS_16; vc.expanded = 0; vc.nonlinear = 0;
                 }
                 if (c->cfg.heavy_up == K56C_HEAVY_ALWAYS || (c->cfg.heavy_up == K56C_HEAVY_FIRST && !c->renegs)) {
@@ -718,7 +808,8 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
                     go_sig(c, SIG_SIL); c->js_seen = 0;     /* nothing it can send */
                 }
             } else {
-                build_mp(c, c->mp_ack || c->got_our_mp);
+                /* one_mpa: MP until it has our MP', then one MP' (HSF) */
+                build_mp(c, c->cfg.one_mpa ? c->got_our_mpa : c->mp_ack || c->got_our_mp);
             }
         }
         break;
@@ -728,6 +819,7 @@ static void tx_symbol(k56call_t *c, int32_t *re, int32_t *im)
         else { pt = v34_tmod_put(&c->tmod, 15); g = c->g16; }
         if (++c->sn * (c->rn ? 2 : 4) >= 20) {
             v34_tx_init(&c->vtx, &c->tpar, c->cfg.getbit, c->cfg.user);
+            if (c->cfg.b1_noreset) c->vtx.scr = c->tmod.scr;   /* the scrambler goes on from E */
             c->rn = 0;
             go_sig(c, SIG_DATA);
         }
@@ -759,6 +851,7 @@ static void k56_begin(k56call_t *c)
         c->sig = SIG_SIL; c->sn = 0; c->mpn = 0; c->mp_ack = 0; c->mps_sent = 0;
         c->js_seen = c->trn2a_seen = 0; c->j24_at = -1; c->up_rate = 0; c->e_at = -1;
         c->rate_now = c->cfg.rate; c->rn = 0; c->rn_down = 0; c->nb = 1;
+        c->md_done = 0; c->jbad = 0;
     }
     v34_carrier(idx, i->hi_carrier, &num, &den);
     (void)v34mod_init(&c->umod, v34_symbol_rate(idx), num, den, i->preemph > 10 ? 0 : i->preemph,
@@ -792,7 +885,8 @@ static void rt_begin(k56call_t *c)
 
 static int16_t k56_tick(k56call_t *c, uint8_t octet)
 {
-    if (c->dseg == K56TX_TRN1B && c->dn == 0) set_octet(c);
+    if ((c->dseg == K56TX_TRN1B || (c->dseg == K56TX_TRN1C && !prof_of(c)->trn1b)) && c->dn == 0) set_octet(c);
+    if (c->cfg.alaw) octet = a2u_index(octet);
     c->sent = octet;
     down_octet(c, arrive(c, octet));
     if (v34mod_due(&c->umod)) {
@@ -806,7 +900,7 @@ static int16_t k56_tick(k56call_t *c, uint8_t octet)
 
 int16_t k56call_tick(k56call_t *c, uint8_t octet)
 {
-    int16_t x = (int16_t)ulaw_to_linear(octet), out = 0, v = 0;
+    int16_t x = (int16_t)(c->cfg.alaw ? alaw_to_linear(octet) : ulaw_to_linear(octet)), out = 0, v = 0;
     int32_t s;
     c->now++; c->line_n++;
     switch (c->state) {
@@ -823,9 +917,10 @@ int16_t k56call_tick(k56call_t *c, uint8_t octet)
                 pc.skip_v8 = 1;
                 pc.dx.getbit = c->cfg.getbit; pc.dx.putbit = c->cfg.putbit; pc.dx.user = c->cfg.user;
                 if (c->cfg.up_sr_3000) pc.p2.info0c.lo3200 = pc.p2.info0c.hi3200 = 0;
+                pc.p2.md_len = c->cfg.md;
                 if (c->got_ack) {               /* agreed in V.8bis */
                     pc.k56 = 1;
-                    pc.p2.k56 = c->cfg.info1c_k56 ? P2C_K56_ACCEPT : P2C_K56_DECLINE;
+                    pc.p2.k56 = c->cfg.info1c_k56 ? (c->cfg.alaw ? P2C_K56_ACCEPT_ALAW : P2C_K56_ACCEPT) : P2C_K56_DECLINE;
                 }
                 v34peer_init(&c->peer, &pc);
                 c->state = K56C_V34;

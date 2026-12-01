@@ -104,18 +104,28 @@ typedef struct {
     uint32_t   now, t;              /* sample clock; samples in this state (modem/clock.h) */
     uint32_t   t_mark;              /* when TRN1d began (Phase 3); from data mode on, when our Rd of
                                        the last rate renegotiation began (v90m_get_data_end) */
+    int32_t    ja_at;               /* spec 4.3: the caller's Ja began at our input (its first
+                                       symbol's centre, now's units, from our receiver's timing);
+                                       -1 not yet */
     /* transmit */
     v90tx_t    tx;
     v90_jd_t   jd;
     v90_mp_t   mp;
+    int32_t    sd_at;               /* spec 4.3: our first Sd octet left (now's units); -1 not yet */
     /* receive */
     ec_t       ec;
     int        ec_mu;
+    int        sd_ph1;              /* spec 4.3: (sd_at - ja_at) mod 48, plus 1; 0 not known
+                                       (v90m_diag.sd_phase48). (ja_at, sd_at and this sit in
+                                       what were holes: p34d_t keeps its size, 0.8.0) */
     ecdly_t    ecd;                 /* what we sent, for the delayed echo reference; ecd.delay
                                        is the echo delay in use, given or measured */
     sdet_t     sdet;
     v34up_t    up;                  /* the receiver (up.ref: TRN reference); up.rx_ready: data */
     int        rxmode;
+    int32_t    pp_q2;               /* spec 4.3: where PP(0)'s centre reached our input (now's
+                                       units, Q2) as the receiver was synchronised: symbol n of
+                                       Phase 3's upstream is n symbol periods later */
     sres_t     sres;
     int        s_events;            /* S / S-bar boundaries seen after Jd */
     /* sequence framing (Ja, CPt, CP) */

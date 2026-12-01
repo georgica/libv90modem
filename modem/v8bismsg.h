@@ -19,6 +19,11 @@
 /* the NS block of our CL: the real server's 9 octets, or SM56's proven 7 */
 #define V8B_NS9 0
 #define V8B_NS7 1
+/* or'ed into the form (V8B_NS9 only): the block's law octet (o[9]) says
+ * A-law, 0xc0 (bit 6: law not forced; bit 5 clear: not mu-law; controller
+ * version 0) in place of the real server's 0xe0 (spec K7, 0.8.0; [OURS]
+ * from the Telenetics reading of that octet, k56-facts.md "NS block") */
+#define V8B_NS_ALAW 0x100
 #ifndef V8B_NS_DEFAULT
 #define V8B_NS_DEFAULT V8B_NS9
 #endif

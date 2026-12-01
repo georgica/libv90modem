@@ -285,6 +285,36 @@ typedef enum {
  * fails at 31200 on every setting tried (docs/limits.md). max_up_bps below
  * 31200 lowers it again. Calling: ignored. */
 #define V90M_OPT_X2_UP31200 0x8000000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_MOD_K56: K56flex's training
+ * as real servers send it (spec K3; Gough Lui's server measured from its
+ * recording): TRN1C 16416, Js repeated until the client's S is heard and
+ * 0.3 s more, TRN2A 8320, TRN2B at least 4080, instead of SM56's TRN1C
+ * 8448, Js 4 words, TRN2A 16336, TRN2B 2048. No S within 11 s of Js:
+ * V90M_END_K56_FAILED. v90m_k56.profile says which ran. Off by default
+ * until a hardware client has connected with it (docs/limits.md).
+ * Calling: ignored. */
+#define V90M_OPT_K56_REAL 0x800000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_OPT_K56_V1: a client whose MS
+ * selected K56flex version 1 gets the training without TRN1B (R1, TRN1A,
+ * TRN1C, Js; spec K6: a Lucent server left TRN1B out for a client that
+ * asked by INFO1c alone). The data's grid of 24 then counts from TRN1C's
+ * first symbol, our choice: no source says where such a client counts
+ * from. For a live WebTV test only. Alone it changes nothing. Calling:
+ * ignored. */
+#define V90M_OPT_K56_V1_NO_TRN1B 0x1000000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_MOD_K56 on an A-law line
+ * (alaw): K56flex is offered there too (V.8bis first, our CL's law octet
+ * saying A-law), its Phase 2 in A-law (INFO1c 0x009, INFO1a 0x005) and its
+ * training on A-law codes (spec K7; the levels a real A-law server sent,
+ * measured from Gough Lui's recording: our mu-law indices, R its own), and
+ * its data on A-law tables (MICA-firmware-derived data, owner's ruling:
+ * our mu-law tables' indices as A-law codes, a data sign bit of 1 sent
+ * negative), validated on that recording at 48000 / 0 dB. A pad of 3 or
+ * 6 dB (no A-law training levels) ends it at the client's J24
+ * (V90M_END_K56_FAILED, the engine's error K56D_ERR_LAW). For a test
+ * number only. Without it an A-law line offers no K56flex. Calling:
+ * ignored. */
+#define V90M_OPT_K56_ALAW 0x4000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -363,6 +393,11 @@ typedef struct {
     v90m_putbit_fn putbit;
     v90m_event_fn  on_event;        /* may be NULL: poll v90m_get_state() instead */
     int            send_ci;         /* calling: send CI before the answer tone (V.8 7.1) */
+    int            k56_shift;       /* EXPERIMENTAL (0.8.0). Answering K56flex: our first data symbol
+                                       this many symbols past the grid of 24 the client counts
+                                       (from TRN1B's first symbol), 0..23 (else V90M_EINVAL);
+                                       default 0, the grid itself. For a live A/B with a client
+                                       whose grid is found off ours (spec K2). Calling: unused */
     void          *user;            /* passed to getbit, putbit and on_event */
 } v90m_cfg;
 
@@ -577,6 +612,17 @@ typedef struct {
     int        data_reached;    /* 1 once data mode was reached this call (user
                                    data moved both ways: v90m_state.moving), kept
                                    after the end */
+    int        sd_phase48;      /* (0.8.0) answering V.90: where our first Sd left
+                                   our port against the start of the caller's Ja
+                                   at our port, modulo 48 samples (the lcm of an
+                                   Agere's 16-sample transmit grid and the 6-symbol
+                                   frame: its verdict on our TRN1d is a function
+                                   of it). Ja's start as our receiver times the
+                                   first Ja frame it decodes: Ja's own, or a whole
+                                   DIL descriptor after it. 0..47 from Phase 3's
+                                   Sd on (the last Phase 3's after a retrain), -1
+                                   before and otherwise. For the host's log of
+                                   the next FRITZ!Box / Agere call */
 } v90m_diag;
 void     v90m_get_diag(const v90m_t *m, v90m_diag *d);
 /* The name of an error of v90m_diag ("P2D_ERR_INFO1A"), "none" for 0, "?"
@@ -704,6 +750,15 @@ typedef struct {
     int        agreed;      /* 1: we acknowledged it (ACK(1)): K56flex's
                                Phase 2 follows (V90M_CONN_K56FLEX once the
                                client's INFO1c and our INFO1a agree) */
+    /* (0.8.0, for the host's log of a live A/B; all 0 until K56flex's
+     * start-up, after our flagged INFO1a, has run in this call) */
+    int        profile;     /* its training: 0 SM56's, 1 a real server's
+                               (V90M_OPT_K56_REAL) */
+    int        law;         /* its downstream: 0 mu-law, 1 A-law */
+    int        trn1b;       /* 1: TRN1B was sent */
+    int        js_words;    /* J words (32 symbols) our Js carried: 4 with
+                               SM56's profile; with the real one, until the
+                               client's S was heard and 0.3 s more */
 } v90m_k56;
 void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
 

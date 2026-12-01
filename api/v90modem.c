@@ -76,6 +76,9 @@ struct v90m {
                                    the link is two-way, so either side can end it */
     uint32_t reneg_at;          /* v90m_get_restarts' clock where reneg_pending's stop came (last
                                    before u: on 32-bit targets in the pad before it) */
+    uint8_t  k56_ran;           /* answering: K56flex's start-up (u.a.u.k56) has run this call:
+                                   v90m_get_k56's 0.8.0 fields (0.8.0; on x86-64 in the pad
+                                   before u) */
     union { answer_t a; orig_t o; } u;     /* by cfg.role */
 };
 
@@ -91,7 +94,8 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW | V90M_OPT_X2_UP31200)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_X2_SERVER_RETRAIN | V90M_OPT_X2_ALAW | V90M_OPT_X2_UP31200 \
+                   | V90M_OPT_K56_REAL | V90M_OPT_K56_V1_NO_TRN1B | V90M_OPT_K56_ALAW)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -124,7 +128,8 @@ static int check_cfg(const v90m_cfg *c)
     if (c->role != V90M_ROLE_ANSWER && c->role != V90M_ROLE_ORIGINATE) return V90M_EINVAL;
     if (c->modulations & ~(V90M_MOD_ALL | V90M_OPTS)) return V90M_EINVAL;
     if (c->max_tx_code < 0 || c->max_tx_code > 31 || c->tx_level < 0 || c->tx_level > V90M_TX_LEVEL_MAX
-        || c->max_down_bps < 0 || c->max_up_bps < 0 || c->echo_delay < -1)
+        || c->max_down_bps < 0 || c->max_up_bps < 0 || c->echo_delay < -1
+        || c->k56_shift < 0 || c->k56_shift > 23)
         return V90M_EINVAL;
     if (!(c->modulations & V90M_MOD_ALL)) return V90M_EINVAL;
     /* V.92 is V.90's start-up with PCM upstream on top, in either role */
@@ -204,6 +209,9 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         if (cfg->modulations & V90M_OPT_V34_TX_CAP) ac.modes |= ANS_MODE_V34_TX_CAP;
         if (cfg->modulations & V90M_OPT_K56_V2_ONLY) ac.modes |= ANS_MODE_K56_V2_ONLY;
         if (cfg->modulations & V90M_OPT_K56_V1) ac.modes |= ANS_MODE_K56_V1;
+        if (cfg->modulations & V90M_OPT_K56_REAL) ac.k56_opts |= ANS_K56_OPT_REAL;
+        if (cfg->modulations & V90M_OPT_K56_V1_NO_TRN1B) ac.k56_opts |= ANS_K56_OPT_V1_NO_TRN1B;
+        if (cfg->modulations & V90M_OPT_K56_ALAW) ac.k56_opts |= ANS_K56_OPT_ALAW;
         if (cfg->modulations & V90M_OPT_NO_QC) ac.modes |= ANS_MODE_NO_QC;
         if (cfg->modulations & V90M_OPT_X2_SERVER_RETRAIN) ac.modes |= ANS_MODE_X2_SERVER_RT;
         if (cfg->modulations & V90M_OPT_X2_ALAW) ac.modes |= ANS_MODE_X2_ALAW;
@@ -212,6 +220,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         ac.user = cfg->user;
         ac.rx_linear = cfg->codec_linear_rx != 0;
         ac.max_tx_code = cfg->max_tx_code;
+        ac.k56_shift = (uint8_t)cfg->k56_shift;
         answer_init(&m->u.a, &ac);
         if (cfg->alaw) {
             /* the Phase 2 defaults with the law changed */
@@ -373,6 +382,7 @@ static inline void after(v90m_t *m, int orig)
     int moving, reached, rx, connected = connected_of(m, orig), failed = failed_of(m, orig);
     callev_t *ev = orig ? &m->u.o.ev : &m->u.a.ev;
     ev->now++;                  /* v90m_get_restarts' clock */
+    if (!orig && m->u.a.phase == ANS_K56) m->k56_ran = 1;
     if (!connected && !m->was_connected && !failed) {          /* start-up: nothing to report */
         track(m, orig, 0);
         return;
@@ -567,6 +577,7 @@ void v90m_get_diag(const v90m_t *m, v90m_diag *d)
     d->phase = (v90m_phase)m->diag.phase;
     d->selected = (v90m_conn)m->diag.sel;
     d->data_reached = m->data_reached;
+    d->sd_phase48 = ORIGINATING(m) ? -1 : m->u.a.p34.sd_ph1 - 1;
     /* an orderly cleardown after data mode is no failure; otherwise the
      * cause, read from the engine that ran last (nothing changes it after
      * the end) */
@@ -643,7 +654,17 @@ void v90m_get_k56(const v90m_t *m, v90m_k56 *k)
     unsigned f;
     if (!m || !k) return;
     k->offered = k->exchanged = k->chosen = k->declined = k->agreed = 0;
+    k->profile = k->law = k->trn1b = k->js_words = 0;
     if (ORIGINATING(m)) return;
+    if (m->k56_ran) {
+        /* (u.k56 holds the last K56flex start-up's engine: nothing else
+         * uses the union after it in a call) */
+        const k56d_t *d = &m->u.a.u.k56;
+        k->profile = d->cfg.real != 0;
+        k->trn1b = d->tx.prof->trn1b;
+        k->js_words = (int)k56tx_js_words(&d->tx);
+        k->law = d->cfg.alaw != 0;
+    }
     f = m->u.a.k56;
     /* the mask the CL carried (modem/answer.c's k56_offer and V8B_NS_DEFAULT) */
     if (f & ANS_K56_CL)

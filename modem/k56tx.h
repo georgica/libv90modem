@@ -32,6 +32,25 @@ typedef enum {
     K56TX_MPA, K56TX_E, K56TX_DATA
 } k56tx_seg;
 
+/* spec K3: the lengths and gates of a training. SM56's (k56tx_init, the
+ * default) and a real server's (V90M_OPT_K56_REAL, experimental): Gough
+ * Lui's server measured from its recording, which passed SM56 at every
+ * loop model with Js held until S (k56-facts.md "Real-server lengths").
+ * js_open: Js runs until k56tx_js_end (the client's S); trn1b: TRN1B is
+ * sent (0: spec K6, a version-1 MS) */
+typedef struct {
+    int32_t trn1c_n, trn2a_n, trn2b_min;
+    uint8_t js_open, trn1b;
+} k56tx_prof;
+extern const k56tx_prof k56tx_prof_sm56;    /* { 8448, 16336, 2048, 0, 1 } */
+extern const k56tx_prof k56tx_prof_real;    /* { 16416, 8320, 4080, 1, 1 } */
+/* the same without TRN1B (spec K6: a version-1 MS, V90M_OPT_K56_V1_NO_TRN1B):
+ * R1, TRN1A, TRN1C, Js; the grid of 24 (and the robbed-bit cycle) counts
+ * from TRN1C's first symbol (k56tx_sym 0 there; [OURS]: no source says
+ * where such a client counts from) */
+extern const k56tx_prof k56tx_prof_sm56_v1;
+extern const k56tx_prof k56tx_prof_real_v1;
+
 /* segment lengths in symbols */
 #define K56TX_SIL1_N      512
 #define K56TX_R_N         288
@@ -50,6 +69,10 @@ typedef enum {
 /* symbols from TRN2B's end to the first data symbol (MP, MP', E) */
 #define K56TX_TO_DATA     (2 * K56TX_MP_N + K56TX_E_N)
 #define K56TX_RN_TO_DATA  (2 * K56TX_MP_N + K56TX_RN_E_N)
+/* a held MP' (k56tx_hold_mpa) grows in steps of this many symbols: a whole
+ * number of MPs at 2 bits a symbol (6 x 44) and at 1 (3 x 88), and 11 x 24,
+ * so the first data symbol stays on the grid of 24 (spec K1) */
+#define K56TX_MPA_STEP    264
 
 typedef struct {
     k56enc_t   enc;          /* the data encoder, new at each data start */
@@ -78,10 +101,25 @@ typedef struct {
     uint8_t    d_rate, d_pad, d_rbs;      /* k56tx_data's */
     uint8_t    fpos;         /* next octet of frame, K56ENC_N: none */
     uint8_t    b1;           /* B1 frames still to send */
+    uint8_t    mpa_hold;     /* MP' open until k56tx_release_mpa (spec K1) */
+    uint8_t    shift;        /* k56tx_set_shift (spec K2) */
+    uint8_t    js_end;       /* k56tx_js_end given: Js's length is set */
+    uint8_t    alaw;         /* k56tx_set_law */
+    int32_t    js_n;         /* Js symbols sent (the last training's) */
+    const k56tx_prof *prof;  /* k56tx_init_prof's */
 } k56tx_t;
 
-/* from silence 1: the scrambler, its history and the running sum cleared */
+/* from silence 1: the scrambler, its history and the running sum cleared;
+ * SM56's lengths (k56tx_prof_sm56) */
 void k56tx_init(k56tx_t *t);
+/* the same with a profile (spec K3; it must outlive t) */
+void k56tx_init_prof(k56tx_t *t, const k56tx_prof *p);
+/* with an open Js (js_open): Js ends at the end of the J word (32 symbols)
+ * under way hold symbols from now; then silence 2 (spec K3: the client's S
+ * heard; a real server goes on 0.15 to 0.3 s). Outside Js: nothing. */
+void k56tx_js_end(k56tx_t *t, int32_t hold);
+/* J words (32 symbols each) sent in Js so far */
+int32_t k56tx_js_words(const k56tx_t *t);
 
 /* the client's renegotiation: R2 now, or at the end of the data frame
  * being sent (with our MP, MP' or E going out: of our first data frame,
@@ -90,16 +128,42 @@ void k56tx_init(k56tx_t *t);
 void k56tx_reneg(k56tx_t *t);
 
 /* the client's J24 octet: pad bits 6-7 (0 none, 1 3 dB, 2 6 dB), robbed
- * symbols bits 0-5. Silence 2 then ends at max(12288, the symbols of it
- * sent, rounded up to 8). Pad code 3 is refused (silence 2 goes on), as is
- * a J after silence 2 or a second one. */
+ * symbols bits 0-5. Silence 2 then ends at the smallest length at least
+ * max(12288, the symbols of it sent) with R2's first symbol at 0 mod 24
+ * from TRN1B's first (spec K2: the grid counted from TRN1B and from R2
+ * agree; 0.7 rounded up to 8 only, R2 at 0, 8 or 16). Pad code 3 is
+ * refused (silence 2 goes on), as is a J after silence 2 or a second one. */
 void k56tx_got_j(k56tx_t *t, uint8_t j_octet);
 
 /* our MP (type 0; its ack ignored, MP' is the same with ack 1; one
  * v34_mp_build refuses is ignored). TRN2B then ends
  * once it is at least 2048 long and the data will start on the grid of
- * 24: (k56tx_sym + 1420) % 24 == 0, in a renegotiation + 1432. */
+ * 24: (k56tx_sym + 1420) % 24 == 0, in a renegotiation + 1432 (with
+ * k56tx_set_shift: shift past it). */
 void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp);
+
+/* spec K7: the line's law, before the first tick. A-law: the octets are
+ * A-law codes of the same magnitude indices (the real A-law server's
+ * TRN1A, TRN1B, TRN1C, Js, TRN2A and TRN2B at 0 dB are our mu-law tables'
+ * indices, measured from Gough Lui's recording), silence A-law's zero code
+ * (0xd5), R its own (a 4-cycle of indices 0x55, 0x3d: - - + +, the last 24
+ * reversed), and the running sum of their A-law values. Pads of 3 and 6 dB
+ * and the data have no A-law levels (k56d stops before them). */
+void k56tx_set_law(k56tx_t *t, int alaw);
+
+/* spec K2, experimental: the first data symbol (of the training and of
+ * every renegotiation) at shift mod 24 from TRN1B's first, 0..23 (others:
+ * 0): TRN2B ends where (sym + K56TX_TO_DATA - shift) % 24 == 0. 0 from
+ * k56tx_init: the grid itself. */
+void k56tx_set_shift(k56tx_t *t, int shift);
+
+/* spec K1: our MP' runs open from its start (it is held until the client's
+ * E has been heard and a while more: k56d) ... */
+void k56tx_hold_mpa(k56tx_t *t);
+/* ... until this: MP' then ends at the first symbol count 704 + 264 k
+ * (k >= 0) at or after the symbols of it sent; a release before MP' (or
+ * before 704 of it) gives 704. E and the data follow as before. */
+void k56tx_release_mpa(k56tx_t *t);
 
 /* the data: rate code 1..13 (30000 + 2000 rate bit/s), pad 0..2, robbed
  * bits (bits 0-5, counted from TRN1B's first symbol), and the source of

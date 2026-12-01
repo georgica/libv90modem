@@ -331,10 +331,37 @@ a Rockwell or Lucent modem.
 - **Offered only** with `V90M_MOD_K56` and `V90M_MOD_V34`, answering, on a
   mu-law line. Not in the defaults; v90d does not offer it until the
   owner's line tests (`docs/history/k56-handover.md`).
-- **A-law: not offered.** With `alaw` set no CRe is sent and the call
-  starts as without K56flex. A real K56flex call recorded on an A-law line
-  exists (`docs/history/k56-facts.md`, "Recording"), but no A-law levels
-  or tables were checked.
+- **A-law: not offered by default; with `V90M_OPT_K56_ALAW`
+  (experimental, 0.8.0) at 0 dB only.** Without the option an A-law line
+  sends no CRe and the call starts as without K56flex. With it: V.8bis
+  (our CL's law octet A-law), Phase 2 (INFO1c 0x009, INFO1a 0x005), the
+  whole training on A-law codes (the indices a real A-law server sent,
+  measured from Gough Lui's k56flex-48000 recording: our mu-law tables'
+  at 0 dB; R its own), and data on the A-law tables ("Included tables
+  (K56flex)"): our mu-law indices as A-law codes, with a data sign bit of
+  1 sent as a **negative** level (MICA's sense; our mu-law keeps SM56's,
+  1 positive) and the shaping signs on the running sum of A-law values.
+  - **Validated at 48000 / 0 dB only**, on Gough's recording: our decoder
+    (k56enc, A-law, that sign sense) on its server channel gives B1 265
+    of 265 ones after the descrambler's 23-bit warm-up and 16 V.42 frames
+    with good FCS, 0 bad (our run, outside the repository: no recording
+    goes into it). The other rates rest on MICA's tables alone.
+  - **3 and 6 dB: refused.** MICA has no A-law training levels for them: a
+    client's J24 asking one ends the call there (`V90M_END_K56_FAILED`,
+    `K56D_ERR_LAW`).
+  - **Not replayed into data.** In replay of that recording
+    (`v90m-replay -a -k -L -s 4000`, the paired channels) our engine
+    reaches the client's S and J24 (octet 00) and ends `K56D_ERR_NO_MP` at
+    24.86 s, on the recording's open-loop effects (its server's echo, its
+    4-point Js), as before the data tables.
+  - **Our scrambler starts data at 0** (Ruling C4); Gough's server does
+    not reset it at data start. Harmless: the client's descrambler is
+    self-synchronising (23 bits).
+  - **50000 / 3 dB ring order** differs between SM56 (ours, `5 4 3 6 2 1 0
+    7 8 9 10`) and MICA (`5 4 3 2 6 1 0 7 8 9 10`), in both of MICA's laws.
+    Ours is kept for both laws: no vector or recording settles it, and
+    MICA's mu-law record differs from SM56 the same way, so it is not a
+    law difference. Moot on A-law (3 dB refused).
 - **The client's MP of type 1 (with precoding coefficients) is taken since
   0.7.6; the coefficients are not used.** They ask for precoding of a V.34
   downstream that K56flex has none of. Before 0.7.6 a type-1 MP was never
@@ -344,6 +371,22 @@ a Rockwell or Lucent modem.
   never reaches Phase 4, because the call is A-law (above); with the
   recording's open-loop effects taken out offline, the fix takes its MP
   and the call reaches data at 48000/28800 (simulation and replay only).
+- **The false Tone B reversal check (0.8.0, spec K5) needs a window of
+  one 40-sample block** between 12 ms after the caller's reversal and our
+  own reversal: 191 - io_delay samples. With an `echo_delay` (our
+  io_delay) above about 151 samples (19 ms) it is off, and a reversal is
+  taken at once, as before 0.8.0. That holds for every V.34-family Phase
+  2, a K56flex retrain's included.
+- **Training lengths: SM56's by default; a real server's, experimental
+  (0.8.0, `V90M_OPT_K56_REAL`).** Real servers (MICA, a Lucent ISI56128,
+  Gough Lui's) send TRN1C about 16400, Js until the client speaks, TRN2A
+  about 8300; ours are SM56's unused transmitter's (8448, 4 J words,
+  16336). The option sends Gough's server's measured lengths (16416, Js
+  until the client's S and 0.3 s more, 8320, TRN2B at least 4080). Both
+  pass SM56 (`make test-k56-sm56`, RBS 0, 08, 24); no hardware client has
+  been tried with either. The default stays SM56's until a live A/B (a
+  Zoom 2948) says otherwise. Not implemented (spec K3.5): silence 2 as a
+  constant non-zero level; Gough's server sent the zero code, as we do.
 - **The included tables** (below, "Included tables (K56flex)") are SM56's
   as D-Modem published them. **Lucent clients are assumed to use the same
   tables;** that is unverified.
@@ -1044,6 +1087,17 @@ per rate (32000 to 56000 bit/s) and the pad the client reports (none,
   identity K + 8 (u - 1) + 8 - 8 / r = R / 1000, M^8 >= 2^K, each ring list
   a permutation, each constellation M << (u - 1) magnitudes without
   repeats).
+
+**A-law (0.8.0, `V90M_OPT_K56_ALAW`): no tables of its own.** The A-law
+data mode uses the same ring lists and constellation indices, read as
+A-law codes (`(0x80 if positive | m) ^ 0x55`). The basis is the A-law
+tables' facts (`docs/history/k56-facts.md`, "A-law"):
+MICA-firmware-derived data from cryan209/v90modem, used by owner ruling
+(2026-12-01: "use cryan's tables"); its A-law records are index for index
+our 39 tables (50000 / 3 dB's ring list aside, above). Only the facts file
+was used; no code of that repository was read or used, and none of its
+values is copied into the library: they equal ours. 58000 and 60000 (in
+MICA's tables at 0 dB only) are inconsistent there and not adopted.
 
 Tried as a rule first, without success: the rings in order of their
 group's energy matches none of the 39 lists; the magnitudes as a

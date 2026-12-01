@@ -120,6 +120,19 @@ real server used 12, and so do we (Ruling C1) ([RE: ours, the recording], "Recor
   about 345 ms after the MS ends; ANSam begins about 400 ms after ACK(1)
   ends. [RE: ours, the recording].
 
+- **CRd through a gateway (0.8.0, spec K8).** A Cisco gateway recognised
+  CRe's dual tone and muted it after 23 to 40 ms (PCMU and PCMA); a
+  detector of fixed 20 ms blocks caught it on 24 % of calls, one of 10 ms
+  windows every 5 ms accepting 20 ms of qualifying windows on 150 of 150,
+  with no false hit in 3300 s of other audio [spec K8, HW]. Ours since
+  0.8.0: the CRd pair by 3 windows in a row (20 ms), or its 1900 Hz alone
+  by 11 (60 ms) [OURS: under the 100 ms sent]; silence between the pair
+  and the 1900 Hz waited out. Gough Lui's caller channels (48) [our run:
+  scratch scan, 0.8.0]: the same 17 calls with a CRd as with 0.7's
+  detector, each found 135 ms sooner; two more hits, both far outside the
+  1 s after our CRe in which we listen (ESS Teledrive at 18.6 s, a second
+  in Conexant HSFi's).
+
 ## V.8bis messages
 
 Line coding (V.8bis 7.2). [doc] unless marked:
@@ -415,6 +428,23 @@ least significant bit first (`modem/info.c`): [doc] (V.34 Tables
   server's PCM; against V.34's Phase 3 it is silent about 0.7 s, then
   retrains. [RE: D-Modem, notes 3].
 
+- **A false Tone B reversal (0.8.0, spec K5).** About 100 ms into its Tone
+  B an MT5634MU may send INFO0c again (bit 28 set: it had our INFO0a); the
+  start of that DPSK burst reads as a phase reversal. A real reversal is
+  followed by silence (V.34 11.2.1.1.3: Tone B 10 ms more, then silent):
+  0.5 % of Tone B's power after a real one, 70 to 95 % after the false
+  ones; the rule "above 1/8 of Tone B's 40 ms later: not a reversal",
+  plus Tone B detected afresh after a repeated INFO0c (V.34 11.2.2.2.1),
+  took their server from 4 of 11 to 8 of 8 Phase 2s [spec K5, HW]. Ours
+  since 0.8.0 (`P2N_REV_CHECK`, `P2N_REV_RATIO` 8): 1200 Hz power in 40-sample
+  blocks from 12 ms after the reversal to the sample before our own
+  reversal, against the last block of Tone B before it [OURS: decided
+  before our own 40 ms reversal so its timing does not move; the spec
+  measures 40 ms after]. Our simulated caller's repeated INFO0c is led by
+  one reversal and 3 steady bits [OURS: a model of "the start reads as a
+  reversal"; our receiver does not report a burst that begins with the
+  frame's own fill of ones].
+
 ## Training down
 
 The server's sequence that SM56 accepts (decision 8), segment by segment,
@@ -607,11 +637,55 @@ code `k56_make_mp`] for the K56flex meanings; [doc] (V.34 Table
   renegotiation) is a multiple of 24. With robbed bits on the line SM56's
   data was right only with this. [RE: D-Modem, notes 5; code
   `k56_step`].
+- **The grid from R2 (0.8.0, spec K2, settles 3.5).** Against an MT5634MU
+  a real server's first data symbol had to keep its phase to the second R
+  (R2), not the first; the gates between R1 and R2 move R2 [spec K2, HW].
+  Their working start was "4 samples past a multiple of 8 from R2", an
+  observed alignment of their own lengths, not a constant [spec K2, DOC].
+  Ours since 0.8.0: silence 2 at least 12288 and up to where R2's first
+  symbol is at 0 mod 24 from TRN1B's (16 mod 24 with SM56's lengths), so
+  the grid from TRN1B and the grid from R2 agree [OURS: both references
+  satisfied; at most 16 symbols more]. 0.7 rounded silence 2 up to 8 only:
+  R2 at 0, 8 or 16 mod 24. `v90m_cfg.k56_shift` (0..23, default 0) moves
+  the data start that many symbols past the grid, for a live A/B [OURS].
+- **Gough Lui's server starts its data at 12 mod 24 (0.8.0 review).** Its
+  R2 lies at 0 mod 24 from TRN1B (151511 - 108815 = 42696 = 24 x 1779),
+  as K2's rule puts ours; but its first data symbol (sample 178859, the
+  shaping symbols at 178858 + 8j) is 70044 symbols after TRN1B's first:
+  **12 mod 24** from TRN1B and from R2, so **4 mod 8 from R2** [our run:
+  Gough REC, recording facts "Server timeline"]. That is spec K2's [HW]
+  "4 samples past a multiple of 8 from R2" seen in a second, independent
+  server, so the spec's "not a constant" is doubtful. SM56 needs 0 (our
+  default). The live A/B (Task 28) tries `k56_shift` 12 first (12 = 0 mod
+  6: the robbed-bit phase kept), then 0. SM56 takes 12 too [our run:
+  test-k56-sm56 SHIFT=12, RBS 0 and 24, 0.8.0: PASS, 52000 / 28800].
 - **Data start**: 1420 symbols after TRN2B ends (MP 704 + MP' 704 + E 12),
   1432 in a renegotiation (E 24). [RE: D-Modem, notes 4, 5].
+- **MP' held until the client's E (0.8.0, spec K1).** A Lucent server
+  repeats its MP' until about 120 ms after it has the client's E, then
+  sends E and B1; B1 sent at once after the client's MP' made an MT5634MU
+  send marks for 5 s and give up [spec K1, HW]. V.34 11.4.1.1.5: the call
+  modem conditions its receiver for the far B1 only after sending its E
+  [spec K1, DOC]. Ours since 0.8.0: MP' from 704 symbols in steps of 264
+  (6 MPs at 2 bits a symbol, 3 at 1, 11 x 24: the grid holds) until the
+  client's E + 120 ms (`K56D_E_HOLD`); no E: `K56D_ERR_NO_E` at 2 s, as
+  before [OURS: the step keeps the data start on the grid]. Settles 3.7.
 - D-Modem's waits: the client's J within 3000 ms of silence 2 (else R2
   anyway); the client's MP within 8000 ms of TRN2B's start (else fail).
   [RE: D-Modem, code `k56_step`].
+- **What real clients send (0.8.0, spec K4).** MT5634MU [spec K4, HW]:
+  its S ends one symbol out of phase with MICA's; its J' (`899F`) came one
+  symbol (2 bits) off the J24's 24-bit boundary on some calls; it does not
+  reset its scrambler before B1; its MP asked 44000 or 46000 with the
+  56000 offer. Conexant HSF [spec K4, VB]: INFO1c MD 20 x 35 ms, MICA then
+  waits 700 ms after its S-bar (upstream S, S-bar, MD, S, S-bar, PP,
+  TRN); MP' frames of 96 bits (11 fill zeros) and one MP' before E; a
+  second TRN of about 9600 symbols with a fresh scrambler after J'; MP up
+  N 4, code 11, mask `7FFF`. Gough's Rockwell client: MD 0, J' exactly 24
+  bits after the last J [our run: Gough REC, recording facts]. Ours since
+  0.8.0: J' at any even bit count from 16 to 46 after the last J (odd
+  refused; later than 46: the J24 ended without one) and the MD waited
+  out; the rest held already [our run: test_answer_k56 K4].
 - The upstream's Phase 4 is the V.34 caller's: J', TRN, MP, MP', E, B1;
   our E follows its whole MP' once our MP' is in. [RE: D-Modem, notes 3,
   6].
@@ -838,6 +912,114 @@ So all three are included: `modem/k56tab.c`, generated by
   starts the retrain; a failed phase in a retrain retrains again; after 4
   retrains it ends the call; the retrain's time limit is 30 s. [RE: D-Modem, code `k56_step`, `k56_fail`; notes 5].
 - No K56flex cleardown is known; V.42's DISC comes first in practice. [RE: D-Modem: not covered]; the design's decision 15.
+
+## Real-server lengths (0.8.0)
+
+- Three real servers agree, and differ from SM56's unused transmitter: TRN1C
+  about 16400, Js repeated until the client's S and S-bar (Lucent: left
+  0.3 s after it, gives up after about 10.9 s), TRN2A about 8250, TRN2B at
+  least 4080 [spec K3, FW, HW].
+- Gough Lui's server, measured from the recording (equalised, sign for sign
+  against our transmitter's rules): R1 288, TRN1A 16368, TRN1B 8448, TRN1C
+  16416, Js 2064 (64.5 words, `8990`), silence 2 15768 (the A-law zero
+  code), R2 288, TRN2A 8320 (its scrambler restarted), MARK 32; the client
+  spoke 67 ms into Js, Js ended at most 191 ms after [our run: Gough REC,
+  emulator facts Job B2].
+- SM56 [our run: half_sm56 black box, emulator facts Job B1]: TRN1C 4096
+  to 16392 found, TRN2A 1024 to 16336 work, Js need not be held; Gough's
+  lengths with Js held until S + 2400 symbols passed 20 of 20 loop models,
+  the default 14 of 20. Settles 3.6 for this server.
+- Ours since 0.8.0 (`k56tx_prof_real`, `V90M_OPT_K56_REAL`, off by
+  default): {16416, Js until S + 2400 symbols (`K56D_JS_HOLD`), 8320,
+  4080}; no S within 11 s of Js: `K56D_ERR_NO_S` [OURS: Gough's measured
+  lengths, the hold SM56 passed with]. The Js word stays `89b0` (SM56
+  needs it; Gough's server sent `8990` after V.8bis). SM56 harness
+  [our run: test-k56-sm56, 0.8.0]: PASS at RBS 0, 08, 24 with either
+  profile; with the real one the client's S came 106 words into Js.
+
+## TRN1B and the version (0.8.0)
+
+- A Lucent server left TRN1B out for a client that asked for K56flex by
+  INFO1c alone (no V.8bis), and sent it after a V.8bis MS from a version-2
+  client [spec K6, HW]. Nothing says what a version-1 MS gets; their server,
+  like ours by default, refuses a version-1-only MS [spec K6, CODE].
+- Ours since 0.8.0 (`V90M_OPT_K56_V1_NO_TRN1B` with `V90M_OPT_K56_V1`,
+  `k56tx_prof_*_v1`): R1, TRN1A, TRN1C, Js for a version-1 MS; the grid of
+  24 and the robbed-bit cycle counted from TRN1C's first symbol [OURS: no
+  source; unsettled until the WebTV live test].
+
+## A-law (0.8.0)
+
+- The real Lucent server runs A-law K56flex: INFO1a flags `0x005` (bit 0
+  K56flex, bit 2 A-law); INFO1c's law is bit 3; TRN1A on A-law codes of
+  3904 and 4032, TRN2B at 2 bits on +-1008, 2752, 4480, 6016; over a
+  transcoding gateway 11 % of its 52000 frames were ambiguous [spec K7,
+  HW, FW].
+- Gough Lui's k56flex-48000 is an A-law call (INFO1c `0x009`; silences
+  `0xD5`) and its server channel can be read exactly after an 801-tap
+  equaliser [our run: Gough REC, recording facts Job 2]: every training
+  segment uses our mu-law tables' magnitude indices read as A-law codes
+  (TRN1A `4e/4f`, TRN1B `40 41 4b 4c 50 51 50 51`, TRN1C/Js/TRN2A `4f`,
+  TRN2B at 0 dB `2f 45 51 57`), R excepted (a 4-cycle `-55 -3d +3d +55`,
+  the last 24 reversed); its 48000 data uses exactly our mu-law 48000 / 0
+  dB indices, groups and ring order.
+- ~~Not validated: the bit labelling~~ (superseded below). Our decoder on
+  those codes gave B1 168 of 288 ones and no V.42 frame; the sweep then
+  flipped the sign only together with a point permutation, and missed it.
+
+### A-law data tables (0.8.0, spec K7)
+
+**Provenance:** "MICA-firmware-derived data from cryan209/v90modem, used
+by owner ruling" (owner, 2026-12-01: "use cryan's tables"). The facts:
+`~/modem-research/archive/2026-11-libv90modem/facts-k56-alaw-tables.md`
+(+ `.csv`, + its tools), read from three generated data headers of that
+repository at `e6eda497`, whose own comments say they are Cisco MICA
+firmware's K56flex level payloads, per-rate records and the outputs of
+its C53 module. Only that facts file was used here; the repository was
+not opened, and no code of it was read. [FW: MICA, via the facts]
+
+- **The tables are ours.** MICA's A-law records are index for index our
+  mu-law tables (K, q, r, M, the ring lists, the constellation indices,
+  every rate 32000-56000 and pad), read as A-law codes; one ring list
+  differs, 50000 / 3 dB, in both of MICA's laws (below). The frame's bit
+  layout is ours (K shell bits, then per symbol the sign bit unless
+  shaping, then q point bits LSB first; GPA).
+- **The data sign bit: 1 = negative** in MICA's vectors and in Gough's
+  call; ours (SM56's decoder, D-Modem's reading) is 1 = positive.
+- **Shaping signs** against the running sum of the line law's own linear
+  values (A-law values on A-law): with mu-law sums 49 of 2880 A-law vector
+  levels come out wrong.
+- **Training levels** in A-law exist at 0 dB only (R `-55 -3D +3D +55`,
+  TRN1A `4E/4F`, TRN1B `40 41 4B 4C 50 51 50 51`, `4F`, pad1 `3D 55`, pad2
+  `2F 45 51 57`): our indices. No A-law 3 or 6 dB training lists.
+- **58000 and 60000** (0 dB): sign pattern and stated bits disagree; not
+  adopted.
+- **Validated** on Gough's call at 48000 / 0 dB with that sign sense: B1
+  265 of 265 ones after the descrambler's first 23 bits, 16 V.42 frames
+  with good FCS, 0 bad [facts; and our run with k56enc's own A-law path,
+  0.8.0: the same counts; with our mu-law sense 157 of 265 and no frame].
+- **Gough's server does not reset its scrambler at data start** (B1's
+  first 23 bits are not ones from state 0). Ours does (Ruling C4); the
+  client's descrambler is self-synchronising.
+
+**The sign sense on mu-law, tested against SM56** [our run:
+test-k56-sm56, RBS 0 and 24, 0.8.0]: our mu-law data with MICA's sense
+(1 negative): SM56 never connects; with ours: PASS (52000 / 28800). So
+SM56 accepts only ours: mu-law keeps it, A-law uses MICA's. A real
+mu-law K56flex client behind a MICA-like server would expect MICA's; the
+Zoom 2948 live call settles mu-law.
+
+**50000 / 3 dB's ring order**: MICA `5 4 3 2 6 1 0 7 8 9 10`, ours (SM56)
+`5 4 3 6 2 1 0 7 8 9 10`, the same difference in MICA's mu-law record.
+Kept ours for both laws: no vector or recording settles it, and it is not
+a law difference. On A-law 3 dB is refused anyway.
+
+- Ours since 0.8.0 (`V90M_OPT_K56_ALAW`): V.8bis with the CL's law octet
+  `0xc0` [OURS: Telenetics' reading of that octet], Phase 2 in A-law, the
+  training on those A-law codes, our running sum of their A-law values,
+  silence `0xD5`; data on the A-law tables above (`k56enc_set_line`: A-law
+  codes, sign bit 1 negative, the A-law sum); pad 3 and 6 dB refused at
+  the J24 (`K56D_ERR_LAW`).
 
 ## Recording
 
@@ -1109,7 +1291,7 @@ Settled by the controller (ledger, Rulings C1 to C6), kept here for the
 record: CRe, not MRe (C1); the real server's full CL as the default, SM56's
 acceptance its gate (C2); the MS parsed by V.8bis 8.2.3 (C3); every MP
 restarts the data encoder (C4); the A-law call is facts only, mu-law only
-(C5); at least 400 ms of silence before CRe, NAK(1) only for an invalid
+(C5; superseded in 0.8.0 by the owner's ruling on the A-law tables, "A-law"); at least 400 ms of silence before CRe, NAK(1) only for an invalid
 frame (C6).
 
 Still [unk]:
@@ -1139,5 +1321,5 @@ Still [unk]:
   the real CRd.
 - Lucent clients' tables; a K56flex cleardown; how a real client takes a
   server's renegotiation or retrain.
-- A-law (non-goal): the recording shows a real A-law call (INFO1c `0x009`,
-  INFO1a `0x005`), but no A-law tables or levels were checked.
+- A-law (non-goal until 0.8.0): the recording shows a real A-law call
+  (INFO1c `0x009`, INFO1a `0x005`); its tables and levels are in "A-law".

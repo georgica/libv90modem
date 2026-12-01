@@ -15,7 +15,7 @@ void ans_v34_cfg(const answer_t *a, v34ans_cfg *c)
     c->getbit = a->cfg.getbit; c->putbit = a->cfg.putbit; c->user = a->cfg.user;
     /* (2: A-law x2, INFO0a bit 21 as well: spec X4) */
     c->x2 = v8ans_x2(&a->v8) ? (a->p2cfg.alaw ? 2 : 1) : 0;
-    c->k56 = (uint8_t)ANS_K56_AGREED_OF(a);
+    c->k56 = (uint8_t)(ANS_K56_AGREED_OF(a) ? (a->p2cfg.alaw ? 2 : 1) : 0);     /* 2: A-law (spec K7) */
     c->tx_cap = (a->cfg.modes & ANS_MODE_V34_TX_CAP) != 0;
 }
 
