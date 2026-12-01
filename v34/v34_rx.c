@@ -986,3 +986,8 @@ int v34_rx_frames_lost(const v34_rx_t *rx)
 {
     return (rx->fa_bad & FA_LOST) != 0;
 }
+
+int v34_rx_frames_suspect(const v34_rx_t *rx)
+{
+    return rx->fa_bad != 0;
+}

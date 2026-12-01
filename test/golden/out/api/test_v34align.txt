@@ -1,24 +1,24 @@
 v34align: the V.34 receivers out of step with their frames after a late packet or a clock jerk
-  V.34 answerer hears 10 ms zero  late : wrong  13.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
-  V.34 answerer hears 10 ms noise late : wrong  17.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
-  V.34 answerer hears 20 ms zero  late : wrong   9.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.34 answerer hears 20 ms noise late : wrong  17.7 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
-  V.34 answerer hears 40 ms zero  late : wrong   4.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.34 answerer hears 40 ms noise late : wrong   4.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.34 answerer hears 60 ms zero  late : wrong  15.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
-  V.34 answerer hears 60 ms noise late : wrong  15.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
-  V.34 caller   hears 10 ms zero  late : wrong   8.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
-  V.34 caller   hears 10 ms noise late : wrong   8.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
+  V.34 answerer hears 10 ms zero  late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.34 answerer hears 10 ms noise late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.34 answerer hears 20 ms zero  late : wrong   9.0 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.34 answerer hears 20 ms noise late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.34 answerer hears 40 ms zero  late : wrong   4.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.34 answerer hears 40 ms noise late : wrong   4.3 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.34 answerer hears 60 ms zero  late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.34 answerer hears 60 ms noise late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.34 caller   hears 10 ms zero  late : wrong   8.0 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
+  V.34 caller   hears 10 ms noise late : wrong   7.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
   V.34 caller   hears 20 ms zero  late : wrong   5.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
-  V.34 caller   hears 20 ms noise late : wrong   2.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
-  V.34 caller   hears 40 ms zero  late : wrong  15.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_errors; 0 for the frames -> recovered
+  V.34 caller   hears 20 ms noise late : wrong   2.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
+  V.34 caller   hears 40 ms zero  late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_errors; 0 for the frames -> recovered
   V.34 caller   hears 40 ms noise late : wrong   5.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
-  V.34 caller   hears 60 ms zero  late : wrong  15.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_errors; 0 for the frames -> recovered
-  V.34 caller   hears 60 ms noise late : wrong  15.4 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_errors; 0 for the frames -> recovered
-  V.34 answerer hears  5 ms zero  jerk-: wrong  11.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.34 answerer hears  5 ms zero  jerk+: wrong  15.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
-  V.34 caller   hears  5 ms zero  jerk-: wrong   9.7 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
-  V.34 caller   hears  5 ms zero  jerk+: wrong   9.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
+  V.34 caller   hears 60 ms zero  late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_errors; 0 for the frames -> recovered
+  V.34 caller   hears 60 ms noise late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_errors; 0 for the frames -> recovered
+  V.34 answerer hears  5 ms zero  jerk-: wrong  10.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.34 answerer hears  5 ms zero  jerk+: wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.34 caller   hears  5 ms zero  jerk-: wrong   9.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
+  V.34 caller   hears  5 ms zero  jerk+: wrong   9.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg far, caller 1/0 reneg rx_frames; 1 for the frames -> recovered
   V.34 answerer hears 10 ms zero  lost : wrong   0.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.34 answerer hears 10 ms noise lost : wrong   0.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.34 answerer hears 20 ms zero  lost : wrong   0.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
@@ -36,18 +36,18 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.34 caller   hears 60 ms zero  lost : wrong   0.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.34 caller   hears 60 ms noise lost : wrong   0.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.34 answerer hears  0 ms -     clean: wrong   0.0 % in the 60 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
-  V.34 answerer hears 3000 ms -     noise: wrong  25.5 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain ours, caller 1/1 retrain ours; 0 for the frames -> recovered
+  V.34 answerer hears 3000 ms -     noise: wrong   8.7 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain ours, caller 1/1 retrain ours; 0 for the frames -> recovered
       its status: round trip 322 samples, SNR 36.4 dB; its last MP's SNR 37.0 dB
-  V.34 caller   hears 3000 ms -     noise: wrong  25.4 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain ours, caller 1/1 retrain ours; 0 for the frames -> recovered
+  V.34 caller   hears 3000 ms -     noise: wrong   8.7 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain ours, caller 1/1 retrain ours; 0 for the frames -> recovered
       its status: round trip 322 samples, SNR 37.0 dB; its last MP's SNR 36.6 dB
-  V.90 answerer hears 10 ms zero  late : wrong   7.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.90 answerer hears 10 ms noise late : wrong   9.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.90 answerer hears 10 ms zero  late : wrong   7.7 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.90 answerer hears 10 ms noise late : wrong   9.7 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
   V.90 answerer hears 20 ms zero  late : wrong   3.0 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
   V.90 answerer hears 20 ms noise late : wrong   3.0 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.90 answerer hears 40 ms zero  late : wrong   3.3 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.90 answerer hears 40 ms noise late : wrong   4.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.90 answerer hears 60 ms zero  late : wrong  14.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 4x; answerer 2/0 reneg far, caller 2/0 reneg far; 0 for the frames -> recovered
-  V.90 answerer hears 60 ms noise late : wrong  14.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.90 answerer hears 40 ms zero  late : wrong   3.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.90 answerer hears 40 ms noise late : wrong   4.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.90 answerer hears 60 ms zero  late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
+  V.90 answerer hears 60 ms noise late : wrong   8.6 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 1/0 reneg far; 0 for the frames -> recovered
   V.90 caller   hears 10 ms zero  late : wrong   5.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 caller   hears 10 ms noise late : wrong   5.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 caller   hears 20 ms zero  late : wrong   7.3 % in the 12 s after,   0.0 % in the last 2 s; data stopped 4x; answerer 1/1 reneg far, caller 1/1 reneg ours; 0 for the frames -> recovered
@@ -57,7 +57,7 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.90 caller   hears 60 ms zero  late : wrong   6.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 caller   hears 60 ms noise late : wrong   6.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 answerer hears  5 ms zero  jerk-: wrong   8.2 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
-  V.90 answerer hears  5 ms zero  jerk+: wrong   9.9 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
+  V.90 answerer hears  5 ms zero  jerk+: wrong   9.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_frames, caller 1/0 reneg far; 1 for the frames -> recovered
   V.90 caller   hears  5 ms zero  jerk-: wrong   4.8 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 caller   hears  5 ms zero  jerk+: wrong   5.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 answerer hears 10 ms zero  lost : wrong   0.1 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
@@ -77,7 +77,7 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.90 caller   hears 60 ms zero  lost : wrong   0.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.90 caller   hears 60 ms noise lost : wrong   0.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.90 answerer hears  0 ms -     clean: wrong   0.0 % in the 60 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
-  V.90 answerer hears 3000 ms -     noise: wrong  48.4 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain rx_lost, caller 1/1 retrain far; 0 for the frames -> recovered
+  V.90 answerer hears 3000 ms -     noise: wrong  13.2 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain rx_lost, caller 1/1 retrain far; 0 for the frames -> recovered
       its status: round trip 322 samples, SNR 37.7 dB; its last MP's SNR 37.0 dB
   V.90 caller   hears 3000 ms -     noise: wrong   2.8 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
       its status: round trip 322 samples, SNR 42.9 dB; its last MP's SNR 0.0 dB

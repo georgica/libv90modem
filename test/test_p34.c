@@ -72,6 +72,8 @@ typedef struct {
     int silent_after_end;   /* it sent only silence from then on */
     int retrain_ours, rd_unanswered;    /* as it stopped: why its retrain, P34_RD_* */
     int shifts;             /* the shifts made */
+    long fr_leak;           /* upstream bits delivered from the first frames event to the B1
+                               that renegotiation brings (-1: no frames event) */
     int up_rate1, up_rate_low, up_back_at;  /* snr2 and snr3: the upstream rate as each came, and the
                                        sample it was back within a step of the first (-1 never) */
     int req_rc;
@@ -89,7 +91,8 @@ static void run(const scen_t *s, out_t *o)
     p34d_cfg dc; p34a_cfg ac; rng_t rng;
     double nrms = s->snr_db > 0 ? s->gain / pow(10.0, s->snr_db / 20.0) : 0;
     uint8_t oct = v90_pcm_octet(s->alaw, 0, 1);
-    int i, k, a_starts = 0, d_rx = 0, d_was = 0, up_shift = 0;
+    int i, k, a_starts = 0, d_rx = 0, d_was = 0, up_shift = 0, fr_state = 0;
+    long fr_n0 = 0;
     const int first = s->a_reneg_ms ? s->a_reneg_ms : s->a_clear_ms ? s->a_clear_ms : s->d_reneg_ms ? s->d_reneg_ms : s->d_clear_ms ? s->d_clear_ms
                     : s->gone_ms ? s->gone_ms : s->snr2_ms;
     rng_t grng;
@@ -118,7 +121,7 @@ static void run(const scen_t *s, out_t *o)
     p34a_init(&a, &ac);
 
     rng_seed(&rng, 99 + (uint32_t)s->nseed); rng_seed(&grng, 7);
-    memset(o, 0, sizeof *o); o->d_data_at = -1; o->up_back_at = -1; o->a = &a; o->d = &d;
+    memset(o, 0, sizeof *o); o->d_data_at = -1; o->up_back_at = -1; o->fr_leak = -1; o->a = &a; o->d = &d;
     for (i = 0; ; i++) {
         if (i >= (!first ? s->seconds * 8000 : o->d_data_at < 0 ? START_MAX_S * 8000 : o->d_data_at + s->seconds * 8000)) break;
         double rx;
@@ -145,6 +148,12 @@ static void run(const scen_t *s, out_t *o)
         if (s->snr3_ms && o->d_data_at >= 0 && i > o->d_data_at + s->snr3_ms * 8 && o->up_back_at < 0 && d.state == P34_DATA
             && d.up_rate >= o->up_rate1 - 2400 && d.up_rate > o->up_rate_low) o->up_back_at = i;
         oct = p34d_tick(&d, (int16_t)floor(rx + 0.5));
+        /* nothing delivered from a frames event to its renegotiation's B1
+         * (0.8.0 review I1): the bits the sink took from the event until the
+         * receiver is ready again on the new B1 (rx_ready down, then up) */
+        if (fr_state == 0 && (d.up_flags & P34_RN_FRAMES)) { fr_state = 1; fr_n0 = dio.sink.n; o->fr_leak = 0; }
+        if (fr_state == 1 && !d.up.rx_ready) fr_state = 2;
+        if (fr_state == 2 && d.up.rx_ready) { fr_state = 3; o->fr_leak = dio.sink.n - fr_n0; }
         dl_o[i % MAXD] = oct; dl_e[i % MAXD] = (int16_t)v90_octet_linear(s->alaw, oct);
         dl_u[i % MAXD] = p34a_tick(&a, dl_o[(i - s->d_down + MAXD) % MAXD]);
         if (s->gone_ms && o->d_data_at >= 0 && i >= o->d_data_at + s->gone_ms * 8) {
@@ -204,6 +213,7 @@ static void run(const scen_t *s, out_t *o)
         }
     }
     o->up_bits2 = dio.sink.n - sink0_n; o->up_bad2 = dio.sink.bad - sink0_bad;
+    if (fr_state == 1 || fr_state == 2) o->fr_leak = dio.sink.n - fr_n0;  /* (no new B1: all since the event) */
     o->echo_delay = d.ecd.delay;
     o->state = d.state; o->error = d.error; o->a_tx = a.tx_ready; o->a_rx = a.rx_ready;
     o->retrain_ours = d.retrain_ours; o->rd_unanswered = d.rd_unanswered;
@@ -513,8 +523,9 @@ int main(int argc, char **argv)
             run(&s, &o);
             report(v == 0 ? "frames_rd: a shift, the caller answers our Rd" : v == 1 ? "frames_rd: a shift, our Rd ignored"
                    : "frames_rd: a shift, our Rd ignored, retrain spent", &s, &o);
-            printf("    shifts %d; state %d, retrain why %d, rd_unanswered %d, renegotiations %d\n", o.shifts, o.state,
-                   o.retrain_ours, o.rd_unanswered, o.a->renegs);
+            printf("    shifts %d; state %d, retrain why %d, rd_unanswered %d, renegotiations %d; delivered from the frames event to the new B1 %ld\n", o.shifts, o.state,
+                   o.retrain_ours, o.rd_unanswered, o.a->renegs, o.fr_leak);
+            CHECK_EQ_I(o.fr_leak, 0);
             CHECK_EQ_I(o.shifts, 1);
             if (v == 0) { CHECK_EQ_I(o.state, P34_DATA); CHECK(o.a->renegs >= 1); }
             else {

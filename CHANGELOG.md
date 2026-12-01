@@ -98,18 +98,6 @@ to them; docs/limits.md "A packet bearer's faults"):
 - `v90m_stats.rtd`: a retrain's Phase 2 that has not measured the round
   trip no longer reads 0; the last measured stays (a call read 0 where
   Phase 2 had measured 3041 samples).
-- The renegotiation for the frames, refined (review of line E): an Rd of
-  ours for the frames that the caller never answers retrains with cause
-  `rx_frames`, as 0.7.7 did, every time (before, a caller that ignored it
-  met the caller-gone rule at its second slip); nothing the receiver
-  decodes between the frame watch firing and the renegotiation's B1 is
-  delivered (it was out of step), as 0.7.7's retrain; the ceiling a drop
-  of ours had lowered comes back only when that drop began within 3 s
-  (the shift's own) or the grace against flapping has run out, and counts
-  as an up-step. An up-step our own measure turns down, gaining nothing,
-  doubles the grace (it was asked again every few seconds). A burst
-  crossing both thresholds every 12 s for 300 s: the grace reaches 60 s,
-  6 drops and 6 up-steps (`test_v34dx` burst_flap).
 - A renegotiation of ours that gets no answer retrains at the spec's
   time: V.34 2500 ms + 2 round trips (11.6.2; was 6 s), answering V.90
   5000 ms + 2 round trips (9.6.1; was 6 s).
@@ -118,13 +106,40 @@ to them; docs/limits.md "A packet bearer's faults"):
 - `v90m_get_mp_snr` is the start-up's figure: a renegotiation does not
   change it; during a retrain's Phase 2 it is the last start-up's, then
   -1 until the new MP (the header said "the last MP").
-- The far modem renegotiating after a rate drop of ours brings our
-  ceiling back to where the drop came from, capped by what our receiver
-  measures of its training (as 0.7.8). A bearer's shift often drops our
-  rate by the error watch first; the far modem's frame watch then
-  renegotiates some seconds later. `make bearer-soak` (900 s, bits
-  checked, V.34): late 28.5 M -> 39.1 M, dup 33.1 M -> 40.0 M, AudioCodes
-  37.1 M -> 43.7 M; 0.7.8: 38.8 M, 39.8 M, 40.4 M.
+- A bearer's slip no longer lowers the rate (the production review of
+  0.7.8's port). The error watch reads the out-of-step decoder's errors
+  about a second after a slip, before the frame watch can tell (two
+  windows, 2.6 s), and dropped the rate; the restore that followed was
+  timed from the last renegotiation, which every slip restarted, so slips
+  6 to 8 s apart held a call at 4800 bit/s. Now the error watch's first
+  answer, more than 2.5 s into data mode, is a renegotiation at the same
+  ceilings (its B1 puts a slipped decoder back in step; cause
+  `rx_errors`); an error still there after it, or its B1 undecodable, is
+  a worse line, and the drop follows. The grace before a rate goes back
+  up runs from the last time our ceiling moved (a drop, an up-step, a
+  restore), not from the last renegotiation. A renegotiation for the
+  frames raises the ceiling one step back towards a drop's rate (nothing
+  measures it there); the far end's renegotiation after a drop of ours
+  restores it whole, capped by what our receiver measures of its
+  training. Cost on a line that really got worse: one renegotiation, and
+  the drop some 2 s later. `test_slips` (late packets 6 to 15 s apart, 20
+  and 40 ms, clean line, 120 s; bits checked at the answerer, 0.7.7 ->
+  now): V.34 0.16-1.66 M -> 2.62-3.15 M, V.90's upstream 0.53-1.58 M ->
+  2.63-3.16 M, never below the start's rate, no retrain (0.7.7 retrained
+  on each and lost some of these calls). `make bearer-soak` (900 s, V.34):
+  late 25.7 M -> 44.0 M, dup 25.8 M -> 42.3 M, AudioCodes 35.4 M ->
+  43.7 M (0.7.8's port, as reviewed: 38.8, 39.8, 40.4).
+- Nothing our receiver decodes from a renegotiation for the frames (or
+  the error watch's first answer) to its B1 reaches `putbit`, and data
+  mode comes back only on that B1 (it came back on the old one's count, so
+  a caller that ignored our Rd looped through it).
+- Our renegotiation for the frames that the caller never answers
+  retrains with cause `rx_frames`, as 0.7.7 did, every time (before, a
+  caller that ignored it met the caller-gone rule at its second slip).
+  An up-step our own measure turns down, gaining nothing, doubles the
+  grace (it was asked again every few seconds). A burst crossing both
+  thresholds every 12 s for 300 s: the grace reaches 60 s, 6 drops and 6
+  up-steps (`test_v34dx` burst_flap).
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

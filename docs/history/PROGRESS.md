@@ -8346,3 +8346,16 @@ inside the grace) is the cause: the soak after I1-I4 alone gave the same
 figures. 0.7.8's port (no up-steps; the far end's renegotiation after a
 drop restores the ceiling too) does better on the same harness: late
 38.8 M, dup 39.8 M, audiocodes 40.4 M.
+
+Then the production review of 0.7.8's port (C1, I1-I3, M1, M3; the
+ledger): slips some seconds apart had parked V.34 and V.90's upstream at
+4800 bit/s (the error watch's drop read off each slip, the restore timed
+from the last renegotiation). Now the error watch's first answer is a
+renegotiation at the same ceilings (a slip?), the drop only if the error
+stays or its B1 fails; the grace runs from t_rate; a frames
+renegotiation restores one step; a hold bit keeps out-of-step bits from
+putbit and data mode from coming back on the old B1. New test_slips
+(6-15 s, 20 and 40 ms, 120 s; 0.7.7 -> now, V.34 0.16-1.66 M ->
+2.62-3.15 M bits, never below the start's rate) and test_p34 frames_rd's
+zero-delivery check. Soak (900 s): late 44.0 M, dup 42.3 M, audiocodes
+43.7 M (0.7.8 as now: 44.1, 42.3, 43.1).

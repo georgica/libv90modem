@@ -440,5 +440,10 @@ uint32_t v34_rx_quality(const v34_rx_t *rx);
  * modem/v34dx.c, p34d.c); nothing else in the decoder
  * changes. See README "Resynchronisation". */
 int v34_rx_frames_lost(const v34_rx_t *rx);
+/* 1 when the frame watch has begun to see a shift: a window out of step
+ * counted (of the FA_WINS in a row that make it lost), or lost. For the
+ * owner's error watch: an error that comes with this is a slip, not a
+ * worse line (0.7.8) */
+int v34_rx_frames_suspect(const v34_rx_t *rx);
 
 #endif

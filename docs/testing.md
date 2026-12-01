@@ -75,7 +75,11 @@ looks like fill; `test_v34dx` and `test_p34` renegotiate back up after a
 drop; edge_no_flap holds a line wandering under the up-step's threshold
 (no flap possible there), and burst_flap (a burst that crosses both
 thresholds every 12 s) makes the grace double to 60 s and bounds the
-up-steps; `test_answer_x2` and `test_answer_k56`
+up-steps; `test_slips` plays late packets 6 to 15 s apart (20 and 40 ms,
+120 s) to V.34 and V.90's upstream and checks the bits against 0.7.7's
+and the rate back within 25 s of each fall, and the restore after a drop
+(the far end's renegotiation, the grace); `test_p34` frames_rd checks that
+nothing is delivered from a frames event to the new B1; `test_answer_x2` and `test_answer_k56`
 shift the client's upstream by a late packet in data mode (x2 retrains,
 K56flex ends); `test_data_end` covers a caller gone after an unanswered
 Rd (one retrain, then lost).

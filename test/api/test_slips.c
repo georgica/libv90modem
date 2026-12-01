@@ -1,0 +1,250 @@
+/* Repeated slips of a packet bearer, and the rate after them (0.7.8 and
+ * 0.8.0's review of the frames renegotiation, C1 / I1 / I2 / I3).
+ *
+ * A late packet played late (zero fill, the stream that much later) every
+ * `spacing` s, heard by the answerer: its V.34 receiver (V.34) or its V.34
+ * upstream receiver (V.90). 0.7.7 retrained on each (its frame watch);
+ * 0.7.8's first port renegotiated at the same rate, but the error watch,
+ * reading the slip's error as a bad line, dropped the rate first, and the
+ * restore was timed from the last renegotiation, which every slip reset:
+ * slips 6 to 8 s apart parked the call at 4800 bit/s. Here, on a clean
+ * line for 120 s of data, spacings of 6, 7, 8, 9, 12 and 15 s, slips of 20
+ * and 40 ms:
+ *   - the call up, and the bits checked at the hearing end at least
+ *     0.7.7's (BASE, measured with this program linked against 0.7.7);
+ *   - the receive rate back to the start's within MAX_LOW_S of each time
+ *     it fell (the longest stretch below it).
+ * Printed per case: bits checked and wrong, renegotiations (ours / far)
+ * and retrains of each end, the time below the start's rate and its
+ * longest stretch, the rate at the end, and the bits delivered while the
+ * answerer's data was stopped (which can also count data after a
+ * renegotiation's B1, before the far end's: the engines' own check of nothing
+ * delivered from a frames event to the new B1 is test_p34's frames_rd).
+ *
+ * Then three cases of the restore itself:
+ *   far      a noise burst drops the answerer's rate; 2 s after it a burst
+ *            heard by the caller makes its error watch renegotiate:
+ *            the answerer's ceiling comes back with that renegotiation
+ *            (capped by its measure of the caller's training), within
+ *            FAR_S of the caller's burst (V.34; the calling V.90 modem
+ *            retrains on such a burst: printed only);
+ *   grace    the same drop, then a late packet heard by the answerer every
+ *            15 s: the rate comes back (a renegotiation for the frames
+ *            raises the ceiling a step once the grace has run, and up-steps
+ *            where there are any) within GRACE_S;
+ *   one      a single late packet heard by the answerer: one renegotiation
+ *            of ours, nothing delivered while its data was stopped, the
+ *            rate kept.
+ * Linked with the development archive alone (sim/impair, sim/bert), and
+ * with 0.7.7's for BASE. */
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include "v90modem.h"
+#include "test.h"
+#include "callpair.h"
+
+typedef struct { const char *name; unsigned mods; v90m_conn conn; } mod_t;
+static const mod_t MODS[] = {
+    { "V.34", V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34 },
+    { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
+};
+static const int SPACING[] = { 6, 7, 8, 9, 12, 15 };
+static const int LEN[] = { 20, 40 };
+#define NSP 6
+#define RUN_S 120
+#define MAX_LOW_S 25
+#define FAR_S 6
+#ifndef GRACE_S
+#define GRACE_S 60      /* (0.7.8, without up-steps: one step per slip, 150) */
+#endif
+/* 0.7.7's bits checked at the answerer, [mod][spacing][len]: this program
+ * linked against 0.7.7 (its retrain on each slip; many of these calls were
+ * lost before the 120 s, which is why some are low) */
+static const long BASE[2][NSP][2] = {
+    { { 1327361, 1122512 }, { 1417456, 1039683 }, { 1636493, 1359074 }, { 866440, 164744 },
+      { 1423714, 1353141 }, { 1660049, 1606548 } },
+    { { 537471, 527277 }, { 735970, 752999 }, { 996651, 677234 }, { 675302, 658803 },
+      { 601370, 841474 }, { 921551, 1584232 } },
+};
+
+typedef struct {
+    cp_ber_t ber;
+    long low, low_max, cur_low;     /* samples below the start's rate; the longest stretch */
+    long stopped_bits;              /* delivered to the answerer while its data was stopped */
+    int r0, rate;
+    v90m_restarts ra, rb;
+    int ended, end_a, end_b;      /* (v90m_state.end of each, once ended) */
+} run_t;
+
+/* n samples; the answerer watched */
+static void run(cpair_t *p, long n, run_t *r)
+{
+    long k_end = p->k + n;
+    while (p->k < k_end) {
+        long before = p->a.k.bits + p->a.k.unlocked;
+        if (!cp_step(p)) { r->ended = 1; r->end_a = p->a.s.end; r->end_b = p->b.s.end; break; }
+        if (p->a.s.moving) r->rate = p->a.s.rx_bps;
+        else r->stopped_bits += p->a.k.bits + p->a.k.unlocked - before;
+        if (r->rate < r->r0) { r->low++; if (++r->cur_low > r->low_max) r->low_max = r->cur_low; }
+        else r->cur_low = 0;
+    }
+}
+
+static int start(cpair_t *p, int mi, run_t *r)
+{
+    bearer_cfg bc;
+    bearer_cfg_clear(&bc);
+    memset(r, 0, sizeof *r);
+    if (cp_init(p, MODS[mi].mods, MODS[mi].mods, MODS[mi].conn, &bc)) return -1;
+    if (cp_to_data(p, 8000L * 40)) { cp_free(p); return -1; }
+    run(p, 8000L * 2, r);
+    r->r0 = r->rate = p->a.s.rx_bps;
+    r->ber = cp_ber(&p->a);
+    return 0;
+}
+
+static void finish(cpair_t *p, run_t *r)
+{
+    v90m_get_restarts(p->a.m, &r->ra); v90m_get_restarts(p->b.m, &r->rb);
+    r->ber = cp_ber_since(&p->a, r->ber);     /* (r->ber: the counts at the start) */
+}
+
+static void print_run(const run_t *r)
+{
+    printf("checked %ld, wrong %ld; answerer reneg %u/%u retrain %u/%u, caller reneg %u/%u retrain %u/%u;"
+           " below %d: %ld.%ld s (longest %ld.%ld s), at the end %d; delivered while stopped %ld%s\n",
+           r->ber.bits, r->ber.errs, r->ra.reneg_ours, r->ra.reneg_far, r->ra.retrain_ours, r->ra.retrain_far,
+           r->rb.reneg_ours, r->rb.reneg_far, r->rb.retrain_ours, r->rb.retrain_far, r->r0,
+           r->low / 8000, r->low / 800 % 10, r->low_max / 8000, r->low_max / 800 % 10, r->rate, r->stopped_bits,
+           r->ended ? "; ENDED" : "");
+    if (r->ended) printf("      ends: answerer %d, caller %d\n", r->end_a, r->end_b);
+    printf("      last: answerer %s %s, caller %s %s\n", r->ra.last_retrain ? "retrain" : "reneg", v90m_cause_name(r->ra.last),
+           r->rb.last_retrain ? "retrain" : "reneg", v90m_cause_name(r->rb.last));
+}
+
+static void slips(int mi, int si, int li)
+{
+    static cpair_t p;
+    run_t r;
+    impair_t *st;
+    if (start(&p, mi, &r)) { printf("  %s: no data mode\n", MODS[mi].name); CHECK(0); return; }
+    st = &p.line.ba;
+    st->c.fill = IMP_FILL_ZERO;
+    st->c.late_at = st->n + 8000L; st->c.late_period = 8000L * SPACING[si]; st->c.late_len = LEN[li] * 8;
+    r.ber = cp_ber(&p.a);
+    run(&p, 8000L * RUN_S, &r);
+    finish(&p, &r);
+    printf("  %s slips %2d s / %d ms: ", MODS[mi].name, SPACING[si], LEN[li]);
+    print_run(&r);
+    CHECK(!r.ended);
+    if (BASE[mi][si][li]) CHECK(r.ber.bits >= BASE[mi][si][li]);
+    CHECK(r.low_max <= 8000L * MAX_LOW_S);
+    cp_free(&p);
+}
+
+/* a noise burst heard by the answerer (about 26 dB under the signal for 4 s):
+ * its error watch drops the rate. (noise_a: RMS against a signal of some
+ * 5000, about -11 dBm0) */
+static void burst(cpair_t *p, run_t *r)
+{
+    p->line.c.noise_a = 250;
+    run(p, 8000L * 4, r);
+    p->line.c.noise_a = 0;
+}
+
+static void far_restore(int mi)
+{
+    static cpair_t p;
+    run_t r;
+    int dropped;
+    long k_slip, k_back = -1;   /* (k_slip: the caller's burst) */
+    if (start(&p, mi, &r)) { CHECK(0); return; }
+    burst(&p, &r);
+    run(&p, 8000L * 2, &r);
+    dropped = r.rate < r.r0;
+    /* the caller's own renegotiation: a noise burst at its receiver (its
+     * error watch drops its receive rate, V.34 and V.90's PCM downstream
+     * alike), the answerer's direction clean */
+    p.line.c.noise_b = 250;
+    k_slip = p.k;
+    while (p.k < k_slip + 8000L * 20 && !r.ended) {
+        if (p.k >= k_slip + 8000L * 3) p.line.c.noise_b = 0;
+        run(&p, 80, &r);
+        if (k_back < 0 && r.rate >= r.r0) k_back = p.k;
+    }
+    finish(&p, &r);
+    printf("  %s far: dropped to %s, back %s%ld.%ld s after the caller's burst began; ", MODS[mi].name,
+           dropped ? "yes" : "no", k_back < 0 ? "never " : "", k_back < 0 ? 0 : (k_back - k_slip) / 8000,
+           k_back < 0 ? 0 : (k_back - k_slip) / 800 % 10);
+    print_run(&r);
+    CHECK(dropped); CHECK(!r.ended);
+    /* (the calling V.90 modem retrains on its downstream's burst, not a
+     * renegotiation: printed only; p34d's restore on the caller's S is the
+     * same code as v34dx's) */
+    if (mi == 0) CHECK(k_back >= 0 && k_back - k_slip <= 8000L * FAR_S);
+    cp_free(&p);
+}
+
+static void grace_restore(int mi)
+{
+    static cpair_t p;
+    run_t r;
+    int dropped;
+    long k0, k_back = -1;
+    if (start(&p, mi, &r)) { CHECK(0); return; }
+    burst(&p, &r);
+    dropped = r.rate < r.r0;
+    p.line.ba.c.fill = IMP_FILL_ZERO;
+    p.line.ba.c.late_at = p.line.ba.n + 8000L * 2; p.line.ba.c.late_period = 8000L * 15; p.line.ba.c.late_len = 20 * 8;
+    k0 = p.k;
+    while (p.k < k0 + 8000L * (GRACE_S + 10) && !r.ended) {
+        run(&p, 80, &r);
+        if (k_back < 0 && r.rate >= r.r0) k_back = p.k;
+    }
+    finish(&p, &r);
+    printf("  %s grace: dropped %s, back %s%ld.%ld s after the burst; ", MODS[mi].name, dropped ? "yes" : "no",
+           k_back < 0 ? "never " : "", k_back < 0 ? 0 : (k_back - k0) / 8000, k_back < 0 ? 0 : (k_back - k0) / 800 % 10);
+    print_run(&r);
+    CHECK(dropped); CHECK(!r.ended);
+    CHECK(k_back >= 0 && k_back - k0 <= 8000L * GRACE_S);
+    cp_free(&p);
+}
+
+static void one_slip(int mi)
+{
+    static cpair_t p;
+    run_t r;
+    if (start(&p, mi, &r)) { CHECK(0); return; }
+    p.line.ba.c.fill = IMP_FILL_ZERO;
+    p.line.ba.c.late_at = p.line.ba.n; p.line.ba.c.late_len = 20 * 8;
+    run(&p, 8000L * 12, &r);
+    finish(&p, &r);
+    printf("  %s one: ", MODS[mi].name);
+    print_run(&r);
+    CHECK(!r.ended);
+    CHECK(r.ra.reneg_ours + r.ra.retrain_ours >= 1);
+    CHECK_EQ_I(r.stopped_bits, 0);
+    CHECK_EQ_I(r.rate, r.r0);
+    cp_free(&p);
+}
+
+int main(int argc, char **argv)
+{
+    int mi, si, li;
+    if (argc == 4) {    /* one case: MOD SPACING-INDEX LEN-INDEX */
+        slips(atoi(argv[1]), atoi(argv[2]), atoi(argv[3]));
+        T_REPORT("slips");
+    }
+    printf("slips: repeated late packets heard by the answerer, and its rate\n");
+    for (mi = 0; mi < 2; mi++) {
+        one_slip(mi);
+        far_restore(mi);
+        grace_restore(mi);
+        if (argc > 1) continue;     /* (any argument: the restore cases only) */
+        for (si = 0; si < NSP; si++)
+            for (li = 0; li < 2; li++) slips(mi, si, li);
+    }
+    T_REPORT("slips");
+}

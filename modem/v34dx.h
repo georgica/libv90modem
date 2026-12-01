@@ -112,6 +112,8 @@ enum {
  * configured cap. Only ever lowered inside a renegotiation the far end
  * began (reneg_limits): the raise is ours alone */
 #define V34DX_UP_GRACE_MS 10000
+#define DX_RESYNC_MS 2500           /* the error watch within this of data mode (again): a drop;
+                                       later, a renegotiation at the same ceilings first (a slip?) */
 #define V34DX_UP_SYMS(sym_rate) (5 * (sym_rate))
 #define DX_UP_DROPPED  0x01         /* up_flags: a drop of ours this call: up-steps may follow */
 #define DX_UP_LAST     0x02         /* ... the last renegotiation of ours was an up-step */
@@ -119,6 +121,12 @@ enum {
                                        receiver out of step with them (0.7.7's watch, V34UP_FRAMES;
                                        0.8.0: a renegotiation at the same ceilings, whose B1 brings
                                        the decoder back in step, where 0.7.7 retrained) */
+#define DX_RESYNC      0x01         /* up_flags2: the renegotiation of ours under way is the error
+                                       watch's first answer, at the same ceilings (a slip?); cause
+                                       rx_errors, its time-out as a drop's */
+#define DX_HOLD        0x08         /* nothing decoded goes to putbit: from a renegotiation for the
+                                       frames to its B1 (rx_begin_data clears it; up.rx_ready alone
+                                       came back on B1's stale count: 0.8.0 review I1) */
 
 /* transmit signals, for tx_count[] / tx_first[] */
 enum { DXS_SIL, DXS_S, DXS_SBAR, DXS_PP, DXS_TRN, DXS_J, DXS_JP, DXS_TRN4, DXS_MP, DXS_E, DXS_DATA, DXS_N };
@@ -190,8 +198,16 @@ typedef struct {
                                        from (units of 2400 bit/s): up-steps go no higher. (rates_done,
                                        up_grace and up_flags: the int that was rates_done) */
     int         tx_rate, rx_rate;   /* bit/s */
-    int         tx_ready;
-    int         in_reneg;
+    int16_t     tx_ready;
+    uint16_t    t_rate;             /* when our receive ceiling last moved by our own hand (a drop,
+                                       an up-step, a restore), in units of 8192 samples (1.024 s;
+                                       wraps after 18.6 h): the grace runs from it, not from a
+                                       renegotiation for the frames (0.8.0 review C1; with
+                                       tx_ready: the int that was tx_ready) */
+    int16_t     in_reneg;
+    uint8_t     up_flags2;          /* DX_RESYNC (0.8.0 review C1; with in_reneg and up_spare, the int that
+                                       was in_reneg) */
+    uint8_t     up_spare;
     int16_t     clearing;
     int16_t     up_good;            /* symbols in a row with the line good for a higher rate (and
                                        clearing: the int that was clearing) */
@@ -220,6 +236,7 @@ int     v34dx_retrain(v34dx_t *p);
 static inline int v34dx_reneg_cev(const v34dx_t *p)
 {
     return p->state == DX_RN_S ? CEV_FAR : (p->up_flags & DX_RN_FRAMES) ? CEV_FRAMES
+         : (p->up_flags2 & DX_RESYNC) ? CEV_OF(WHY_RX_ERRORS)
          : (p->up_flags & DX_UP_LAST) ? CEV_OF(WHY_OURS) : CEV_OF(WHY_RX_ERRORS);
 }
 

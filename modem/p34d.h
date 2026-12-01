@@ -113,11 +113,16 @@ enum {
  * (mp.max_rate), no higher than the rate the drop came from. reneg_limit
  * still only lowers it within a renegotiation the caller began */
 #define P34_UP_GRACE_MS 10000
+#define P34_RESYNC_MS 2500          /* as v34dx's DX_RESYNC_MS */
 #define P34_UP_SYMS(sym_rate) (5 * (sym_rate))
 #define P34_UP_DROPPED 0x01
 #define P34_UP_LAST    0x02
 #define P34_RN_FRAMES  0x04     /* our Rd under way is for the frames (0.7.7's watch): a renegotiation
                                    at the same ceiling, where 0.7.7 retrained (as v34dx's DX_RN_FRAMES) */
+#define P34_RESYNC     0x01     /* up_flags2: our Rd under way is the error watch's first answer,
+                                   at the same ceiling (as v34dx's DX_RESYNC) */
+#define P34_HOLD       0x08     /* nothing decoded goes to putbit: from a renegotiation for the frames
+                                   to its B1 (upstream_start clears it; 0.8.0 review I1, as v34dx's) */
 
 #define P34_MAX_ECHO_DELAY 1919  /* the longest echo delay that can be given */
 #define P34_FBUF 2720       /* longest sequence (DIL descriptor) plus a next frame sync */
@@ -176,12 +181,15 @@ typedef struct {
                                        from, units of 2400 bit/s (with tx_ready and up_grace: the
                                        int that was tx_ready) */
     int        down_rate, up_rate;  /* bit/s */
-    int        in_reneg;            /* a rate renegotiation is under way */
+    int16_t    in_reneg;            /* a rate renegotiation is under way */
+    uint16_t   t_rate;              /* when our upstream ceiling last moved by our own hand (a drop, an
+                                       up-step, a restore), units of 8192 samples (as v34dx's; 0.8.0
+                                       review C1; with in_reneg: the int that was in_reneg) */
     int16_t    clearing;            /* ... of ours, to send MP with drn = 0 */
     uint8_t    rd_unanswered;       /* P34_RD_*: our Rd that no S answered (0.8.0; with clearing
-                                       and rd_spare, the int that was clearing: p34d_t keeps its
+                                       and up_flags2, the int that was clearing: p34d_t keeps its
                                        size) */
-    uint8_t    rd_spare;
+    uint8_t    up_flags2;           /* P34_RESYNC (0.8.0 review C1; was rd_spare) */
     tonedet_t  tone_a;              /* Tone A (2400 Hz) watch */
     int16_t    retrain_ours;        /* P34_RETRAIN: we asked for it, why (WHY_* of callev.h; 0 the caller's) */
     int16_t    stop_note;           /* for v90m_get_data_end: P34_NOTE_FAR while the renegotiation under

@@ -44,8 +44,6 @@
 /* is the line still good enough for the upstream rate? (v34up.h: TRN2d's
  * rule, the slack, the watches) */
 #define Q_MARGIN_DB10  30       /* wrong decisions hide noise: allow for it in the new rate */
-#define RESTORE_MS     3000     /* a renegotiation for the frames restores a drop's ceiling within this of
-                                   it: the drop the shift itself brought (review I4) */
 
 #ifdef P34D_TRACE
 void p34d_trace(const p34d_t *p, int16_t rxs, int16_t x);
@@ -226,7 +224,7 @@ static void seq_bit(p34d_t *p, int bit, int half)
 static void put_data(void *user, int bit)
 {
     p34d_t *p = (p34d_t *)user;
-    if (p->up.rx_ready && p->cfg.putbit) p->cfg.putbit(p->cfg.user, bit);
+    if (p->up.rx_ready && !(p->up_flags & P34_HOLD) && p->cfg.putbit) p->cfg.putbit(p->cfg.user, bit);
 }
 
 /* E has just ended: B1 starts with the next symbol */
@@ -239,6 +237,7 @@ static void upstream_start(p34d_t *p)
     c.symbol_rate = (uint16_t)p->cfg.sym_rate; c.data_rate = (uint16_t)rate;
     c.trellis = V34_TRELLIS_16; c.expanded = 0; c.nonlinear = 0; c.scrambler = V34_GPA;
     if (v34up_data_begin(&p->up, &c, put_data, p) != 0) { fail(p, P34_ERR_RATE); return; }
+    p->up_flags = (uint8_t)(p->up_flags & ~P34_HOLD);   /* B1 next: data again (review I1) */
     p->up_rate = rate;
     p->rxmode = RX_DATA;
     p->b1_left = 0;
@@ -279,6 +278,34 @@ static void start_rd(p34d_t *p)
     enter(p, P34_RD);
 }
 
+/* our upstream ceiling moved by our own hand (a drop, an up-step, a
+ * restore): the grace runs from now (as v34dx's; 0.8.0 review C1) */
+static void rate_moved(p34d_t *p) { p->t_rate = (uint16_t)(p->now >> 13); }
+/* units of 1.024 s since t_rate (16 bits: wraps after 18.6 h, when an
+ * old move reads young once: one raise waits a grace more) */
+static uint32_t rate_age(p34d_t const *p) { return (uint16_t)((uint16_t)(p->now >> 13) - p->t_rate); }
+static int grace_run(const p34d_t *p)
+{
+    uint32_t units = rate_age(p);
+    return units * 1024u >= 1000u * p->up_grace;
+}
+static int may_raise(const p34d_t *p) { return (p->up_flags & P34_UP_LAST) || grace_run(p); }
+
+/* out of step with the caller's frames (0.7.7's watch), or an error a slip
+ * brought: our Rd at the same ceiling (9.6.1), whose B1 starts the decoder
+ * in step again, nothing delivered until then (P34_HOLD); the ceiling one
+ * step back towards a drop's when may_raise (as v34dx's frames_reneg) */
+static void frames_reneg(p34d_t *p, int resync)
+{
+    if ((p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > p->mp.max_rate && may_raise(p)) {
+        p->mp.max_rate++;
+        p->up_flags |= P34_UP_LAST; rate_moved(p);
+    }
+    if (resync) p->up_flags2 |= P34_RESYNC; else p->up_flags |= P34_RN_FRAMES;
+    p->up_flags |= P34_HOLD;
+    start_rd(p);
+}
+
 /* The receiver's error has been above what the rate needs for a second:
  * renegotiate with a lower ceiling in MP (9.6.1.1), or retrain when there
  * is nothing lower. */
@@ -292,13 +319,14 @@ static void rate_down(p34d_t *p)
     if (drn >= now) drn = now - 1;
     if (drn < 2) { retrain(p, WHY_RX_ERRORS); return; }
     /* an up-step of ours that a drop followed within the grace: wait twice
-     * as long before the next (60 s at most; t_mark: the up-step's Rd) */
-    if ((p->up_flags & P34_UP_LAST) && clk_diff(p->now, p->t_mark) < MS(1000 * (int32_t)p->up_grace))
+     * as long before the next (60 s at most; t_rate: the up-step's) */
+    if ((p->up_flags & P34_UP_LAST) && !grace_run(p))
         p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
     if (!(p->up_flags & P34_UP_DROPPED) || now > (p->up_flags >> 4)) p->up_flags = (uint8_t)((now > 15 ? 15 : now) << 4);
     p->up_flags = (uint8_t)((p->up_flags & 0xF0u) | P34_UP_DROPPED);
     p->up_good = 0;
     p->mp.max_rate = (uint8_t)drn;
+    rate_moved(p);
     p->rate_drops++;
     start_rd(p);
 }
@@ -317,7 +345,7 @@ static void up_watch(p34d_t *p)
     if (from > 14) from = 14;
     /* the grace runs from our last drop; an up-step since leaves the next
      * to the 5 s of good error alone */
-    if (cur >= from || (!(p->up_flags & P34_UP_LAST) && clk_diff(p->now, p->t_mark) < MS(1000 * (int32_t)p->up_grace))) {
+    if (cur >= from || !may_raise(p)) {
         p->up_good = 0; return;
     }
     n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);  /* TRN2d's own rule */
@@ -326,6 +354,7 @@ static void up_watch(p34d_t *p)
     p->up_good = 0;
     p->mp.max_rate = (uint8_t)(n > from ? from : n);
     p->up_flags = (uint8_t)((from << 4) | P34_UP_DROPPED | P34_UP_LAST);
+    rate_moved(p);
     start_rd(p);
 }
 
@@ -340,6 +369,7 @@ static void reneg_limit(p34d_t *p)
 {
     int drn;
     if (p->rxmode != RX_SEQ) return;
+    if ((p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC)) return;     /* (as v34dx's reneg_limits) */
     drn = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
     if (drn < 2) drn = 2;
     if (drn < p->mp.max_rate) {
@@ -374,7 +404,7 @@ static void s_heard(p34d_t *p)
      * the caller's TRN; as an up-step */
     if (p->state == P34_DATA && (p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > p->mp.max_rate) {
         p->mp.max_rate = (uint8_t)(p->up_flags >> 4);
-        p->up_flags |= P34_UP_LAST;
+        p->up_flags |= P34_UP_LAST; rate_moved(p);
     }
     if (p->state == P34_DATA) enter(p, P34_RENEG_S);
 }
@@ -428,21 +458,30 @@ static void rx_symbol(p34d_t *p)
         /* the watches are off during a renegotiation */
         switch (v34up_data(&p->up, !p->in_reneg, !p->in_reneg)) {
         /* in a renegotiation the call was up: a retrain, not its end */
-        case V34UP_B1_BAD: if (p->in_reneg) retrain(p, WHY_RX_ERRORS); else fail(p, P34_ERR_B1); break;
+        case V34UP_B1_BAD:
+            /* our Rd at the same ceiling's B1 undecodable: the drop now (as
+             * v34dx's) */
+            if (p->in_reneg && ((p->up_flags & (P34_RN_FRAMES | P34_HOLD)) || (p->up_flags2 & P34_RESYNC))) {
+                if ((p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC)) {
+                    p->in_reneg = 0; p->up_flags2 = 0; rate_down(p); p->up_flags |= P34_HOLD;
+                }
+            } else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);
+            else fail(p, P34_ERR_B1);
+            break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
-        case V34UP_SLOW:   rate_down(p); break;
+        /* the error watch: unless data mode began (again) within P34_RESYNC_MS,
+         * first our Rd at the same ceiling, as for the frames (a slip of
+         * the bearer gives this error a second or so before the frame
+         * watch can tell); still there after it: the drop (as v34dx;
+         * 0.8.0 review C1) */
+        case V34UP_SLOW:
+            if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
+            else if ((int64_t)p->t >= MS(P34_RESYNC_MS)) frames_reneg(p, 1);
+            else rate_down(p);
+            break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
-        /* out of step with the caller's frames (0.7.7's watch): our Rd at the
-         * same ceiling (9.6.1), whose B1 starts the decoder in step again
-         * (0.8.0; 0.7.7 retrained: several seconds without data) */
-        case V34UP_FRAMES:
-            /* with the ceiling a drop of ours came from, that drop within
-             * RESTORE_MS, or once the grace has run out (as v34dx; review I4) */
-            if ((p->up_flags & P34_UP_DROPPED) && !(p->up_flags & P34_UP_LAST) && (p->up_flags >> 4) > p->mp.max_rate
-                && (clk_diff(p->now, p->t_mark) < MS(RESTORE_MS) || clk_diff(p->now, p->t_mark) >= MS(1000 * (int32_t)p->up_grace)))
-                p->mp.max_rate = (uint8_t)(p->up_flags >> 4), p->up_flags |= P34_UP_LAST;   /* as an up-step */
-            p->up.rx_ready = 0;         /* out of step: deliver none of it (review M3) */
-            p->up_flags |= P34_RN_FRAMES; start_rd(p); break;
+        /* out of step with the caller's frames (0.7.7's watch) */
+        case V34UP_FRAMES: frames_reneg(p, 0); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
             if (p->state == P34_DATA && !p->in_reneg) up_watch(p);
@@ -662,11 +701,11 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 
     case P34_ED:
         if (sig == V90TX_DATA) p->tx_ready = 1;
-        if (p->tx_ready && p->up.rx_ready) {
+        if (p->tx_ready && p->up.rx_ready && !(p->up_flags & P34_HOLD)) {     /* (P34_HOLD: rx_ready is the old B1's) */
 #ifdef P34D_XID_TRACE
             fprintf(stderr, "P34 data again (reneg %d), state %d lasted %lu samples, up %d\n", p->in_reneg, (int)p->state, (unsigned long)p->t, (int)p->up_rate);
 #endif
-            p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES); enter(p, P34_DATA); }
+            p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES); p->up_flags2 = 0; enter(p, P34_DATA); }
         else if (p->in_reneg && (int64_t)p->t > T_RENEG_RTD(p)) retrain(p, (p->up_flags & P34_RN_FRAMES) ? WHY_RX_FRAMES : 1);
         break;
 

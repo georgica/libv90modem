@@ -297,11 +297,15 @@ each way with no error, no lock lost, no retrain.
   (Phase 4's rule for 5 s, a grace of 10 s doubling on a flap).
 - **A whole-packet shift** (a late or repeated packet; V.34 and V.90's
   upstream): 0.7.7's frame watch retrained; from 0.8.0 a renegotiation at
-  the same rates, restoring a ceiling a drop had lowered (`test_bearer`,
-  60 s, bits checked: dup 1.73 M -> 2.32 M, late 1.81 M -> 2.20 M;
-  `make bearer-soak`, 900 s: dup 25.8 M -> 40.0 M, late 25.7 M -> 39.1 M,
-  with the far end's renegotiation after a drop of ours restoring too).
-  Each still costs about a second of data in both
+  the same rates. The error watch, quicker than the frame watch, is first
+  answered by one too (a slip, not a drop; review C1), so slips leave the
+  rate alone (`test_slips`, late packets 6 to 15 s apart, 120 s: never
+  below the start's rate; `test_bearer`, 60 s, bits checked: dup 1.73 M ->
+  2.72 M, late 1.81 M -> 3.14 M; `make bearer-soak`, 900 s: dup 25.8 M ->
+  42.3 M, late 25.7 M -> 44.0 M). The cost: a line that really got worse
+  drops some 2 s later than before, after one renegotiation; a sample
+  slip every 1.25 s (+-100 ppm as slips, below) fares a little worse.
+  Each shift still costs about half a second of data in both
   directions; the decoder is not yet realigned in place (line E's E10, for
   0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
   retrains). V.90's PCM downstream retrains on a shift (E11, not done).
