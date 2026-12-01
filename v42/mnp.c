@@ -795,48 +795,10 @@ void mnp_hst_offer(mnp_t *m, const hst_link_t *L)
     m->hst_epoch = L->epoch;
 }
 
-void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
+/* mnp_hst_poll's last part: our attention LN, if one is due (below) */
+static void hst_attention(mnp_t *m, hst_link_t *L, size_t queued)
 {
-    int t = ms > 60000u ? 60000 : (int)ms, code = 0;
-
-    if (!m->hst_offer || L == NULL) return;
-    L->rx_bad = m->rx_bad;
-    if (m->state == MNP_S_CONNECTED && !m->la_told) { m->la_told = 1; L->la_rx = 1; }
-    if (m->state == MNP_S_DISCONNECTED && m->reason == MNP_R_PEER_DISC) L->far_ld = 1;
-    if (!m->hst || m->state != MNP_S_CONNECTED) return;
-
-    /* the pump's state: a role taken anew starts the far end's time */
-    if (L->role != m->hst_role) { m->hst_role = L->role; m->far_ms = 0; m->attn_cmp = 0; }
-    else if (m->hst_role == HST_ROLE_BACK && m->far_ms < 1000000) m->far_ms += t;
-    m->hst_cap = L->cap_up_code;
-    if (L->epoch != m->hst_epoch) {
-        /* a reversal or rate change done: LTs go again; a reversal
-         * granted above the cap is followed by our 0x2R now */
-        m->hst_epoch = L->epoch;
-        m->attn_hold = 0;
-        /* the far end's last code compared against no more once the change
-         * done is not that code's: a reversal (any role change), a rate
-         * other than its R (a retrain or a rate change of another's) */
-        if (m->attn_cmp && ((m->attn_rx >> 4) == 1 || (m->attn_rx & 15) != L->fwd_code)) m->attn_cmp = 0;
-        m->la_due = 1;          /* the LAs in flight at the switch are lost: acknowledge anew [OURS] */
-        if (L->tx_bps > 0 && L->rx_bps > 0) mnp_set_rates(m, L->tx_bps, L->rx_bps);
-        if (m->cap_due == 1 && m->hst_role == HST_ROLE_BACK) m->cap_due = 2;
-    }
-    if (m->attn_hold) {
-        m->attn_hold_ms += t;
-        if (m->attn_hold_ms >= MNP_HST_HOLD_MAX_MS) m->attn_hold = 0;
-    }
-    /* what goes to the pump */
-    if (m->rate_order) { L->rate_order = m->rate_order; m->rate_order = 0; }
-    if (m->rev_rx) { m->rev_rx = 0; L->rev_lna_rx = 1; L->rev_code = m->rev_code; }
-    /* recovery's watch: holding forward, LTs out, credit given, N(R) still */
-    if (m->hst_role == HST_ROLE_FWD && stored(m) > 0 && m->credit > 0 && m->ack == m->rec_ack) {
-        if (!m->stopped) m->noack_ms += t;
-        if (m->noack_ms >= 2 * m->t401_ms) { m->noack_ms = 0; L->recover = 1; }
-    } else {
-        m->noack_ms = 0;
-        m->rec_ack = m->ack;
-    }
+    int code = 0;
 
     /* our attention, one LN at a time: the pump's, the cap, the policy.
      * Holding back, the pump's request supersedes our 0x2R/0x3R still
@@ -878,4 +840,55 @@ void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
         hst_hold(m);
         L->ln_acted = 0;                     /* evidence is for the LN it was seen for */
     }
+}
+
+void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
+{
+    int t = ms > 60000u ? 60000 : (int)ms;
+
+    if (!m->hst_offer || L == NULL) return;
+    L->rx_bad = m->rx_bad;
+    if (m->state == MNP_S_CONNECTED && !m->la_told) { m->la_told = 1; L->la_rx = 1; }
+    if (m->state == MNP_S_DISCONNECTED && m->reason == MNP_R_PEER_DISC) L->far_ld = 1;
+    if (!m->hst || m->state != MNP_S_CONNECTED) return;
+
+    /* the pump's state: a role taken anew starts the far end's time */
+    if (L->role != m->hst_role) { m->hst_role = L->role; m->far_ms = 0; m->attn_cmp = 0; }
+    else if (m->hst_role == HST_ROLE_BACK && m->far_ms < 1000000) m->far_ms += t;
+    m->hst_cap = L->cap_up_code;
+    if (L->epoch != m->hst_epoch) {
+        /* a reversal or rate change done: LTs go again; a reversal
+         * granted above the cap is followed by our 0x2R now */
+        m->hst_epoch = L->epoch;
+        m->attn_hold = 0;
+        /* the far end's last code compared against no more once the change
+         * done is not that code's: a reversal (any role change), a rate
+         * other than its R (a retrain or a rate change of another's) */
+        if (m->attn_cmp && ((m->attn_rx >> 4) == 1 || (m->attn_rx & 15) != L->fwd_code)) m->attn_cmp = 0;
+        m->la_due = 1;          /* the LAs in flight at the switch are lost: acknowledge anew [OURS] */
+        if (L->tx_bps > 0 && L->rx_bps > 0) mnp_set_rates(m, L->tx_bps, L->rx_bps);
+        if (m->cap_due == 1 && m->hst_role == HST_ROLE_BACK) m->cap_due = 2;
+    }
+    if (m->attn_hold) {
+        m->attn_hold_ms += t;
+        if (m->attn_hold_ms >= MNP_HST_HOLD_MAX_MS) m->attn_hold = 0;
+    }
+    /* what goes to the pump */
+    if (m->rate_order) { L->rate_order = m->rate_order; m->rate_order = 0; }
+    if (m->rev_rx) { m->rev_rx = 0; L->rev_lna_rx = 1; L->rev_code = m->rev_code; }
+    /* recovery's watch: holding forward, LTs out, credit given, N(R) still */
+    if (m->hst_role == HST_ROLE_FWD && stored(m) > 0 && m->credit > 0 && m->ack == m->rec_ack) {
+        if (!m->stopped) m->noack_ms += t;
+        if (m->noack_ms >= 2 * m->t401_ms) { m->noack_ms = 0; L->recover = 1; }
+    } else {
+        m->noack_ms = 0;
+        m->rec_ack = m->ack;
+    }
+
+    /* our attention (hst_attention) acts only on a request of the pump's
+     * (ln_req) or, with no LN of ours in flight (ln_code < 0), on the
+     * cap's 0x2R due (cap_due 2) or, holding back, the reversal policy;
+     * otherwise it is skipped (holding forward: every bit's poll) */
+    if (L->ln_req || (m->ln_code < 0 && (m->cap_due == 2 || m->hst_role == HST_ROLE_BACK)))
+        hst_attention(m, L, queued);
 }
