@@ -116,6 +116,7 @@ void mnp_init(mnp_t *m, const mnp_cfg_t *c)
     m->framing = m->cfg.framing;
     m->k = m->cfg.k;
     m->n401 = m->cfg.n401;
+    m->rx_n401 = m->n401;
     m->layout = MNP_LAYOUT_STD;
     m->tx_bps = m->rx_bps = 2400;
     m->last_nr = -1;
@@ -190,6 +191,7 @@ int mnp_accept_lr(mnp_t *m, const uint8_t *f, int len, int framing_in)
     m->opt = m->lr.have_opt ? m->lr.opt : 0;
     /* parameter 8 bit 0 (value 1) agreed: N401 256 both ways (A.6.4.1.8) */
     if (m->opt & 1) m->n401 = MNP_MAX_N401;
+    m->rx_n401 = m->n401;
     m->layout = (m->opt & 2) ? MNP_LAYOUT_OPT : MNP_LAYOUT_STD;
     m->rx_layout = m->layout;
     if (m->lr.have_c0) {
@@ -308,7 +310,7 @@ static void on_la(mnp_t *m, int nr, int nk)
 static void on_lt(mnp_t *m, int ns, const uint8_t *d, int n)
 {
     m->rx_lt++;
-    if (n < 1 || n > m->n401) { m->rx_bad++; m->la_due = 1; return; }
+    if (n < 1 || n > m->rx_n401) { m->rx_bad++; m->la_due = 1; return; }
     if (ns == m->vr) {
         /* no room: discarded, an LA (A.7.3.2.3) */
         if (credit_now(m) == 0 || m->hold_pos < m->hold_len) { m->rx_dropped++; m->la_due = 1; return; }
@@ -490,6 +492,7 @@ void mnp_rx_frame(mnp_t *m, const uint8_t *f, int len)
         return;
     }
     if (r < 0) { mnp_rx_bad(m); return; }
+    m->heard = 1;                                         /* the far end is there (mnp_start_xid) */
     /* our destructive LN is out: data from the far end is discarded, and
      * its LAs speak of the sequences about to start again (Table 4) */
     if (m->brk_wait && (h.type == MNP_LT || h.type == MNP_LA)) {
@@ -595,6 +598,7 @@ int mnp_tx_frame(mnp_t *m, uint8_t *f)
         return build(f, m->ld_layout, &h);
     }
     m->tx_framing = cur_framing(m);
+    if (m->xid && m->stopped) return 0;                   /* held until our forward channel is up */
     if (m->state == MNP_S_CONFIRMING) {
         if (!m->lr_due) return 0;
         m->lr_due = 0;
@@ -786,6 +790,32 @@ void mnp_set_rates(mnp_t *m, int tx_bps, int rx_bps)
 }
 
 /* ------------------------------------------------------------ HST profile */
+void mnp_start_xid(mnp_t *m, const mnp_cfg_t *c, const mnp_xid_t *x, const hst_link_t *L)
+{
+    mnp_init(m, c);
+    m->framing = m->est_framing = m->tx_framing = 3;
+    m->rx_n401 = MNP_MAX_N401;
+    m->opt = 0;
+    m->hst_offer = 1;
+    m->hst_offer_rates = (uint8_t)(L->offer_rates & MNP_C0_RATES);
+    m->hst = 1;
+    m->hst_rates = x->rates;
+    m->back300 = x->back300 != 0;
+    m->streamlined = 1;
+    m->layout = m->rx_layout = MNP_LAYOUT_STREAM;
+    m->hst_role = L->role;
+    m->hst_cap = L->cap_up_code;
+    m->hst_epoch = L->epoch;
+    m->xid = 1;
+    m->heard = 0;
+    m->state = MNP_S_CONNECTED;
+    timers_again(m);
+    seq_init(m, m->k);
+    m->vsa = m->vra = 1;
+    m->la_due = 1;
+    m->stopped = 1;
+}
+
 void mnp_hst_offer(mnp_t *m, const hst_link_t *L)
 {
     m->hst_offer = 1;
@@ -848,7 +878,7 @@ void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
 
     if (!m->hst_offer || L == NULL) return;
     L->rx_bad = m->rx_bad;
-    if (m->state == MNP_S_CONNECTED && !m->la_told) { m->la_told = 1; L->la_rx = 1; }
+    if (m->state == MNP_S_CONNECTED && !m->la_told && (!m->xid || m->heard)) { m->la_told = 1; L->la_rx = 1; }
     if (m->state == MNP_S_DISCONNECTED && m->reason == MNP_R_PEER_DISC) L->far_ld = 1;
     if (!m->hst || m->state != MNP_S_CONNECTED) return;
 

@@ -7432,3 +7432,17 @@ texts and the recordings only.
 - Gates (x86-64): make check (-k) with the one pin check failing, golden
   180 but api/test_api (that line), replay proof 742 identical, bench hashes
   19 identical.
+
+## 0.8 3: MNP-HST started with no LR (2026-11-30)
+
+- mnp_start_xid (connected at once, framing 3, the HST profile and the
+  streamlined layouts from the XID, V(S) = V(R) = V(SA) = V(RA) = 1,
+  credit 8, LA first, held until mnp_line_restored); heard; rx_n401 (256
+  here, n401 on the LR path); la_rx on the XID path once a frame is heard.
+- test_mnp_xid: 20 checks (data both ways in 78.9 s at 9600/450; the peer's
+  200-octet LTs taken; 0x35 and 0x36 with N(SA) 1 ordered once each, 0x37
+  refused). test_mnp, test_ec_mnp, test_ec_hst unchanged.
+- mnp_t 3376 -> 3384 (x86-64), 3312 -> 3324 (ARMv7); within v42ec_t's union
+  (LAPM is larger): v90m_ec_mem_size() unchanged by it.
+- Gates (x86-64): as Task 2 (the one pin check), golden test_mnp_xid.txt
+  new, replay proof 742 identical, bench hashes 19 identical.
