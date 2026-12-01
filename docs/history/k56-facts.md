@@ -415,6 +415,23 @@ least significant bit first (`modem/info.c`): [doc] (V.34 Tables
   server's PCM; against V.34's Phase 3 it is silent about 0.7 s, then
   retrains. [RE: D-Modem, notes 3].
 
+- **A false Tone B reversal (0.8.0, spec K5).** About 100 ms into its Tone
+  B an MT5634MU may send INFO0c again (bit 28 set: it had our INFO0a); the
+  start of that DPSK burst reads as a phase reversal. A real reversal is
+  followed by silence (V.34 11.2.1.1.3: Tone B 10 ms more, then silent):
+  0.5 % of Tone B's power after a real one, 70 to 95 % after the false
+  ones; the rule "above 1/8 of Tone B's 40 ms later: not a reversal",
+  plus Tone B detected afresh after a repeated INFO0c (V.34 11.2.2.2.1),
+  took their server from 4 of 11 to 8 of 8 Phase 2s [spec K5, HW]. Ours
+  since 0.8.0 (`P2N_REV_CHECK`, `P2N_REV_RATIO` 8): 1200 Hz power in 40-sample
+  blocks from 12 ms after the reversal to the sample before our own
+  reversal, against the last block of Tone B before it [OURS: decided
+  before our own 40 ms reversal so its timing does not move; the spec
+  measures 40 ms after]. Our simulated caller's repeated INFO0c is led by
+  one reversal and 3 steady bits [OURS: a model of "the start reads as a
+  reversal"; our receiver does not report a burst that begins with the
+  frame's own fill of ones].
+
 ## Training down
 
 The server's sequence that SM56 accepts (decision 8), segment by segment,

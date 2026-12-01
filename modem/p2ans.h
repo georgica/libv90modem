@@ -62,8 +62,14 @@ typedef enum {
     P2N_DONE,
     P2N_FAILED,
     P2N_X2,             /* the x2 marker came (x2_marker): silent; the owner goes on as x2 */
-    P2N_K56             /* our INFO1a went out flagged (k56): silent; the owner goes on as
+    P2N_K56,            /* our INFO1a went out flagged (k56): silent; the owner goes on as
                            K56flex. The point of no return. */
+    P2N_REV_CHECK       /* (logically between WAIT_BREV1 and REPLY; appended, so the
+                           states' numbers stay) a Tone B reversal heard: is the line
+                           silent after it? (spec K5: the caller holds Tone B 10 ms
+                           after its reversal, then is silent, V.34 11.2.1.1.3; the
+                           start of a repeated INFO0c's burst is not followed by
+                           silence) */
 } p2ans_state;
 
 enum { P2N_OK = 0,
@@ -80,6 +86,31 @@ enum { P2N_OK = 0,
 #define P2N_EXCHANGE_MS 20000
 
 #define P2N_MAX_RETRAINS 2      /* retrains p2ans begins by itself before giving up */
+/* a Tone B reversal is taken when the power after it is at most 1 / this of
+ * Tone B's before it (spec K5: 0.5 % after a real reversal, 70 to 95 % after
+ * the false ones of an MT5634MU) */
+#define P2N_REV_RATIO 8
+
+/* spec K5's check (P2N_REV_CHECK): the power at 1200 Hz in 40-sample
+ * blocks (6 cycles of Tone B, 9 of the guard tone, 12 of Tone A: our own
+ * echo adds nothing), summed as each completes. It lives in the place of
+ * the probing analyser (p2ans_t.pr), which is idle from INFO0 to our
+ * Tone A reversal's reply and set up again before L1 (answer_t keeps its
+ * size, 0.8.0). */
+#define P2N_REV_BLK 40
+#define P2N_REV_NBLK 4
+typedef struct {
+    uint32_t ph;                    /* 1200 Hz */
+    int32_t  re, im, n;             /* the block being summed, its samples */
+    int64_t  blk[P2N_REV_NBLK];     /* the last blocks' power ... */
+    int32_t  blk_end[P2N_REV_NBLK]; /* ... and the sample each ended on */
+    int32_t  bi;
+    int64_t  tb_pow;                /* Tone B's: the last block ended before its reversal */
+    int64_t  chk; int32_t chk_n;    /* the blocks after it, in the window */
+    int32_t  chk_from;              /* the window's first sample */
+    int32_t  rev_line;              /* the reversal at the line (our input) */
+    int32_t  tb_from;               /* a repeated INFO0c ended here: Tone B is heard afresh from it */
+} p2n_rev_t;
 
 typedef struct {
     p2ans_cfg   cfg;
@@ -88,7 +119,8 @@ typedef struct {
     int32_t     now, t;             /* sample clock; samples in the current state */
     int32_t     t_x;                /* samples since the exchange began (P2N_EXCHANGE_MS) */
     dpsktx_t    tx; dpskrx_t rx;
-    probetx_t   ptx; proberx_t prx;
+    probetx_t   ptx;
+    union { proberx_t prx; p2n_rev_t rev; } pr;     /* the probing analyser, or K5's check */
     int         probing;            /* 0 none, 1 L1, 2 L2 */
     info0_t     info0c; int got0c, resend, n_info0a;
     info1d_t    info1c;             /* INFO1c has the layout of V.90's INFO1d */

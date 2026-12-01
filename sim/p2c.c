@@ -22,9 +22,22 @@ static void send_info0c(p2c_t *p, int ack)
     p->n_info0c++;
 }
 
+/* cfg.info0c_again_ms: INFO0c led by one reversal and 3 steady bits */
+static void send_info0c_led(p2c_t *p)
+{
+    info0_t i = p->cfg.info0c;
+    uint8_t bits[INFO_MAX_BITS + 4] = { 1, 0, 0, 0 };
+    int n;
+    i.ack = 1;
+    n = info0a_build(&i, bits + 4);
+    dpsktx_send(&p->tx, bits, n + 4);
+    p->n_info0c++;
+}
+
 static void common_init(p2c_t *p, const p2c_cfg *cfg)
 {
     memset(p, 0, sizeof *p);
+    p->t_again_end = -1;
     p->cfg = *cfg;
     p->level = cfg->level;
     p->state = P2C_INFO0;
@@ -127,6 +140,15 @@ int16_t p2c_tick(p2c_t *p, int16_t x)
         break;
 
     case P2C_WAIT_REV1:
+        if (p->cfg.info0c_again_ms && !p->again_done) {
+            /* deaf to our reversal; INFO0c again, then Tone A again awaited */
+            if (p->t >= MS(p->cfg.info0c_again_ms)) {
+                send_info0c_led(p);
+                p->again_done = 1;
+                go(p, P2C_INFO0);
+            }
+            break;
+        }
         if (ev & DPSK_EV_FRAME) {
             info0a_parse(p->rx.frame, &p->info0a);
             p->resend = !p->info0a.ack;
@@ -144,7 +166,8 @@ int16_t p2c_tick(p2c_t *p, int16_t x)
             p->b_rev_line = p->now + DPSK_TX_DELAY;
         }
         if (p->now == p->act_at + TAIL) {
-            dpsktx_off(&p->tx);
+            if (p->cfg.after_rev_div) p->tx.amp /= p->cfg.after_rev_div;   /* Tone B goes on, weaker */
+            else dpsktx_off(&p->tx);
             go(p, P2C_WAIT_REV2);
         }
         break;

@@ -22,6 +22,14 @@ typedef struct {
     int k56;                /* INFO1c's frequency offset (bits 79:88) as a K56flex client sends
                                it (k56-facts.md "Phase 2"): P2C_K56_ACCEPT 0x001, mu-law and its
                                codec check passed; P2C_K56_DECLINE 0x200; 0 = the offset measured */
+    int info0c_again_ms;    /* spec K5, an MT5634MU: once in its Tone B waiting for our Tone A
+                               reversal, this long into it, INFO0c (acknowledged) again,
+                               deaf to our reversal until then; its frame led by one
+                               reversal and 3 steady bits (the burst's start reads as a
+                               reversal). 0 = never */
+    int after_rev_div;      /* spec K5's power test: after its Tone B reversal and 10 ms, Tone
+                               B goes on at 1 / after_rev_div of its amplitude instead of
+                               stopping (2: a quarter of the power; 4: 1/16). 0 = silent */
     int info0_repeat;       /* a misbehaving caller: once INFO0 is exchanged, send INFO0c
                                (acknowledged) this many times more before waiting for the
                                Tone A reversal; -1 = for ever, 0 = well behaved */
@@ -54,6 +62,8 @@ typedef struct {
     int32_t   t_rev1, t_rev2, t_rev3, t_tone_a2, t_info1a;
     int       mute;         /* test hook: transmit nothing while set */
     int       rep_left;     /* cfg.info0_repeat still to send */
+    int       again_done;   /* cfg.info0c_again_ms: sent */
+    int32_t   t_again_end;  /* when that INFO0c's last bit left, -1 not yet */
 } p2c_t;
 
 void    p2c_init(p2c_t *p, const p2c_cfg *cfg);

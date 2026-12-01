@@ -7462,3 +7462,22 @@ of its 16-point TRN gave a false J' on both odd cases); `md_ms` from INFO1c
 (`ans_k56`), the first S ignored and S sought again after MD.
 - Gates: check pass; golden test_answer_k56 (new lines and the count
   only); replay 742 identical; bench 19 identical.
+
+## v080 6: K5, a Tone B reversal needs the silence after it (2026-11-30)
+
+Spec K5, plan Task 6. `modem/p2ans`: `P2N_REV_CHECK` (appended to the
+enum: the states' numbers stay), a 1200 Hz block power check in the place
+of the probing analyser (`p2ans_t.pr` union: answer_t keeps its size);
+Tone B afresh (20 ms from the frame's end) after a repeated INFO0c.
+`sim/p2c`: `info0c_again_ms` (deaf to our reversal, INFO0c led by one
+reversal), `after_rev_div`. `test_p2ans` K5: before, the repeated INFO0c
+was taken for the reversal (REPLY twice, Phase 2 completed by a restart)
+and a Tone B at 1/4 power after the reversal was taken; after, REPLY
+once (the frame at 0.307 s, our reversal 57.5 ms after it) and 1/4 not
+taken, 1/9 taken. `rev_real`, `rev_echo` (-6/-12 dB, 5/60 ms): our
+reversal at sample 1801, as before, from the reversal heard at 1598. At
+1/16 (the plan's figure) `dpskrx` does not report the reversal at all,
+before as after (the level step falls in its confirmation); not changed.
+- Gates: check pass; golden test_p2ans (new lines, count); replay 742
+  identical (no recorded call had a false reversal taken, nor a repeated
+  INFO0c whose Tone B wait moved our reversal); bench 19 identical.

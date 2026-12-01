@@ -56,6 +56,17 @@ Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
   an HSF-style MP (9600 up, 52000 down). Simulation and own answerer
   only.
 
+Changed, answering V.34-family Phase 2 (V.34, V.90, V.92, x2, K56flex):
+- A Tone B phase reversal is taken only when the line is quiet after it
+  (spec K5; V.34 11.2.1.1.3: the caller holds Tone B 10 ms, then is
+  silent): its 1200 Hz power from 12 ms after it to our own reversal must
+  be under 1/8 of Tone B's before it. The start of an INFO0c sent again
+  (an MT5634MU does so 100 ms into its Tone B) read as a reversal; we then
+  started probing against a caller still in INFO0. Our reversal goes out
+  at the same sample as before for every real one. After a repeated
+  INFO0c, Tone B must be heard afresh (20 ms from the frame's end) before
+  our reversal (V.34 11.2.2.2.1). Simulation and own answerer only.
+
 Added, answering K56flex:
 - `v90m_cfg.k56_shift` (EXPERIMENTAL): our first data symbol this many
   symbols (0..23) past that grid, for a live A/B with a client found off
