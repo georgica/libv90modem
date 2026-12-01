@@ -90,9 +90,11 @@ first: below, "K56flex".) The menu decides:
   this wait first; without an HST signal the legacy offers below follow.
 - **No V.8 at all**: the V.22bis answer sequence after ANSam, V.32bis AA,
   V.21 after 8 s. With V.23 on offer: V.23 at once when it is the only one
-  of V.22, V.21 and V.23 offered; V.23 in place of V.21 after 8 s when
-  V.21 is not offered; after 3 s of V.21 without a V.21 carrier when it
-  is (a V.23 terminal is silent until it hears our forward channel).
+  of V.22, V.21 and V.23 offered; otherwise only where the call would end,
+  so that V.23 never shortens what the others get: after V.21's 20 s (some
+  28 s after the answer tone) when V.21 is offered, after V.22's 30 s when
+  it is not. A V.23 terminal is silent until it hears our forward channel,
+  and it has to wait that long; a videotex port is best V.23 alone.
 - **Bell 103** (`V90M_MOD_BELL103`): a caller without V.8 that sends 1270 Hz
   (the Bell 103 mark) gets 300 bit/s FSK on 2225 / 2025 Hz, start-stop and
   no error control, as V.21.
@@ -629,7 +631,10 @@ troubled by it, but no real terminal has tried it.
 `V90M_OPT_V23_CALLER_FWD` turns the call round (we send 75 bit/s, receive
 1200); `V90M_OPT_V23_HALF` makes it half duplex: the forward channel both
 ways, one end at a time, offered in V.8 as V.23 half duplex. The
-answering end defers at a turn (60 ms of quiet against the caller's 15).
+answering end defers at a turn (by the round trip, if `echo_delay` gives
+it, and 50 ms). Without V.8 half duplex is not CONNECTED until the caller
+has been heard (its first character), and as a fallback after V.21's or
+V.22's wait it starts no turn before that.
 Mode 1 (600 bit/s, 1300 / 1700 Hz) is chosen by `max_down_bps` (or
 `max_up_bps` when the forward channel is received) at 1..1199. V.23 has no
 way to agree any of these with the caller: they must match its own. The

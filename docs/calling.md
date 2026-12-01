@@ -31,7 +31,8 @@ listens for the answer tone and tells ANSam (V.8) from ANS (V.25):
   `V90M_OPT_V23_HALF`, whose answerer says nothing until it has something
   to say, the end of ANS does (100 ms after it, when nothing else is on
   offer; else after the 10 s in which the others had their chance, which
-  would otherwise end the call). Under V.32bis Annex A, AA stops 1.5 s after
+  would otherwise end the call, and then no turn of ours before the
+  answerer has been heard). Under V.32bis Annex A, AA stops 1.5 s after
   ANS so that a V.21 or V.23 answerer's mark can be heard.
 - **Bell**: see below.
 
@@ -149,9 +150,13 @@ cleardown signal: hang up by stopping.
 `V90M_OPT_V23_CALLER_FWD` turns the call round (we send 1200, receive 75);
 `V90M_OPT_V23_HALF` makes it half duplex (V.8's V.23 half duplex), the
 forward channel both ways one end at a time, sent with `v90m_v23_rts`; the
-calling end takes the line after 15 ms of quiet, the answering end after
-60. Mode 1 (600 bit/s) is chosen by `max_up_bps` (or `max_down_bps` when we
-send the forward channel) at 1..1199. The answerer has to be set the same
+calling end takes the line after the clamp's 150 ms of quiet (or
+`echo_delay` and 40 ms), the answering end later ([api.md](api.md));
+without V.8 the call is CONNECTED once the answerer has been heard (its
+first character). Mode 1 (600 bit/s) is chosen by `max_up_bps` (or
+`max_down_bps` when we send the forward channel) at 1..1199; an end in
+mode 1 against one in mode 2 connects and gets wrong characters. The
+answerer has to be set the same
 way: V.23 cannot agree any of it. Details: [api.md](api.md), "V.23".
 
 ## What the program sees
