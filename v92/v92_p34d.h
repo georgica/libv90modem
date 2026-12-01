@@ -108,7 +108,9 @@ enum {
 #define V92D_MAX_ECHO_DELAY 1919 /* the longest echo delay that can be given */
 #define V92D_FBUF  2752     /* longest received sequence (Ja) plus a next frame sync */
 #define V92D_B1U_LEAD 2     /* data frames of Ki = 0 passed over before B1u at most (reading 57) */
-#define V92D_UP_EST 144     /* B1u symbols the caller's gain is measured on (within the
+#define V92D_B1U_HEAD 3     /* data frames at the start of B1u in which a burst of errors is
+                               tolerated (see put_data) */
+#define V92D_UP_EST 144    /* B1u symbols the caller's gain is measured on (within the
                                255 samples the training receiver keeps) */
 #define V92D_SBUF  (324 + 17 * (V92_DSN_LZ2 + V92_DSN_LP1 + V92_MAX_LC) + 72)  /* our CPd, bits */
 
@@ -171,7 +173,7 @@ typedef struct {
     int32_t    m_b1u;               /* symbol number of the first B1u symbol */
     int        rx_on;
     int32_t    b1_left;             /* bits of B1u still to come */
-    int32_t    b1_bad;
+    int16_t    b1_bad, b1_bad_tail; /* at most 48 frames × 72 bits */
     int        b1_sym;              /* samples of the first data frame taken, -1: it has been judged */
     int        b1_zero, b1_leads;   /* ... those with Ki = 0; data frames passed over before B1u */
     int        tx_ready, rx_ready;

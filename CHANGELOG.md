@@ -135,6 +135,10 @@ Fixed:
   now in the default profile too). Its reported SNR is 0 outside training
   and data instead of the last stale figure. Simulation and own answerer
   only.
+- V.92: the B1u check (48 data frames of ones, 8.7.1) takes more than 8 bad
+  bits when every error falls in its first 3 data frames and the rest is
+  clean. Not in a rate renegotiation. The cause of that initial burst is
+  not yet known. Phil Pemberton, PR #20.
 Fixed (V.42/MNP and the API):
 - MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
   counts toward `mnp.n400`, as its T401 retransmissions do. A far end that

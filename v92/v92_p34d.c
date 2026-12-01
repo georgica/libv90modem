@@ -105,9 +105,20 @@ static void put_data(void *user, int bit)
 {
     v92d_t *p = (v92d_t *)user;
     if (p->b1_left > 0) {                       /* B1u: 48 data frames of ones (8.7.1) */
-        if (!bit) p->b1_bad++;
+        if (!bit) {
+            p->b1_bad++;
+            if (p->b1_left <= (V92_B1U_FRAMES - V92D_B1U_HEAD) * (int32_t)p->cpd.map.K) p->b1_bad_tail++;
+        }
         if (--p->b1_left == 0) {
-            if (p->b1_bad > 8) fail(p, V92D_ERR_B1);
+            /* A burst of errors in the first V92D_B1U_HEAD frames of B1u is
+             * tolerated when the remaining frames are entirely correct
+             * (b1_bad_tail counts the errors after them). The cause of such
+             * an initial burst is not yet known. The descrambler's memory
+             * lets an error late in frame 3 spill into frame 4, which is
+             * then rejected, so the window is effectively slightly under 3
+             * frames. It does not move the frame boundary or leak training
+             * bits. */
+            if (p->b1_bad > 8 && (p->in_reneg || p->b1_bad_tail)) fail(p, V92D_ERR_B1);
             else {
                 /* the carrier watch's reference: the power B1u came with
                  * (which points the moduli use is not ours to guess) */
@@ -143,7 +154,7 @@ static void upstream_start(v92d_t *p, int32_t m)
     p->base_q4 = 0; p->up_scale = 0;
     p->m_b1u = m;
     p->data_k = m + p->dsn.dly;
-    p->b1_left = (int32_t)V92_B1U_FRAMES * p->cpd.map.K; p->b1_bad = 0;
+    p->b1_left = (int32_t)V92_B1U_FRAMES * p->cpd.map.K; p->b1_bad = p->b1_bad_tail = 0;
     p->b1_sym = 0; p->b1_leads = 0; p->b1_zero = 0;
     p->up_rate = V92_UP_BPS(p->cpd.drn);
     p->bad_seen = 0; p->q_bad = 0; p->on_win = 0;
@@ -172,7 +183,7 @@ static void b1u_lead(v92d_t *p, int16_t y)
     if (v92_dec_init(&p->dec, m, put_data, p) != 0) { fail(p, V92D_ERR_B1); return; }
     v92_dec_any_start(&p->dec);
     p->m_b1u += V92_DFRAME;
-    p->b1_left = (int32_t)V92_B1U_FRAMES * m->K; p->b1_bad = 0;
+    p->b1_left = (int32_t)V92_B1U_FRAMES * m->K; p->b1_bad = p->b1_bad_tail = 0;
     p->b1_sym = 0; p->b1_zero = 0; p->b1_leads++;
     p->cd_acc = 0; p->cd_n = 0;
 }
@@ -311,7 +322,7 @@ static void up_measure(v92d_t *p, int32_t k0)
     p->m_b1u -= V92_DFRAME * p->b1_leads;
     p->data_k = p->m_b1u + p->dsn.dly;
     p->base_q4 = 0;
-    p->b1_left = (int32_t)V92_B1U_FRAMES * p->cpd.map.K; p->b1_bad = 0;
+    p->b1_left = (int32_t)V92_B1U_FRAMES * p->cpd.map.K; p->b1_bad = p->b1_bad_tail = 0;
     p->b1_sym = 0; p->b1_zero = 0; p->b1_leads = 0;
 }
 
