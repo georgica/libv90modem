@@ -561,13 +561,17 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             (void)v90tx_select(&p->tx, V90TX_MP_ACK);
             enter(p, P34_MP_ACK);
         } else if (p->in_reneg && p->t > MS(T_RENEG_MS)) {
-            /* 9.6.1 asks for a retrain. But a caller that never answered
-             * our Rd with S (the receiver is still on its data) has gone:
-             * what the line brings is noise or a tone after its hang-up,
-             * and nothing would answer a retrain either. That is a lost
-             * call, as the calling side's renegotiation that runs out */
-            if (p->rxmode == RX_DATA) fail(p, P34_ERR_CARRIER);
-            else retrain(p, 1);
+            /* 9.6.1 asks for a retrain. A caller that never answered our
+             * Rd with S (the receiver is still on its data) may have gone,
+             * the line bringing noise or a tone after its hang-up; or it is
+             * there and noise hid our Rd or its S. The retrain tells them
+             * apart: its Phase 2 fails with nobody there (the answerer:
+             * lost, P34_RD_RETRAIN). Silence now, or a second Rd unanswered
+             * in the call, is the caller gone: a lost call, as the calling
+             * side's renegotiation that runs out */
+            if (p->rxmode != RX_DATA) retrain(p, 1);
+            else if (p->up.quiet > 0 || p->rd_unanswered == P34_RD_SPENT) fail(p, P34_ERR_CARRIER);
+            else { p->rd_unanswered = P34_RD_RETRAIN; retrain(p, WHY_RX_LOST); }
         }
         break;
 

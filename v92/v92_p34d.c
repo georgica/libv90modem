@@ -1005,11 +1005,15 @@ static void tick_data(v92d_t *p, int16_t rxs, int16_t x, v90tx_sig_t sig)
         } else if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D)) enter(p, V92D_PH4);
         else if (p->t > MS(T_RENEG_MS)) {
             /* a renegotiation of ours that no Ru answered (the decoder is
-             * still on the caller's data): the caller has gone, and the
-             * line brings noise or a tone in its place. Nothing would
-             * answer the retrain of 9.8 either: a lost call, as p34d's */
-            if (p->reneg_ours && p->rx_ready) fail(p, V92D_ERR_CARRIER);
-            else retrain(p, 1);
+             * still on the caller's data): the caller has gone, the line
+             * bringing noise or a tone in its place, or noise hid our Rd
+             * from it. The retrain of 9.8 tells them apart, once a call
+             * (p34d's rule, modem/p34d.h P34_RD_*): the answerer takes its
+             * Phase 2 failing for the caller gone. A quiet line now, or a
+             * second time, is a lost call */
+            if (!(p->reneg_ours && p->rx_ready)) retrain(p, 1);
+            else if (p->cd_quiet > 0 || p->rd_unanswered == V92D_RD_SPENT) fail(p, V92D_ERR_CARRIER);
+            else { p->rd_unanswered = V92D_RD_RETRAIN; retrain(p, WHY_RX_LOST); }
         }
         break;
 

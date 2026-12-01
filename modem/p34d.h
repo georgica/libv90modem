@@ -94,6 +94,18 @@ enum {
 #define P34_STOPPED_RX 0x0200       /* our receiver was delivering data (the caller's B1 passed) */
 #define P34_NOTE_FAR   0x0400       /* the caller's S began the renegotiation under way */
 
+/* p34d_t.rd_unanswered (0.8.0): a renegotiation of ours whose Rd no S
+ * answered by 9.6.1's time, our receiver still on the caller's data and
+ * its signal there. A caller that missed our Rd (noise over its S) is still
+ * there; one that hung up is not. So the first time we retrain
+ * (P34_RD_RETRAIN, cause WHY_RX_LOST: the answerer takes a failure of that
+ * retrain's Phase 2 for the caller gone, V90M_END_LOST). The answerer sets
+ * P34_RD_SPENT in the engine of a later start-up of the same call: a
+ * second Rd unanswered ends the call (P34_ERR_CARRIER), no second retrain.
+ * Silence at that time (our signal watch counting) ends it at once */
+#define P34_RD_RETRAIN 1
+#define P34_RD_SPENT   2
+
 #define P34_MAX_ECHO_DELAY 1919  /* the longest echo delay that can be given */
 #define P34_FBUF 2720       /* longest sequence (DIL descriptor) plus a next frame sync */
 
@@ -144,7 +156,11 @@ typedef struct {
     int        tx_ready;
     int        down_rate, up_rate;  /* bit/s */
     int        in_reneg;            /* a rate renegotiation is under way */
-    int        clearing;            /* ... of ours, to send MP with drn = 0 */
+    int16_t    clearing;            /* ... of ours, to send MP with drn = 0 */
+    uint8_t    rd_unanswered;       /* P34_RD_*: our Rd that no S answered (0.8.0; with clearing
+                                       and rd_spare, the int that was clearing: p34d_t keeps its
+                                       size) */
+    uint8_t    rd_spare;
     tonedet_t  tone_a;              /* Tone A (2400 Hz) watch */
     int16_t    retrain_ours;        /* P34_RETRAIN: we asked for it, why (WHY_* of callev.h; 0 the caller's) */
     int16_t    stop_note;           /* for v90m_get_data_end: P34_NOTE_FAR while the renegotiation under

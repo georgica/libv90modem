@@ -26,6 +26,21 @@ unaffected. Other additions are ABI-additive over 0.7.7 (whose sizes are
 `V90M_CAUSE_RX_FRAMES` at its released value; x2 and K56flex still only
 detect it (no retrain on `rx_frames`, x2's own retrains notwithstanding).
 
+Bearer robustness (line E: the modems ride out what a packet bearer does
+to them; docs/limits.md "A packet bearer's faults"):
+- Answering V.90 and V.92: a renegotiation of ours whose Rd no S (V.92:
+  Ru) answers by V.90 9.6.1's time retrains once (cause `rx_lost`) before
+  the caller is taken for gone. Between the 0.7.7 merge and this change a
+  caller still there, whose answer noise had hidden, was dropped about 6 s
+  in (`V90M_STOP_SIGNAL`, `reneg_mp`; `test_v34align`'s 3 s of noise): it
+  now comes back through the retrain. A caller that has gone still ends
+  `V90M_END_LOST` with `v90m_data_end` `signal` in `reneg_mp` (never
+  `V90M_END_RETRAIN_FAILED`), now when the retrain's Phase 2 fails: about
+  17.2 s after it went (V.92 18.4 s), within 28 s, where it was 7.1 s
+  (8.3 s). Silence at that time, or a second unanswered Rd in the call,
+  ends it at once. `v90m_get_restarts` shows the one retrain, ours,
+  `rx_lost`.
+
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
 below says what 0.7.5 did, 0.7.6 and 0.7.7 did the same: 0.7.6's two fixes
@@ -214,7 +229,8 @@ Fixed:
   as gone (`P34_ERR_CARRIER`, `v90m_data_end`: `signal` in `reneg_mp`) in
   place of 9.6.1's retrain, which nothing would answer (docs/answering.md,
   "When the caller hangs up"). A caller that answers with S and then stalls
-  is still retrained.
+  is still retrained. (Line E, above, puts one retrain before that end:
+  about 17.2 s now.)
 - Answering V.92: the same, about 8.3 s after the caller went (8.7 s with
   a reorder tone); the call stayed up before, its carrier watch hearing a
   signal and the decoder flagging nothing. A new watch on the upstream

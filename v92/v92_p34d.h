@@ -105,6 +105,13 @@ enum {
                            answered by no Ru in its time: the caller gone */
 };
 
+/* v92d_t.rd_unanswered (0.8.0), as p34d's P34_RD_* (modem/p34d.h): an Rd
+ * of ours that no Ru answered retrains once (V92D_RD_RETRAIN, WHY_RX_LOST)
+ * before the caller is taken for gone; the answerer sets V92D_RD_SPENT in
+ * a later engine of the same call, whose unanswered Rd then ends it */
+#define V92D_RD_RETRAIN 1
+#define V92D_RD_SPENT   2
+
 #define V92D_MAX_ECHO_DELAY 1919 /* the longest echo delay that can be given */
 #define V92D_FBUF  2752     /* longest received sequence (Ja) plus a next frame sync */
 #define V92D_B1U_LEAD 2     /* data frames of Ki = 0 passed over before B1u at most (reading 57) */
@@ -176,7 +183,11 @@ typedef struct {
     int        b1_zero, b1_leads;   /* ... those with Ki = 0; data frames passed over before B1u */
     int        tx_ready, rx_ready;
     int        down_rate, up_rate;  /* bit/s */
-    int        in_reneg, clearing;
+    int        in_reneg;
+    int16_t    clearing;
+    uint8_t    rd_unanswered;       /* V92D_RD_*: our Rd that no Ru answered (0.8.0; with clearing
+                                       and rd_spare, the int that was clearing: no growth) */
+    uint8_t    rd_spare;
     int        reneg_ours;          /* 0 the caller's, 1 ours, 2 ours to drop the upstream rate
                                        (its design one step, 4000 bit/s, below up_rate) */
     int        renegs;              /* renegotiations completed */

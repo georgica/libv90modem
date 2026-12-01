@@ -75,7 +75,7 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.90 caller   hears 60 ms zero  lost : wrong   0.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.90 caller   hears 60 ms noise lost : wrong   6.3 % in the 12 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.90 answerer hears  0 ms -     clean: wrong   0.0 % in the 60 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
-  V.90 answerer hears 3000 ms -     noise: wrong  99.7 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/0 reneg rx_errors, caller 0/0 - none; 0 for the frames -> LOST
+  V.90 answerer hears 3000 ms -     noise: wrong  55.0 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain rx_lost, caller 1/1 retrain ours; 0 for the frames -> recovered
   V.90 caller   hears 3000 ms -     noise: wrong   2.8 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
   V.34 lost : held 16, recovered 0, GARBLED 0, LOST 0
   V.34 late : held 0, recovered 16, GARBLED 0, LOST 0
@@ -89,6 +89,6 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.90 jerk-: held 0, recovered 2, GARBLED 0, LOST 0
   V.90 jerk+: held 0, recovered 2, GARBLED 0, LOST 0
   V.90 clean: held 1, recovered 0, GARBLED 0, LOST 0
-  V.90 noise: held 0, recovered 1, GARBLED 0, LOST 1
+  V.90 noise: held 0, recovered 2, GARBLED 0, LOST 0
   V.90 cases with a restart for the frames: 8
 v34align: 78 checks, 0 failures

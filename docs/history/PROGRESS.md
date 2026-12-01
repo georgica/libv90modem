@@ -8124,3 +8124,36 @@ it). On 0.7.7 that call recovered.
 tagged [REC], [DOC], [FIELD] or [GUESS]. No measured HT802v2 clock offset
 or step size exists; the 40-sample SNTP jerk and the +-100 ppm slip rate
 are guesses (D-E3: +-100 ppm is the stress bound).
+
+## v080 E3: Rd without S, one retrain before "caller gone" (2026-12-01)
+
+The 0.7.7 merge regression (audit 2's S-M2 rule): answering V.90 ended a
+call whose renegotiation's Rd no S answered by 9.6.1's 6 s, taking the
+caller for gone. A caller still there whose S, or our Rd, noise had hidden
+was dropped with it: `api/test_v34align` "V.90 answerer hears 3000 ms
+noise" ended LOST (`signal` in `reneg_mp`, 6087 ms into our
+renegotiation).
+
+Now (p34d, and v92d for V.92, which had the same rule): at that time, the
+receiver still on the caller's data and the signal there, we retrain once
+(cause `rx_lost`; `rd_unanswered` = P34_RD_RETRAIN). The answerer marks
+the call (answer_t.rd_gone): if that retrain's Phase 2 fails, nobody is
+there and the call ends `V90M_END_LOST`, reported where the Rd went
+unanswered (`v90m_data_end`: `signal` in `reneg_mp`; V.92 no report),
+never `RETRAIN_FAILED`. A later start-up of the call carries P34_RD_SPENT:
+a second unanswered Rd ends the call at once; so does silence at the time
+limit. No struct grows: the new bytes come out of ints used as flags.
+
+- `test_v34align` noise case: recovered (1/1 retrain `rx_lost`, the
+  caller back; last 2 s error free); V.90 noise: recovered 2, LOST 0.
+- `test_data_end`: the caller gone with noise or a reorder tone ends LOST
+  17.2 s after it went (was 7.1 s; bound 28 s = 7.1 + 70 ms + Phase 2's
+  20 s), one retrain, ours, `rx_lost`; V.92 18.4 / 18.7 s (was 8.3 /
+  8.7). New: noise for 5 s then silence ends LOST at 5.5 s, no retrain
+  (V.90 and V.92).
+- `test_p34` cases 39-42: the engine retrains (WHY_RX_LOST) at 7.1 s; new
+  case 43: with P34_RD_SPENT it fails P34_ERR_CARRIER at 7.1 s, silent.
+- Replay proof: x2r1, x2r3 and x2r4 (a real x2 client, answered as V.90 in
+  the base, v92, k56, k56-v92, hst, hstx sets, and in x2 / x2-v92 where
+  x2 is not taken) moved: at the recording's end our unanswered Rd now
+  begins a retrain where the call ended. Re-recorded.

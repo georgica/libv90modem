@@ -46,6 +46,8 @@ typedef struct {
     int a_mute_ms;                              /* the caller falls silent this long after we began MP, for good */
     int a_trn2d_ms;                             /* the caller trains on TRN2d as a known sequence and needs this
                                                    much of it: an MP that comes sooner makes it give up the same way */
+    int rd_spent;                               /* the engine of a later start-up of a call that has retrained once
+                                                   for an unanswered Rd (P34_RD_SPENT, set as the answerer does) */
     int gone_ms; int gone_rms;                  /* the caller hangs up: from then on the line brings noise of this
                                                    RMS in its place, or (gone_rms < 0) a reorder tone, 480 and
                                                    620 Hz of RMS -gone_rms each, 0.25 s on and 0.25 s off */
@@ -64,6 +66,7 @@ typedef struct {
     int ev_at;              /* sample at which the mid-call event came */
     int d_end_at;           /* sample at which it gave up */
     int silent_after_end;   /* it sent only silence from then on */
+    int retrain_ours, rd_unanswered;    /* as it stopped: why its retrain, P34_RD_* */
     int req_rc;
     int tone_at;            /* sample at which the caller's Tone A began (a_tone_ms) */
     int far_renegs;         /* renegotiations the digital modem took for the caller's (its S in data mode)
@@ -95,6 +98,7 @@ static void run(const scen_t *s, out_t *o)
     dc.uinfo = 91; dc.md_len = 0; dc.rtd = s->d_down + s->d_up; dc.echo_delay = s->echo_auto ? -1 : s->echo_bulk;
     dc.getbit = src_bit; dc.putbit = sink_bit; dc.user = &dio;
     CHECK_EQ_I(p34d_init(&d, &dc), 0);
+    if (s->rd_spent) d.rd_unanswered = P34_RD_SPENT;
 
     ac.alaw = s->alaw; ac.uinfo = 91; ac.sym_rate = s->rate; ac.fc = (double)s->rate * s->cn / s->cd;
     ac.ppm = s->ppm; ac.gain = s->gain; ac.sil0 = 224; ac.ntrn = 600; ac.jd_wait = 100;
@@ -185,6 +189,7 @@ static void run(const scen_t *s, out_t *o)
     o->up_bits2 = dio.sink.n - sink0_n; o->up_bad2 = dio.sink.bad - sink0_bad;
     o->echo_delay = d.ecd.delay;
     o->state = d.state; o->error = d.error; o->a_tx = a.tx_ready; o->a_rx = a.rx_ready;
+    o->retrain_ours = d.retrain_ours; o->rd_unanswered = d.rd_unanswered;
     o->up_rate = d.up_rate; o->down_rate = d.down_rate; o->snr_db10 = d.snr_db10;
     o->up_bits = dio.sink.n; o->up_bad = dio.sink.bad; o->down_bits = aio.sink.n; o->down_bad = aio.sink.bad;
 }
@@ -228,7 +233,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 42
+#define NCASES 43
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the
@@ -617,9 +622,12 @@ int main(int argc, char **argv)
     /* 23. the caller hangs up in data mode and the line brings noise or a
      * reorder tone in its place, as loud as the caller or louder: nothing
      * that our receiver's signal watch takes for silence. The receiver's
-     * error starts our renegotiation, no S answers its Rd, and the call
-     * ends as lost when 9.6.1's time runs out (case 29 is the caller
-     * still there under noise, which answers and is retrained) */
+     * error starts our renegotiation, no S answers its Rd, and when 9.6.1's
+     * time runs out we retrain, once (0.8.0: noise may have hidden our Rd
+     * from a caller still there; the answerer ends the call when that
+     * retrain's Phase 2 hears nobody, test_data_end). Case 43: a call that
+     * has had that retrain ends as lost at the time limit. (Case 29 is the
+     * caller still there under noise, which answers and is retrained) */
     {
         static const int lv[4] = { 600, 2000, 8000, -1000 };
         static const char *const what[4] = { "the caller gone, noise RMS 600", "the caller gone, noise RMS 2000",
@@ -629,10 +637,20 @@ int main(int argc, char **argv)
             if (!T_CASE(only, 39 + g)) continue;
             s.gone_ms = 1000; s.gone_rms = lv[g]; s.seconds = 20;
             run(&s, &o); report(what[g], &s, &o);
-            printf("    call ended %.2f s after the caller went, rate lowered %d time(s)\n", (o.d_end_at - o.ev_at) / 8000.0, o.d->rate_drops);
+            printf("    retrain %.2f s after the caller went (why %d), rate lowered %d time(s)\n", (o.d_end_at - o.ev_at) / 8000.0,
+                   o.retrain_ours, o.d->rate_drops);
+            CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.retrain_ours, WHY_RX_LOST);
+            CHECK_EQ_I(o.rd_unanswered, P34_RD_RETRAIN);
+            CHECK(o.ev_at > 0 && o.d_end_at > o.ev_at && o.d_end_at < o.ev_at + 8 * 8000);
+        }
+        if (T_CASE(only, 43)) {
+            s.gone_ms = 1000; s.gone_rms = 2000; s.seconds = 20; s.rd_spent = 1;
+            run(&s, &o); report("the caller gone, noise RMS 2000, the call's retrain for an unanswered Rd spent", &s, &o);
+            printf("    call ended %.2f s after the caller went\n", (o.d_end_at - o.ev_at) / 8000.0);
             CHECK_EQ_I(o.state, P34_FAILED); CHECK_EQ_I(o.error, P34_ERR_CARRIER);
             CHECK(o.ev_at > 0 && o.d_end_at > o.ev_at && o.d_end_at < o.ev_at + 8 * 8000);
             CHECK(o.silent_after_end);
+            s.rd_spent = 0;
         }
         s.gone_ms = 0; s.gone_rms = 0; s.seconds = 6;
     }
