@@ -8077,3 +8077,29 @@ HT802v2 (its hourly SNTP jerk).
   Gates (x86-64): make check, golden 176 identical (call_loop's version
   line updated), replay proof 742 identical, bench hashes 19 identical,
   check-version 0.7.7, check-soname .so.0.7.
+
+## v080 F1: the finish lane's base; where each audit item lives (2026-12-01)
+
+Plan `plan-0.8.0-finish.md` Task F1, branch `080-fin` from the 0.8.0
+integration commit 6b0467f (lines A to D merged with main / 0.7.7).
+Base gates (x86-64): make check pass; golden 193 programs identical;
+replay proof 848 runs identical; bench hashes 19 identical. Where the
+audit §6 items of this lane live on the base:
+- 9.2.1.2.5 and 9.2.1.2.6 (F10): `modem/p2d.c` 330
+  (`fail(p, P2D_ERR_TONE_A)` in `P2D_L2`) and 354
+  (`fail(p, P2D_ERR_INFO1A)` in `P2D_WAIT_INFO1A`).
+- The click threshold (F4): `qamrx_blank`, `modem/qamrx.h` 94
+  (`QRX_BLANK` 16384 against the gain set at S).
+- T21.10's rate drop (F5): `v92/v92_p34d.c` `rate_drop` 682, asked at
+  969 (`on_bad`) and 975 (`q_bad`).
+- The second Su of the simulated V.92 caller (F6): `sim/v92a.c` 128,
+  `VA_SU2` left on `un % 6 == 0`.
+- TONEq under ANSpcm's echo (F2): `modem/qcd.c` 56, `tonedet_tick` on the
+  raw input in `QCD_ANSPCM`; the bound in `docs/limits.md` 623.
+- V.44's history (F11): `v42/v44_comp.h` 24 and 27
+  (`V44COMP_MAX_CODEWORDS` 2048, `V44COMP_MAX_HISTORY` 4096); LAPM's
+  default P3 `v42/v42_lapm.c` 71, its clamp 91; the API's range
+  `api/v90modem_fields.h` 40.
+- The calling side's echo delay (F8, dropped by D-F1): `modem/v90a.c` 40
+  and 41 (`echo_delay` clamped to 0 .. `V90A_ECDL - 1`).
+- x2 on a noisy line (F12): `docs/limits.md` 114.
