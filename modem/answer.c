@@ -328,7 +328,7 @@ int answer_reneg_cev(const answer_t *a)
     case ANS_V92:   /* its Ru, our Rd asked for, or ours to drop the upstream */
         return a->u.v92.reneg_ours == 0 ? CEV_FAR : a->u.v92.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);
     case ANS_V34:   /* the caller's S heard (DX_RN_S), else ours: rate_down's */
-        return a->v34.dx.state == DX_RN_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+        return v34dx_reneg_cev(&a->v34.dx);
     case ANS_X2: case ANS_K56:      /* only the client renegotiates */
         return CEV_FAR;
     default:
