@@ -695,6 +695,22 @@ Changed (V.34, both roles; Will Sowerbutts, from his voip-fixes):
   answering modem's echo cancellers can be read by the library's own tests
   (`answer_v34_echo`, internal; not in the public API).
 
+Fixed, Phase 2 (from 0.7.8; PR #21, Matthew Harrold):
+- Phase 2 (V.34 and V.90, either end) no longer fails when
+  `v90m_cfg.echo_delay` is over 202 samples (25 ms). Each end owes a
+  reversal 40 ms after the far end's reached the line; with our own path
+  that long, ours is already due when theirs is heard, and the code meant
+  to send it at once never did. The call ended in Phase 2 (calling V.34:
+  `P2L_ERR_REV`, the answerer `P2N_ERR_REV`; calling V.90:
+  `P2L_ERR_INFO1A`). Now the reversal goes out at once: late at the line
+  by the delay less 202 samples, which no host can avoid, and the far
+  end's round-trip measure is long by as much. -1 (measure it, the
+  default) and any delay up to 202 behave as before. The HT813's FXO
+  driver puts our echo 295 samples back; the calling modem's echo
+  canceller needs `echo_delay` near 270 to reach it, and with that every
+  call had failed in Phase 2. With the fix, V.34 and V.90 calls connect
+  (tried against v90d's answerer on an HT801, over an analogue line).
+
 Changed, answering V.90 and V.34 (the upstream rate; v90d's field report,
 WebTV behind an HT802: 26400 up, 1.6 to 3.8 % of the V.42 frames lost, no
 retrain):

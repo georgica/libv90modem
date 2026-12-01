@@ -211,9 +211,15 @@ modem to its echo starting back: the driver's buffering, both ways. It is
   (learning afresh) only when that is not where it already is, so a near
   echo on a long round trip stays cancelled. The reach is about 3510
   samples (439 ms), as answering's. A given value is used as it is, up to
-  1919; but a given value over about 200 samples (203 fails) fails Phase 2
-  with `P2L_ERR_INFO1A` (see [limits.md](limits.md)). `v90m_stats.echo_delay` is still
+  1919 (over 202 samples see Phase 2, below). `v90m_stats.echo_delay` is still
   -1 when calling.
+- Phase 2 (either end, when given a delay) takes it off its round-trip
+  measure and sends its reversals that much early. Over 202 samples (the
+  40 ms turn-round less the reversal detector's and the transmitter's
+  delays is 203, and the state that sends it starts one sample after the far
+  end's is heard) a reversal is due before the far end's is heard: it goes out at
+  once, late at the line by the difference, and the far end's round trip
+  is that much long. Before 0.7.8 such a delay stopped Phase 2.
 
 ## Levels and ceilings
 

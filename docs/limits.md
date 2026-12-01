@@ -1862,13 +1862,13 @@ The history of these counts:
   reach (about 3510 samples, 439 ms) with one canceller: a near echo and a
   far one together, it cancels the stronger only
   ([line-interface.md](line-interface.md), "Echo delay").
-- A given calling V.90 / V.92 `echo_delay` over about 200 samples fails
-  Phase 2 with `P2L_ERR_INFO1A` (p2.error 3): on test/v90link, 202 passes
-  and 203 fails on a line without echo; with a packet leg of the given
-  size, from about 208. The same before the measurement came (16cf098). It
-  goes to p2call as the driver's share of the round trip; likely its
-  handling there (`modem/p2call.c`, the reversal timing that takes
-  `io_delay` off), not pinned. -1 has no such limit.
+- An own sample path (`echo_delay`) over 202 samples (the 40 ms turn-round
+  less the reversal detector's and the transmitter's delays is 203, and the
+  sending state starts one sample after the far end's is heard), makes the
+  reversals we owe in Phase 2 late at the line by the difference, and the
+  far end's round-trip measure as long (0.7.8, PR #21, in 0.8.0 too; before it, Phase 2 failed;
+  `test/test_p2call.c`, `test/test_p2v90.c`). Seen on a real line with
+  v90d's answerer only (an HT813's FXO, 295 samples).
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay
   -1) reaches about 3510 samples (439 ms) after the sample is sent; a far
   echo later than that is not cancelled. With a round trip over 128 ms it
