@@ -297,10 +297,23 @@ a Rockwell or Lucent modem.
 - **Offered only** with `V90M_MOD_K56` and `V90M_MOD_V34`, answering, on a
   mu-law line. Not in the defaults; v90d does not offer it until the
   owner's line tests (`docs/history/k56-handover.md`).
-- **A-law: not offered.** With `alaw` set no CRe is sent and the call
-  starts as without K56flex. A real K56flex call recorded on an A-law line
-  exists (`docs/history/k56-facts.md`, "Recording"), but no A-law levels
-  or tables were checked.
+- **A-law: not offered by default; with `V90M_OPT_K56_ALAW`
+  (experimental, 0.8.0) up to data, not into it.** Without the option an
+  A-law line sends no CRe and the call starts as without K56flex. With it:
+  V.8bis (our CL's law octet A-law), Phase 2 (INFO1c 0x009, INFO1a
+  0x005), and the whole training on A-law codes (the indices a real A-law
+  server sent, measured from Gough Lui's k56flex-48000 recording: our
+  mu-law tables' at 0 dB; R its own); then the call ends where data would
+  begin (`V90M_END_K56_FAILED`, `K56D_ERR_LAW`). **No A-law data tables:**
+  the 48000 / 0 dB constellation and ring order measured from that
+  recording are our mu-law indices, but the bit labelling has not been
+  validated (decoding its B1 with our labelling gave 168 of 288 ones and
+  no V.42 frame); the other rates and the 3 and 6 dB pads are not known at
+  all (a pad ends the call at the client's J24, `K56D_ERR_CFG`). The data
+  tables await the owner's ruling on a source. In replay of that
+  recording (`v90m-replay -a -k -L -s 4000`) our engine reaches the
+  client's S and J24 (octet 00) and ends `K56D_ERR_NO_MP` at 24.86 s, on
+  the recording's open-loop effects (its server's echo, its 4-point Js).
 - **The client's MP of type 1 (with precoding coefficients) is taken since
   0.7.6; the coefficients are not used.** They ask for precoding of a V.34
   downstream that K56flex has none of. Before 0.7.6 a type-1 MP was never

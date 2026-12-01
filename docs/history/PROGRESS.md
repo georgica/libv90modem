@@ -7559,3 +7559,31 @@ ms sooner) and two more far outside our CRd window.
   sooner: V.8bis callers whose CRd ends sooner), test_answer_k56 (the
   500 ms round-trip K1 line, 20 ms sooner); replay 742 identical; bench
   19 identical.
+
+## v080 17: K7, A-law K56flex through Phase 2 and the training; data tables gated (2026-11-30)
+
+Spec K7, plan Task 17, with the recording facts' A-law measurements.
+Validation of the 48000 table's bit labelling: not passed (the recording
+facts' decode of its B1 with our labelling: 168 of 288 ones, no V.42
+frame, every variant tried), so the task stops at the data tables, as
+the brief allows. `V90M_OPT_K56_ALAW` / `ANS_MODE_K56_ALAW`; the CL's
+law octet (`V8B_NS_ALAW`: `0xc0`); `p2ans_cfg.k56` 2 (INFO1c 0x009,
+INFO1a 0x005); `k56tx_set_law` (A-law codes, R's own 4-cycle, silence
+0xD5, the sum of A-law values); `k56d_cfg.alaw` (silence, the echo
+reference's law, pad other than 0 `K56D_ERR_CFG`, `K56D_ERR_LAW` where
+data would begin); `v90m_k56.law`; `v90m-replay -L`. Sim: `cfg.alaw`
+(A-law octets read as indices, R's pattern, the sum's values), p2c
+`P2C_K56_ACCEPT_ALAW`, v34peer takes INFO1a 0x005. Tests: `test_v8bis`
+alaw_cl, `test_k56tx` alaw_levels (none built before), `test_answer_k56`
+K7: the A-law client through our E, no octet wrong, INFO1a 0x005 at the
+client, `K56D_ERR_LAW`; 3 dB pad `K56D_ERR_CFG`; without the option no
+V.8bis; transcoded A to mu to A: failed (`K56D_ERR_NO_E`), never in data.
+Gough k56flex-48000 A-law (`-a -k -L -s 4000`): K56flex agreed 4.955 s,
+phase K56 11.296 s, the client's S at 16.82 s, J24 octet 00 at 18.78 s,
+then `K56D_ERR_NO_MP` at 24.864 s (open loop: the recorded server's echo
+and its 4-point Js, as the recording facts found); with `-R` the same to
+23.862 s.
+- Gates: check pass; goldens test_k56tx, test_v8bis, test_answer_k56,
+  api/test_api, api/test_diag (new lines and counts; diag names 119 ->
+  120); replay 742 identical; bench 19 identical; check-diag-names,
+  check-headers.

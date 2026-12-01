@@ -162,6 +162,11 @@ typedef struct {
      * words, and Js taken until silence 2, ending on a J word); NULL:
      * SM56's */
     const k56tx_prof *prof;
+    /* alaw (spec K7): the line is A-law: its INFO1c says 0x009, and it
+     * reads the server's A-law training (the same magnitude indices as
+     * mu-law's, R its own, the running sum of A-law values); pad 0 and no
+     * robbed bits only */
+    int alaw;
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;

@@ -37,6 +37,7 @@ typedef struct {
 
 #define P2C_K56_ACCEPT  1
 #define P2C_K56_DECLINE 2
+#define P2C_K56_ACCEPT_ALAW 3   /* 0x009: K56flex on an A-law line (bit 3, spec K7) */
 
 typedef enum {
     P2C_INFO0, P2C_WAIT_REV1, P2C_REPLY1, P2C_WAIT_REV2, P2C_RECOVER, P2C_PROBE_RX,

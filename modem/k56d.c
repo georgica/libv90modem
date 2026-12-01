@@ -51,6 +51,8 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     k56tx_init_prof(&d->tx, cfg->real ? (cfg->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real)
                                       : cfg->no_trn1b ? &k56tx_prof_sm56_v1 : &k56tx_prof_sm56);
     k56tx_set_shift(&d->tx, cfg->shift);
+    k56tx_set_law(&d->tx, cfg->alaw != 0);
+    d->sil = cfg->alaw ? 0xd5 : 0xff;
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);
     ecdly_near(&d->ecd, d->cfg.rtd);
@@ -548,7 +550,7 @@ static uint8_t retrain(k56d_t *d)
     d->tx_ready = d->up.rx_ready = 0;
     d->rxmode = RX_IDLE;
     enter(d, K56D_RETRAIN);
-    return 0xff;
+    return d->sil;
 }
 
 uint8_t k56d_tick(k56d_t *d, int16_t rxs)
@@ -558,15 +560,18 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
     k56tx_seg seg;
 
     d->now++; d->t++;
-    if (d->state == K56D_ENDED || d->state == K56D_RETRAIN) return 0xff;
+    if (d->state == K56D_ENDED || d->state == K56D_RETRAIN) return d->sil;
     /* spec K1: our MP' ends (on the grid: k56tx) K56D_E_HOLD after its E;
      * no E: K56D_T_E ends the call, MP' still going */
     if (d->tx.mpa_hold && d->got_e && d->e_at != CLK_NONE && clk_diff(d->now, d->e_at) >= K56D_E_HOLD)
         k56tx_release_mpa(&d->tx);
     seg = k56tx_segment(&d->tx);
+    /* spec K7: A-law has no data tables (none checked): the training is
+     * done, the call ends where our data (B1) would begin */
+    if (d->cfg.alaw && seg == K56TX_DATA) { end(d, K56D_ERR_LAW); return d->sil; }
     octet = k56tx_tick(&d->tx);
     /* the echo of this octet begins ecd.delay samples from now */
-    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(0, octet));
+    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(d->cfg.alaw != 0, octet));
     x = ec_tick(&d->ec, ecdly_ref(&d->ecd, 0), rxs, d->ec_mu);
     ecdly_next(&d->ecd);
 
@@ -583,7 +588,7 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
         wait_s(d, x);
     } else {
         if (v34up_tick(&d->up, x, d->rxmode == RX_DATA)) rx_symbol(d);
-        if (d->state == K56D_ENDED) return 0xff;
+        if (d->state == K56D_ENDED) return d->sil;
         if (d->rxmode == RX_DATA && d->state != K56D_TRAIN2) {
             /* its S from its data's first symbol on (B1, and its data before
              * ours has begun): else S would be decoded as data until heard.
@@ -616,6 +621,8 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
             /* a pad code we have no levels for (Ruling F3: refused here,
              * k56tx_got_j would only keep silence 2 going) */
             if (pad > 2) { end(d, K56D_ERR_J); break; }
+            /* A-law: levels known at 0 dB only (spec K7) */
+            if (d->cfg.alaw && pad != 0) { end(d, K56D_ERR_CFG); break; }
             d->pad = pad; d->rbs = (uint8_t)(d->j_octet & 0x3f);
             k56tx_got_j(&d->tx, d->j_octet);
             d->t_mark = CLK_NONE;
@@ -667,5 +674,5 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
     default:
         break;
     }
-    return d->state == K56D_ENDED ? 0xff : octet;
+    return d->state == K56D_ENDED ? d->sil : octet;
 }

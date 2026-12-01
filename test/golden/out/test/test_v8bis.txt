@@ -12,4 +12,5 @@
   K8 crd_1900_only: result 1, CL 120.0 ms after CRd ended
   K8 crd_short: result 2, CL none
   K8 crd_full: result 1, CL at 12680 (0.7's detector: 12720)
-test_v8bis: 136 checks, 0 failures
+  K7 alaw_cl: the law octet c0 (mu-law e0), 16 octets
+test_v8bis: 141 checks, 0 failures

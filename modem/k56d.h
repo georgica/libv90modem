@@ -86,6 +86,8 @@ typedef struct {
     int hi_carrier;         /* the client's carrier (INFO1a bit 25, our choice): 1 high */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
     int max_down_rate;      /* downstream ceiling in bit/s; 0 = 56000 */
+    int alaw;               /* the line's law: 1 A-law (spec K7: the training's A-law codes;
+                               no data tables, K56D_ERR_LAW where data would begin) */
     int no_trn1b;           /* no TRN1B (spec K6: a version-1 MS, the option) */
     int real;               /* the real-server training profile (k56tx_prof_real, spec K3):
                                Js until its S is heard and K56D_JS_HOLD more */
@@ -123,7 +125,9 @@ enum {
     K56D_ERR_CARRIER,   /* the upstream lost in data mode */
     K56D_ERR_RENEG,     /* a renegotiation not back in data mode in time */
     K56D_ERR_CLEARDOWN, /* a renegotiation MP with rate 0 */
-    K56D_ERR_HANGUP     /* we cleared down (k56d_cleardown) */
+    K56D_ERR_HANGUP,    /* we cleared down (k56d_cleardown) */
+    K56D_ERR_LAW        /* (0.8.0) A-law: the training done, no data tables to go on with
+                           (spec K7); or a pad without A-law levels (K56D_ERR_CFG) */
 };
 
 typedef struct {
@@ -158,6 +162,7 @@ typedef struct {
                                        (CLK_NONE: none; cfg.md_ms) */
     uint8_t    md_seen;             /* its first S (before MD) was heard */
     uint32_t   js_at;               /* cfg.real: our Js began (K56D_T_JS), CLK_NONE before */
+    uint8_t    sil;                 /* silence in the line's law (0xff, A-law 0xd5) */
     int        pad;                 /* from the J24: 0..2 */
     uint8_t    rbs;                 /* ... robbed symbols, bits 0-5 */
     int        rate;                /* the downstream rate code r, 1..13 */

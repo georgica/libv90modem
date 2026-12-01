@@ -94,7 +94,7 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS | V90M_OPT_K56_REAL | V90M_OPT_K56_V1_NO_TRN1B)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_K56_REAL | V90M_OPT_K56_V1_NO_TRN1B | V90M_OPT_K56_ALAW)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -210,6 +210,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         if (cfg->modulations & V90M_OPT_K56_V1) ac.modes |= ANS_MODE_K56_V1;
         if (cfg->modulations & V90M_OPT_K56_REAL) ac.modes |= ANS_MODE_K56_REAL;
         if (cfg->modulations & V90M_OPT_K56_V1_NO_TRN1B) ac.modes |= ANS_MODE_K56_V1_NO_TRN1B;
+        if (cfg->modulations & V90M_OPT_K56_ALAW) ac.modes |= ANS_MODE_K56_ALAW;
         if (cfg->modulations & V90M_OPT_NO_QC) ac.modes |= ANS_MODE_NO_QC;
         ac.getbit = cfg->getbit;
         ac.putbit = cfg->putbit;
@@ -658,6 +659,7 @@ void v90m_get_k56(const v90m_t *m, v90m_k56 *k)
         k->profile = d->cfg.real != 0;
         k->trn1b = d->tx.prof->trn1b;
         k->js_words = (int)k56tx_js_words(&d->tx);
+        k->law = d->cfg.alaw != 0;
     }
     f = m->u.a.k56;
     /* the mask the CL carried (modem/answer.c's k56_offer and V8B_NS_DEFAULT) */

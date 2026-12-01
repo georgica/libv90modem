@@ -10,6 +10,7 @@
 #include "k56tx.h"
 #include "v90_scr.h"
 #include "data/k56tx_oracle.h"
+#include "v90_pcm.h"
 
 #define NCASE (int)(sizeof k56tx_oracle_case / sizeof k56tx_oracle_case[0])
 #define CAP 80000
@@ -832,6 +833,41 @@ static void test_no_trn1b(void)
     }
 }
 
+/* K7 (spec K7): A-law codes. Silence 0xd5; R1 the 4-cycle 55 3d 3d 55
+ * (- - + +), the last 24 reversed; TRN1A's codes A-law 3904 and 4032;
+ * TRN2B at 0 dB +-1008, 2752, 4480, 6016; TRN1B, TRN1C, Js and TRN2A the
+ * mu-law tables' indices; the data on the grid as before */
+static void test_alaw_levels(void)
+{
+    static k56tx_t t;
+    drive_out out;
+    uint32_t xs = 1;
+    int32_t i;
+    int bad_sil = 0, bad_r = 0, bad_a = 0, bad_b = 0, bad_1b = 0, n_b = 0;
+    k56tx_init(&t);
+    k56tx_set_law(&t, 1);
+    cap_n = 0;
+    drive(&t, 0x00, 12000, 3000, &xs, NULL, 1, &out);
+    for (i = 0; i < cap_n; i++) {
+        uint8_t o = cap_oct[i];
+        int s = cap_seg[i], v = (int)v90_octet_linear(1, o), a = v < 0 ? -v : v, m = (o ^ 0x55) & 0x7f;
+        int32_t k = i - seg_start(s);
+        if (s == K56TX_SIL1 || s == K56TX_SIL2) bad_sil += o != 0xd5;
+        if (s == K56TX_R1) {
+            int wm = (k & 1) ^ ((k >> 1) & 1) ? 0x3d : 0x55, wpos = (k >> 1) & 1;
+            if (k >= 264) wpos = !wpos;
+            bad_r += m != wm || ((o ^ 0x55) >> 7) != wpos;
+        }
+        if (s == K56TX_TRN1A) bad_a += a != 3904 && a != 4032;
+        if (s == K56TX_TRN1B) bad_1b += m != 0x40 && m != 0x41 && m != 0x4b && m != 0x4c && m != 0x50 && m != 0x51;
+        if (s >= K56TX_TRN2B && s <= K56TX_E) { bad_b += a != 1008 && a != 2752 && a != 4480 && a != 6016; n_b++; }
+    }
+    printf("  alaw_levels: off: silence %d, R1 %d, TRN1A %d, TRN1B %d, TRN2B..E %d of %d; data at sym %d\n",
+           bad_sil, bad_r, bad_a, bad_1b, bad_b, n_b, (int)out.data_sym);
+    CHECK_EQ_I(bad_sil, 0); CHECK_EQ_I(bad_r, 0); CHECK_EQ_I(bad_a, 0); CHECK_EQ_I(bad_1b, 0); CHECK_EQ_I(bad_b, 0);
+    CHECK(n_b > 3000); CHECK_EQ_I(out.data_sym % 24, 0);
+}
+
 int main(void)
 {
     printf("k56tx\n");
@@ -851,5 +887,6 @@ int main(void)
     test_data_shift();
     test_profile_real();
     test_no_trn1b();
+    test_alaw_levels();
     T_REPORT("k56tx");
 }

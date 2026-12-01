@@ -267,10 +267,25 @@ static int which(const k56call_t *c, uint8_t r, const uint8_t *mags, int n, int 
 
 static const k56tx_prof *prof_of(const k56call_t *c) { return c->cfg.prof ? c->cfg.prof : &k56tx_prof_sm56; }
 
+/* cfg.alaw: an A-law octet as the mu-law octet of the same magnitude index
+ * and sign (the rest reads indices; spec K7) */
+static uint8_t a2u_index(uint8_t a)
+{
+    uint8_t v = (uint8_t)(a ^ 0x55);
+    return (uint8_t)((v & 0x80) ? 0xff - (v & 0x7f) : 0x7f - (v & 0x7f));
+}
+
+/* the line value of the octet sent as magnitude m, sign pos */
+static int32_t sent_linear(const k56call_t *c, int m, int pos)
+{
+    if (c->cfg.alaw) return v90_octet_linear(1, (uint8_t)(((pos ? 0x80 : 0) | m) ^ 0x55));
+    return v90_octet_linear(0, (uint8_t)(pos ? 0xff - m : 0x7f - m));
+}
+
 static void bad(k56call_t *c) { if (c->dseg < K56TX_DATA) c->seg_bad[c->dseg]++; }
 
 /* a sent code into the running sum (of what was sent) */
-static void add_sum(k56call_t *c, int m, int pos) { c->sum += v90_octet_linear(0, mag_octet(m, pos)); }
+static void add_sum(k56call_t *c, int m, int pos) { c->sum += sent_linear(c, m, pos); }
 
 /* the sign of a symbol set against the running sum (before it) */
 static int sum_sign(const k56call_t *c) { return c->sum <= 0; }
@@ -364,9 +379,14 @@ static void go_seg(k56call_t *c, int seg) { c->dseg = seg; c->dn = 0; }
 /* R1 / R2: 0x54, signs + + - -, the last 24 inverted */
 static void r_octet(k56call_t *c, uint8_t r)
 {
-    int pos = !((c->dn >> 1) & 1);
+    int pos = !((c->dn >> 1) & 1), m = R_MAG;
+    if (c->cfg.alaw) {
+        /* A-law's R: indices 55 3d 3d 55, signs - - + + (spec K7) */
+        m = (c->dn & 1) ^ ((c->dn >> 1) & 1) ? 0x3d : 0x55;
+        pos = (c->dn >> 1) & 1;
+    }
     if (c->dn >= 264) pos = !pos;
-    if (arrive(c, mag_octet(R_MAG, pos)) != r) bad(c);
+    if (arrive(c, mag_octet(m, pos)) != r) bad(c);
     if (++c->dn == 288) {
         if (c->dseg == K56TX_R1) go_seg(c, K56TX_TRN1A);
         else { go_seg(c, K56TX_TRN2A); c->alt = 0; c->tones = 0; c->trn2a_seen = 1; }
@@ -853,6 +873,7 @@ static void rt_begin(k56call_t *c)
 static int16_t k56_tick(k56call_t *c, uint8_t octet)
 {
     if ((c->dseg == K56TX_TRN1B || (c->dseg == K56TX_TRN1C && !prof_of(c)->trn1b)) && c->dn == 0) set_octet(c);
+    if (c->cfg.alaw) octet = a2u_index(octet);
     c->sent = octet;
     down_octet(c, arrive(c, octet));
     if (v34mod_due(&c->umod)) {
@@ -866,7 +887,7 @@ static int16_t k56_tick(k56call_t *c, uint8_t octet)
 
 int16_t k56call_tick(k56call_t *c, uint8_t octet)
 {
-    int16_t x = (int16_t)ulaw_to_linear(octet), out = 0, v = 0;
+    int16_t x = (int16_t)(c->cfg.alaw ? alaw_to_linear(octet) : ulaw_to_linear(octet)), out = 0, v = 0;
     int32_t s;
     c->now++; c->line_n++;
     switch (c->state) {
@@ -886,7 +907,7 @@ int16_t k56call_tick(k56call_t *c, uint8_t octet)
                 pc.p2.md_len = c->cfg.md;
                 if (c->got_ack) {               /* agreed in V.8bis */
                     pc.k56 = 1;
-                    pc.p2.k56 = c->cfg.info1c_k56 ? P2C_K56_ACCEPT : P2C_K56_DECLINE;
+                    pc.p2.k56 = c->cfg.info1c_k56 ? (c->cfg.alaw ? P2C_K56_ACCEPT_ALAW : P2C_K56_ACCEPT) : P2C_K56_DECLINE;
                 }
                 v34peer_init(&c->peer, &pc);
                 c->state = K56C_V34;

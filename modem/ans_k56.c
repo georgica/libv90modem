@@ -58,6 +58,7 @@ void ans_start_k56(answer_t *a)
     c.hi_carrier = a->v34.p2.info1a.hi_carrier;
     c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
     c.shift = a->cfg.k56_shift;
+    c.alaw = a->p2cfg.alaw;
     c.md_ms = a->v34.p2.md_len * 35;
     c.real = (a->cfg.modes & ANS_MODE_K56_REAL) != 0;
     /* spec K6: no TRN1B when the MS selected version 1, with both options */
@@ -73,7 +74,7 @@ static int16_t tick_k56(answer_t *a, int16_t rx)
     k56d_t *d = &a->u.k56;
     int16_t tx;
     a->pcm = k56d_tick(d, rx);
-    tx = (int16_t)v90_octet_linear(0, a->pcm);
+    tx = (int16_t)v90_octet_linear(a->p2cfg.alaw, a->pcm);
     if (d->state == K56D_ENDED) {
         /* past the point of no return (k56 design, decision 7): a
          * start-up or a renegotiation that did not reach data mode is
@@ -137,7 +138,7 @@ static int16_t tick_k56rt(answer_t *a, int16_t rx)
             c.io_delay = a->v34.cfg.io_delay > 0 ? a->v34.cfg.io_delay : 0;
             c.sr_mask = a->v34.cfg.sr_mask;
             c.max_rate = a->v34.cfg.max_rx_rate;
-            c.k56 = 1;
+            c.k56 = a->p2cfg.alaw ? 2 : 1;          /* 2: A-law (spec K7) */
             p2ans_init_retrain(&a->v34.p2, &c, &a->v34.info0c);
         }
         return 0;

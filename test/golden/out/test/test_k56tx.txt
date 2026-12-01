@@ -22,4 +22,5 @@ k56tx
   profile_real: TRN1C 16416, Js 5408 (169 words), silence 2 12304, TRN2A 8320, TRN2B 4508, data at sym 57144
   no_trn1b (SM56): TRN1B 0 symbols, sym 0 at TRN1C's first, data at sym 41976
   no_trn1b (real): TRN1B 0 symbols, sym 0 at TRN1C's first, data at sym 43008
-k56tx: 154 checks, 0 failures
+  alaw_levels: off: silence 0, R1 0, TRN1A 0, TRN1B 0, TRN2B..E 0 of 4440; data at sym 50424
+k56tx: 161 checks, 0 failures

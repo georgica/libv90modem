@@ -26,6 +26,11 @@
  * client that takes K56flex up (mu-law, its codec check passed), and ours in
  * INFO1a: 1 | law << 2 | x << 3 with mu-law and x = 0 */
 #define K56_INFO1_FLAG 0x001
+/* the same on an A-law line (spec K7; k56-facts.md "Phase 2"): INFO1c
+ * 0x009 (bit 3, its law A), INFO1a 0x005 (bit 2: A-law), as the real A-law
+ * server's and Gough Lui's client's */
+#define K56_INFO1C_ALAW 0x009
+#define K56_INFO1A_ALAW 0x005
 
 int p2ans_x2_info_frame(uint8_t marker7, uint8_t *bits)
 {
@@ -312,8 +317,8 @@ static int decide(p2ans_t *p)
          * the client takes it up and its upstream is to be 3200 baud, the
          * only rate it is seen at; else plain V.34, the offset kept off the
          * flag's pattern */
-        if (p->info1c.freq_off == K56_INFO1_FLAG && best == 4) {
-            p->info1a.freq_off = K56_INFO1_FLAG;
+        if (p->info1c.freq_off == (p->cfg.k56 == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG) && best == 4) {
+            p->info1a.freq_off = p->cfg.k56 == 2 ? K56_INFO1A_ALAW : K56_INFO1_FLAG;
             p->k56 = 1;
         } else {
             p->info1a.freq_off = (int16_t)p2ans_k56_nudge(p->info1a.freq_off);

@@ -399,6 +399,8 @@ typedef struct {
     int s_phase, jp_off_bits, md, mp_fill, one_mpa, trn_after_jp, b1_noreset, up_max;
     int real;               /* K3: ANS_MODE_K56_REAL, and the client checks the real profile */
     int no_trn1b;           /* K6: the client expects no TRN1B */
+    int alaw, alaw_opt;     /* K7: an A-law line (and the client); ANS_MODE_K56_ALAW */
+    int transcode;          /* K7: our downstream through A-law to mu-law to A-law */
 } kd_opts;
 
 /* the data check of one data segment (from data mode, or from data mode
@@ -483,9 +485,16 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     p23_init(&DA, 0x1234567); p23_init(&DC, 0x7654321);
     rng_seed(&rng, KD_SEED);
     memset(&ac, 0, sizeof ac);
-    ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes | (ko->real ? ANS_MODE_K56_REAL : 0));
+    ac.level = 3000; ac.modes = cl_modes(BASE | ANS_MODE_K56 | ko->modes | (ko->real ? ANS_MODE_K56_REAL : 0)
+                                         | (ko->alaw_opt ? ANS_MODE_K56_ALAW : 0));
     ac.getbit = kd_aget; ac.putbit = kd_aput; ac.user = NULL;
     answer_init(&A, &ac);
+    if (ko->alaw) {         /* the Phase 2 defaults with the law changed (as api/v90modem.c) */
+        p2d_cfg pc = A.p2cfg;
+        pc.alaw = 1;
+        answer_v90_cfg(&A, &pc);
+        arx = 0xd5;
+    }
     answer_v90_line(&A, ko->echo_delay, ko->max_down, ko->max_up);
     k56call_default(&kc, 3000);
     kc.rate = ko->rate; kc.pad_mode = ko->pad; kc.rbs = ko->rbs; kc.j_octet = ko->j_octet;
@@ -499,6 +508,7 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
     kc.s_phase = ko->s_phase; kc.jp_off_bits = ko->jp_off_bits; kc.md = ko->md; kc.mp_fill = ko->mp_fill;
     kc.one_mpa = ko->one_mpa; kc.trn_after_jp = ko->trn_after_jp; kc.b1_noreset = ko->b1_noreset;
     kc.up_max = ko->up_max;
+    kc.alaw = ko->alaw;
     kc.prof = ko->real ? (ko->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real) : ko->no_trn1b ? &k56tx_prof_sm56_v1 : NULL;
     kc.getbit = kd_cget; kc.putbit = kd_cput; kc.user = NULL;
     k56call_init(&K, &kc);
@@ -530,15 +540,16 @@ static void kd_call(const kd_opts *ko, long secs, kd_out *o)
             if (sg > o->max_seg) o->max_seg = sg;
             if (A.u.k56.tx.j_in && o->j_sil2 < 0) o->j_sil2 = sg == K56TX_SIL2 ? A.u.k56.tx.n : -2;
         }
+        if (ko->transcode) atx = linear_to_alaw(ulaw_to_linear(linear_to_ulaw(alaw_to_linear(atx))));
         down[i] = atx;
         /* the echo is of what the client's line card plays: after the
          * network's pad (its robbed bit, one level step, left out) */
-        dl[i] = (double)ulaw_to_linear(x2call_pad(atx, ko->pad));
+        dl[i] = ko->alaw ? (double)alaw_to_linear(atx) : (double)ulaw_to_linear(x2call_pad(atx, ko->pad));
         up[i] = k56call_tick(&K, down[(n - d_ac) & (XD - 1)]);
         v = 0.5 * up[(n - d_ca) & (XD - 1)]
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
             + 2.0 * rng_gauss(&rng);
-        arx = linear_to_ulaw((int32_t)lround(v));
+        arx = ko->alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
         if (K.state == K56C_K56 && o->flag_at < 0) o->flag_at = n;
         if (ko->retrain_ms || ko->retrain_in_reneg) {
             if (A.phase == ANS_K56RT) {
@@ -1109,6 +1120,50 @@ static void k56_k6_tests(void)
     kd_call(&ko, 60, &o);
     CHECK_EQ_I(o.mod, ANS_MOD_K56); CHECK_EQ_I(A.u.k56.tx.prof->trn1b, 1);
     printf("  K6: the option alone (version 2): TRN1B sent; ANS_MODE_K56_V1 alone (version 1): TRN1B sent\n");
+}
+
+/* ---- K7 (spec K7): A-law K56flex, ANS_MODE_K56_ALAW ----
+ * alaw: an A-law client: our CL's law octet A-law, its INFO1c 0x009 and
+ * our INFO1a 0x005 (the client receives it), the whole training on A-law
+ * codes checked by the client octet by octet through our E, then the end
+ * where data would begin: K56D_ERR_LAW (no A-law data tables), K56flex's
+ * failure, never connected; v90m_k56's law 1 (the engine's cfg).
+ * alaw_unknown: its J24 says a 3 dB pad (no A-law levels): K56D_ERR_CFG at
+ * the J24. alaw_off: the A-law line without the option: no V.8bis, no
+ * K56flex. alaw_transcoded (Review Focus 4): our downstream through A-law
+ * to mu-law to A-law: never in data, the end within its bounds. */
+static void k56_k7_tests(void)
+{
+    kd_opts ko; kd_out o;
+    kd_default(&ko); ko.rate = 9; ko.alaw = 1; ko.alaw_opt = 1;
+    kd_call(&ko, 60, &o);
+    kd_report("K7: an A-law client", &o);
+    printf("     INFO1a offset at the client %d, our furthest segment %d, ended %.3f s after ANS_K56, error %d; law %d\n",
+           K.peer.p2.info1a.freq_off, o.max_seg, (o.end_at - o.k56_at) / 8000.0, o.error, A.u.k56.cfg.alaw);
+    CHECK_EQ_I(K.cl_ok, 1); CHECK_EQ_I(K.got_ack, 1);
+    CHECK_EQ_I(K.peer.p2.info1a.freq_off, 5); CHECK(o.k56_at > 0);
+    CHECK_EQ_I(seg_bad_sum(), 0); CHECK_EQ_I(K.js_ok, 1); CHECK(K.mp_good >= 16); CHECK(K.mpa_good >= 16);
+    CHECK_EQ_I(K.mp_wrong, 0);
+    /* our E sent whole (the call ends on the sample data would begin; the
+     * client, 37 samples away, has not had its last octets when the loop
+     * stops: its E check is not reached) */
+    CHECK_EQ_I(o.max_seg, K56TX_DATA);
+    CHECK_EQ_I(o.error, K56D_ERR_LAW); CHECK_EQ_I(o.k56_failed, 1); CHECK_EQ_I(o.connected_once, 0);
+    CHECK_EQ_I(A.u.k56.cfg.alaw, 1);
+    kd_default(&ko); ko.rate = 9; ko.alaw = 1; ko.alaw_opt = 1; ko.j_octet = 0x40;
+    kd_call(&ko, 60, &o);
+    printf("  K7: an A-law client asking a 3 dB pad: error %d, our furthest segment %d, k56_failed %d\n",
+           o.error, o.max_seg, o.k56_failed);
+    CHECK_EQ_I(o.error, K56D_ERR_CFG); CHECK_EQ_I(o.k56_failed, 1); CHECK(o.max_seg <= K56TX_SIL2);
+    kd_default(&ko); ko.rate = 9; ko.alaw = 1;
+    kd_call(&ko, 30, &o);
+    printf("  K7: the A-law line without the option: ANS_K56 %ld, k56 %02X, V.8bis CL %d\n", o.k56_at, A.k56, K.got_cl);
+    CHECK(o.k56_at < 0); CHECK_EQ_I(A.k56, 0); CHECK_EQ_I(K.got_cl, 0);
+    kd_default(&ko); ko.rate = 9; ko.alaw = 1; ko.alaw_opt = 1; ko.transcode = 1;
+    kd_call(&ko, 60, &o);
+    printf("  K7: transcoded A to mu to A: phase %d, error %d, connected %d, ended %.3f s after ANS_K56\n",
+           o.phase, o.error, o.connected_once, o.k56_at >= 0 ? (o.end_at - o.k56_at) / 8000.0 : -1.0);
+    CHECK_EQ_I(o.connected_once, 0); CHECK_EQ_I(o.phase, ANS_FAILED); CHECK(o.end_at > 0);
 }
 
 static void k56_reneg_tests(void)
@@ -1847,6 +1902,7 @@ int main(void)
     k56_k4_tests();
     k56_k3_tests();
     k56_k6_tests();
+    k56_k7_tests();
     k56_rate_tests();
     k56_reneg_tests();
     k56_retrain_tests();

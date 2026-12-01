@@ -44,7 +44,9 @@ typedef struct {
     int sr_mask;        /* symbol rates INFO1a may select; 0 = 2400, 3000 and 3200 */
     int max_rate;       /* ceiling for the projected call -> answer rate, bit/s; 0 = none */
     int x2;             /* offer x2 (see above): INFO0a bits, and the marker receiver */
-    int k56;            /* K56flex was agreed in V.8bis (see above): INFO1a's flag, the nudge */
+    int k56;            /* K56flex was agreed in V.8bis (see above): INFO1a's flag, the nudge;
+                           1 on a mu-law line, 2 on an A-law one (0.8.0, spec K7: INFO1c
+                           0x009 taken, INFO1a 0x005) */
 } p2ans_cfg;
 
 typedef enum {

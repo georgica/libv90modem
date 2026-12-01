@@ -98,6 +98,14 @@ Added, answering K56flex:
   (J words in our Js), all 0 until K56flex's start-up ran in the call. For
   the host's log of a live A/B.
 - `v90m-replay -R`: with `-k`, `V90M_OPT_K56_REAL`.
+- `V90M_OPT_K56_ALAW` (EXPERIMENTAL, spec K7): K56flex offered on an
+  A-law line through V.8bis (the CL's law octet 0xc0), Phase 2 (INFO1c
+  0x009 taken, INFO1a 0x005) and the training on A-law codes (those of
+  the real A-law server in Gough Lui's recording); the call then ends
+  where data would begin (`V90M_END_K56_FAILED`; the engine's new error
+  `K56D_ERR_LAW`): no A-law data tables, their bit labelling unvalidated.
+  `v90m_k56.law` 1. `v90m-replay -L`. Simulation, and replay of Gough's
+  call (the client's S and J24, then the recording's open-loop limits).
 - `v90m_diag.sd_phase48` (`sizeof(v90m_diag)` 16 -> 20): answering V.90,
   our first Sd against the start of the caller's Ja at our port, modulo
   48 samples (spec 4.3: an Agere's TRN1d verdict depends on it), -1

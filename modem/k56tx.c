@@ -168,6 +168,8 @@ void k56tx_set_shift(k56tx_t *t, int shift)
     t->shift = (uint8_t)(shift >= 0 && shift < GRID ? shift : 0);
 }
 
+void k56tx_set_law(k56tx_t *t, int alaw) { t->alaw = (uint8_t)(alaw != 0); }
+
 void k56tx_hold_mpa(k56tx_t *t)
 {
     t->mpa_hold = 1;
@@ -211,8 +213,9 @@ static int scr(k56tx_t *t, int bit)
 /* the octet of magnitude m, its value into the running sum */
 static uint8_t code(k56tx_t *t, int m, int positive)
 {
-    uint8_t o = (uint8_t)(positive ? 0xff - m : 0x7f - m);
-    t->sum += v90_octet_linear(0, o);
+    uint8_t o = t->alaw ? (uint8_t)(((positive ? 0x80 : 0) | m) ^ 0x55)
+                        : (uint8_t)(positive ? 0xff - m : 0x7f - m);
+    t->sum += v90_octet_linear(t->alaw, o);
     return o;
 }
 
@@ -272,11 +275,20 @@ uint8_t k56tx_tick(k56tx_t *t)
     switch (t->seg) {
     case K56TX_SIL1:
     case K56TX_SIL2:
-        o = 0xff;
+        o = t->alaw ? 0xd5 : 0xff;
         break;
     case K56TX_R1:
     case K56TX_R2: {
         int pos = !((t->n >> 1) & 1);
+        if (t->alaw) {
+            /* A-law: indices 55 3d 3d 55, signs - - + + (spec K7) */
+            int m = (t->n & 1) ^ ((t->n >> 1) & 1) ? 0x3d : 0x55;
+            pos = (t->n >> 1) & 1;
+            if (t->n >= R_BAR_FROM)
+                pos = !pos;
+            o = (uint8_t)(((pos ? 0x80 : 0) | m) ^ 0x55);
+            break;
+        }
         if (t->n >= R_BAR_FROM)
             pos = !pos;
         o = (uint8_t)(pos ? 0xff - R_MAG : 0x7f - R_MAG);

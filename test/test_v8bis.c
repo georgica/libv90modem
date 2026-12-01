@@ -316,6 +316,19 @@ static void test_ms_v8_run(void)
  * taken (V8B_RES_NO_CRD, no CL); crd_full: the whole CRd: taken, our CL at
  * most 10 ms earlier than 0.7's detector put it (pinned: K8_CL_07) */
 #define K8_CL_07 12720       /* our CL's first sample for the whole CRd, 0.7.6's detector (measured before the change) */
+/* spec K7: our CL on an A-law line (V8B_NS_ALAW): the block's law octet
+ * 0xc0 (A-law, not forced), the rest as on mu-law (0xe0) */
+static void test_alaw_cl(void)
+{
+    uint8_t a[V8B_MAXOCT], u[V8B_MAXOCT];
+    int na = v8bis_cl_octets(V8B_NS_DEFAULT | V8B_NS_ALAW, V8B_VERS_BOTH, a);
+    int nu = v8bis_cl_octets(V8B_NS_DEFAULT, V8B_VERS_BOTH, u);
+    printf("  K7 alaw_cl: the law octet %02x (mu-law %02x), %d octets\n", a[15], u[15], na);
+    CHECK_EQ_I(na, nu); CHECK_EQ_I(a[15], 0xc0); CHECK_EQ_I(u[15], 0xe0);
+    CHECK(memcmp(a, u, 15) == 0);
+    CHECK_EQ_I(v8bis_cl_versions(V8B_NS_DEFAULT | V8B_NS_ALAW, V8B_VERS_BOTH), V8B_VERS_BOTH);
+}
+
 static void test_crd_k8(void)
 {
     static const int mute[3] = { 23, 30, 40 };
@@ -519,5 +532,6 @@ int main(void)
     test_ms_v8_run();
 
     test_crd_k8();
+    test_alaw_cl();
     T_REPORT("test_v8bis");
 }

@@ -158,6 +158,9 @@ typedef enum {
 /* with ANS_MODE_K56_V1 (experimental): a version-1 MS gets no TRN1B (spec
  * K6): V90M_OPT_K56_V1_NO_TRN1B */
 #define ANS_MODE_K56_V1_NO_TRN1B 0x20000000u
+/* with ANS_MODE_K56 (experimental): K56flex offered on an A-law line too
+ * (spec K7), through Phase 2 and the training; V90M_OPT_K56_ALAW */
+#define ANS_MODE_K56_ALAW 0x40000000u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1

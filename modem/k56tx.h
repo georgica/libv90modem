@@ -104,6 +104,7 @@ typedef struct {
     uint8_t    mpa_hold;     /* MP' open until k56tx_release_mpa (spec K1) */
     uint8_t    shift;        /* k56tx_set_shift (spec K2) */
     uint8_t    js_end;       /* k56tx_js_end given: Js's length is set */
+    uint8_t    alaw;         /* k56tx_set_law */
     int32_t    js_n;         /* Js symbols sent (the last training's) */
     const k56tx_prof *prof;  /* k56tx_init_prof's */
 } k56tx_t;
@@ -140,6 +141,15 @@ void k56tx_got_j(k56tx_t *t, uint8_t j_octet);
  * 24: (k56tx_sym + 1420) % 24 == 0, in a renegotiation + 1432 (with
  * k56tx_set_shift: shift past it). */
 void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp);
+
+/* spec K7: the line's law, before the first tick. A-law: the octets are
+ * A-law codes of the same magnitude indices (the real A-law server's
+ * TRN1A, TRN1B, TRN1C, Js, TRN2A and TRN2B at 0 dB are our mu-law tables'
+ * indices, measured from Gough Lui's recording), silence A-law's zero code
+ * (0xd5), R its own (a 4-cycle of indices 0x55, 0x3d: - - + +, the last 24
+ * reversed), and the running sum of their A-law values. Pads of 3 and 6 dB
+ * and the data have no A-law levels (k56d stops before them). */
+void k56tx_set_law(k56tx_t *t, int alaw);
 
 /* spec K2, experimental: the first data symbol (of the training and of
  * every renegotiation) at shift mod 24 from TRN1B's first, 0..23 (others:
