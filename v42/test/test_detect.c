@@ -167,6 +167,34 @@ static void test_detect_adp(void)
     CHECK_EQ_I(d.result, V42DET_ADP_V42);
 }
 
+static void test_detect_adp_olinet(void)
+{
+    static const uint8_t other[] = {0, 'M'};
+    v42det_rx_t d;
+    int i, gap, j;
+
+    /* The captured Oli'Net E/C sequence includes 14/22/14 mark gaps. */
+    v42det_rx_init(&d, 1);
+    CHECK_EQ_I(feed_char(&d, 'E', 14), V42DET_NONE);
+    CHECK_EQ_I(feed_char(&d, 'C', 22), V42DET_NONE);
+    CHECK_EQ_I(feed_char(&d, 'E', 14), V42DET_NONE);
+    CHECK_EQ_I(feed_char(&d, 'C', 14), V42DET_ADP_V42);
+
+    /* Check both orders in the E/C gap test, and keep the other gaps strict. */
+    for (gap = 0; gap <= 24; gap++) {
+        v42det_rx_init(&d, 1);
+        for (i = 0; i < 8; i++) feed_char(&d, (i & 1) ? 'C' : 'E', gap);
+        CHECK_EQ_I(d.result, ((gap >= 8 && gap <= 16) || gap == 22)
+                   ? V42DET_ADP_V42 : V42DET_NONE);
+    }
+    for (j = 0; j < 2; j++) {
+        /* A 22-bit gap does not relax E/NUL or admit another E/x pattern. */
+        v42det_rx_init(&d, 1);
+        for (i = 0; i < 8; i++) feed_char(&d, (i & 1) ? other[j] : 'E', 22);
+        CHECK_EQ_I(d.result, V42DET_NONE);
+    }
+}
+
 static void test_async(void)
 {
     v42async_tx_t t; v42async_rx_t r;
@@ -230,6 +258,7 @@ int main(void)
     test_detect_odp();
     test_detect_odp_real();
     test_detect_adp();
+    test_detect_adp_olinet();
     test_async();
     T_REPORT("test_detect");
 }
