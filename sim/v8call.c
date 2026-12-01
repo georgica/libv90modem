@@ -16,6 +16,7 @@ void v8call_init(v8call_t *c, int fs, int16_t amp, const v8_menu_t *cm)
     c->ncm = v8_frame(V8_SYNC_CM_JM, oct, n, c->cmbits, 200);
     c->pos = 0; c->want_cj = 0; c->got_jm = 0; c->cm_sent = 0;
     c->npre = c->ppos = 0; c->te = fs;
+    c->cj_cut = c->cm_stop = 0;
 }
 
 void v8call_prefix(v8call_t *c, const uint8_t *bits, int n)
@@ -48,8 +49,9 @@ v8c_state v8call_tick(v8call_t *c, int16_t rx, int16_t *tx)
     case V8C_CM:
         ev = v8rx_tick(&c->rx, v21demod_tick(&c->dem, rx));
         if ((ev & V8RX_MENU) && !c->want_cj && v8_decode(c->rx.msg, c->rx.nmsg, &c->jm) == 0) {
-            c->got_jm = 1; c->want_cj = 1;
+            c->got_jm = 1; c->want_cj = 1; c->t = 0;
         }
+        if (c->want_cj && c->cm_stop > 0 && ++c->t >= c->cm_stop) { c->state = V8C_POST; c->t = 0; break; }
         if (c->ppos < c->npre) {                /* the prefix, once */
             *tx = v21mod_tick(&c->mod, c->pre[c->ppos], &done);
             if (done) c->ppos++;
@@ -59,10 +61,11 @@ v8c_state v8call_tick(v8call_t *c, int16_t rx, int16_t *tx)
         if (done) {
             if (++c->pos >= c->ncm) { c->pos = 0; c->cm_sent++; }
             /* CJ may start once the current octet (with start/stop) is complete */
-            if (c->want_cj && (c->pos <= 10 || c->pos % 10 == 0)) { c->state = V8C_CJ; c->pos = 0; }
+            if (c->want_cj && !c->cm_stop && (c->pos <= 10 || c->pos % 10 == 0)) { c->state = V8C_CJ; c->pos = 0; c->t = 0; }
         }
         break;
     case V8C_CJ:                                 /* three framed zero octets */
+        if (c->cj_cut > 0 && c->t++ >= c->cj_cut) { c->state = V8C_POST; c->t = 0; break; }
         *tx = v21mod_tick(&c->mod, (c->pos % 10) == 9, &done);
         if (done && ++c->pos >= 30) { c->state = V8C_POST; c->t = 0; }
         break;

@@ -131,5 +131,46 @@ int main(void)
         }
     }
 
+    /* ---- CJ's third octet cut by the end of the caller's carrier (V8RX_CJ_CUT):
+     * 00 00 and then an octet that is zero up to some bit and mark from
+     * there (the line idles at mark once the carrier is gone: 80 as
+     * conexant-hsfi-31200 of Gough Lui's V.34 set, C0, ... FF), or one
+     * whose stop bit is lost (a carrier ending late in it) ---- */
+    {
+        v8rx_t rx;
+        static const uint8_t third[] = { 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE, 0xFF };
+        static const uint8_t notcut[] = { 0x01, 0x81, 0x40, 0x7F, 0xE1, 0x0F, 0xBF };
+        int t3, ev, cut, cj;
+        for (t3 = 0; t3 < (int)sizeof third + (int)sizeof notcut + 4; t3++) {
+            int k = t3 < (int)sizeof third ? 0 : t3 < (int)(sizeof third + sizeof notcut) ? 1 : 2;
+            nb = 0;
+            for (i = 0; i < 12; i++) bits[nb++] = 1;
+            nb = put_char(0x00, bits, nb);
+            {
+                int base = (int)(sizeof third + sizeof notcut);
+                /* k 2: base 00 00 00; base + 1 00 80; base + 2 00 00 0?; base + 3 00 0? */
+                if (k != 2 || t3 == base || t3 == base + 2) nb = put_char(0x00, bits, nb);
+                nb = put_char(k == 0 ? third[t3] : k == 1 ? notcut[t3 - sizeof third]
+                              : t3 == base + 1 ? 0x80 : 0x00, bits, nb);
+            }
+            /* 00 00 and a zero octet without its stop bit; 00 and one without */
+            if (t3 >= (int)(sizeof third + sizeof notcut) + 2) bits[nb - 1] = 0;
+            for (i = 0; i < 20; i++) bits[nb++] = 1;
+            n = render(bits, nb, rates[0], 2.0, lvl, 60000);
+            v8rx_init(&rx, FS);
+            cut = cj = 0;
+            for (i = 0; i < n; i++) {
+                ev = v8rx_tick(&rx, lvl[i]);
+                if (ev & V8RX_CJ_CUT) cut++;
+                if (ev & V8RX_CJ) cj++;
+            }
+            if (k == 0) { CHECK_EQ_I(cut, 1); CHECK_EQ_I(cj, 0); }
+            else if (k == 1) { CHECK_EQ_I(cut, 0); CHECK_EQ_I(cj, 0); }
+            else if (t3 == (int)(sizeof third + sizeof notcut)) { CHECK_EQ_I(cut, 0); CHECK_EQ_I(cj, 1); }   /* 00 00 00 */
+            else if (t3 == (int)(sizeof third + sizeof notcut) + 2) { CHECK_EQ_I(cut, 1); CHECK_EQ_I(cj, 0); } /* 00 00 0? */
+            else { CHECK_EQ_I(cut, 0); CHECK_EQ_I(cj, 0); }                                     /* 00 80, 00 0? */
+        }
+    }
+
     T_REPORT("v8rx");
 }
