@@ -24,6 +24,8 @@
  *   dm_late_carrier  the DM 3.2 s after: NONE at 3 s; the caller's carrier
  *                    off: ANS_END_LOST after CD_LOSS_MS, never ANS_HST
  *   v22_1200         V.22 at 1200: NONE from CONNECTED, no set, LAPM
+ *   retrain_after    answer_retrain after the switch: the Courier's training
+ *                    again (AB 72, A C C B), data moving again
  *   mode_off         without ANS_MODE_HST_XID: NONE, no set, LAPM; our
  *                    samples and the endpoint's status as with no HST bit */
 #include <stdint.h>
@@ -53,6 +55,8 @@ typedef struct {
     long conn, commit, stop, ab, data, back, lock, moved, end, trained, noec, none_at, hst_at;
     int conn_state, by, lane_other, ended_conn, retr_bad, retrains, mod, bitrate, rx_bitrate, end_code;
     int got_set, cp_phase, comp;
+    long rt_at, rt_moved;            /* retrain_after: answer_retrain's sample; data moving again */
+    int rt_ret, rt_s1, rt_accb;
     uint32_t txh;
     size_t to_c, from_c;
     int ok_to, ok_from;
@@ -72,6 +76,9 @@ static void line_init(void)
     v32line_init(&LN, &c);
 }
 
+/* > 0: answer_retrain this long after HST data first moved (retrain_after) */
+static long retrain_after_ms = -1;
+
 /* one call: modes, the caller's config, max samples; data to and from the
  * caller once HST data moves (to, from octets) */
 static void call(run_t *r, unsigned modes, const hstxid_cfg *xc, long max, size_t to, size_t from, long stop_after_end)
@@ -85,6 +92,7 @@ static void call(run_t *r, unsigned modes, const hstxid_cfg *xc, long max, size_
     memset(r, 0, sizeof *r);
     r->conn = r->commit = r->stop = r->ab = r->data = r->back = r->lock = r->moved = r->end = -1;
     r->trained = r->noec = r->none_at = r->hst_at = -1;
+    r->rt_at = r->rt_moved = -1;
     r->conn_state = -1;
     r->txh = 2166136261u;
     memset(&ac, 0, sizeof ac);
@@ -136,6 +144,16 @@ static void call(run_t *r, unsigned modes, const hstxid_cfg *xc, long max, size_
             if (r->lock < 0 && r->ab >= 0 && hst_brx_locked(&h->det.rx[h->lane])) r->lock = n;
             if (h->xs == HST_XS_WAIT && hst_brx_locked(&h->det.rx[1 - h->lane])) r->lane_other++;
             if (r->commit >= 0 && r->lock < 0 && !A.retraining) r->retr_bad++;
+        }
+        if (retrain_after_ms > 0 && r->moved >= 0 && r->rt_at < 0 && n >= r->moved + MS(retrain_after_ms)) {
+            r->rt_at = n;
+            r->rt_ret = answer_retrain(&A);
+        }
+        if (r->rt_at >= 0 && A.phase == ANS_HST) {
+            hst_t *h = &A.u.hst;
+            if (h->ftx.tx.newsym && hst_ftx_seg(&h->ftx) == HST_SEG_S1) r->rt_s1++;
+            if (hst_ftx_seg(&h->ftx) == HST_SEG_ACCB) r->rt_accb = 1;
+            if (r->rt_moved < 0 && n > r->rt_at && moving) r->rt_moved = n;
         }
         if (r->back < 0 && hstxid_phase(&X) == HXP_HST && hstcall_state(hstxid_hst(&X)) == HC_BACK) r->back = n;
         if (r->noec < 0 && v42ec_state(&E) == V42EC_DISCONNECTED) {
@@ -318,9 +336,32 @@ static void mode_off(void)
     CHECK(memcmp(&s1, &R.st, sizeof s1) == 0);
 }
 
+/* a retrain of ours after the switch (fwd_retrain: v90m_retrain's path,
+ * as a line hit's): the Courier's short training again, the only form a
+ * Courier was seen to send and take [REC], not 0.7's; the caller's
+ * receiver takes it and data moves again */
+static void retrain_after(void)
+{
+    hstxid_cfg c;
+    hstxid_defaults(&c);
+    c.hc.force_kind = 0; c.hc.force_more[0].kind = c.hc.force_more[1].kind = 0;
+    retrain_after_ms = 2000;
+    call(&R, xid_modes(), &c, MS(60000), 8192, 256, 0);
+    retrain_after_ms = -1;
+    printf("retrain_after: answer_retrain %d at %ld; AB symbols %d, A C C B %s; data moving again %ld ms on; "
+           "retrains %d; %zu octets to it, %zu from it\n", R.rt_ret, R.rt_at, R.rt_s1, R.rt_accb ? "sent" : "not sent",
+           R.rt_moved >= 0 ? (R.rt_moved - R.rt_at) / 8 : -1, R.retrains, R.to_c, R.from_c);
+    CHECK_EQ_I(R.rt_ret, 0);
+    CHECK_EQ_I(R.rt_s1, HST_CR_AB);
+    CHECK_EQ_I(R.rt_accb, 1);
+    CHECK(R.rt_moved > R.rt_at);
+    CHECK_EQ_I(R.retrains, 1);
+    CHECK(R.ok_to); CHECK(R.ok_from);
+}
+
 int main(int argc, char **argv)
 {
-    int only = t_case_arg(argc, argv, 8);
+    int only = t_case_arg(argc, argv, 9);
     if (T_CASE(only, 1)) xid_switch();
     if (T_CASE(only, 2)) back_on_ab();
     if (T_CASE(only, 3)) back300();
@@ -329,5 +370,6 @@ int main(int argc, char **argv)
     if (T_CASE(only, 6)) dm_late_carrier();
     if (T_CASE(only, 7)) v22_1200();
     if (T_CASE(only, 8)) mode_off();
+    if (T_CASE(only, 9)) retrain_after();
     T_REPORT("test_ans_hstxid");
 }

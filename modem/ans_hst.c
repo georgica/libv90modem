@@ -165,6 +165,16 @@ static int best_code(unsigned rates)
     return 0;
 }
 
+/* a short training of ours at code (a retrain, recovery, a rate change by
+ * training, a reversal's): on a call started through the XID the
+ * Courier's short form (hst_ftx_train_courier), the only one a Courier was
+ * seen to send and take [REC]; else 0.7's short form */
+static void short_train(hst_t *h, int code)
+{
+    if (h->xid) hst_ftx_train_courier(&h->ftx, code);
+    else hst_ftx_train(&h->ftx, code, 0);
+}
+
 void ans_start_hst_wait(answer_t *a)
 {
     hst_t *h = &a->u.hst;
@@ -551,7 +561,7 @@ static void fwd_retrain(answer_t *a, int why)
     hst_t *h = &a->u.hst;
     h->next = h->code;
     h->ones = 0;
-    hst_ftx_train(&h->ftx, h->code, 0);
+    short_train(h, h->code);
     a->retraining = 1; ans_rt_count(a, why);
 }
 
@@ -596,7 +606,7 @@ static void rate_fwd(answer_t *a)
         if (++h->rct >= MS(HST_REV_DRAIN_MS)) {
             h->next = r;
             h->ones = 0;
-            hst_ftx_train(&h->ftx, r, 0);
+            short_train(h, r);
             a->retraining = 1; ans_rt_count(a, WHY_FAR);  /* the far end's 0x2R / 0x3R */
             h->cut = 0;
             h->rc = HST_RC_TRAIN;
@@ -693,7 +703,7 @@ static void to_fwd(answer_t *a, int rev)
     h->rev = rev; h->rt = 0;
     if (rev == HST_REV_TRAIN) {
         h->next = h->code; h->ones = 0;
-        hst_ftx_train(&h->ftx, h->code, 0);
+        short_train(h, h->code);
     }
 }
 
@@ -746,7 +756,7 @@ static void reversal(answer_t *a)
     case HST_REV_GAP:
         if (h->rt >= MS(HST_REV_GAP_MS)) {
             h->next = h->code; h->ones = 0;
-            hst_ftx_train(&h->ftx, h->code, 0);   /* short: the far receiver kept its equaliser */
+            short_train(h, h->code);   /* short: the far receiver kept its equaliser */
             h->rev = HST_REV_TRAIN; h->rt = 0;
         }
         break;
@@ -896,7 +906,7 @@ static int16_t tick_hst(answer_t *a, int16_t rx)
                 if (best) {
                     h->next = best;
                     h->ones = 0;
-                    hst_ftx_train(&h->ftx, best, 0);
+                    short_train(h, best);
                     a->retraining = 1; ans_rt_count(a, WHY_OURS);
                 }
             }

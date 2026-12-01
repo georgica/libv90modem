@@ -8,4 +8,5 @@ v22_1200: CONNECTED 2 at 34490, link 1; the caller read a set 0, its phase 3; en
 mode_off: CONNECTED 3 at 33305, link 1; the caller read a set 0, its phase 3; endpoint 2 protocol 1 comp 1
 mode_off (no HST bit): CONNECTED 3 at 33305, link 1; the caller read a set 0, its phase 3; endpoint 2 protocol 1 comp 1
 mode_off: our samples 0x9523072F and 0x9523072F; the endpoint's status the same
-test_ans_hstxid: 82 checks, 0 failures
+retrain_after: answer_retrain 0 at 70068; AB symbols 72, A C C B sent; data moving again 133 ms on; retrains 1; 8192 octets to it, 256 from it
+test_ans_hstxid: 89 checks, 0 failures

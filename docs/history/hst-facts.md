@@ -973,7 +973,7 @@ training are recorded: they precede any frame.
 5. Send back: the Courier's result line, `ATI6`, `ATI7`.
 
 The questions it settles (the HST-XID spec's "Unknowns the owner's
-Courier settles", verbatim), each with what to try and what settles it:
+Courier settles", verbatim, questions 1 to 11; 12 from the line A review), each with what to try and what settles it:
 
 1. Does it put the HST set in its XID when calling us (ANSam, CM with V.22
    only)? Which settings make it do so (`&B`, `B0`/`B1`, S-registers)? Does
@@ -1023,6 +1023,16 @@ Courier settles", verbatim), each with what to try and what settles it:
     Try: a noisy line, or the Courier forced to 1200. Settled by: our
     response at 1200 (no set: the call stays LAPM) and whether it then
     asks for anything.
+12. After a line hit or a reversal, which training does it accept? (Added by
+    the line A review, not the spec's.) On an XID call every short training
+    of ours (a retrain, recovery, an 0x2R, taking the forward channel
+    back after a reversal) is the Courier's short form, AB 72, CD 8, A C C
+    B, TRN 189, the only one seen [OURS -> REC]; 0.7's (S1 180, S2 72, S3
+    200, the scrambler from zero) is never sent on this path.
+    Try: `v90m_retrain` in data; a long upload from it for a reversal;
+    then a test build that sends 0.7's short form. Settled by: data moving
+    again after each (`DATA_MOVING`, `rx_frames_bad`, `t401_expiries`),
+    or the call lost.
 
 ### R3: real MNP-only callers over V.32bis and V.22bis (Task 10, milestone 1)
 
@@ -1118,3 +1128,4 @@ and T400 (750 ms, held for an LR's start) stay as they are until R3.
 | XID path: our 0x3R switch by marks, our refusal of 0x37 (R2 question 9) | marks; 0x37 refused | R2 |
 | XID path: reversals on this path (R2 question 10) | as 0.7 | R2 |
 | XID path: V.22bis fallen back to 1200 (R2 question 11) | no set at 1200 | R2 |
+| XID path: the training it takes after a line hit or a reversal (R2 question 12) | the Courier's short form for every short training of ours | R2 |

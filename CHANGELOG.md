@@ -34,7 +34,7 @@ docs/answering.md):
   CD 8, A C C B, TRN 189, the scrambler carried on from AB and CD), the
   agreed back channel (450, or 300 with flags bit 3), MNP-HST with no LR
   (the caller's first frame confirms it), then the 0.7 HST engine (rate
-  changes, reversals, watchdogs) with no post-LA retrain. Events:
+  changes, reversals, watchdogs) with no post-LA retrain; every short training of ours on such a call (a retrain, recovery, a 0x2R, a reversal's) is the Courier's short form again. Events:
   `DATA_STOPPED` at the switch (`connected` stays 1, modulation still
   V.22bis), then `RATES` (HST, 9600 / 450) and `DATA_MOVING`; no second
   `CONNECTED`. No back channel 3 s after our first AB:
