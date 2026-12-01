@@ -45,6 +45,13 @@
 #                        rate lower (test_hst_fwd upshift), for docs/limits.md
 #   make hst-drift       HST's forward receiver in long calls: 300 s at codes 3..6, 1 and
 #                        3 dB over BER 1e-5 (test_hst_fwd long_drift, -DTEST_FULL)
+#   make bearer-soak     a packet bearer's faults (sim/impair's profiles) through 900 s
+#                        of data mode of V.32bis, V.22bis, V.34 and V.90 (test_bearer
+#                        -DBEARER_SOAK); a report, for docs/limits.md
+#   make ber-long        10^6 bits each way of each modulation over noise, echo and a
+#                        +-25 ppm clock: never losing lock, the wrong bits counted
+#   make build/bearer-trial  one call over one fault profile and seed, for A/B runs
+#                        between two builds (tools/ab-run.sh)
 #   make cost-hst-fwd    ARM instructions a second of HST's forward receiver in 14400
 #                        data mode, and its peak over 20 ms of a switch by marks
 #                        (rig/bench_hst.c)
@@ -152,7 +159,8 @@ DEV      := $(BUILD)/$(NAME)-dev.a
 
 # ---- the simulator and the test suite ----
 SIM_SRC  := sim/g711.c sim/noise.c sim/filt.c sim/resamp.c sim/channel.c sim/v8call.c sim/callpeer.c sim/p2a.c sim/qammod.c \
-            sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c
+            sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c \
+            sim/bert.c sim/impair.c
 SIM_OBJ  := $(patsubst %.c,$(BUILD)/obj/%.o,$(SIM_SRC))
 # every modem source, and the modulations' directories
 MODEM_SRC := $(wildcard modem/*.c) \
@@ -166,7 +174,7 @@ TESTS    := test_g711 test_noise test_filt test_resamp test_channel test_v21 tes
             test_v22tx test_v22rx test_v22bis test_v14 test_answer test_info test_dpsk test_probe test_p2 test_qamrx test_ec test_ecdly test_v34train test_sres test_answer_v90 test_p34 test_pcmenc \
             test_v34mp test_p2ans test_v34mod test_v34dx test_v34call test_answer_v34 test_answer_v32 test_answer_v90_v34 \
             test_p2_v92 test_v92call test_answer_v92 test_v92real test_answer_lin \
-            test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb
+            test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb test_impair
 # the slowest programs, split by case: `prog --cases` prints the count, `prog N`
 # runs case N alone, no argument all of them (tools/split-check.sh); the ARM
 # runner (check-arm) runs each case as its own job
@@ -175,7 +183,7 @@ SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcal
 # test_answer_hst runs as six programs from one source (-DHST_PART=k: its
 # cases shared out, none much over 30 s on x86-64; the final review's m7)
 HST_PARTS := 1 2 3 4 5 6
-API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_diag test_neg test_qc test_mnp_call test_ec_hstlink $(addprefix test_answer_hst_,$(HST_PARTS))
+API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink $(addprefix test_answer_hst_,$(HST_PARTS))
 SUBS     := v34 v90 v92 v42 v32
 
 .PHONY: test-x2-courier test-k56-sm56 test-fixtures test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
@@ -356,7 +364,7 @@ API_INC := -Iinclude -Itest -Isim -Imodem -Iv90 -Iv92 -Iv34
 # test_qc: V.92 Quick Connect against sim/v92call; test_mnp_call: MNP
 # calls against sim/v32call, sim/callpeer and sim/mnppeer; test_ec_hstlink:
 # the HST link against the simulator's callers
-API_DEV_TESTS := test_reneg test_restarts test_data_end test_qc test_mnp_call test_ec_hstlink
+API_DEV_TESTS := test_reneg test_restarts test_data_end test_qc test_mnp_call test_ec_hstlink test_rideout test_bearer
 $(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the HST answering branch against sim/hstcall and the legacy callers,
@@ -465,6 +473,23 @@ check-hst-bm:
 	@echo "== the BinModem profile (HST_PROFILE_BM) =="; mkdir -p $(BUILD)/log/bm; fail=0; for t in $(HST_BM_TESTS); do \
 	   $(abspath $(BUILD))/bm/$$t > $(BUILD)/log/bm/$$t.log 2>&1 || fail=1; cat $(BUILD)/log/bm/$$t.log; \
 	 done; [ $$fail -eq 0 ]
+# A packet bearer's faults (sim/impair, test/callpair.h), the long runs, not
+# in make check: bearer-soak, every profile through 900 s of data mode of
+# each modulation (test/api/test_bearer.c -DBEARER_SOAK, the HT802v2 events
+# at their own times); ber-long, a million bits each way of each modulation
+# over an impaired line that must never lose lock (test/api/ber_long.c);
+# build/bearer-trial, one seed of one profile for tools/ab-run.sh
+.PHONY: bearer-soak ber-long
+$(BUILD)/bearer_soak: test/api/test_bearer.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DBEARER_SOAK $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+$(BUILD)/ber_long: test/api/ber_long.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+$(BUILD)/bearer-trial: tools/bearer_trial.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+bearer-soak: $(BUILD)/bearer_soak
+	@$(abspath $(BUILD))/bearer_soak
+ber-long: $(BUILD)/ber_long
+	@$(abspath $(BUILD))/ber_long
 # Golden outputs (tools/golden.sh): every program of make check, its output
 # (less host timing) against test/golden/out/<dir>/<prog>.txt. golden runs
 # make check (PAR defaults to every CPU here) and compares; golden-record
@@ -501,6 +526,8 @@ test-fixtures: $(BUILD)/v90m-replay $(BUILD)/rec_orig $(BUILD)/rec_hst $(BUILD)/
 	   $(abspath $(BUILD))/rec_hst $(abspath $(BUILD))/hst-scan $(abspath $(BUILD))/bench_hst
 	@echo "== tools/rtp2rec.py --self-test =="; if command -v python3 >/dev/null 2>&1; then python3 tools/rtp2rec.py --self-test; \
 	 else echo "  python3 not found: rtp2rec's self-test skipped"; fi
+	@echo "== tools/g711_path.py --self-test =="; if command -v python3 >/dev/null 2>&1; then python3 tools/g711_path.py --self-test; \
+	 else echo "  python3 not found: g711_path's self-test skipped"; fi
 # every ARM program of every directory in one pool (logs in $(BUILD)/arm_log);
 # each case of a SPLIT_TESTS program a run of its own (arm_test_p34:N);
 # ARM_SKIP=FILE leaves out the programs it lists (tools/ports-slow.txt)

@@ -18,6 +18,9 @@
 | `rec_v90.c`, `rec_v34.c` | record a simulated call (`make bench-v90`, `make bench-v34`) |
 | `rec_hst.c` (`make build/rec_hst`, host only) | a simulated HST call (sim/hstcall calling our answerer through the public API, MNP up, the retrain to 14400, then SECONDS of data both ways) recorded at the answerer in the format below; the answerer run in 10 ms blocks by `rig/hst_side.h`, as `rig/bench_hst -c` replays it (`make bench-hst`, `make cost-hst`, the `hst` line of `bench-hashes.sh`); `v90m-replay -H` follows it until the endpoint starts. Options for the real line's corners: `-e ERL` our echo, `-b DBM0` the back channel's level at us, `-n DBM0` noise, `-p 300` the back channel's speed, `-r SEED`, `-x DB@MS` a lasting level step of the caller's signal MS ms into data at 14400 (it then prints the back receivers' losses of lock and relocks, the end if any, the octets received per second) |
 | `rtp2rec.py` (host only, Python 3) | a pcap or pcapng capture's two G.711 RTP directions (RFC 2198 redundancy over G.711 too) as a recording in the format below, for the HST evidence tapped at an ATA (R1, R2): `--list` the streams, `--sent ADDR:PORT` the answering modem's (else the one with the answer tone), `--from`/`--to` seconds; lost packets are silence and counted; `--self-test` checks it on captures it makes itself. It writes only the file it is given |
+| `g711_path.py` (host only, Python 3) | whether an RTP stream's G.711 payload passed a path octet for octet, from one capture holding both ends or from two (where it entered, where it left): below, "Proving a path transparent" |
+| `ab-run.sh A B` | two builds compared on the same faults: each trial of `bearer-trial` (MOD PROFILE SEED) run on A and on B, alternately (A then B, B then A), over `-s` seeds, `-p` profiles, `-m` modulations (`-r` rounds, `-x` more arguments); each arm's passes with a 95 % Wilson interval, the passes per modulation and profile, the trials where the arms differ, McNemar's exact two-sided p and a verdict (B better or worse at p < 0.05, or no difference shown). An arm is a program, a build directory with `bearer-trial`, `.` (this tree), or `git:REF` (the tree at REF from `git archive` under `build/ab/`, its library built there and this tree's harness linked against it, so that a base from before the harness works). The trials' lines in `build/ab/trials.txt` |
+| `bearer_trial.c` (`make build/bearer-trial`, host only) | one call of this library's modems over a packet bearer with one of `sim/impair`'s profiles (`test/bearerrun.h`): `bearer-trial [-s SECS] [-f FIRST] [-g PERMILLE] MOD PROFILE SEED`, one line (PASS or FAIL, up or LOST, the share delivered right, the restarts, the bits), exit 0 for a pass, 1 for a fail; the trial of `ab-run.sh` |
 | `ber_v90.c` | bit error rate of V.90 over the simulated line |
 | `qprof.c` (`make prof-v90c`, `make prof-v92c`, host only) | ARM instructions per tick and per function, from qemu's log of a bench run with a mark before every tick (`rig/bench_v90c -t`) |
 | `capinfo.py`, `spec.py`, `hdlc.py` | a recording's level per 200 ms; its strongest spectral lines; the HDLC frames in a bit dump |
@@ -67,3 +70,43 @@ modem was (level, modulations offered, rate ceilings, V.92): what it hears
 contains the echo of what that modem sent. The replay's last line counts the
 samples where its transmit differs from the recording's; 0 until data mode
 (where the data were the recording modem's own) means it was set up right.
+
+## Proving a path transparent
+
+A modem call over VoIP works only where every G.711 octet one end sends
+reaches the other unaltered: no transcoding, no packet loss concealment or
+comfort noise in place of audio, no echo canceller or level change, no
+playout that drops or repeats samples. `g711_path.py` checks that from
+captures of the RTP stream where it enters a path and where it leaves it
+(both in one capture, as on an SBC with both legs, or one capture each):
+
+    tools/g711_path.py --list in.pcap                     # the streams
+    tools/g711_path.py in.pcap out.pcap                   # A from the first, B from the second
+    tools/g711_path.py --a 10.0.0.1:5004 both.pcap        # one capture: A by its source
+    tools/g711_path.py --a ssrc=a5a5 --b '10.0.0.9:7000>10.0.0.2:6000' both.pcap
+
+Reads pcap and pcapng as `rtp2rec.py` does (Ethernet with VLAN tags, Linux
+cooked, raw IP, loopback; IPv4, IPv6). Each stream goes on a timeline by its
+RTP timestamps (wrapping), its sequence numbers counted for lost, repeated
+and reordered packets, its payload types listed with each change: PCMU (0)
+and PCMA (8) are G.711, RFC 2198 over G.711 gives its primary block (a
+redundant block fills a lost packet), comfort noise (13) and anything else
+is not G.711. The two timelines are lined up by content (timestamp bases,
+SSRCs and packet sizes may differ: a gateway re-packetising 20 ms into
+10 ms is transparent if the octets are the same), then compared sample by
+sample; where they stop matching the audio is looked for again within
+`--slip` samples (100 ms), and a new alignment is reported as a slip. A
+stream in the other law is turned back through the linear value to line
+it up, and reported as a law change.
+
+The verdict: `TRANSPARENT` (exit 0), every G.711 octet of A that B carried
+arrived unaltered at one alignment and in the same law, with the samples
+lost on the way counted (a loss is not an alteration, but say how many);
+or `NOT TRANSPARENT` (exit 1) with what was found: octets altered (the
+first five shown with their time), slips, the law changed, comfort noise or
+another payload where A had G.711. Exit 2: a usage error, or no two streams
+with the same audio. `--self-test` builds captures with each of these
+(other packet sizes and timestamps, two captures, losses, RFC 2198; and as
+negative controls one octet altered, one sample dropped, A-law, comfort
+noise) and checks each verdict; `make check` runs it. It reads the
+captures and writes nothing.
