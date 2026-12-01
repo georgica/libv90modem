@@ -613,22 +613,25 @@ static void test_v44_negotiation(void)
     }
 
     /* MNP-C4, owner D-F4: a caller's P3 of 8192 (or more) is taken up to
-     * 8192 both ways whatever we offer (4096 by default, unchanged) */
+     * V42LAPM_V44_P3_TAKE (8192; the codec's maximum in a build that sets
+     * it lower) both ways whatever we offer (4096 by default, unchanged) */
     {
         static const uint8_t big8[] = { XID_HEAD, V44_SET(3, 2048, 2048, 255, 255, 8192, 8192) };
         static const uint8_t over[] = { XID_HEAD, V44_SET(3, 2048, 2048, 255, 255, 16384, 9000) };
         static const uint8_t want[] = { V44_SET(3, 2048, 2048, 255, 255, 8192, 8192) };
+        int r8, t8;
         printf("v44_history_8192\n");
         v44cmd(big8, sizeof big8);
         CHECK_EQ_I(B.state, V42LAPM_IDLE);
         CHECK_EQ_I(cb.v44_p3_tx, 4096); CHECK_EQ_I(cb.v44_p3_rx, 4096);
-        CHECK_EQ_I(B.v44_n8_rx, 8192); CHECK_EQ_I(B.v44_n8_tx, 8192);
+        CHECK_EQ_I(B.v44_n8_rx, V42LAPM_V44_P3_TAKE); CHECK_EQ_I(B.v44_n8_tx, V42LAPM_V44_P3_TAKE);
         CHECK_EQ_I(B.xid_resp_len, 24 + (int)sizeof want);
-        CHECK(memcmp(B.xid_resp + 24, want, sizeof want) == 0);
+        if (V42LAPM_V44_P3_TAKE == 8192) CHECK(memcmp(B.xid_resp + 24, want, sizeof want) == 0);
+        r8 = B.v44_n8_rx; t8 = B.v44_n8_tx;
         v44cmd(over, sizeof over);
-        CHECK_EQ_I(B.v44_n8_rx, 8192); CHECK_EQ_I(B.v44_n8_tx, 8192);
+        CHECK_EQ_I(B.v44_n8_rx, V42LAPM_V44_P3_TAKE); CHECK_EQ_I(B.v44_n8_tx, V42LAPM_V44_P3_TAKE);
         printf("  offered 8192 / 8192: taken %d / %d; offered 16384 / 9000: taken %d / %d\n",
-               8192, 8192, B.v44_n8_rx, B.v44_n8_tx);
+               r8, t8, B.v44_n8_rx, B.v44_n8_tx);
     }
 
     /* parameters left out take the defaults of Table 10: both directions,
@@ -660,7 +663,7 @@ static void test_v44_negotiation(void)
         v44cmd(pm, sizeof pm);
         CHECK_EQ_I(B.v44_tx, 1); CHECK_EQ_I(B.v44_rx, 1);
         /* P3 left out: three times P1, 6144, taken whole since 0.8.0 (D-F4) */
-        CHECK_EQ_I(B.v44_n2_tx, 2048); CHECK_EQ_I(B.v44_n8_rx, 6144);
+        CHECK_EQ_I(B.v44_n2_tx, 2048); CHECK_EQ_I(B.v44_n8_rx, V42LAPM_V44_P3_TAKE < 6144 ? V42LAPM_V44_P3_TAKE : 6144);
         CHECK_EQ_I(B.xid_resp[24 + 8], 0x00);
     }
     /* V.44 parameters without the set identifier, or under another one,
@@ -771,7 +774,7 @@ static void test_v44_negotiation(void)
     a = all; a.p1t = 10; a.p2t = 1000; a.p3t = 0; a.p1r = 100000; a.p2r = 5; a.p3r = 100000;
     /* (A offers a history of 65535 for its receive direction: B, offering
      * 4096, takes 8192 of it since 0.8.0, D-F4) */
-    v44neg(a, all, 1, 256, 255, 512, 1, 2048, 32, 8192);
+    v44neg(a, all, 1, 256, 255, 512, 1, 2048, 32, V42LAPM_V44_P3_TAKE);
 
     /* V.44 is chosen over V.42 bis when both ends can do both; V.42 bis
      * where one end has no V.44 */

@@ -16,6 +16,7 @@
 #define V90D_V42_LAPM_H
 #include <stdint.h>
 #include "v42_hdlc.h"
+#include "v44_comp.h"         /* V44COMP_MAX_HISTORY: V42LAPM_V44_P3_TAKE's ceiling */
 
 /* Compile-time ceiling for the window size k (9.2.4; default k is 15). */
 #ifndef V42_MAX_K
@@ -74,9 +75,10 @@ typedef struct {
 } v42lapm_cfg_t;
 /* the history (P3) taken from a command in either direction where the
  * configured offer is 4096 or more (MNP-C4, owner D-F4; 0.8.0); v42.c
- * checks it against V44COMP_MAX_HISTORY */
+ * checks it against V44COMP_MAX_HISTORY. 8192, or the codec's maximum
+ * where a build sets that lower (-DV44COMP_MAX_HISTORY=4096: 4096) */
 #ifndef V42LAPM_V44_P3_TAKE
-#define V42LAPM_V44_P3_TAKE 8192
+#define V42LAPM_V44_P3_TAKE (V44COMP_MAX_HISTORY < 8192 ? V44COMP_MAX_HISTORY : 8192)
 #endif
 
 typedef struct {

@@ -8384,3 +8384,15 @@ the tick that enters VA_SU1 to the one that leaves VA_SU2) and needs at
 least 168 and a multiple of 12; the sim's `su2_syms` is gone. With the
 sim put back to its 6-symbol rule for the check: 1 of 47 calls off,
 FAIL; with the 12-symbol rule: 0 of 47.
+
+## v080 F11 review rework (2026-12-01)
+
+The 080-fin review, Minor 6: a build with `-DV44COMP_MAX_HISTORY=4096`
+stopped at v42.c's check (V42LAPM_V44_P3_TAKE 8192 over the codec's
+maximum). `V42LAPM_V44_P3_TAKE` now defaults to the lesser of 8192 and
+`V44COMP_MAX_HISTORY` (v42_lapm.h includes v44_comp.h for it); test_lapm
+expects that ceiling, and test_v44's history_8192 says it is not run in
+such a build. `make -C v42 EXTRA_CPPFLAGS=-DV44COMP_MAX_HISTORY=4096
+BUILD=... test`: all 19 programs pass (test_lapm 13817 checks, 0
+failures). The default build: test_lapm's v44_history_8192 line now
+prints the first offer's figures (it printed the constant 8192 before).
