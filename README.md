@@ -119,7 +119,7 @@ built and why; `docs/history/` keeps the development logs.
 | x2 | `V90M_MOD_X2` with V.34, not in the defaults: the server side | no | U.S. Robotics' 56k of 1997: PCM downstream 32000 to 56000 bit/s, V.34 upstream; the client's rate changes followed; mu-law only; no way back to V.34 once the client takes it up (below, and [docs/answering.md](docs/answering.md)) |
 | K56flex | `V90M_MOD_K56` with V.34, not in the defaults: the server side; experimental | no | Rockwell's and Lucent's 56k of 1997, agreed in V.8bis before V.8: PCM downstream 32000 to 56000 bit/s behind no pad, 3 dB or 6 dB, with robbed bits; V.34 upstream; the client's renegotiations and retrains followed; mu-law only; no way back to V.34 once the client takes it up ([docs/answering.md](docs/answering.md)) |
 | Bell 212A | `V90M_MOD_BELL212A` with V.22, not in the defaults | the same | 1200 bit/s; answering with 2225 Hz after 4 s of an unanswered V.22bis answer sequence; calling on hearing 2225 Hz (Bell 103 when no 1200 bit/s answer comes) |
-| V.23 | `V90M_MOD_V23`, not in the defaults | the same | 1200 bit/s forward channel (1300/2100 Hz) / 75 bit/s backward channel (390/450 Hz) FSK; the answering side sends the fast channel, the calling side the slow one; no error control |
+| V.23 | `V90M_MOD_V23`, not in the defaults | the same | 1200 bit/s forward channel (1300 / 2100 Hz; 600 bit/s in mode 1) / 75 bit/s backward channel (390 / 450 Hz) FSK; by default the answering side sends the fast channel, the calling side the slow one; turned round or half duplex (with `v90m_v23_rts`) by options; after V.8 or an answer tone; no error control |
 | V.14 | yes | yes | start-stop characters on the synchronous bit pump |
 | V.42 | yes | yes | LAPM, detection phase, start-stop fallback, breaks |
 | V.42bis, V.44 | yes | yes | V.44 preferred when both ends have it |
@@ -179,7 +179,8 @@ built and why; `docs/history/` keeps the development logs.
   robbed-bit lines, no calling side. K56flex: answering only, experimental,
   off unless `V90M_MOD_K56` is set; no A-law, no calling side, and we never
   renegotiate or retrain ourselves ([docs/limits.md](docs/limits.md)).
-- Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
+- Fax (V.17, V.29, V.27ter), half-duplex V.34; V.23 has met no real modem
+  or terminal.
 
 ## Building
 

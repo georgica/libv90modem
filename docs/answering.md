@@ -22,7 +22,7 @@ V.92 and Bell:
 | `V90M_MOD_V32BIS` | V.32bis and V.32 | on |
 | `V90M_MOD_V22` | V.22bis and V.22 | on |
 | `V90M_MOD_V21` | V.21 | on |
-| `V90M_MOD_V23` | V.23, 1200 bit/s forward channel / 75 bit/s backward channel | off |
+| `V90M_MOD_V23` | V.23: by default we send the 1200 bit/s forward channel and receive the 75 bit/s backward one (a videotex service); options turn it round or make it half duplex (below, "V.23") | off |
 | `V90M_MOD_BELL103` | Bell 103, for a caller without V.8 | off |
 | `V90M_MOD_BELL212A` | Bell 212A, with `V90M_MOD_V22`, for a caller without V.8 | off |
 | `V90M_MOD_X2` | x2, U.S. Robotics' 56k of 1997, as its server; only with `V90M_MOD_V34` (without: `V90M_ENOTSUP`) | off |
@@ -36,7 +36,9 @@ transmit cap"); `V90M_OPT_K56_V2_ONLY` and `V90M_OPT_K56_V1` (off by
 default; the second experimental) change what K56flex's V.8bis offers and
 accepts (below, "K56flex versions"); `V90M_OPT_NO_QC` (off by default)
 answers a V.92 caller's Quick Connect request (QC1a) as 0.7.3 did, with
-V.8 (without it Quick Connect is part of `V90M_MOD_V92`).
+V.8 (without it Quick Connect is part of `V90M_MOD_V92`);
+`V90M_OPT_V23_HALF` and `V90M_OPT_V23_CALLER_FWD` (off by default) choose
+V.23's half-duplex and turned-round ways (below, "V.23").
 
 ## The start of a call
 
@@ -62,7 +64,10 @@ first: below, "K56flex".) The menu decides:
   to 2 s while its band holds energy. Other pre-V.8 callers therefore meet
   this wait first; without an HST signal the legacy offers below follow.
 - **No V.8 at all**: the V.22bis answer sequence after ANSam, V.32bis AA,
-  V.21 after 8 s, or V.23 if neither V.22 nor V.21 is offered.
+  V.21 after 8 s. With V.23 on offer: V.23 at once when it is the only one
+  of V.22, V.21 and V.23 offered; V.23 in place of V.21 after 8 s when
+  V.21 is not offered; after 3 s of V.21 without a V.21 carrier when it
+  is (a V.23 terminal is silent until it hears our forward channel).
 - **Bell 103** (`V90M_MOD_BELL103`): a caller without V.8 that sends 1270 Hz
   (the Bell 103 mark) gets 300 bit/s FSK on 2225 / 2025 Hz, start-stop and
   no error control, as V.21.
@@ -518,6 +523,30 @@ watchdogs, evidence and remaining limits. It is experimental: tested in
 simulation and against the library's own HST peer, not yet against the
 owner's real Courier, whose start-up through V.42 XID is 0.8.0 work.
 
+## V.23
+
+With `V90M_MOD_V23` (off by default) the answerer is a V.23 service. By
+default it sends the 1200 bit/s forward channel (1300 / 2100 Hz) and
+receives the 75 bit/s backward channel (390 / 450 Hz), as videotex did:
+`tx_bps` 1200, `rx_bps` 75. Our forward carrier comes up at mark as soon as
+V.23 is chosen: after V.8's JM and the caller's CJ when its CM offers V.23
+(and nothing V.8 ranks above it), or after the answer tone for a caller
+without V.8 as "The start of a call" says. The caller's backward carrier
+at mark for 200 ms starts data mode; none within 30 s ends the call with
+`V90M_END_FAILED`, and in data mode its loss for 400 ms with
+`V90M_END_LOST`. The answer tone is ANSam (V.8's), not plain ANS: a
+terminal that waits for the forward carrier, as a Minitel does, is not
+troubled by it, but no real terminal has tried it.
+
+`V90M_OPT_V23_CALLER_FWD` turns the call round (we send 75 bit/s, receive
+1200); `V90M_OPT_V23_HALF` makes it half duplex: the forward channel both
+ways, one end at a time, offered in V.8 as V.23 half duplex. The
+answering end defers at a turn (60 ms of quiet against the caller's 15).
+Mode 1 (600 bit/s, 1300 / 1700 Hz) is chosen by `max_down_bps` (or
+`max_up_bps` when the forward channel is received) at 1..1199. V.23 has no
+way to agree any of these with the caller: they must match its own. The
+details and `v90m_v23_rts` / `v90m_v23_turn`: [api.md](api.md), "V.23".
+
 ## Limits
 
 - No modem-on-hold, and of Quick Connect only what the section above says
@@ -526,7 +555,8 @@ owner's real Courier, whose start-up through V.42 XID is 0.8.0 work.
   A-law, robbed bits, no way back to V.34, the free sign; K56flex: A-law,
   no renegotiation or retrain of ours, the tables of Lucent clients, the
   later answer tone).
-- No fax (V.17, V.29, V.27ter), no V.23, no half-duplex V.34.
+- No fax (V.17, V.29, V.27ter), no half-duplex V.34. V.23 (above) has
+  met no real terminal, and its limits are in [limits.md](limits.md).
 - Bell 212A answering was tried only on a test build with the 2225 Hz tone
   from the start, by a modem that would also have taken V.22.
 - The V.92 upstream design's noise model is about 2 dB short at the top

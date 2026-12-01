@@ -117,12 +117,14 @@ version; the init functions check the length given):
 | `V90M_MOD_X2` | 0x0100 | answering only (calling: `V90M_ENOTSUP`), with `V90M_MOD_V34` (without: `V90M_ENOTSUP`), not in the defaults: x2 as its server, offered on a mu-law line to a caller whose CM offers V.34 and no PCM; see [answering.md](answering.md), "x2" |
 | `V90M_MOD_K56` | 0x0200 | answering only (calling: `V90M_ENOTSUP`), with `V90M_MOD_V34` (without: `V90M_ENOTSUP`), not in the defaults; experimental: K56flex as its server, offered on a mu-law line in V.8bis before V.8 (every caller then hears our answer tone later: 1.790 s without V.8bis, 3.807 s for a V.8bis caller without K56flex, 3.413 s for a K56flex client, as measured with 0.7.1's CL; 0.7.2's adds 3 to 4 ms to the last two, and a client declined for version 1 hears it 3.420 s later; from 0.7.4 a V.8bis caller whose MS has no K56flex block, leaves the modulation to V.8 and asks for ACK(1) gets it and hears it about 3.46 s later); see [answering.md](answering.md), "K56flex" |
 | `V90M_MOD_HST` | 0x0400 | answering only (calling: `V90M_ENOTSUP`), needs no other bit, not in the defaults: HST, U.S. Robotics' asymmetric modem (a fast forward channel and a 450 or 300 bit/s back channel, MNP error control), as its answering side. Offered only when an MNP endpoint is linked with `v90m_ec_link_hst` before the modem decides (the end of ANSam), and `max_down_bps` is 0 or 4800 and up. A caller that sends neither CM nor AA is listened to for its back channel for 650 ms after ANSam (up to 2 s while 250-500 Hz energy is there): heard, HST (`V90M_CONN_HST`); not heard, V.22bis or V.21 as without HST, that much later. Callers that send CM or AA are answered exactly as without HST. No MNP link within 15 s: `V90M_END_HST_FAILED`. See [error-control.md](error-control.md) for the host's side |
-| `V90M_MOD_V23` | 0x0800 | either role, not in the defaults: 1200 bit/s forward channel (1300/2100 Hz) / 75 bit/s backward channel (390/450 Hz) asymmetric FSK (ITU-T V.23), start-stop framed as V.21; no error control |
+| `V90M_MOD_V23` | 0x0800 | either role, not in the defaults: V.23 FSK, a 1200 bit/s forward channel (1300 / 2100 Hz; 600 bit/s, 1300 / 1700 Hz, in mode 1) and a 75 bit/s backward channel (390 / 450 Hz), start-stop as V.21, no error control; by default the answering end sends forward (videotex); see "V.23" below, [answering.md](answering.md) and [calling.md](calling.md) |
 | `V90M_OPT_V34_TX_CAP` | 0x10000 | not a modulation (alone: `V90M_EINVAL`; bits 16 and up are options); off by default. Answering, V.34: cap our V.34 transmit at the caller's own INFO1c / INFO1a projection (our MP offers the lower of `max_down_bps` and the projection); for a host to set per call, see [answering.md](answering.md), "The V.34 transmit cap"; calling: ignored |
 | `V90M_OPT_K56_V2_ONLY` | 0x20000 | an option (added in 0.7.2), off by default. Answering, with `V90M_MOD_K56`: our V.8bis CL offers K56flex version 2 alone (version octet 0x42) instead of versions 1 and 2 (0x43, the default from 0.7.2 on), and every K56flex selection is acknowledged: 0.7.1's exchange, for a replay of a call 0.7.1 answered or a client that dislikes 0x43; `V90M_OPT_K56_V1` then changes nothing; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
 | `V90M_OPT_NO_QC` | 0x100000 | an option (added in 0.7.4), off by default. Answering, with `V90M_MOD_V92`: a caller's V.92 Quick Connect request (QC1a) is not taken, and the call starts with V.8 as in 0.7.3. Without it Quick Connect is part of V.92: a QC1a heard during our answer tone is answered with short Phase 1 (QCA1d, QTS, ANSpcm), and a caller that does not finish it within 2 s gets the answer tone again and V.8. A safety valve per port, and what a replay of a call answered by 0.7.3 or earlier needs (`v90m-replay -Q`). 0x80000 is kept free; calling: ignored |
 | `V90M_OPT_K56_V1` | 0x40000 | an option (added in 0.7.2), off by default, **experimental**. Answering, with `V90M_MOD_K56`: a client that selects K56flex version 1 is acknowledged and our (version 2) start-up runs; it may fail in training, past the point where V.34 could still be had (`V90M_END_K56_FAILED`). Without it such a client is declined (NAK(3)) and goes on to V.8 as without K56flex. For a test number; see [answering.md](answering.md), "K56flex versions"; calling: ignored |
 | `V90M_OPT_NEG_EVENTS` | 0x200000 | an option (added in 0.8.0), off by default, either role: report `V90M_EV_NEGOTIATION`, see "The negotiation" |
+| `V90M_OPT_V23_HALF` | 0x400000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23` (without it, nothing): V.23 half duplex, the forward channel both ways one end at a time, offered in V.8 as V.23 half duplex in place of V.23 duplex; turned round with `v90m_v23_rts`, see "V.23" below |
+| `V90M_OPT_V23_CALLER_FWD` | 0x800000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23`: the calling end sends the 1200 bit/s forward channel and the answering end the 75 bit/s backward one; V.8 cannot say which end sends forward, so both ends must be set alike |
 
 What each does in each role: [answering.md](answering.md),
 [calling.md](calling.md), and the header's comments above `v90m_role` and
@@ -573,6 +575,61 @@ told as one without V.8 (`V90M_BASIS_TRYING`).
 |---|---|
 | `int v90m_retrain(v90m_t *m)` | ask for a retrain. Answering: in data mode of V.92, V.90, V.34, V.32bis, HST (holding the fast channel our short training; holding the back channel our MNP attention 0x2R at the rate in force, the far modem's training answering it; not during a reversal, a rate change or retrain) (x2, K56flex: `V90M_ESTATE`; a K56flex client's own retrain is followed, see [answering.md](answering.md)); answering V.92, V.90 (and V.34 after a V.90 Phase 2): `V90M_ESTATE` when three have run without a minute of data mode between them; answering V.34: when four have run without data mode between them. Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90, V.92. `V90M_OK`, or `V90M_ESTATE` (none of those, or one under way). Calling V.90 / V.92: 70 ms of silence and Tone A, Phase 2 to data mode again (some 7 to 11 s); also during a rate renegotiation; `V90M_ESTATE` when one is under way or three have run without a minute of data mode between them. Either role: a retrain that fails, or one more due past that limit (the far end's, or one the receiver needs; never `v90m_retrain`'s), ends the call with `V90M_END_RETRAIN_FAILED` (the receiver's after a cleardown, V.90 9.7 / V.92 9.11) |
 | `int v90m_cleardown(v90m_t *m)` | hang up, telling the far modem where the modulation has a way to (V.90 9.7, V.92 9.11, V.34 11.7, either role): `V90M_OK` when that has begun (`V90M_EV_ENDED` follows within a fraction of a second; V.92 answering: the cleardown is a rate sequence (CPd) with data rate 0, drn = 0, and a caller that does not acknowledge it is given up to 3.5 s); `V90M_ESTATE` when there is nothing to send (V.21, V.22, V.22bis, V.32bis, Bell, or not in data mode): just stop calling `v90m_process_*`. HST (answering; the host has released its endpoint, `v90m_ec_release`, and waited for `v90m_ec_tx_busy` 0 first): the host's bits 30 ms more holding the fast channel, 200 ms holding the back one, so that MNP's LD reaches the far modem, then both carriers stop and the call ends (`V90M_END_CLEARDOWN_OURS`); `V90M_OK`. x2 and K56flex (answering, in data mode or a rate change): `V90M_OK`, and the call ends at once with nothing sent |
+| `int v90m_v23_rts(v90m_t *m, int on)` | V.23 half duplex (`V90M_OPT_V23_HALF`) in data mode: request to send, 1 on, 0 off (V.24's circuit 105); see "V.23". `V90M_OK`; `V90M_ESTATE` when the call is not (yet) a half-duplex V.23 one in data mode |
+| `int v90m_v23_turn(const v90m_t *m)` | ... and where the turn is: `V90M_V23_QUIET` 0 (no carrier either way), `V90M_V23_SENDING` 1 (our carrier is up: its mark before or after the data, or the data), `V90M_V23_RECEIVING` 2 (the far carrier is heard and our receiver is live); `V90M_ESTATE` as for `v90m_v23_rts` |
+
+## V.23
+
+`V90M_MOD_V23` (not in the defaults) is V.23 of 1988: a forward channel of
+1200 bit/s (mark 1300 Hz, space 2100 Hz) or, in mode 1, 600 bit/s (mark
+1300 Hz, space 1700 Hz), and a backward channel of 75 bit/s (mark 390 Hz,
+space 450 Hz). Characters are start-stop on the line, 8 data bits and one
+stop bit; a Minitel's 7 bits with even parity cross unchanged, the parity
+as the top bit. There is no error control (V.23 calls are not offered to
+V.42 in the tests; V.23 half duplex cannot carry it) and
+no retrain, renegotiation or cleardown signal.
+
+Three ways to use the line, chosen alike at both ends:
+
+| | `tx_bps` / `rx_bps` answering | calling |
+|---|---|---|
+| asymmetric, the default (Prestel, Minitel) | 1200 / 75 | 75 / 1200 |
+| asymmetric, `V90M_OPT_V23_CALLER_FWD` | 75 / 1200 | 1200 / 75 |
+| half duplex, `V90M_OPT_V23_HALF` | 1200 / 1200 | 1200 / 1200 |
+
+Mode 1 (600 in place of 1200 above) is chosen by the rate ceiling of the
+forward channel's direction at 1..1199: `max_down_bps` when we send it,
+`max_up_bps` when we receive it, the lower of the two in half duplex. V.23
+has no way to agree it: both ends must be set so.
+
+**The start.** The answering end raises its carrier at mark as soon as
+V.23 is chosen (after JM and CJ, or after its answer tone with no CM); the
+calling end stays silent until that carrier has held mark for 450 ms
+(circuit 109's 300 to 700 ms during call establishment, Table 3/V.23), then
+raises its own; each is in data mode once the other's mark has held 200 ms
+more (`V90M_EV_CONNECTED`). The answer tone (2100 Hz) is mode 2's space, so
+it is never taken for the carrier. A received carrier is believed once it
+is above the detector's on threshold (about -46 dBm0; V.23 8.4 asks for on
+above -43 dBm, off below -48 dBm) for 10 ms and at mark for 10 ms; it is
+gone after 10 ms under the off threshold, 3 dB lower. In asymmetric data
+mode the far carrier gone 400 ms ends the call (`V90M_END_LOST`).
+
+**Half duplex** is in data mode at once (nothing is heard from a far end
+before it has something to say) and stays up without a carrier; it ends
+only when the host stops. To send, set `v90m_v23_rts(m, 1)`: once the line
+has been quiet for 15 ms (calling end) or 60 ms (answering end, which
+defers, so that two ends that ask at once do not collide), our carrier
+comes up at mark for 30 ms (circuit 105 to 106, 20 to 40 ms, Table 3/V.23),
+then getbit is called for each bit until `v90m_v23_rts(m, 0)`. Drop it once
+the last stop bit has been taken (with `v90m_async_*`: when
+`v90m_async_tx_pending` reads 0); bits asked for after that are not sent.
+After it, 20 ms more of mark, the carrier fades out over 20 ms (V.23 has
+no turn-off tone), and our receiver is held at mark for 30 ms after that
+(V.23 8.5 i makes that clamp optional and gives it 150 ms; a far end begins
+its turn 45 ms after ours at the earliest, so ours is shorter).
+`v90m_v23_turn` tells where the turn is. The turnaround's
+timings follow BinModem's V.23 (by ArcLamp, ported with the author's
+permission).
 
 ## Start-stop characters (V.14 basic)
 

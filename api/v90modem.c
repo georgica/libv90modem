@@ -92,7 +92,7 @@ struct v90m {
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~(V90M_MOD_X2 | V90M_MOD_K56 | V90M_MOD_HST))
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
-                   | V90M_OPT_NEG_EVENTS)
+                   | V90M_OPT_NEG_EVENTS | V90M_OPT_V23_HALF | V90M_OPT_V23_CALLER_FWD)
 
 /* V.8's modes and PCM bits go out as the engines have them */
 typedef char v90m_check_v8[(SAME(V90M_V8_V34, V8_MOD_V34) && SAME(V90M_V8_V34HD, V8_MOD_V34HD) && SAME(V90M_V8_V32, V8_MOD_V32)
@@ -109,7 +109,8 @@ typedef char v90m_check_orig[(SAME(ORIG_MOD_V21, ANS_MOD_V21) && SAME(ORIG_MOD_V
                               && SAME(ORIG_MOD_V92, ANS_MOD_V92) && SAME(ORIG_MODE_V92, ANS_MODE_V92)
                               && SAME(ORIG_MOD_BELL103, ANS_MOD_BELL103) && SAME(ORIG_MODE_BELL103, ANS_MODE_BELL103)
                               && SAME(ORIG_MOD_BELL212A, ANS_MOD_BELL212A) && SAME(ORIG_MODE_BELL212A, ANS_MODE_BELL212A)
-                              && SAME(ORIG_MOD_V23, ANS_MOD_V23)) ? 1 : -1];
+                              && SAME(ORIG_MOD_V23, ANS_MOD_V23) && SAME(ORIG_MODE_V23_HALF, ANS_MODE_V23_HALF)
+                              && SAME(ORIG_MODE_V23_REV, ANS_MODE_V23_REV) && SAME(ORIG_MODE_V23_600, ANS_MODE_V23_600)) ? 1 : -1];
 
 void v90m_cfg_default(v90m_cfg *cfg)
 {
@@ -164,8 +165,27 @@ static unsigned modes_of(unsigned mods)
     if (mods & V90M_MOD_X2) m |= ANS_MODE_X2;
     if (mods & V90M_MOD_K56) m |= ANS_MODE_K56;
     if (mods & V90M_MOD_HST) m |= ANS_MODE_HST;
-    if (mods & V90M_MOD_V23) m |= V8_MOD_V23;
+    if (mods & V90M_MOD_V23) {
+        /* V.8 offers the one way of V.23 asked for */
+        m |= (mods & V90M_OPT_V23_HALF) ? (V8_MOD_V23HD | ANS_MODE_V23_HALF) : V8_MOD_V23;
+        if (mods & V90M_OPT_V23_CALLER_FWD) m |= ANS_MODE_V23_REV;
+    }
     return m;
+}
+
+/* V.23's mode 1 (include/v90modem.h, above V90M_OPT_V23_HALF): the ceiling of
+ * the forward channel's direction under 1200 bit/s. max_down caps what we
+ * send, max_up what we receive, in either role */
+static unsigned v23_mode1(const v90m_cfg *cfg)
+{
+    int caller = cfg->role == V90M_ROLE_ORIGINATE, rev = (cfg->modulations & V90M_OPT_V23_CALLER_FWD) != 0;
+    int c;
+    if (!(cfg->modulations & V90M_MOD_V23)) return 0;
+    if (cfg->modulations & V90M_OPT_V23_HALF) {
+        c = cfg->max_down_bps;
+        if (cfg->max_up_bps > 0 && (c <= 0 || cfg->max_up_bps < c)) c = cfg->max_up_bps;
+    } else c = caller == rev ? cfg->max_down_bps : cfg->max_up_bps;     /* do we send the forward channel? */
+    return c > 0 && c < 1200 ? ANS_MODE_V23_600 : 0;
 }
 
 /* a checked cfg into m, whatever m held but owned */
@@ -181,7 +201,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         orig_cfg oc;
         memset(&oc, 0, sizeof oc);
         oc.level = cfg->tx_level;
-        oc.modes = modes_of(cfg->modulations);
+        oc.modes = modes_of(cfg->modulations) | v23_mode1(cfg);
         oc.send_ci = cfg->send_ci != 0;
         /* V.32bis: one rate both ways, the lower ceiling */
         oc.max_bps = cfg->max_down_bps;
@@ -200,7 +220,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg)
         answer_cfg ac;
         memset(&ac, 0, sizeof ac);
         ac.level = cfg->tx_level;
-        ac.modes = modes_of(cfg->modulations);
+        ac.modes = modes_of(cfg->modulations) | v23_mode1(cfg);
         /* HST under a ceiling below its lowest rate (4800): not offered,
          * the modem answers as without it (include/v90modem.h) */
         if (cfg->max_down_bps > 0 && cfg->max_down_bps < 4800) ac.modes &= ~ANS_MODE_HST;
@@ -514,6 +534,32 @@ int v90m_cleardown(v90m_t *m)
      * V.32bis and Bell have none in data mode */
     if (ORIGINATING(m)) return orig_cleardown(&m->u.o) == 0 ? V90M_OK : V90M_ESTATE;
     return answer_cleardown(&m->u.a) == 0 ? V90M_OK : V90M_ESTATE;
+}
+
+/* the V.23 engine of a half-duplex V.23 call in data mode, else NULL */
+static v23_t *v23_half(const v90m_t *m)
+{
+    const v23_t *v;
+    if (ORIGINATING(m)) { if (m->u.o.phase != ORIG_V23) return NULL; v = &m->u.o.e.v23; }
+    else { if (m->u.a.phase != ANS_V23) return NULL; v = &m->u.a.u.v23; }
+    return v->cfg.plan == V23_HALF && v->state == V23S_DATA ? (v23_t *)v : NULL;
+}
+
+int v90m_v23_rts(v90m_t *m, int on)
+{
+    v23_t *v;
+    if (!m) return V90M_EINVAL;
+    if (!(v = v23_half(m))) return V90M_ESTATE;
+    v23_rts(v, on);
+    return V90M_OK;
+}
+
+int v90m_v23_turn(const v90m_t *m)
+{
+    const v23_t *v;
+    if (!m) return V90M_EINVAL;
+    if (!(v = v23_half(m))) return V90M_ESTATE;
+    return v23_turn(v);
 }
 
 void v90m_get_state(const v90m_t *m, v90m_state *st)

@@ -203,12 +203,23 @@ typedef enum {
  * V90M_END_CLEARDOWN_FAR once its carrier goes (2 s at most); ours is
  * v90m_ec_release, v90m_ec_tx_busy 0 (at most 1 s), then v90m_cleardown. */
 #define V90M_MOD_HST      0x0400u
-/* V.23: 1200/75 bps asymmetric FSK (ITU-T V.23). The answering modem
- * transmits at 1200 bit/s on the forward channel (1300/2100 Hz mark/space)
- * and receives at 75 bit/s on the backward channel (390/450 Hz mark/space);
- * the calling modem is the reverse. tx_bps and rx_bps reflect these rates.
- * Start-stop framed as V.21; no error control. Either role; not in the
- * defaults. */
+/* Either role, not in the defaults: V.23 (ITU-T V.23, 1988), FSK with a
+ * 1200 bit/s forward channel (1300 Hz mark, 2100 Hz space; 600 bit/s in
+ * mode 1, 1300 / 1700 Hz) and a 75 bit/s backward channel (390 / 450 Hz),
+ * start-stop characters as in V.21, no error control. By default the
+ * videotex way (Prestel, Minitel): the answering end sends the forward
+ * channel and receives the backward one, the calling end the other way
+ * round; tx_bps and rx_bps say which. The options below turn it round,
+ * make it half duplex, and choose mode 1. Chosen by V.8 (CM / JM offer
+ * V.23); answering a caller without V.8: at once after the answer tone
+ * when it is the only one of V.22, V.21 and V.23 offered, else after
+ * V.22's 8 s of silence (V.21 not offered) or V.21's 3 s without its
+ * carrier; calling, after ANS: the answerer's forward mark (1300 Hz) for
+ * 300 ms. The calling end answers the answering end's carrier once it has
+ * held mark 450 ms (circuit 109's 300 to 700 ms, Table 3/V.23), data
+ * 200 ms later; an answerer gives a caller 30 s (V90M_END_FAILED), a
+ * caller an answerer 20 s; in data mode the far carrier gone 400 ms is
+ * V90M_END_LOST. Tried in simulation and against this library only. */
 #define V90M_MOD_V23      0x0800u
 /* Bits 0-15 of .modulations are modulations (V90M_MOD_*); bits 16 and up
  * are options (V90M_OPT_*), never modulations. */
@@ -258,6 +269,22 @@ typedef enum {
 /* An option: report V90M_EV_NEGOTIATION (v90m_get_negotiation). Off, the
  * event never comes; the report is kept either way. Both roles. */
 #define V90M_OPT_NEG_EVENTS 0x200000u
+/* Options (added in 0.8.0) for V90M_MOD_V23, off by default; without it
+ * they change nothing. Either role.
+ * V90M_OPT_V23_HALF: V.23 half duplex (V.250's "switched carrier"): the
+ * forward channel both ways, one end at a time, turned round with
+ * v90m_v23_rts and watched with v90m_v23_turn; offered in V.8 as V.23
+ * half duplex (bit 11 of its modulation octets) in place of V.23 duplex.
+ * V90M_OPT_V23_CALLER_FWD: the asymmetric call the other way round: the
+ * calling end sends the 1200 bit/s forward channel and the answering end
+ * the 75 bit/s backward one. V.8 has no way to say which end sends forward:
+ * both ends must be set the same.
+ * Mode 1 (the forward channel at 600 bit/s, 1300 / 1700 Hz) is chosen by
+ * the rate ceiling of the forward channel's direction (max_down_bps when we
+ * send it, max_up_bps when we receive it; half duplex the lower of the two)
+ * at 1..1199; both ends must agree, as V.23 has nothing to agree it with. */
+#define V90M_OPT_V23_HALF       0x400000u
+#define V90M_OPT_V23_CALLER_FWD 0x800000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -269,8 +296,8 @@ typedef enum {
     V90M_CONN_K56FLEX,          /* (appended) K56flex: PCM downstream, V.34 upstream */
     V90M_CONN_HST,              /* (appended) HST: tx_bps the channel we send on, rx_bps the
                                    one we receive (they swap at a channel reversal) */
-    V90M_CONN_V23               /* (appended) V.23: 1200 bit/s tx (answering) or rx (calling),
-                                   75 bit/s the other way */
+    V90M_CONN_V23               /* (appended) V.23: by default tx_bps 1200 answering, rx_bps 1200
+                                   calling, 75 bit/s the other way (the modulation flag above) */
 } v90m_conn;
 
 typedef int  (*v90m_getbit_fn)(void *user);             /* next bit to send, 0 or 1 */
@@ -417,6 +444,22 @@ int      v90m_retrain(v90m_t *m);
  * in data mode or a rate change): V90M_OK, and the call ends at once with
  * nothing sent. */
 int      v90m_cleardown(v90m_t *m);
+/* V.23 half duplex (V90M_OPT_V23_HALF), once in data mode: request to send
+ * (V.24's circuit 105), on 1 / off 0. On: once the line has been quiet for
+ * 15 ms (calling) or 60 ms (answering: it defers), our carrier comes up
+ * with 30 ms of mark, then getbit is called for each bit until it goes
+ * off; drop it after the last stop bit has been taken (getbit), as what is
+ * asked for after that is not sent. Off: 20 ms more of mark, the carrier
+ * fades out over 20 ms, and our receiver is held at mark 30 ms after it.
+ * V90M_OK; V90M_ESTATE when the call is not (yet) a half-duplex V.23 one in
+ * data mode; V90M_EINVAL for a NULL m. */
+int      v90m_v23_rts(v90m_t *m, int on);
+/* ... and where the turn is: V90M_V23_QUIET, V90M_V23_SENDING (our carrier
+ * is up: its mark before or after the data, or the data), or
+ * V90M_V23_RECEIVING (the far carrier is heard); V90M_ESTATE or
+ * V90M_EINVAL (negative) as for v90m_v23_rts. */
+enum { V90M_V23_QUIET = 0, V90M_V23_SENDING = 1, V90M_V23_RECEIVING = 2 };
+int      v90m_v23_turn(const v90m_t *m);
 
 typedef enum {
     V90M_END_NONE = 0,
