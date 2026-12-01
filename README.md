@@ -164,8 +164,7 @@ built and why; `docs/history/` keeps the development logs.
   - `V90M_OPT_X2_SERVER_RETRAIN`: simulation only.
   - `V90M_OPT_X2_UP31200`: simulation (it needs some 34 dB of upstream SNR),
     and on the emulated Courier its rate change to 31200 fails at every
-    scheduling step tried. The spec behind it says a hardware Courier took
-    31200 on 10 of 10 calls; we have not seen that.
+    scheduling step tried. No real Courier has been tried with it.
   - `V90M_OPT_X2_ALAW`: simulation only. No A-law x2 client is known, and a
     path through a mu-law gateway cannot carry it.
   - Not shown anywhere: a pad or robbed bits on a live call, any other x2
