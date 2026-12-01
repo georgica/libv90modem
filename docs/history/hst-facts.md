@@ -81,7 +81,11 @@ What the answerer does, and what we do:
 | Backstop: no MNP link within 15 s of entering `ANS_HST` ends the call `V90M_END_HST_FAILED`. | spec "Retrain, watchdogs" | [OURS] |
 | The forward channel starts straight after the tone, with no V.22bis stage first, unless R1 shows a V.22bis carrier. | spec "Conflicts" row 2 | [OURS] |
 | The recorded start-up goes through V.22bis and V.42: ANSam; V.8 (CM and JM, V.22bis only); V.22bis at 2400/2400; V.42 detection (ODP, then ADP "E C"); an LAPM XID exchange (command and response, 56 octets each) whose user data subfield carries a USR "HST" parameter set (section `LR and 0xC0`); then a DM (`01 0F`) from the caller; both V.22bis carriers off; 0.93 s of silence; the answerer's HST forward channel starts blind (AB, CD, TRN at 9600), and the caller's back channel follows 75 ms later at the tap. There is no LR (section `Establishment`). The manual's "train at 2400 bps, negotiate error control, then shift up and train at 9600" is this path. | `Recordings` REC; PS §1.4 | [REC] |
-| We do not take that path in 0.7.3: a caller with CM goes V.22bis and V.42 as in 0.6.0, our XID response carries no "HST" set, and `ANS_HST_WAIT` is never entered for it. Parsing the XID's "HST" set, the DM switch, the blind forward start and MNP with no LR are the 0.8.0 gap. | `build/hst-recording-report.md` "Proposed fixes" 5 | [OURS] |
+| 0.7 does not take that path: a caller with CM goes V.22bis and V.42 as in 0.6.0, our XID response carries no "HST" set, and `ANS_HST_WAIT` is never entered for it. 0.8.0 takes it with `V90M_OPT_HST_XID` (off by default): our set in the XID response, the DM switch, the blind forward start, MNP with no LR (the HST-XID spec). | `build/hst-recording-report.md` "Proposed fixes" 5; the HST-XID spec | [OURS] |
+| The XID path, as recorded. The caller's XID command (56 octets before the FCS): `03 AF 82`, the parameter group `80 00 13` (HDLC options `03 03 8E 89 00`, N401 `05 02 07 A0` and `06 02 07 A0`, k `07 01 0F` and `08 01 0F`), the V.42 bis group `F0 00 0F` (`00 03 "V42"`, P0 3, P1 2048, P2 32), then the user data subfield `FF` with the USR set `FF 03 "HST"`, `C0 02 07 FC`, `F1 01 06`. The answerer's response the same with N401 `04 00` both ways. | `Recordings` REC | [REC] |
+| The DM (`01 0F`: a response, F 0) about 70 ms after the response's closing flag; the caller's V.22bis carrier off 113 ms after the DM's end (the answerer's ~90 ms after it). | `Recordings` REC | [REC] |
+| Silence: 935 ms on the answerer's side, from its carrier off to its first AB; 969 ms on the caller's, from its carrier off to its back channel. The answerer's AB comes first; the caller's back channel follows 75 ms later at the tap. | `Recordings` REC | [REC] |
+| MNP with no LR: the caller's first frame is LA `05 00 08` (N(R) 0, N(k) 8), after some 110-120 ms of scrambled ones and 190 ms of flags; idle, it repeats its last LA every ~1.85 s. | `Recordings` REC | [REC] |
 | Opening rate of the forward channel, before MNP agrees on rates: 9600 (`HST_OPEN_CODE` 4). Reason: the manual says the modems "shift up and train at 9600". | PS §1.4; spec "Forward training" | [OURS] |
 | BinModem's opening rate is 7200; used by us only under `-DHST_PROFILE_BM`. | BF §1 | [BM] |
 
@@ -245,6 +249,15 @@ firmware's DSP (BF §3).
   [OURS]
 
 ## Training
+
+- Our training on the XID path (0.8.0, `hst_ftx_train_courier`): AB 72
+  from A, CD 8 from C, the 4 symbols A C C B, TRN 189, then data at 9600;
+  the GPC scrambler not reset, each AB, CD and A C C B symbol's Table 4
+  dibit shifted into it as line bits, so TRN descrambles to ones with them
+  as its history. [OURS -> REC] (the recording report's "Forward
+  channel"). Open: the report numbers the recorded A C C B 107-110 from
+  the start of AB, where AB 72 and CD 8 put them at 80-83; we send them at
+  80-83. The 0.7 path's training is unchanged.
 
 - The Courier's forward start-up is 180 symbols, then 72, then either 200
   or 3096 (written 180 + 72 + 200 or 3096). The contents of the segments and the rule that picks the 200 or the 3096 form
@@ -484,6 +497,15 @@ is the type. From the firmware's receive path 8FBB:1892 and frame builders at
 - Back-channel data frames are at most 64 octets (P1:416). [PUB]
 
 ## LR and 0xC0
+
+On the XID path (`Call start`, [REC]) the 0xC0 parameter travels in the
+LAPM XID's user data subfield, not in an LR: inside a manufacturer-ID set
+(V.42 Table 11c) opened by PI 0xFF with PV "HST", which holds `C0 02 07
+FC` (flags 0x07: bit 0 HST, bits 1 and 2 unknown, bit 3 clear; rates
+0xFC, 4800 to 16800) and `F1 01 06` (PI 0xF1, meaning unknown). Both XIDs
+carry the set. Our answer (0.8.0, the HST-XID spec's decisions 1 to 4,
+[OURS]): flags theirs & 0x0F (bits 1 and 2 echoed), rates theirs & ours
+(0x7C), 0xF1 echoed, and no compression set in that response.
 
 The Courier's link request template, byte for byte, from firmware address
 0x856E7 (BF §5). [FW]
@@ -935,17 +957,72 @@ completes establishment) at record time.
 Even if BinModem's stand-in back channel brings up no link, the tone and the
 training are recorded: they precede any frame.
 
-### R2: the Courier calling our answerer (Task 25, milestone 7)
+### R2: the owner's Courier calling us (Task 25, milestone 7; 0.8.0's XID path)
 
 1. Equipment: the owner's Courier on the box's line; the local nsdiald test
-   build (SPEC D22); our recorder on the box.
+   build (SPEC D22) with `V90M_MOD_HST` and `V90M_OPT_HST_XID`; our
+   recorder on the box.
 2. Courier: `AT&F`, `ATB1 &N0 &M4 &B1 &A3`; one run with `S15=4` (300 bit/s
    back channel); note `ATI7`.
 3. Dial the test number; test text only; a long file for a reversal and a
    forced rate change.
-4. Capture on the box: audio cut at MNP link-up; after it, status only
-   (`v90m_ec_status` fields and the stats timestamps).
+4. Capture on the box: audio cut at MNP link-up (the first LA); after it,
+   status only (`v90m_ec_status` fields, `v90m_ec_get_hst_info` and the
+   stats timestamps). Privacy: nothing is recorded past error control up;
+   data-mode behaviour comes from those status fields alone.
 5. Send back: the Courier's result line, `ATI6`, `ATI7`.
+
+The questions it settles (the HST-XID spec's "Unknowns the owner's
+Courier settles", verbatim), each with what to try and what settles it:
+
+1. Does it put the HST set in its XID when calling us (ANSam, CM with V.22
+   only)? Which settings make it do so (`&B`, `B0`/`B1`, S-registers)? Does
+   it still offer V.32bis in CM, and if so, does it ever reach V.22bis?
+   Try: `B0` and `B1`, `&B0`/`&B1`. Settled by: `v90m_get_negotiation`'s
+   CM modes and the `hst-xid` lines of `v90m-replay -H -X -F` on the cut
+   (our response with the set, or the 0.7 one).
+2. Flags bits 1 and 2, and F1 = 0x06: what are they? Does it accept a
+   response with flags 0x01 (not echoed) or a different F1?
+   Try: test builds whose response sends flags 0x01, and leaves F1 out.
+   Settled by: a DM (or not) after each.
+3. Does it switch when our response has no V.42bis set? Does it compress
+   (V.42bis or MNP 5) over MNP-HST when compression was agreed in the XID?
+   Try: the default (no compression set), then a test build that keeps
+   the V.42 bis set. Settled by: its DM, and the LTs' contents (the
+   endpoint's `rx_unknown`, `violations` and the data the host reads).
+4. Rates 0x7C (no 16800): does it accept them, and does it then stop at
+   0x36?
+   Try: the default. Settled by: its DM and its LNs (`attn_rx`, the last
+   0x3R it asks).
+5. Does it start its back channel on hearing our AB, or on a timer? How
+   much does our gap (try 700-1200 ms) and our carrier-off delay after DM
+   matter?
+   Try: test builds with `-DHST_XID_GAP_MS=n` for n in 700, 935, 1200.
+   Settled by: the cut's back-channel start against our first AB.
+6. The N401 it sends on MNP-HST (64, 128, 244?), and the longest it
+   accepts: can we raise ours from 64?
+   Try: a long file from it; a test build with `mnp.n401` 128. Settled
+   by: `rx_i` and the LT lengths in the status, `t401_expiries`.
+7. Does it accept our LA and LTs before its first LA? Does it ever send an
+   LR on this path?
+   Try: data written before the commit (the default host writes as soon
+   as it may). Settled by: the cut up to its first LA; `v90m_ec_get_hst_info`.
+8. Does its receiver need the TRN scrambler to continue, the four A C C B
+   symbols, and the short training? Which opening rate does it expect
+   (9600)?
+   Try: the default; then test builds without the marker, with the
+   scrambler reset, at code 3. Settled by: its back channel and first LA,
+   or not, after each.
+9. Is our 0x3R switch by marks (60-220 ms after the LN in the recording)
+   heard correctly by its receiver? How does it treat our refusal of 0x37?
+   Try: the default. Settled by: `rx_frames_bad` and `t401_expiries` after
+   each RATES; its LNs after our refusal.
+10. Does it ever reverse the channels on this path? At what backlog?
+    Try: a long upload from it. Settled by: `v90m_stats.reversals`.
+11. Does it still switch if V.22bis fell back to 1200?
+    Try: a noisy line, or the Courier forced to 1200. Settled by: our
+    response at 1200 (no set: the call stays LAPM) and whether it then
+    asks for anything.
 
 ### R3: real MNP-only callers over V.32bis and V.22bis (Task 10, milestone 1)
 
@@ -994,7 +1071,7 @@ it settles are tagged `[REC]` or `[X -> REC]` above.
 
 | id | date | setup | file in HSTRECS | sha256 | cut | settles |
 |---|---|---|---|---|---|---|
-| REC | 2024 (published) | public: https://www.youtube.com/watch?v=itkYiepHEJY ("US Robotics Courier HST", 30.7 s: dial to the gap before HST) and https://youtu.be/NwTigdJsMFs ("After Connecting", 34.6 s: the same, then the HST phase) | not kept | `itkYiepHEJY.webm` cbb2974f3feeff9212803c2b88524054fa34e868e4aba814f297a63c7084467c; `NwTigdJsMFs.webm` e3cb1e52b8614c2d507bb1d511835c7151df8f54054919d391705fff85b4d916 | the second clip from 19.0 s | the start-up path; back channel; forward training; XID "HST" set; LN N(SA); no LR |
+| REC | 2024 (published) | public: https://www.youtube.com/watch?v=itkYiepHEJY ("US Robotics Courier HST", 30.7 s: dial to the gap before HST) and https://youtu.be/NwTigdJsMFs ("After Connecting", 34.6 s: the same, then the HST phase) | not kept; its cut, local only: `hst-call.rec` (companded) and `hst-call.lin.rec` (`V90DLIN1`) | `itkYiepHEJY.webm` cbb2974f3feeff9212803c2b88524054fa34e868e4aba814f297a63c7084467c; `NwTigdJsMFs.webm` e3cb1e52b8614c2d507bb1d511835c7151df8f54054919d391705fff85b4d916; `hst-call.rec` 02145b0f9837ef23eb593f44e359ffb7d43cf6436d7495368cb3be042b2f17c6; `hst-call.lin.rec` 7df3cf2d84e17e320f68df8b8a4693b9fe5472b5aea9735fc0767dabce97a6ea | the second clip from 19.0 s | the start-up path; back channel; forward training; XID "HST" set; LN N(SA); no LR; 0.8.0's local acceptance (docs/testing.md) |
 | R1 | not yet made | | | | | |
 | R2 | not yet made | | | | | |
 | R3 | not yet made | | | | | |
@@ -1030,3 +1107,14 @@ and T400 (750 ms, held for an LR's start) stay as they are until R3.
 | the Table A.9 N401 = 256 column and `MNP_TRT_MS` | formula; 1000 ms | R3 (time to the first LA) |
 | the Courier's 0x2R | read from `23h` | R2 |
 | MNP 5 and V.42bis over HST; HST without error control | not offered | follow-up |
+| XID path: whether a Courier calling us puts the set in its XID, and with which settings (R2 question 1) | assumed as recorded | R2 |
+| XID path: 0xC0 flags bits 1 and 2, 0xF1 = 0x06; a response with flags 0x01 or another F1 (R2 question 2) | echoed | R2 |
+| XID path: compression over MNP-HST; a response with no V.42 bis set (R2 question 3) | no compression set offered | R2 |
+| XID path: rates 0x7C (no 16800) accepted (R2 question 4) | 0x7C | R2 |
+| XID path: the caller's back channel on our AB or on a timer; our gap and our carrier off after the DM (R2 question 5) | 935 ms, off within 100 ms | R2 |
+| XID path: the caller's N401 on MNP-HST; the longest it takes (R2 question 6) | we send 64, take 256 | R2 |
+| XID path: our LA and LTs before its first LA; an LR on this path (R2 question 7) | sent at once, none expected | R2 |
+| XID path: our short training (TRN scrambler, A C C B, length), the opening rate (R2 question 8) | as recorded, 9600 | R2 |
+| XID path: our 0x3R switch by marks, our refusal of 0x37 (R2 question 9) | marks; 0x37 refused | R2 |
+| XID path: reversals on this path (R2 question 10) | as 0.7 | R2 |
+| XID path: V.22bis fallen back to 1200 (R2 question 11) | no set at 1200 | R2 |

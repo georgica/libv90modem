@@ -10,10 +10,50 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-The ABI of 0.7.6 kept: no struct changes size, `v90m_mem_size()` unchanged
-(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
+`v90m_mem_size()` unchanged (x86-64 106320, 32-bit ARM 106016),
+`V90M_MEM_SIZE` 110592; no public struct changes size. The V.42
+endpoint's state grows for HST through the XID: `v90m_ec_mem_size()` is
+50536 on x86-64 (0.7.6: 50448) and 50288 on ARMv7 (50200), within
+`V90M_EC_MEM_SIZE` (51200); a host that sizes its endpoints from
+`v90m_ec_mem_size()` or `V90M_EC_MEM_SIZE` is unaffected. The additions
 are ABI-additive over 0.7.6; the 0.8.0 release sets its own SONAME
 (`libv90modem.so.0.8` by the Makefile rule), not 0.7.6's `.so.0.7`.
+
+Added, answering: HST started through the V.42 XID, as a U.S. Robotics
+Courier calling a Courier starts it (`V90M_OPT_HST_XID`, off by default;
+docs/answering.md):
+- `V90M_OPT_HST_XID` (0x80000), meaningful with `V90M_MOD_HST` and an
+  endpoint linked (`v90m_ec_link_hst`); calling: ignored. On a V.22bis
+  call at 2400 bit/s our LAPM answers a caller's XID that carries the USR
+  "HST" parameter set (V.42 Table 11c, PI 0xFF "HST"; 0xC0 with bit 0 and
+  9600 among its rates) with our own set (flags theirs & 0x0F, rates
+  theirs & ours, 0xF1 echoed) and, in that response, no compression set.
+  The caller's DM within 3 s (or its carrier lost for 60 ms, the DM lost)
+  switches the call: our V.22bis carrier off at the end of the octet in
+  hand, 935 ms of silence, the Courier's short training at 9600 (AB 72,
+  CD 8, A C C B, TRN 189, the scrambler carried on from AB and CD), the
+  agreed back channel (450, or 300 with flags bit 3), MNP-HST with no LR
+  (the caller's first frame confirms it), then the 0.7 HST engine (rate
+  changes, reversals, watchdogs) with no post-LA retrain. Events:
+  `DATA_STOPPED` at the switch (`connected` stays 1, modulation still
+  V.22bis), then `RATES` (HST, 9600 / 450) and `DATA_MOVING`; no second
+  `CONNECTED`. No back channel 3 s after our first AB:
+  `V90M_END_HST_FAILED`.
+- `v90m_ec_get_hst_info` (`v90m_hst_info`, `V90M_HST_VIA_*`,
+  `V90M_HST_BY_*`): how the call's HST was agreed, via the LR (0.7's path)
+  or the XID, both ends' 0xC0 flags and rates and 0xF1, and what
+  committed an XID call (the DM, or the carrier lost).
+- Behaviour changes only with the option: off, nothing changes; on,
+  nothing changes for a caller whose XID has no such set, or that answers
+  our set with SABME (it gets LAPM, with no compression), for a V.22 call
+  at 1200, or with `max_down_bps` under 9600. V.32bis and V.34 calls never
+  offer the set. 16800 is still not offered (rates 0x7C), and the 0.7
+  path's training is unchanged.
+- `v90m-replay -X` (with `-H`), and with `-F` an `hst-xid` report; the
+  replay proof's `hstx` set (848 runs).
+- Simulation and the public recording only (a Courier V.Everything
+  calling a Courier I-Modem, replayed open-loop: docs/testing.md); not yet
+  against the owner's Courier.
 
 Added, either role; nothing changes for a program that does not use it (the
 transmitted and received signal are as 0.7.6's):

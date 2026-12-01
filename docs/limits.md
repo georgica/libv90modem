@@ -547,6 +547,24 @@ has called it yet.
   Hz, so none waits past W; a caller with dial tone or hum on its line
   might, up to 2000 ms. Callers that send CM or AA are answered sample for
   sample as without HST.
+- **HST through the V.42 XID** (`V90M_OPT_HST_XID`, 0.8.0), each value
+  tagged as in docs/history/hst-facts.md: our V.22bis transmitter on at
+  most `HST_XID_CUT_MS` (100 ms, [REC]: the real answerer's ~90) after
+  the commit, until the endpoint is between frames; `HST_XID_GAP_MS`
+  (935 ms, [REC]) of silence from its stop to our first AB symbol; the
+  Courier's training `HST_CR_AB` 72, `HST_CR_CD` 8, `HST_CR_MARK` 4 (A C C
+  B), `HST_CR_TRN` 189 symbols at `HST_XID_OPEN_CODE` 4 (9600) ([REC]);
+  no back-channel lock `HST_XID_BACK_MS` (3000 ms, [OURS]) after our
+  first AB: `V90M_END_HST_FAILED`; the caller's V.22bis carrier off
+  `HST_XID_CD_MS` (60 ms, [OURS]) while our set is offered: the commit
+  (its DM lost); `V42EC_XID_COMMIT_MS` (3000 ms, [OURS]) from our
+  set-bearing response to the DM or that carrier loss, past it declined.
+  The carrier trigger comes some 280 ms after a lost DM on the test line
+  (the caller's 113 ms, the line, our V.22bis carrier detect's ~85 ms,
+  then 60). Our back lane locked 280 to 450 ms after the caller's back
+  channel began in simulation (0.7's receiver; the recording's 450 lane
+  locked 295 ms after its start in replay). Measured against
+  `sim/hstxid` and the public recording only.
 - **The forward channel sends 48 symbols of scrambled ones after each of
   our trainings before the first data bit** (`HST_ONES_N`, [OURS], V.17's
   segment 4 length): `sim/hstcall`'s receiver enters data only on random
@@ -1050,6 +1068,11 @@ channel"):
   `v90m_mem_size()`; only a smaller answering state (its union of engines,
   or the V.34 and Phase 2 state outside it) would.
   (`docs/history/audit-0.6.md`, Task 29.)
+- **The V.42 endpoint** (`v90m_ec_mem_size()`) is 50536 octets on x86-64
+  and 50288 on ARMv7 in 0.8.0 (0.7.6: 50448, 50200): LAPM keeps both ends'
+  USR HST sets between the XID and the DM, and the endpoint its commit
+  window and what was agreed (`v90m_ec_get_hst_info`); within
+  `V90M_EC_MEM_SIZE` (50 KiB).
 - **HST's engine** (`hst_t`, in the answering side's union of engines) is
   9840 octets on x86-64 and 9808 on ARMv5, against the union's 45096 /
   45008 (V.92's engine); `v90m_mem_size()` is unchanged.

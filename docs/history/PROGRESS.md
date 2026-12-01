@@ -7547,3 +7547,22 @@ texts and the recordings only.
 - Gates (x86-64): make check (-k) with the one pin check, golden: the
   three new parts, test_answer_hst_4.txt re-recorded (its repeated lines,
   the count line), replay proof 848 identical, bench hashes 19 identical.
+
+## 0.8 8: documents (2026-11-30)
+
+- CHANGELOG "Unreleased (0.8.0)" (the section in place; the plan's
+  "0.8.0 (unreleased)" header is this one): the ABI paragraph (the
+  endpoint's size), Added (V90M_OPT_HST_XID, v90m_ec_get_hst_info,
+  v90m_hst_info, V90M_HST_*), what changes only with the option, what is
+  not changed, replay -X and the hstx set; "Simulation and the public
+  recording only".
+- hst-facts.md: Call start (the XID path's values, [REC]); LR and 0xC0
+  (the set in the XID, F1); Training (ours on the XID path, [OURS -> REC],
+  the A C C B numbering open); Recordings (hst-call.rec and
+  hst-call.lin.rec hashes in full); Unsettled (the XID rows); R2 renamed
+  "the owner's Courier calling us", with the spec's 11 questions verbatim,
+  what to try and what settles each, and the privacy line.
+- answering.md, error-control.md, api.md (the option's row, the new
+  function), limits.md (HST_XID_*, HST_CR_*, V42EC_XID_COMMIT_MS with
+  their tags; the endpoint's size).
+- The Step 1 greps each find their line; check-version 0.7.6.

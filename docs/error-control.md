@@ -93,6 +93,25 @@ with `V90M_EC_R_NO_EC` at our training's end plus 5 s: clear the call down
 then (`v90m_cleardown`, `V90M_END_CLEARDOWN_OURS`); a host that does not
 has the modem end it 15 s after HST began, with `V90M_END_HST_FAILED`.
 
+*HST through the V.42 XID* (`V90M_OPT_HST_XID` too) needs nothing more
+of the host: the same link, the reset at `CONNECTED` (a V.22bis call),
+the rates at each `RATES`, `v90m_ec_line_stopped` and
+`v90m_ec_line_restored` on the data's stops and starts. On such a call
+the endpoint is the unlinked one (T400, ODP, LAPM) while LAPM answers
+the caller's USR "HST" set in its XID with ours, and gives no
+compression set in that response. The caller's DM within
+`V42EC_XID_COMMIT_MS` (3 s) of that response, or its V.22bis carrier
+lost then (the DM lost), commits the call: MNP-HST takes LAPM's place in
+the endpoint with no LR (framing mode 3, FCS-16, the streamlined
+layouts, the XID's rates; we send LTs of at most `mnp.n401` octets and
+take up to 256), and the data written before is kept. The modem's
+switch is `DATA_STOPPED` (`connected` stays), then `RATES` and
+`DATA_MOVING` once our training is out and the back channel heard. The
+caller's first frame (its LA, N(R) 0) confirms the link; none by our
+training's end plus 5 s ends the endpoint with `V90M_EC_R_NO_EC`, as on
+the LR path. `v90m_ec_get_hst_info` reports which path agreed HST, both
+ends' 0xC0 values and the trigger.
+
 The link is two-way, and either side ends it: `v90m_destroy` and
 `v90m_reset` of the modem; `v90m_ec_destroy` of the endpoint, a
 `v90m_ec_reset` with `mnp.enable` 0, or linking it to another modem.
