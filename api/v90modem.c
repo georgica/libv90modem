@@ -980,3 +980,28 @@ void v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n)
     /* the three bits sent (V8_PCM_NO_V34_DATA is a local menu's own) */
     n->cm_pcm = cm->has_pcm ? cm->pcm & 7u : 0; n->jm_pcm = jm->has_pcm ? jm->pcm & 7u : 0;
 }
+
+/* API-I1 (owner D-F3): every getter's struct, filled by the getter itself,
+ * in one; a smaller size gets its prefix (a program built against an
+ * earlier, shorter v90m_status) */
+int v90m_get_status(const v90m_t *m, v90m_status *s, size_t size)
+{
+    v90m_status t;
+    size_t n;
+    if (!m || !s || size < sizeof t.size) return V90M_EINVAL;
+    memset(&t, 0, sizeof t);
+    v90m_get_state(m, &t.state);
+    v90m_get_stats(m, &t.stats);
+    v90m_get_diag(m, &t.diag);
+    v90m_get_v34_cap(m, &t.v34_cap);
+    v90m_get_restarts(m, &t.restarts);
+    v90m_get_k56(m, &t.k56);
+    v90m_get_x2(m, &t.x2);
+    v90m_get_qc(m, &t.qc);
+    v90m_get_data_end(m, &t.data_end);
+    v90m_get_negotiation(m, &t.negotiation);
+    n = size < sizeof t ? size : sizeof t;
+    t.size = n;
+    memcpy(s, &t, n);
+    return (int)sizeof t;
+}

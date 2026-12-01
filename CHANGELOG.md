@@ -110,6 +110,15 @@ taken. `v90m_ec_mem_size()` grows from 50536 to 54640 octets on x86-64
 and `V90M_EC_MEM_SIZE` from 50 to 56 KiB (final figures with the 0.8.0
 re-pin): a host that sizes its endpoints from either is unaffected.
 
+Added, either role (API-I1, owner D-F3): `v90m_get_status(m, s, size)`
+fills one versioned `v90m_status` with what the ten getters give
+(`state`, `stats`, `diag`, `v34_cap`, `restarts`, `k56`, `x2`, `qc`,
+`data_end`, `negotiation`), field for field the same. It fills
+`min(size, sizeof)` octets, so a program built against this struct keeps
+working when a later release appends to it; it returns the library's own
+size. The 0.7 getters stay, unchanged, and are deprecated for new code;
+none is dropped (source compatible: nsdiald and v90d rebuild as they are).
+
 Changed, answering K56flex (0.8.0 review):
 - The upstream rate our MP asks of the client is now at most what the
   line gave its training, by V.34's and V.90's own rule (9 dB and 3 dB a

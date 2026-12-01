@@ -16,7 +16,7 @@ inside `v90m_process_*()` on the calling thread.
 What a callback may do to the modem that calls it: `v90m_retrain`,
 `v90m_cleardown`, `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 `v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`,
-`v90m_get_data_end`, `v90m_get_negotiation` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
+`v90m_get_data_end`, `v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
 `v90m_reset` returns `V90M_ESTATE` and changes nothing. `v90m_destroy`
 takes effect at the end of the sample under way: no event after it, the
 rest of the block is silence (linear 0, mu-law 0xFF, A-law 0xD5), the
@@ -30,7 +30,7 @@ that goes on. `v90m_init` on the modem's own memory is not allowed.
 NULL: every function checks the object it is given (and the struct that
 `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`, `v90m_get_v34_cap`,
 `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`, `v90m_get_data_end`,
-`v90m_get_negotiation` and `v90m_ec_get_status` fill): with
+`v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status` and `v90m_ec_get_status` fill): with
 NULL a function returning `int` returns `V90M_EINVAL`, one returning
 `size_t` or `unsigned long` 0, a `void` one does nothing. Except the four
 called for every bit, `v90m_ec_tx_bit`, `v90m_ec_rx_bit`,
@@ -583,6 +583,36 @@ has begun (without PCM upstream it stays `V.90`), with `V90M_BASIS_QC`. One
 that falls back goes on to V.8, whose menus are told as for any caller;
 `used_v8` reads 0 again until its CM, so a caller that then sends none is
 told as one without V.8 (`V90M_BASIS_TRYING`).
+
+## All of it at once: `v90m_get_status`
+
+Added in 0.8.0 (API-I1). `int v90m_get_status(const v90m_t *m,
+v90m_status *s, size_t size)` fills one versioned struct with every status
+the separate getters give: `state`, `stats`, `diag`, `v34_cap`,
+`restarts`, `k56`, `x2`, `qc`, `data_end` and `negotiation`, each the very
+struct its getter fills, with the same values at the same moment
+(`test/api/test_getters_compat.c` checks it field for field through V.90,
+V.92, x2 and K56flex calls, and `test_answer_hst` through HST's).
+
+- Pass `sizeof(v90m_status)` as your program knows it. The library fills
+  `min(size, its own sizeof)` octets: a program built against an older,
+  smaller `v90m_status` gets exactly the prefix it knows, and the octets
+  past it are not touched. `s->size` is set to the octets filled.
+- It returns the library's own `sizeof(v90m_status)` (so a program can
+  tell a newer library), or `V90M_EINVAL` for a NULL `m` or `s` or a
+  `size` under `sizeof(size_t)`, with nothing written.
+- Members are only ever appended. A member struct that grows in a later
+  release is appended again whole at the end, never grown in place, so
+  the offsets a program was built with stay right.
+- It costs the ten getters together: read it once a block (as
+  `v90m_process_*` returns), not once a sample. Safe from a callback.
+
+The 0.7 getters (`v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
+`v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_x2`,
+`v90m_get_qc`, `v90m_get_data_end`, `v90m_get_negotiation`) stay, as the
+parts `v90m_get_status` is made of (owner's ruling D-F3): nsdiald, v90d
+and every 0.7 program build unchanged. They are deprecated for new code
+in favour of `v90m_get_status`; none is dropped in 0.8.
 
 ## Control calls
 

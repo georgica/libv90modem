@@ -27,7 +27,7 @@
  * What a callback may do to the modem that calls it: v90m_retrain,
  * v90m_cleardown, v90m_get_state, v90m_get_stats, v90m_get_diag,
  * v90m_get_v34_cap, v90m_get_restarts, v90m_get_k56, v90m_get_qc,
- * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2 (and anything on another object: every v90m_ec_* and
+ * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_status (and anything on another object: every v90m_ec_* and
  * v90m_async_* function).
  * v90m_reset returns V90M_ESTATE and changes nothing. v90m_destroy takes effect at the end of
  * the sample under way: no event after it, the rest of the block is
@@ -42,7 +42,7 @@
  * NULL: every function checks the object it is given (and the struct that
  * v90m_get_state, v90m_get_stats, v90m_get_diag, v90m_get_v34_cap,
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
- * v90m_get_negotiation, v90m_get_x2 and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
+ * v90m_get_negotiation, v90m_get_x2, v90m_get_status and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
  * returning size_t or unsigned long 0, a void one does nothing; the three that
  * read as yes or no give the answer that ends a wait on them: v90m_ec_tx_idle
  * 1 (nothing is owed), v90m_ec_tx_busy and v90m_ec_get_break 0. A NULL buffer with a length above 0 is refused the same way:
@@ -985,6 +985,37 @@ typedef struct {
 void     v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n);
 /* "none", "trying", "heard", "v8", "qc"; never NULL, "?" outside the enum */
 const char *v90m_basis_name(v90m_basis b);
+
+/* Every status above in one call (0.8.0, API-I1; owner D-F3). The members
+ * are the structs the separate getters fill, field for field the same
+ * values at the same moment; those getters stay (thin parts of this one:
+ * source compatible with 0.7), and new programs should prefer this.
+ * Versioned by size: give sizeof(v90m_status) as the program knows it; the
+ * library fills min(size, its own sizeof) octets (the prefix a program
+ * built against an older, smaller v90m_status knows), sets s->size to that
+ * many when size covers the member itself, and returns its own
+ * sizeof(v90m_status): a later release appends members at the end only
+ * (and a member struct that grows later is appended again whole, never
+ * grown in place), so a program built against 0.8 keeps working against a
+ * later library. NULL m or s, or a size under sizeof(size_t): V90M_EINVAL,
+ * nothing written. Safe from a callback, as each getter is; it costs the
+ * ten getters together, so a host reads it once a block rather than once a
+ * sample. */
+typedef struct {
+    size_t           size;          /* octets filled (set by v90m_get_status) */
+    v90m_state       state;
+    v90m_stats       stats;
+    v90m_diag        diag;
+    v90m_v34_cap     v34_cap;
+    v90m_restarts    restarts;
+    v90m_k56         k56;
+    v90m_x2          x2;
+    v90m_qc          qc;
+    v90m_data_end    data_end;
+    v90m_negotiation negotiation;
+    /* appended only, from here on */
+} v90m_status;
+int      v90m_get_status(const v90m_t *m, v90m_status *s, size_t size);
 
 /* ------------------------------------- start-stop characters (V.14 basic)
  * Characters (1 start, 8 data LSB first, 1 stop, mark idle) on the bit pump

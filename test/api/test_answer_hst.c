@@ -193,6 +193,7 @@
 #include "test.h"
 #include "hst.h"
 #include "pcmenc.h"
+#include "statuscheck.h"
 #include "v90_pcm.h"
 #include "v21.h"
 #include "v14.h"
@@ -419,6 +420,7 @@ static void our_ms(our_t *o)
     if (o->hst_ms < 0 && a->phase == ANS_HST) o->hst_ms = now_ms;
     if (o->v22_ms < 0 && a->phase == ANS_V22) o->v22_ms = now_ms;
     if (o->trained_ms < 0 && a->phase == ANS_HST && a->u.hst.link.trained) o->trained_ms = now_ms;
+    if (now_ms % 1000 == 0) getters_same(O.m, "HST, once a second");       /* API-I1 (plan F14) */
     if (o->raw) return;
     if (!o->bittime) {
         v90m_ec_tick(o->ec, 1);
@@ -2680,6 +2682,8 @@ int main(int argc, char **argv)
     if (only) run_case(only);
     else for (i = 0; i < sizeof order / sizeof order[0]; i++) if (in_part(order[i])) run_case(order[i]);
     CHECK_EQ_I(proc_err, 0);
+    printf("v90m_get_status against the getters: %ld moments, %ld off\n", sc_points, sc_bad);
+    CHECK(sc_points > 0); CHECK_EQ_I(sc_bad, 0);
     if (O.m) v90m_destroy(O.m);
     if (O.ec) v90m_ec_destroy(O.ec);
     T_REPORT("test_answer_hst");

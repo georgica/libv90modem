@@ -8195,3 +8195,25 @@ Plan Task F11, owner D-F4 (accept 8192, offer 4096 by default); MNP-C4.
 - `test/api/test_api`: the range edges 8192 (fine) and 8193 (invalid;
   was 4097). Its `v90m_ec_mem_size()` pin (50536) fails at 54640: left
   for F15.
+
+## v080 F14: API-I1, one status getter for .so.0.8 (2026-12-01)
+
+Plan Task F14, owner D-F3 (one versioned getter; every 0.7 getter kept).
+- `include/v90modem.h`: `v90m_status` (`size`, then `state`, `stats`,
+  `diag`, `v34_cap`, `restarts`, `k56`, `x2`, `qc`, `data_end`,
+  `negotiation`; 336 octets on x86-64) and `int v90m_get_status(m, s,
+  size)`: fills min(size, sizeof) octets, sets `s->size` to them, returns
+  the library's sizeof; NULL or a size under sizeof(size_t):
+  `V90M_EINVAL`. The callback and NULL lists name it (and `v90m_get_x2`,
+  missing from api.md's lists).
+- `api/v90modem.c`: built from the ten getters. ABI-additive: one new
+  function, one new struct; no existing struct changed.
+- `test/api/test_getters_compat` (new; before: no such API, it does not
+  build): prefixes at 8, 144 and 308 octets exact and the rest untouched,
+  a larger size, the errors; field for field at 108 moments of a V.90 and
+  a V.92 call (both ends of the library's own pair), an x2 and a K56flex
+  call: 0 off. `test/api/statuscheck.h` shared with `test_answer_hst`
+  (once a second, every case: 1860 moments in part 1, 0 off).
+- docs/api.md: "All of it at once: `v90m_get_status`"; the 0.7 getters
+  deprecated for new code, none dropped. 0.7.7's examples are unchanged
+  and build against the header (make check).
