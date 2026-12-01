@@ -7539,3 +7539,18 @@ Line C of the 0.8.0 plan, worktree x2a (branch 080-x2, on audit2 + 0.7.6).
 - Struct growth: x2d_cfg gains `alaw` (inside answer_t.u).
 - Gates: make check; golden test_answer_x2 and api/test_x2 (new lines and
   counts); replay proof 742, bench 19, Gough identical (the option is off).
+
+## v080 20: symmetric x2, INFO0 bit 23, as far as the spec describes it (2026-11-30)
+
+- `P2N_X2_SR_DIFF` (p2ans.c, `#ifndef`, 4: byte-identical) and `make
+  test-x2-courier X2_INFO0A=24` (build/x2i24, max_sr_diff 0, CME 1).
+- Courier run with bit 24 alone: x2 taken (CONNECT 48000/ARQ/x2/LAPM/V42BIS,
+  ATI11 x2/V.34+); its rate change then goes as in Task 9 (31200, our
+  retrain, no MP).
+- Test 4b in test_answer_x2 (marker_not_pcm): markers 1 | v << 1 | 4 << 4
+  for v in 0..7 but 6: none taken for x2 (no ANS_X2, x2_marker -1). It
+  passed as the code was: a pin, no code change.
+- Decision: bit 23 kept; "symmetric x2 data mode: no behaviour spec; not
+  built" in x2-facts and limits.
+- Gates: make check; golden test_answer_x2 (the new line and the count);
+  replay proof 742, bench 19, Gough identical.

@@ -149,6 +149,29 @@ client):
 - The server does not answer the marker on the line; it is silent until the
   client's J. **RE (D-Modem, courier-emu)**.
 
+### INFO0 bits 21-24 in x2's reading (spec 3.2, X6; 0.8.0 Task 20)
+
+[spec 3.2, FW]: in x2 these are capability bits: 21 A-law, 22 the louder
+constellation, 23 **symmetric** x2 (digital to digital), 24 CME (which
+side holds the PCM direction). Their 17-bit word is ITU bit 12 + j, the
+firmware's store one bit right of it, which gives our 13 + j: both
+readings agree on the Courier's test (bit 23 or 24). So our INFO0a
+(max_sr_diff 4, CME 1) advertises symmetric x2, which we do not have.
+
+- `[our run: courier-emu 186d653 403, 2026-11-30]`, `make test-x2-courier
+  MODS=x2 X2_INFO0A=24` (a build whose INFO0a has bit 24 alone,
+  max_sr_diff 0): the Courier takes x2 all the same (`CONNECT
+  48000/ARQ/x2/LAPM/V42BIS`, ATI11 `x2/V.34+`; our side 32000/24000 x2),
+  as "Disagreements settled" 3 has it (`and #0c00`).
+- Kept: bit 23 and 24 (max_sr_diff 4, CME 1) `[OURS]`: changing it
+  changes INFO0a for every V.34 caller of a port offering x2, and an
+  analogue client needs nothing more. A digital caller choosing symmetric
+  would send a marker whose bits 1-3 are not 6 (PCM on our side); such a
+  marker is not taken for x2 and V.34's Phase 2 goes on (test_answer_x2
+  4b: none of the 7 other values taken).
+- **Symmetric x2 data mode: no behaviour spec; not built** [spec X6: by
+  reference only].
+
 ## Phase 3 script
 
 The client sends V.34 S (128), S-bar (16), PP (288), TRN (about 6400

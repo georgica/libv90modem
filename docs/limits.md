@@ -290,6 +290,12 @@ delivered).
   Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
   (2026-11-21, then unanswered: "Unable to Retrain";
   `docs/history/x2-facts.md` "Retrain").
+- **Symmetric x2: not built.** Our INFO0a advertises it (bit 23, in x2's
+  reading of INFO0 bits 21-24; kept, since the U.S. Robotics client needs
+  only bit 23 or 24 and changing it would change INFO0a for every V.34
+  caller of an x2 port); no behaviour spec of its data mode exists. A
+  digital caller choosing it sends a marker that is not taken for x2, and
+  the call goes on as V.34.
 - **No downstream cap for x2.** `max_down_bps` does not lower what an x2
   client asks for: our record's word 1 is no cap for the emulated Courier,
   with our retrain answering or not (x2-facts "Our record's word 1"), so a

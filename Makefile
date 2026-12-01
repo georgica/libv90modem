@@ -853,10 +853,14 @@ $(BUILD)/x2-bridge: tools/x2-peer/bridge.c $(STATIC) include/v90modem.h
 # X2_W1=<hex>: our record's word 1 set to it, in a build of its own
 # (build/x2w1-<hex>), x2d serving every index (0.8.0 Task 8, spec 3.1)
 X2_W1 ?=
-X2B := $(if $(X2_W1),$(BUILD)/x2w1-$(X2_W1),$(BUILD))
+# X2_INFO0A=24: our INFO0a with bit 24 alone (max_sr_diff 0), in a build of
+# its own (build/x2i24; 0.8.0 Task 20, spec 3.2)
+X2_INFO0A ?=
+X2B := $(if $(X2_W1),$(BUILD)/x2w1-$(X2_W1),$(if $(filter 24,$(X2_INFO0A)),$(BUILD)/x2i24,$(BUILD)))
+X2F := $(if $(X2_W1),-DX2TX_REC_W1=0x$(X2_W1) -DX2D_RATE_MASK=0x7FFF) $(if $(filter 24,$(X2_INFO0A)),-DP2N_X2_SR_DIFF=0)
 test-x2-courier:
 	@if [ -z "$(COURIER_EMU)" ]; then echo "COURIER_EMU not set"; exit 0; fi; \
-	$(MAKE) -s $(X2B)/x2-bridge BUILD=$(X2B) $(if $(X2_W1),EXTRA_CPPFLAGS="-DX2TX_REC_W1=0x$(X2_W1) -DX2D_RATE_MASK=0x7FFF") && \
+	$(MAKE) -s $(X2B)/x2-bridge BUILD=$(X2B) $(if $(strip $(X2F)),EXTRA_CPPFLAGS="$(strip $(X2F))") && \
 	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" RETRAIN="$(RETRAIN)" QUIET="$(QUIET)" KB="$(KB)" \
 	  sh tools/x2-peer/run.sh $(abspath $(X2B))/x2-bridge $(abspath $(X2B))/x2-peer
 

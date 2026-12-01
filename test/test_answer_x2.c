@@ -1100,6 +1100,30 @@ int main(void)
         mk_at = 0;
     }
 
+    /* 4b. Task 20 (spec 3.2, X6): a marker whose bits 1-3 are not 6 (PCM
+     *     on our side: symmetric or another choice; bit 0 and bits 4-6 as
+     *     the Courier's) is no x2 client: V.34's Phase 2 goes on, no
+     *     ANS_X2, x2_marker -1 */
+    {
+        int v, bad = 0;
+        for (v = 0; v < 8; v++) {
+            long t, x2_at = -1;
+            if (v == 6) continue;
+            slot = 0; mk_at = 170;
+            dpsktx_init(&MK, DPSK_FC_B, 3000, 0);
+            nmk = p2ans_x2_info_frame((uint8_t)(1 | v << 1 | 4 << 4), mkbits);
+            start(base | ANS_MODE_X2, 1, 1);
+            for (t = 0; t < 8000L * 4 && A.phase != ANS_FAILED; t++) {
+                run(1);
+                if (A.phase == ANS_X2 && x2_at < 0) x2_at = L.n;
+            }
+            if (x2_at >= 0 || A.v34.p2.x2_marker != -1 || A.phase == ANS_X2) bad++;
+            mk_at = 0;
+        }
+        printf("  x2 markers with bits 1-3 other than 6 (7 of them): %d taken for x2\n", bad);
+        CHECK_EQ_I(bad, 0);
+    }
+
     x2_tests();
     x2_far_echo_tests();
     T_REPORT("answer_x2");

@@ -15,6 +15,13 @@
  * Courier, whose CRC is 24dd. */
 #define X2_PAYLOAD (7 + 16)             /* the bits after the sync */
 #define X2_INDEX_PCM 6
+/* our INFO0a's bits 21-23 when x2 is offered: 4, bit 23 (in x2's reading
+ * symmetric x2, spec 3.2; kept: x2-facts "Phase 2 marker"). A build may
+ * set 0 (bit 24 alone: make test-x2-courier X2_INFO0A=24, Task 20's run);
+ * never a library */
+#ifndef P2N_X2_SR_DIFF
+#define P2N_X2_SR_DIFF 4
+#endif
 #define X2_WINDOW MS(160 + 800)         /* from the start of our L1 to the start of the frame */
 /* from the start of a frame (its lead-in) at our input to its DPSK_EV_FRAME:
  * 2 + 4 + 8 + 23 bits at 600 bit/s, and the receiver's own delay (5 ms,
@@ -80,7 +87,7 @@ static void send_info0a(p2ans_t *p, int ack)
      * Courier takes either for an x2 server (x2-facts.md "Phase 2 marker":
      * our disassembly of IDSDL302.ROM; 4, not the I-modem's 6, as V.34 allows
      * 0..5 there) */
-    if (p->cfg.x2) { i.max_sr_diff = 4; i.cme = 1; }
+    if (p->cfg.x2) { i.max_sr_diff = P2N_X2_SR_DIFF; i.cme = 1; }
     /* A-law x2 (spec X4): bit 21 too, the I-modem's A-law capability bit
      * (max_sr_diff 5 in V.34's reading) */
     if (p->cfg.x2 == 2) i.max_sr_diff = 5;
