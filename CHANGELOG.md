@@ -21,12 +21,16 @@ unchanged on x86-64 (106320); 32-bit ARM 106016 -> 106032;
 the XID: `v90m_ec_mem_size()` is 50536 on x86-64 (0.7.6: 50448) and 50288
 on 32-bit ARM (50200), within `V90M_EC_MEM_SIZE` (51200); a host that
 sizes its endpoints from `v90m_ec_mem_size()` or `V90M_EC_MEM_SIZE` is
-unaffected. Other additions are ABI-additive over 0.7.6.
+unaffected. Other additions are ABI-additive over 0.7.7 (whose sizes are
+0.7.6's). 0.7.7's frame watch (below) is in, with its cause
+`V90M_CAUSE_RX_FRAMES` at its released value; x2 and K56flex still only
+detect it (no retrain on `rx_frames`, x2's own retrains notwithstanding).
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
-below says what 0.7.5 did, 0.7.6 did the same: its two fixes touch none of
-it.
+below says what 0.7.5 did, 0.7.6 and 0.7.7 did the same: 0.7.6's two fixes
+touch none of it, nor does 0.7.7's frame watch beyond the V.34 receiver's
+retrain on frames lost.
 
 Added, answering: HST started through the V.42 XID, as a U.S. Robotics
 Courier calling a Courier starts it (`V90M_OPT_HST_XID`, off by default;
@@ -65,7 +69,7 @@ docs/answering.md):
   against the owner's Courier.
 
 Added, either role; nothing changes for a program that does not use it (the
-transmitted and received signal are as 0.7.6's):
+transmitted and received signal are as 0.7.7's):
 - `v90m_get_negotiation` (`v90m_negotiation`, `v90m_basis`, `V90M_V8_*`):
   whether the far modem's V.8 menu was received, the modes and PCM bits of
   CM and JM, and the modulation the start-up is on with its reason: chosen
@@ -350,9 +354,11 @@ Added (tools):
   the HT802v2 events at their own times) and `make ber-long` (10^6 bits
   each way of each modulation over noise, echo and a +-25 ppm clock, never
   losing lock) are not in `make check`. What they found is in
-  docs/limits.md, "A packet bearer's faults": nothing is fixed in this
-  version; the failures are listed in the tests as expected (an unexpected
-  pass fails the test, so that a fix updates the list).
+  docs/limits.md, "A packet bearer's faults": the failures are listed in
+  the tests as expected (an unexpected pass fails the test, so that a fix
+  updates the list). The late packet's V.34 and V.90-upstream cases are
+  fixed by 0.7.7's frame watch, and `test_rideout` lists none; the others
+  are not fixed in this version.
 - `tools/ab-run.sh`: two builds (a program, a build directory, or `git:REF`
   built from `git archive`) run alternately over the same seeds and fault
   profiles (`build/bearer-trial`), each arm's pass rate with its 95 %
@@ -459,6 +465,49 @@ plan). Simulation and own answerer only, apart from what is said:
   "Our record's word 1").
 - No public struct changes size; `v90m_mem_size()` is unchanged (the x2
   engine grows inside the answerer's union, which V.92's engine sizes).
+## 0.7.7 (2026-12-01)
+
+A fix for V.34 calls over a packet bearer (VoIP), found by the 0.8.0
+robustness tests. The ABI of 0.7.6 kept: no struct changes size,
+`v90m_mem_size()` unchanged (x86-64 106320); one enum value added.
+Simulation and own answerer only.
+
+Fixed:
+- V.34 calls (either end) and V.90 calls (our receiver of the caller's
+  upstream) no longer go on with their data silently wrong after the
+  stream moves by whole symbols. On a packet bearer that happens when a
+  late packet is played after the fill (silence or comfort noise) that was
+  played in its place, or when the gateway's clock jumps: Grandstream's
+  HT802v2 does that at its hourly time sync. Our V.34 receiver then counted
+  its data frames out of step with the far modem's: the call stayed up and
+  data kept moving, but 5 to 40 % of the bits were wrong for the rest of
+  the call, and nothing noticed. With error control that showed as
+  throughput collapsing under retransmissions. The receiver now watches
+  whether the far modem's frames and its own still agree, using the bit
+  inversions V.34 sends for that purpose, and when they do not (within
+  about 2.6 s) it retrains, which starts the frames again. In our tests
+  every such case is back to error-free data, and a clean line, a noisy
+  one and a lost packet whose timing was kept did not trigger it. That it
+  does not fire falsely is shown in simulation only (white
+  noise, some 1.2 million windows of the watch, never the two in a row it
+  takes; at worst about 2 in 1000 single windows, on lines already too
+  noisy for their rate). Our recordings of real calls end when error
+  control comes up, so they hold too little data mode to show it either
+  way, and bursty real-line noise is untested: log the restarts' cause and
+  look out for `rx_frames`.
+
+Added:
+- `V90M_CAUSE_RX_FRAMES` ("rx_frames"), appended to `v90m_cause`: the
+  cause `v90m_get_restarts` reports for such a retrain (not to be confused
+  with V.42's frame counter `v90m_ec_status.rx_frames`). A host that logs
+  restarts sees it; a call that ends because one more retrain was past the
+  limit reports it as `v90m_restarts.last` with `V90M_STOP_RETRAINS`, as
+  for the other causes.
+
+Changed, behaviour: on a V.34 or V.90 call whose stream moved by whole
+symbols, a retrain (some 3 to 7 s without data) where there was none.
+x2 and K56flex share the receiver but have no retrain; they behave as
+before.
 
 ## 0.7.6 (2026-11-30)
 

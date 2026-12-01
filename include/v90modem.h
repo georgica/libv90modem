@@ -63,8 +63,8 @@ extern "C" {
 
 #define V90M_VERSION_MAJOR 0
 #define V90M_VERSION_MINOR 7
-#define V90M_VERSION_PATCH 6
-/* "0.7.6": the version of the library linked in (may differ from the header) */
+#define V90M_VERSION_PATCH 7
+/* "0.7.7": the version of the library linked in (may differ from the header) */
 const char *v90m_version(void);
 
 /* error codes (negative returns) */
@@ -712,7 +712,14 @@ typedef enum {
     V90M_CAUSE_RX_LOST,     /* ours: our receiver lost the far end's data or
                                signal (V.34's and V.90's dead receiver, HST's
                                receiver out of data or its carrier gone) */
-    V90M_CAUSE_HOST         /* ours: v90m_retrain */
+    V90M_CAUSE_HOST,        /* ours: v90m_retrain */
+    V90M_CAUSE_RX_FRAMES    /* (added in 0.7.7) ours: our V.34 receiver found itself
+                               out of step with the far end's data frames (V.34's
+                               and V.90's upstream: the stream moved by whole
+                               symbols, a late packet played late or a clock jerk
+                               on a packet bearer), as a retrain. (Its name
+                               "rx_frames" has nothing to do with V.42's frame
+                               counter v90m_ec_status.rx_frames.) */
 } v90m_cause;
 typedef struct {
     unsigned   reneg_ours, reneg_far;       /* renegotiations, counted as
@@ -731,8 +738,9 @@ typedef struct {
                                    2^32 samples, 6.2 days); 0 with _NONE */
 } v90m_restarts;
 void     v90m_get_restarts(const v90m_t *m, v90m_restarts *r);
-/* "none", "far", "ours", "rx_errors", "rx_lost", "host"; "?" outside the
- * enum; never NULL, and they do not change within 0.7.x */
+/* "none", "far", "ours", "rx_errors", "rx_lost", "host", "rx_frames"
+ * (0.7.7); "?" outside the enum; never NULL, and they do not change within
+ * 0.7.x */
 const char *v90m_cause_name(v90m_cause c);
 
 /* K56flex's V.8bis exchange (added in 0.7.2): what our CL offered and what

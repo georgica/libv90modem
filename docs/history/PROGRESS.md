@@ -7973,3 +7973,107 @@ and its 4-point Js, as the recording facts found); with `-R` the same to
   function), limits.md (HST_XID_*, HST_CR_*, V42EC_XID_COMMIT_MS with
   their tags; the endpoint's size).
 - The Step 1 greps each find their line; check-version 0.7.6.
+## 0.7.7: the V.34 receiver out of step with its frames (2026-12-01)
+
+Bug A of 0.8.0's line D (branch 080-tests, 85dfd67: build/line-d-report.md
+there, docs/limits.md "A packet bearer's faults"): a late packet played
+after the fill that took its place, or a clock jerk, moves the stream by
+whole symbols; the V.34 receivers (V.34 either role, V.90's upstream) then
+decode out of step with their frames, 5 to 40 % of the bits wrong for the
+rest of the call, nothing noticing. Live on our answering side behind an
+HT802v2 (its hourly SNTP jerk).
+
+- **Test first.** From line D, only what the cases need: sim/bert (as is),
+  sim/impair (lost, late and jerk events, the two-way bearer; 0.8.0's names),
+  test/callpair.h (both ends on the network's clock). test/api/test_v34align:
+  V.34 and V.90, either end hearing, 10/20/40/60 ms of zero or comfort noise
+  played late, a 40-sample jerk dropped and repeated; the same fills lost
+  with the timing kept, 60 s clean with noise and echo, 3 s of noise in place
+  of the signal. On 0.7.6's code: 19 failures, every one a GARBLED case
+  (V.34 late 8 of 16, jerks 3 of 4; V.90 late 6 of 16, jerks 2 of 4): 4.7
+  to 32.7 % of the bits wrong in the last 2 s, no restart.
+- **The watch** (v34/v34_rx.c `frame_watch`, v34/README.md
+  "Resynchronisation"): V.34 9.6.3's bit inversions, "for purposes of
+  superframe synchronization", make each 4D symbol's label parity Y0 ^ V0. A
+  contradiction: the best pair of the parity the best state asks for 2
+  units^2 dearer than the best of the other. Over 64 half data frames: out
+  of step when a quarter of all 4D symbols contradict (odd slips), or a
+  quarter of the half data frames' starts do at 4 times the overall rate
+  (even slips), or 20 or more within 4 4D symbols of the starts at 2.5
+  times the rate away from them (a slip of a few 4D symbols, where the
+  trellis explains both inversions with one cheap error event; first seen
+  as drop 2 never found, and the 32/64-state codes after 6 and 8). Two
+  windows in a row: `v34_rx_frames_lost`. State in v34_rx_t's padding
+  (fa_all after xd_r, fa_hf after best, fa_n and fa_near beside half_in with
+  m_in made uint8_t, fa_bad after ring): sizeof unchanged (7480 x86-64,
+  7468 at -m32), v90m_mem_size 106320.
+  - Tuning (scratch harness, noise only, 3e6 symbols a level): with a
+    window of 32 and the near rule at 8 / 4x, single windows out of step
+    at the 1e-3 point 0.5 %, from the near rule: noise contradictions are
+    not spread evenly, they gather near the starts. Window 64, near rule 20
+    / 2.5x: 4 windows of some 20000 over eight configurations at 0.5 dB
+    either side of the 1e-3 point, never two in a row. (The review measured
+    more widely: some 1.2 million windows over 11 setups, never two in a
+    row, but single windows up to about 2e-3 of them 0.5 to 2 dB below the
+    1e-3 point, not the 2e-4 this sample suggested; see the review below.)
+- **v34/test/test_framewatch** (decoder alone): 9 configurations (2400 to
+  3429 baud, 4800 to 33600, 16/32/64 states, strong precoder); slips of 1,
+  2, 3, 6, 8, 16, 32, 40, 64, 128 symbols dropped or inserted all found,
+  8321 symbols at 3200 baud (12417 for the 32-state code after 6); a whole
+  superframe never, no error after it; quiet on 200000 clean symbols, at
+  the 1e-3 point and 2 dB under it, and on 32 to 9600 symbols of garbage,
+  silence or noise with the timing kept.
+- **The modems**: `V34UP_FRAMES` from v34up_watch (once B1 has passed, with
+  watch_dead, after the other checks). v34dx (both roles) and p34d retrain,
+  `WHY_RX_FRAMES` -> `V90M_CAUSE_RX_FRAMES` ("rx_frames", appended after
+  `V90M_CAUSE_HOST`; CEV_FRAMES after CEV_HOST; the compile-time check
+  extended). x2d and k56d take no action on it (no retrain in either:
+  x2-facts, K56flex decision 14); their behaviour is unchanged.
+- After: test_v34align 78 checks, 0 failures: every late and jerk case
+  back to error-free data (19 by an rx_frames retrain, the rest by the
+  error watch's renegotiation as before, or the V.90 caller's own
+  retrain); lost, clean and noise cases without an rx_frames restart, the
+  clean line without any.
+- Cost: one pass over the branch metrics (8 labels at 16 states) per 4D
+  symbol. Host wall time of v34's test_bench decoder 3 to 6 % up (noisy, a
+  busy machine); ARM not measured here (no cross toolchain on this host).
+- Gates (x86-64, TMPDIR=build/tmp, -j2, PAR=2): make check (ALL HOST
+  CHECKS PASS, with check-headers 114, check-diag-names 119, check-version
+  0.7.6); golden 176 identical (two new: api/test_v34align,
+  v34/test_framewatch; none of the other 174 re-recorded); replay proof 742
+  identical; bench hashes 19 identical; check-ubsan pass;
+  v90m_mem_size 106320.
+
+## 0.7.7 review: what the evidence covers (2026-12-01)
+
+- False alarms: the replays are no evidence. The recordings stop when error
+  control comes up; only 10 of the 106 reach a whole 1.3 s window, 69
+  windows in all (each well inside the thresholds). The evidence is
+  simulation: some 1.2 million windows over 11 setups in white noise,
+  never two in a row; single windows out of step peak at about 2e-3 of
+  windows 0.5 to 2 dB below the rate's 1e-3 point (the 0.7.7 entry's 2e-4
+  came from too small a sample). Bursty real-line noise is untested; hosts
+  should log the restarts' cause and look for `rx_frames`. Corrected in
+  v34/README.md, docs/limits.md, the CHANGELOG, docs/api.md and the
+  comment of v34_rx.c's frame watch.
+- "Every rate": test_framewatch now has 2743/24000 (J = 8) and 2800/21600
+  as well: all six symbol rates, 11 configurations, 990 checks (slips found
+  within 7313 and 6281 symbols; quiet otherwise).
+- test_v34align: the no-false-alarm checks now look at every restart of
+  either end (`v90m_restarts.last` after each sample), not only the last;
+  0 restarts for the frames in the 38 lost, clean and noise cases.
+- The header, docs/api.md and the CHANGELOG say the cause name `rx_frames`
+  is not V.42's frame counter `v90m_ec_status.rx_frames`.
+
+## release 0.7.7
+
+- Version 0.7.7 in the Makefile, the header (0, 7, 7), test_api (707 and
+  "0.7.7"), README, docs/api.md (both version lines), getting-started.md
+  (`.so.0.7.7`, SONAME unchanged `.so.0.7`), testing.md and call_loop's
+  golden.
+- CHANGELOG 0.7.7 (2026-12-01): content as corrected after the review
+  (cea9ddf: the false-alarm evidence is simulation, all six symbol rates
+  tested, every restart's cause checked, rx_frames is not V.42's counter).
+  Gates (x86-64): make check, golden 176 identical (call_loop's version
+  line updated), replay proof 742 identical, bench hashes 19 identical,
+  check-version 0.7.7, check-soname .so.0.7.

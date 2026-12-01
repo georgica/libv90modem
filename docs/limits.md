@@ -169,6 +169,38 @@ Each item names where it is recorded.
   reproduced there, not confirmed on a line. A renegotiation we begin with a
   long round trip is not re-measured (our TRN ends before the far signal
   comes), as before. (`test/test_v34dx.c`, `test/test_p34.c` 36.)
+- **The V.34 receiver's frame watch (0.7.7): simulation only.** A packet
+  bearer that plays a late packet after the fill it played in its place,
+  or a clock jerk (Grandstream HT802v2's hourly SNTP sync), moves the
+  stream by whole symbols; the V.34 receivers (V.34 both ends, V.90's
+  upstream) then went on decoding out of step with their data frames, 5 to
+  40 % of the bits wrong for the rest of the call, and nothing noticed. The
+  decoder now watches the parity its bit inversions give (V.34 9.6.3,
+  v34/README.md "Resynchronisation") and V.34 and V.90 retrain (cause
+  `rx_frames`), within about 2.6 s (two windows of 1.3 s at 3200 baud).
+  Measured on our own simulated pair (`test/api/test_v34align.c`: 10 to 60
+  ms of zero or comfort noise played late, a 40-sample jerk either way,
+  either end hearing it: every case back to error-free data, 19 of them by
+  this retrain, the rest by the error watch's renegotiation as before) and
+  on the decoder alone (`v34/test/test_framewatch.c`: all six symbol
+  rates, 16/32/64 states, with and without precoding; quiet on clean
+  lines, at the rate's 1e-3 point, on bursts with the timing kept).
+  **False alarms: the evidence is simulation.** In white noise, some 1.2
+  million windows across 11 configurations: never two windows in a row out
+  of step (which it takes); a single window out of step at most about 2e-3
+  of windows, 0.5 to 2 dB below the rate's 1e-3 point. The private
+  recordings prove little: they stop when error control comes up, so only
+  10 of 106 reach a whole 1.3 s window, 69 windows in all (all well inside
+  the thresholds; replays unchanged). Bursty noise on a real line is not
+  tested. A host should log `v90m_get_restarts` and look for `rx_frames`
+  (not V.42's `v90m_ec_status.rx_frames`) at the end of its calls,
+  especially where no bearer fault is known. The jerk's real size on an HT802v2 is not known
+  (40 samples is a guess). The data of the 2.6 s and of the retrain (some
+  3 to 7 s) is lost; V.42 sends it again. **x2 and K56flex** share the
+  decoder and see the same, but have no retrain: they go on as before,
+  out of step (no line has shown it yet). The decoder never finds the
+  frames again by itself (no alignment search), and a lost packet with
+  its timing kept is held as before (no retrain).
 
 ## Not checked against a specification
 
@@ -202,7 +234,8 @@ Measured in simulation only (0.8.0), between two of this library's modems
 through the public API, data both ways checked bit by bit: a packet
 bearer's faults (`sim/impair`) in `test/api/test_rideout.c` (one fault, 2 s
 into data mode), `test/api/test_bearer.c` (a profile through 60 s) and
-`make bearer-soak` (900 s). None is fixed yet. Each failing case is listed in
+`make bearer-soak` (900 s). Only the late packet's V.34 case below is fixed
+(0.7.7's frame watch, merged into 0.8.0). Each failing case is listed in
 its test as expected (`XFAIL`, `XLOST`); a case that starts to pass fails the
 test, so that a fix updates the list. A continuous clock offset is not one
 of these faults: `make ber-long` (2 km, -65 dBm0 noise, -16 dB echo, the
@@ -223,22 +256,21 @@ each way with no error, no lock lost, no retrain.
   later: a jitter buffer that ran dry and then plays the late packet; the
   case of the report): V.32bis holds (at 60 ms a few re-locks of the data);
   V.22bis holds, or at 60 ms retrains and recovers. **V.34, and V.90's V.34
-  upstream, go on decoding out of step with their data frames**: in 14 of
-  the 32 V.34 and V.90 cases the call stays up and data moves, but 5 to 40 %
-  of the bits are wrong for as long as the call lasts, and nothing notices
-  (no retrain, no renegotiation: GARBLED in `test_rideout`). A shift of 10 ms
+  upstream, went on decoding out of step with their data frames** before
+  0.7.7: in 14 of the 32 V.34 and V.90 cases the call stayed up and data
+  moved, but 5 to 40 % of the bits were wrong for as long as the call
+  lasted, and nothing noticed (GARBLED in `test_rideout`). A shift of 10 ms
   is 32 symbols at 3200 baud: the equaliser and the trellis see nothing
-  wrong, only the count of mapping and data frames is off.
-  [v34/README.md](../v34/README.md) ("Resynchronisation") says what a
-  receiver should watch (`shell_errors` against `frames`, and the quality
-  metric) and recover by a retrain or renegotiation; `v34up`/`v34dx` watch
-  neither. `shell_errors` does not cover every case either (rates without
-  high and low frames, a whole data frame): a search for the data frame or
-  a watch on the decoder's errors is the fix, not a small one. V.90's PCM
-  downstream retrains instead, and recovers.
+  wrong, only the count of mapping and data frames is off. Since 0.7.7's
+  frame watch (above; [v34/README.md](../v34/README.md),
+  "Resynchronisation") all 14 recover by a retrain (cause `rx_frames`), and
+  `test_rideout` lists none as expected to fail. x2 and K56flex share the
+  receiver and its watch but do not retrain on it: they go on as before.
+  V.90's PCM downstream retrains instead, and recovers.
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
-  size is not known): V.34 the same, out of step for the 600 s that follow
-  (`make bearer-soak`: 80 % of the data right). Its packet lost at each
+  size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
+  that follow (`make bearer-soak`: 80 % of the data right); the frame watch
+  now retrains it (`test_v34align`'s 40-sample jerk). Its packet lost at each
   RTP sequence wrap is a lost packet above: held, but by V.90's caller with
   comfort noise.
 - **One sample dropped or repeated**: V.32bis loses about 0.23 s of data and
@@ -259,10 +291,10 @@ each way with no error, no lock lost, no retrain.
 
 For a host: these say what the usual advice says, now with figures: a
 fixed jitter buffer, no packet loss concealment or comfort noise, no
-voice activity detection, no adaptive playout. The two fixes worth making
-first: a V.34 receiver that notices it is out of step with its frames, and
-a V.90 calling receiver that holds through comfort noise as it holds through
-silence.
+voice activity detection, no adaptive playout. The fix worth making first,
+now that the V.34 receiver notices it is out of step with its frames
+(0.7.7): a V.90 calling receiver that holds through comfort noise as it
+holds through silence.
 
 ## Data across a rate renegotiation or cleardown (no error control)
 

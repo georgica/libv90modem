@@ -45,22 +45,11 @@ enum { LOST, LATE };
 enum { HELD, RECOVERED, GARBLED, ENDED };
 static const char *const VERDICT[] = { "held", "recovered", "GARBLED", "LOST" };
 
-/* the cases that fail today: modulation, who hears, form, ms, fill */
+/* the cases that fail today: modulation, who hears, form, ms, fill. None
+ * since 0.7.7's frame watch: the fourteen V.34 and V.90 late-packet cases
+ * (Bug A) listed here before it now recover by a retrain */
 static const char *const XFAIL[] = {
-    "V.34/answerer/late/20/zero",
-    "V.34/answerer/late/40/zero",
-    "V.34/answerer/late/40/noise",
-    "V.34/caller/late/10/zero",
-    "V.34/caller/late/10/noise",
-    "V.34/caller/late/20/zero",
-    "V.34/caller/late/20/noise",
-    "V.34/caller/late/40/noise",
-    "V.90/answerer/late/10/zero",
-    "V.90/answerer/late/10/noise",
-    "V.90/answerer/late/20/zero",
-    "V.90/answerer/late/20/noise",
-    "V.90/answerer/late/40/zero",
-    "V.90/answerer/late/40/noise",
+    NULL,
 };
 
 static int is_xfail(const char *key)
