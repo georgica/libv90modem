@@ -1,0 +1,11 @@
+offer: our response 38 octets with our set (Task 2's); xid_offered at 514 ms
+same_when_unlinked: unlinked and NONE: the 0.7 response, LAPM with V.42 bis
+commit_dm: commit 0 ms after the DM's end, by DM; agreed 0x7C, back 450; MNP connected; info via XID
+commit_carrier: the DM lost; the carrier's loss 200 ms on: commit by CARRIER
+dm_late: declined 3000 ms after our response; the late DM ignored; a SABME: LAPM, no compression
+sabme: declined; LAPM, no compression; via none
+no_set: declined at our response (468 ms), LAPM with V.42 bis
+switch_data: first frame 05 00 08; 8 KiB out (300 written before the commit) and 1 KiB in, intact (22218 ms)
+no_first_frame: a silent caller: NO_EC 5001 ms after trained
+host_reset_at_connected: the reset at the first XID poll: the same offer
+test_ec_xid: 65 checks, 0 failures

@@ -7446,3 +7446,23 @@ texts and the recordings only.
   (LAPM is larger): v90m_ec_mem_size() unchanged by it.
 - Gates (x86-64): as Task 2 (the one pin check), golden test_mnp_xid.txt
   new, replay proof 742 identical, bench hashes 19 identical.
+
+## 0.8 4: the endpoint on HST_LINK_XID (2026-11-30)
+
+- hst_link.h: HST_LINK_XID, HST_XID_BY_*, xid_cd (pump), xid_offered,
+  xid_commit, xid_declined, xid_by (endpoint). v42.h: V42EC_XID_COMMIT_MS
+  3000, v42ec_hst_info_t, v42ec_get_hst_info. v42_mnp.c: v42ec__xid_poll
+  (allow, offer, commit on DM or xid_cd within the window, decline), the
+  commit (the agreement and info, mnp_start_xid in LAPM's place, the
+  user's data kept), the window ended by the first frame heard.
+- test_ec_xid: 65 checks (commit 0 ms after the DM's end; declined 3000 ms
+  after the response; NO_EC 5001 ms after trained; 8 KiB out, 300 of them
+  written before the commit, 1 KiB in). test_ec_link, test_ec_hst,
+  test_ec_mnp, test_v42 unchanged.
+- v42ec_t +40 (x86-64 and ARMv7): v90m_ec_mem_size() 50496 -> 50536 (x86-64),
+  50248 -> 50288 (ARMv7). hst_link_t 240 -> 264 (x86-64), inside hst_t
+  (11344 -> 11368; ARMv7 11312 -> 11328), in answer_t's union: answer_t and
+  v90m_mem_size() unchanged.
+- Gates (x86-64): make check (-k) with test_api's ec size pin failing alone
+  (not re-pinned), golden test_ec_xid.txt new, replay proof 742 identical,
+  bench hashes 19 identical.

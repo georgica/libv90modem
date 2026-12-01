@@ -460,6 +460,12 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 
     *state = HST_LINK_NONE;
     L = e->link_get(e->link_ctx, state);
+    if (*state == HST_LINK_XID && L) {
+        /* a V.22bis call that may become HST (hst_link.h): unlinked
+         * meanwhile; committed, the pump has yet to take the switch */
+        if (!e->hst_call) v42ec__xid_poll(e, L, ms);
+        return L;
+    }
     if (*state != HST_LINK_ON || !L) {
         /* not (or no longer) in ANS_HST: nothing of the pump's is ours */
         e->lr_cap_len = 0;
@@ -490,6 +496,8 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
         (void)v42ec_set_rates(e, L->tx_bps, L->rx_bps);
     if (e->protocol == V42EC_PROTO_MNP) {
         mnp_t *m = &e->l.mnp;
+        /* the XID's MNP, held since the commit: our forward channel is up */
+        if (m->xid && m->stopped && L->trained) mnp_line_restored(m);
         if (e->agreed_due) {
             /* the LRs exchanged: agreed_rates 0 is plain MNP, the pump
              * staying at its opening rate */
@@ -969,6 +977,17 @@ int v42ec_get_break(v42ec_t *e, int *opt, int *len10ms)
 }
 
 int v42ec_state(const v42ec_t *e) { return e->state; }
+
+void v42ec_get_hst_info(const v42ec_t *e, v42ec_hst_info_t *h)
+{
+    if (e->hinfo.via == V42EC_HST_VIA_NONE) {
+        h->via = V42EC_HST_VIA_NONE;
+        h->t_flags = h->t_rates = h->t_f1 = h->o_flags = h->o_rates = h->o_f1 = -1;
+        h->by = HST_XID_BY_NONE;
+        return;
+    }
+    *h = e->hinfo;
+}
 
 void v42ec_get_status(const v42ec_t *e, v42ec_status_t *st)
 {
