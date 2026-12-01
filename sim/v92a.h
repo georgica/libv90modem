@@ -98,6 +98,7 @@ typedef struct {
     int b1d_bad, b1d_frames, dec_bad, seq_bad;
     int tx_ready, rx_ready, up_rate, down_rate;
     long sd_at, tick;
+    long su2_syms;              /* symbols of the second Su (from Su-bar's 24.5 T to the Su-bar after Jp) */
     long sd_first;              /* the first octet of that Sd, as delivered (tick), 0 none */
     long sd_run0, sd_run_last;  /* the run of Sd units being read */
     int rd_pol, rd_units, rdbar_units, rd_bad;

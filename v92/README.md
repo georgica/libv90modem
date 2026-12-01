@@ -509,7 +509,9 @@ The digest the next stage works from. Clause numbers are V.92 unless noted.
 * `../sim/v92a.[ch]`: a simulated V.92 analogue modem for tests (Phase 3,
   Phase 4, data mode with `v92_enc`, renegotiation, cleardown; reads our
   downstream octets with 24 octets of lookahead and checks every signal we
-  send). `../sim/v92chan.[ch]`: the line (three pulse shapes: codec filters
+  send; its second Su ends on a 12-symbol boundary from the first Su's
+  start, 9.5.2.1.8 and Figures 10 and 11, a 6-symbol one before 0.8.0).
+  `../sim/v92chan.[ch]`: the line (three pulse shapes: codec filters
   and loop), noise, hybrid echo of our downstream, G.711 mu-law or A-law, a
   digital pad upstream, delays; the analogue symbol clock is slaved to the
   network clock, the upstream is seen through G.711 at 8000 samples/s.

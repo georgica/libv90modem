@@ -201,6 +201,21 @@ static void report(const scen_t *s, const out_t *o)
 }
 
 /* the start-up went by the book and data flows both ways without errors */
+/* su2_boundary (V.92 9.5.2.1, Figures 10 and 11; 0.6.0 queue 9): the
+ * caller's second Su ends, and the Su-bar after Jp begins, on a 12-symbol
+ * boundary from the first Su's start (144 + 24 symbols, then the second
+ * Su's own, the half symbol of 9.5.2.1.7 aside), every call to data */
+static int su2_n, su2_bad, su2_frac_n;
+static unsigned su2_fracs[64];
+static void su2_note(void)
+{
+    int k;
+    su2_n++;
+    if ((144 + 24 + a.su2_syms) % 12 != 0) su2_bad++;
+    for (k = 0; k < su2_frac_n && su2_fracs[k] != (unsigned)a.jp.frac; k++) ;
+    if (k == su2_frac_n && su2_frac_n < 64) su2_fracs[su2_frac_n++] = (unsigned)a.jp.frac;
+}
+
 static void check_good(const scen_t *s, const out_t *o)
 {
     CHECK_EQ_I(o->state, V92D_DATA); CHECK_EQ_I(o->error, 0);
@@ -226,6 +241,7 @@ static void check_good(const scen_t *s, const out_t *o)
     CHECK(o->down_bits > 3 * 8000 * 38 / 6); CHECK_EQ_I(o->down_bad, 0);
     CHECK(o->up_bits > 3 * 24000); CHECK_EQ_I(o->up_bad, 0);
     CHECK_EQ_I(d.dec.bad_frames, 0);
+    su2_note();
 }
 
 /* our cleardown's signals as 9.8.1.1.2 and 9.6.1.1.2 give them: data, Rd,
@@ -753,5 +769,8 @@ int main(int argc, char **argv)
         CHECK_EQ_I(c1, 16384);
         CHECK(c2 > 32768 - 32768 / 20 && c2 < 32768 + 32768 / 20);
     }
+    printf("su2_boundary\n  %d calls to data, %d with the second Su off a 12-symbol boundary; %d values of Jp's fraction\n",
+           su2_n, su2_bad, su2_frac_n);
+    CHECK(su2_n > 0); CHECK_EQ_I(su2_bad, 0);
     T_REPORT("v92call");
 }
