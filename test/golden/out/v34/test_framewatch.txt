@@ -1,0 +1,80 @@
+  frame watch: symbols after the event until v34_rx_frames_lost (- never), BER after it
+  3200/19200, 16 states (superframe 896 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:8321 2:8321 3:8321 6:8321 8:8321 16:8321 32:8321 40:8321 64:8321 128:8321 superframe:-1 (BER 0.0e+00)
+    insert 1:8320 2:8319 3:8318 6:8315 8:8313 16:8305 32:8289 40:8281 64:8257 128:8193 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 9.5e-04
+    2 dB under it: watch quiet, BER 1.9e-01
+  3200/4800, 16 states, no shell mapper (superframe 896 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:8321 2:8321 3:8321 6:8321 8:8321 16:8321 32:8321 40:8321 64:8321 128:8321 superframe:-1 (BER 0.0e+00)
+    insert 1:8320 2:8319 3:8318 6:8315 8:8313 16:8305 32:8289 40:8281 64:8257 128:8193 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 0.0e+00
+    2 dB under it: watch quiet, BER 6.7e-03
+  2400/9600, 16 states (superframe 672 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:7313 2:4241 3:7313 6:4241 8:4241 16:4241 32:4241 40:4241 64:7313 128:7313 superframe:-1 (BER 0.0e+00)
+    insert 1:7312 2:4239 3:7310 6:4235 8:4233 16:4225 32:7281 40:4201 64:4177 128:7185 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 1.6e-03
+    2 dB under it: watch quiet, BER 1.7e-01
+  3429/33600, 16 states, J = 8 (superframe 960 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:7301 2:7301 3:7301 6:7301 8:7301 16:7301 32:7301 40:7301 64:7301 128:7301 superframe:-1 (BER 0.0e+00)
+    insert 1:7300 2:7299 3:7298 6:7295 8:7293 16:7285 32:7269 40:7261 64:7237 128:7173 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 3.8e-04
+    2 dB under it: watch quiet, BER 9.3e-02
+  3200/19200, 16 states, strong precoder (superframe 896 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:8321 2:8321 3:8321 6:8321 8:8321 16:8321 32:8321 40:8321 64:8321 128:8321 superframe:-1 (BER 0.0e+00)
+    insert 1:8320 2:8319 3:8318 6:8315 8:8313 16:8305 32:8289 40:8281 64:8257 128:8193 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 4.3e-04
+    2 dB under it: watch quiet, BER 2.9e-02
+  3200/28800, 16 states (superframe 896 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:8321 2:8321 3:8321 6:8321 8:8321 16:8321 32:8321 40:8321 64:8321 128:8321 superframe:-1 (BER 0.0e+00)
+    insert 1:8320 2:8319 3:8318 6:8315 8:8313 16:8305 32:8289 40:8281 64:8257 128:8193 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 8.6e-04
+    2 dB under it: watch quiet, BER 1.3e-01
+  3000/24000, 16 states (superframe 840 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:7301 2:7301 3:7301 6:7301 8:7301 16:7301 32:7301 40:7301 64:7301 128:7301 superframe:-1 (BER 0.0e+00)
+    insert 1:7300 2:7299 3:7298 6:7295 8:7293 16:7285 32:7269 40:7261 64:7237 128:7173 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 9.8e-04
+    2 dB under it: watch quiet, BER 1.5e-01
+  3200/19200, 32 states (superframe 896 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:8321 2:8321 3:8321 6:12417 8:8321 16:8321 32:8321 40:8321 64:8321 128:8321 superframe:-1 (BER 0.0e+00)
+    insert 1:8320 2:8319 3:8318 6:8315 8:8313 16:8305 32:8289 40:8281 64:8257 128:8193 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 1.1e-03
+    2 dB under it: watch quiet, BER 2.0e-01
+  3200/19200, 64 states (superframe 896 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:8321 2:8321 3:8321 6:8321 8:8321 16:8321 32:8321 40:8321 64:8321 128:8321 superframe:-1 (BER 0.0e+00)
+    insert 1:8320 2:8319 3:8318 6:8315 8:8313 16:8305 32:8289 40:8281 64:8257 128:8193 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 4.2e-04
+    2 dB under it: watch quiet, BER 2.2e-01
+  2743/24000, 16 states, J = 8 (superframe 768 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:7313 2:4241 3:7313 6:4241 8:4241 16:4241 32:4241 40:4241 64:7313 128:7313 superframe:-1 (BER 0.0e+00)
+    insert 1:7312 2:4239 3:7310 6:4235 8:4233 16:4225 32:4209 40:4201 64:4177 128:4113 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 6.4e-04
+    2 dB under it: watch quiet, BER 1.4e-01
+  2800/21600, 16 states (superframe 784 symbols), noise 5 dB better than the 1e-3 point:
+    clean, 200000 symbols: watch quiet, BER 0.0e+00
+    drop   1:6281 2:6281 3:6281 6:6281 8:6281 16:6281 32:6281 40:6281 64:6281 128:6281 superframe:-1 (BER 0.0e+00)
+    insert 1:6280 2:6279 3:6278 6:6275 8:6273 16:6265 32:6249 40:6241 64:6217 128:6153 superframe:-1 (BER 0.0e+00)
+    timing kept: burst 32:quiet burst 400:quiet burst 9600:quiet silence 32:quiet silence 400:quiet silence 9600:quiet noise 32:quiet noise 400:quiet noise 9600:quiet
+    at the 1e-3 point, 200000 symbols: watch quiet, BER 8.8e-04
+    2 dB under it: watch quiet, BER 1.5e-01
+  the slowest find: 12417 symbols after the slip
+test_framewatch: 990 checks, 0 failures

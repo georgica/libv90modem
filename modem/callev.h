@@ -15,13 +15,17 @@
                                ran out of time, or the engine says no more */
 #define WHY_RX_ERRORS 2     /* ours: our receiver's errors too many for the rate */
 #define WHY_RX_LOST   3     /* ours: our receiver lost the far end's data or its signal */
+#define WHY_RX_FRAMES 4     /* ours: our V.34 receiver out of step with the far end's frames
+                               (0.7.7: v34_rx_frames_lost) */
 
-/* the report's causes: V90M_CAUSE_* (the API checks them), WHY_* + 1 and
- * the host's */
+/* the report's causes: V90M_CAUSE_* (the API checks them), WHY_* + 1, the
+ * host's, and (appended in 0.7.7, after the host's) WHY_RX_FRAMES's */
 #define CEV_NONE  0
 #define CEV_FAR   (WHY_FAR + 1)
 #define CEV_HOST  (WHY_RX_LOST + 2)
-#define CEV_OF(why) ((why) >= WHY_FAR && (why) <= WHY_RX_LOST ? (why) + 1 : WHY_OURS + 1)
+#define CEV_FRAMES (CEV_HOST + 1)
+#define CEV_OF(why) ((why) >= WHY_FAR && (why) <= WHY_RX_LOST ? (why) + 1 : \
+                     (why) == WHY_RX_FRAMES ? CEV_FRAMES : WHY_OURS + 1)
 
 /* 16 bytes, so that answer_t keeps its size on every target (a check
  * below; v90m_mem_size is pinned within 0.7). The counts stop at 65535

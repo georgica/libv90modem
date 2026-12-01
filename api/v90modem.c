@@ -596,6 +596,7 @@ void v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c)
 typedef char v90m_check_cause[(SAME(V90M_CAUSE_NONE, CEV_NONE) && SAME(V90M_CAUSE_FAR, CEV_FAR)
                                && SAME(V90M_CAUSE_OURS, CEV_OF(WHY_OURS)) && SAME(V90M_CAUSE_RX_ERRORS, CEV_OF(WHY_RX_ERRORS))
                                && SAME(V90M_CAUSE_RX_LOST, CEV_OF(WHY_RX_LOST)) && SAME(V90M_CAUSE_HOST, CEV_HOST)
+                               && SAME(V90M_CAUSE_RX_FRAMES, CEV_OF(WHY_RX_FRAMES))
                                && WHY_FAR == V32_WHY_FAR && WHY_OURS == V32_WHY_OURS
                                && WHY_RX_ERRORS == V32_WHY_RX_ERRORS) ? 1 : -1];  /* v32_t.rt_why */
 

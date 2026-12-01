@@ -466,8 +466,13 @@ static void rx_symbol(k56d_t *d)
         if (d->catchup) flags = QRX_CARRIER | QRX_TIMING | QRX_DENSE;
         qamrx_update(r, dr, di, flags, 13);
         /* nothing being received in data mode ends the call: we never
-         * retrain (decision 14) */
-        if (v34up_watch(u, d->state == K56D_DATA, 0) != V34UP_NONE) end(d, K56D_ERR_CARRIER);
+         * retrain (decision 14); so out of step with the client's frames
+         * (V34UP_FRAMES) the call goes on as before 0.7.7 (docs/limits.md,
+         * "A packet bearer's faults") */
+        {
+            int ev = v34up_watch(u, d->state == K56D_DATA, 0);
+            if (ev != V34UP_NONE && ev != V34UP_FRAMES) end(d, K56D_ERR_CARRIER);
+        }
         break;
     }
 
