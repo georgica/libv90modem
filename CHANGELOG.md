@@ -150,6 +150,9 @@ Fixed (V.42/MNP and the API):
   return 0 for a NULL buffer; they read through it before.
 - A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
   256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
+- V.42, originating side only: the detector accepts exactly 22 marks between
+  the alternating E and C of the LAPM ADP (other gaps stay 8 to 16), as
+  seen from a Conexant CX93001 / Oli'Net. Phil Pemberton, PR #19.
 Fixed (tools and the build):
 - rtp2rec: an RFC 4733 telephone-event (a DTMF digit) is no longer taken
   for an RFC 2198 redundant G.711 block. Digit 0 or 8 read as a PCMU or

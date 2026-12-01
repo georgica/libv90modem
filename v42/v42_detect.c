@@ -121,10 +121,11 @@ int v42det_rx_bit(v42det_rx_t *d, int bit)
     if (c == V42ASYNC_FRAMING) { d->run = 0; return V42DET_NONE; }
     if (c < 0) return V42DET_NONE;
 
-    /* V.42 7.2.1.1 specifies 8 to 16 mark bits. For the ODP any gap is
-     * accepted: a Conexant CX93001 leaves 14, 22 or none between its DC1s.
-     * An answering Oli'Net V92 Ready also leaves 22 between E and C in its
-     * LAPM ADP. Accept that gap only between these two characters. */
+    /* V.42 (2002) 7.2.1.2 and Table 3 specify 8 to 16 mark bits. For the
+     * ODP any gap is accepted: a Conexant CX93001 leaves 14, 22 or none
+     * between its DC1s. An answering Oli'Net V92 Ready also leaves 22
+     * between E and C in its LAPM ADP. Accept that gap only between these
+     * two characters. */
     adp22 = d->rx.gap == 22 &&
             ((c == 'E' && h[0] == 'C') || (c == 'C' && h[0] == 'E'));
     if (d->run > 0 && (!d->look_for_adp || adp22 ||
