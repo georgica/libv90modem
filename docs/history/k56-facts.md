@@ -120,6 +120,19 @@ real server used 12, and so do we (Ruling C1) ([RE: ours, the recording], "Recor
   about 345 ms after the MS ends; ANSam begins about 400 ms after ACK(1)
   ends. [RE: ours, the recording].
 
+- **CRd through a gateway (0.8.0, spec K8).** A Cisco gateway recognised
+  CRe's dual tone and muted it after 23 to 40 ms (PCMU and PCMA); a
+  detector of fixed 20 ms blocks caught it on 24 % of calls, one of 10 ms
+  windows every 5 ms accepting 20 ms of qualifying windows on 150 of 150,
+  with no false hit in 3300 s of other audio [spec K8, HW]. Ours since
+  0.8.0: the CRd pair by 3 windows in a row (20 ms), or its 1900 Hz alone
+  by 11 (60 ms) [OURS: under the 100 ms sent]; silence between the pair
+  and the 1900 Hz waited out. Gough Lui's caller channels (48) [our run:
+  scratch scan, 0.8.0]: the same 17 calls with a CRd as with 0.7's
+  detector, each found 135 ms sooner; two more hits, both far outside the
+  1 s after our CRe in which we listen (ESS Teledrive at 18.6 s, a second
+  in Conexant HSFi's).
+
 ## V.8bis messages
 
 Line coding (V.8bis 7.2). [doc] unless marked:

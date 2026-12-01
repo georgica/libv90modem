@@ -7539,3 +7539,23 @@ Spec 4.3, plan Task 14.
 - Gates: check pass; goldens test_p34, v90/test_enc, api/test_diag (new
   lines, counts); replay 742 identical (no recorded CP asks |b| > 1);
   bench 19 identical.
+
+## v080 15: K8, CRd by a 20 ms span of 10 ms windows, or by its 1900 Hz (2026-11-30)
+
+Spec K8, plan Task 15. `modem/v8bis`: two 80-sample windows staggered by
+40; the pair in 3 in a row (`V8B_CRD_SPAN`), or 1900 Hz in 11
+(`V8B_CRD_1900_SPAN`); silence between pair and 1900 Hz waited out
+(another signal: 4 windows); `V8B_CRD_HOLD` retired. `test_v8bis` K8:
+before (0.7.6's detector, run on the same script), the pair muted after
+23, 30, 40 ms and the 1900 Hz alone: `V8B_RES_NO_CRD` (12 checks
+failed); after, taken, CL 120 ms after CRd's end; the pair 15 ms alone:
+not taken; the whole CRd: CL at 12680 (0.7: 12720). `test_detector`: the
+pair taken at 20 ms, END a window after the 1900 Hz ends; a 100 ms pair
+alone is taken but never ends (no CRd). Gough's 48 caller channels
+(scratch scan, not committed): 0.7 found 17 CRds, 0.8 the same 17 (135
+ms sooner) and two more far outside our CRd window.
+- Gates: check pass; goldens test_v8bis (the CL 125 -> 120 ms after CRd's
+  end, the new lines), test_answer_qc (two ANSam starts 5 and 4 ms
+  sooner: V.8bis callers whose CRd ends sooner), test_answer_k56 (the
+  500 ms round-trip K1 line, 20 ms sooner); replay 742 identical; bench
+  19 identical.

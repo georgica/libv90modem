@@ -20,7 +20,7 @@
 
 /* the CRd detector's blocks: not silent (RMS above 50, about -50 dBm0) */
 #define CRD_MIN_PW  ((int64_t)V8B_CRD_BLOCK * 2500)
-#define CRD_MISS    2       /* blocks between the pair and its 1900 Hz */
+#define CRD_MISS    4       /* windows of another signal between the pair and its 1900 Hz */
 static const uint32_t crd_dph[3] = { DPH(1529), DPH(2225), DPH(1900) };
 
 /* the receiver's squelch: as v8ans', about -46 dBm0 */
@@ -30,68 +30,88 @@ static const uint32_t crd_dph[3] = { DPH(1529), DPH(2225), DPH(1900) };
 #define NAK1 0x18
 #define NAK3 0x1a       /* revision 1, NAK(3) */
 
-void v8bis_crd_init(v8bis_crd_t *d) { memset(d, 0, sizeof *d); }
+void v8bis_crd_init(v8bis_crd_t *d) { memset(d, 0, sizeof *d); d->n[1] = -V8B_CRD_HOP; }
 
 /* share of the power pw of n samples at the tone of correlation m, F = 2 m /
  * (n pw) (1 for a pure tone): F > num / den */
 static int share(int64_t m, int64_t pw, int n, int num, int den) { return m * 2 * den > pw * n * num; }
 
-static int pair_in(const v8bis_crd_t *d, const int64_t *m, int n, int lenient)
+static int pair_in(int64_t pw, const int64_t *m, int n, int lenient)
 {
-    if (d->pw <= (int64_t)n * 2500) return 0;
-    if (lenient) return share(m[0], d->pw, n, 1, 10) && share(m[1], d->pw, n, 1, 10);
-    return share(m[0], d->pw, n, 1, 4) && share(m[1], d->pw, n, 1, 4) && share(m[0] + m[1], d->pw, n, 7, 10);
+    if (pw <= (int64_t)n * 2500) return 0;
+    if (lenient) return share(m[0], pw, n, 1, 10) && share(m[1], pw, n, 1, 10);
+    return share(m[0], pw, n, 1, 4) && share(m[1], pw, n, 1, 4) && share(m[0] + m[1], pw, n, 7, 10);
 }
 
-static void corr(const v8bis_crd_t *d, int64_t *m)
+static void corr(const v8bis_crd_t *d, int w, int64_t *m)
 {
     int k;
-    for (k = 0; k < 3; k++) m[k] = (int64_t)d->re[k] * d->re[k] + (int64_t)d->im[k] * d->im[k];
+    for (k = 0; k < 3; k++) m[k] = (int64_t)d->re[w][k] * d->re[w][k] + (int64_t)d->im[w][k] * d->im[w][k];
 }
 
-int v8bis_crd_tick(v8bis_crd_t *d, int16_t x)
+/* a whole window w: where the detector goes; V8B_CRD_* */
+static int crd_window(v8bis_crd_t *d, int w)
 {
     int64_t m[3];
-    int k, pair, f1900, r = V8B_CRD_NONE;
-    for (k = 0; k < 3; k++) {
-        d->re[k] += (x * COS(d->ph[k])) >> 15;
-        d->im[k] += (x * SIN(d->ph[k])) >> 15;
-        d->ph[k] += crd_dph[k];
-    }
-    d->pw += (int32_t)x * x;
-    if (++d->n < V8B_CRD_BLOCK) return r;
-    corr(d, m);
-    pair = pair_in(d, m, V8B_CRD_BLOCK, 0);
-    f1900 = d->pw > CRD_MIN_PW && share(m[2], d->pw, V8B_CRD_BLOCK, 1, 2);
+    int pair, f1900, quiet, r = V8B_CRD_NONE;
+    corr(d, w, m);
+    pair = pair_in(d->pw[w], m, V8B_CRD_BLOCK, 0);
+    quiet = d->pw[w] <= CRD_MIN_PW;
+    f1900 = !quiet && share(m[2], d->pw[w], V8B_CRD_BLOCK, 1, 2);
     d->pair_now = pair;
     switch (d->phase) {
     case 0:
         d->run = pair ? d->run + 1 : 0;
-        if (d->run >= V8B_CRD_HOLD) { d->phase = 1; d->miss = 0; r = V8B_CRD_TONE; }
+        d->run1900 = f1900 ? d->run1900 + 1 : 0;
+        if (d->run >= V8B_CRD_SPAN) { d->phase = 1; d->miss = 0; r = V8B_CRD_TONE; }
+        else if (d->run1900 >= V8B_CRD_1900_SPAN) { d->phase = 2; r = V8B_CRD_TONE; }
         break;
     case 1:
-        if (pair) d->miss = 0;
+        /* the pair, or (muted by a gateway) silence, until its 1900 Hz */
+        if (pair || quiet) { if (pair) d->miss = 0; }
         else if (f1900) d->phase = 2;
-        else if (++d->miss > CRD_MISS) { d->phase = 0; d->run = 0; }
+        else if (++d->miss > CRD_MISS) { d->phase = 0; d->run = d->run1900 = 0; }
         break;
     default:
-        if (!f1900) { d->phase = 0; d->run = 0; r = V8B_CRD_END; }
+        if (!f1900) { d->phase = 0; d->run = d->run1900 = 0; r = V8B_CRD_END; }
         break;
     }
-    d->n = 0; d->pw = 0;
-    for (k = 0; k < 3; k++) d->re[k] = d->im[k] = 0;
     return r;
 }
 
-/* At CRd's deadline: has its pair begun? A run of blocks with it, or the
- * block under way (at least 2 ms of it) mostly the two tones. */
+int v8bis_crd_tick(v8bis_crd_t *d, int16_t x)
+{
+    int k, w, r = V8B_CRD_NONE;
+    for (w = 0; w < 2; w++) {
+        if (d->n[w] < 0) continue;          /* (the second window, its first 5 ms) */
+        for (k = 0; k < 3; k++) {
+            d->re[w][k] += (x * COS(d->ph[k])) >> 15;
+            d->im[w][k] += (x * SIN(d->ph[k])) >> 15;
+        }
+        d->pw[w] += (int32_t)x * x;
+    }
+    for (k = 0; k < 3; k++) d->ph[k] += crd_dph[k];
+    for (w = 0; w < 2; w++) {
+        if (++d->n[w] < V8B_CRD_BLOCK) continue;
+        k = crd_window(d, w);
+        if (k != V8B_CRD_NONE) r = k;
+        d->n[w] = 0; d->pw[w] = 0;
+        for (k = 0; k < 3; k++) d->re[w][k] = d->im[w][k] = 0;
+    }
+    return r;
+}
+
+/* At CRd's deadline: has it begun? A run of windows with its pair or its
+ * 1900 Hz, or the further window under way (at least 2 ms of it) mostly
+ * the two tones. */
 static int crd_begun(const v8bis_crd_t *d)
 {
     int64_t m[3];
-    if (d->phase > 0 || d->run > 0) return 1;
-    if (d->n < 16) return 0;
-    corr(d, m);
-    return pair_in(d, m, d->n, 1);
+    int w = d->n[0] >= d->n[1] ? 0 : 1;
+    if (d->phase > 0 || d->run > 0 || d->run1900 > 0) return 1;
+    if (d->n[w] < 16) return 0;
+    corr(d, w, m);
+    return pair_in(d->pw[w], m, d->n[w], 1);
 }
 
 void v8bis_init(v8bis_t *b, int16_t amp, int ns_form, int vers, int accept_v1)
@@ -177,7 +197,8 @@ v8b_state v8bis_tick(v8bis_t *b, int16_t rx, int16_t *tx)
         /* the deadline is for its pair to begin; begun, it is followed until
          * it is held or gone */
         if ((b->t == MS(V8B_CRD_DEADLINE_MS) && !crd_begun(&b->crd))
-            || (b->t > MS(V8B_CRD_DEADLINE_MS) && b->crd.n == 0 && b->crd.run == 0)) {
+            || (b->t > MS(V8B_CRD_DEADLINE_MS) && (b->crd.n[0] == 0 || b->crd.n[1] == 0)
+                && b->crd.run == 0 && b->crd.run1900 == 0)) {
             b->result = V8B_RES_NO_CRD;
             go(b, V8B_DONE);
         }

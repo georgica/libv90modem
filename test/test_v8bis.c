@@ -62,6 +62,10 @@ typedef struct {
                                (ours less 0x40) */
     int ns7;                /* our CL's 7-octet block (0x61) in place of V8B_NS_DEFAULT */
     const uint8_t *raw; int nraw;   /* MS_RAW: the MS's octets */
+    /* spec K8: CRd's pair muted (a gateway) this many ms after it began
+     * (0: never); pair_ms: the pair this long only (0: 400 ms); no1900:
+     * none of its 1900 Hz; no_pair: none of its pair */
+    int mute_ms, pair_ms, no1900, no_pair;
 } script_t;
 
 typedef struct {
@@ -104,10 +108,11 @@ static void run(const script_t *s, events_t *e)
         if (crd_at >= 0 && n >= crd_at) {
             long k = n - crd_at;
             if (k < 8L * 400) {
-                far = 2000 * sin(ph1) + 2000 * sin(ph2);
+                int on = !s->no_pair && (!s->mute_ms || k < 8L * s->mute_ms) && (!s->pair_ms || k < 8L * s->pair_ms);
+                far = on ? 2000 * sin(ph1) + 2000 * sin(ph2) : 0;
                 ph1 += TWO_PI * 1529 / FS; ph2 += TWO_PI * 2225 / FS;
             } else if (k < 8L * 500) {
-                far = 2800 * sin(ph3); ph3 += TWO_PI * 1900 / FS;
+                far = s->no1900 ? 0 : 2800 * sin(ph3); ph3 += TWO_PI * 1900 / FS;
             } else if (e->crd_end < 0) e->crd_end = n;
         }
         if (ms_on) {
@@ -207,16 +212,17 @@ static void test_detector(void)
         if (r == V8B_CRD_TONE) { CHECK(tone_at < 0); tone_at = n; }
         if (r == V8B_CRD_END) { CHECK(end_at < 0); end_at = n; }
     }
-    CHECK_NEAR(tone_at, 1200, 80);              /* held 150 ms */
-    CHECK_NEAR(end_at - 80, 4000, 40);          /* one block after the end */
-    /* the pair 100 ms only: no CRd; 1900 Hz alone: none; CRe's own tones: none */
+    CHECK_NEAR(tone_at, 160, 40);               /* 20 ms of it (0.8.0, spec K8; 0.7: held 150 ms) */
+    CHECK_NEAR(end_at, 4040, 40);               /* about a window after the end */
+    /* the pair 100 ms only: no CRd (its pair is taken, 0.8.0, but no 1900 Hz
+     * ends it); 1900 Hz alone: none; CRe's own tones: none */
     v8bis_crd_init(&d); p1 = p2 = 0;
     for (n = 0, r = 0; n < 4000; n++) {
         double x = n < 800 ? 1500 * sin(p1) + 1500 * sin(p2) : 0;
         p1 += TWO_PI * 1529 / FS; p2 += TWO_PI * 2225 / FS;
         r |= v8bis_crd_tick(&d, (int16_t)lround(x));
     }
-    CHECK_EQ_I(r, 0);
+    CHECK_EQ_I(r & V8B_CRD_END, 0);
     v8bis_crd_init(&d); p1 = p2 = 0;
     for (n = 0, r = 0; n < 8000; n++) {
         double x = 1500 * sin(p1) + 1500 * sin(p2) + (n < 4000 ? 0 : 2000 * sin(p3));
@@ -301,6 +307,46 @@ static void test_ms_v8_run(void)
                    e.result == V8B_RES_V8 ? "V.8" : "no MS", (e.done - e.ms_end) / 8.0);
         }
     }
+}
+
+/* ---- spec K8: CRd through a gateway that mutes V.8bis's dual tones ----
+ * crd_clipped: its pair muted after 23, 30 and 40 ms, its 1900 Hz as
+ * sent: taken, our CL V8B_CL_GAP_MS after CRd's end; crd_1900_only: no
+ * pair, the 1900 Hz: taken; crd_short: the pair 15 ms, no 1900 Hz: not
+ * taken (V8B_RES_NO_CRD, no CL); crd_full: the whole CRd: taken, our CL at
+ * most 10 ms earlier than 0.7's detector put it (pinned: K8_CL_07) */
+#define K8_CL_07 12720       /* our CL's first sample for the whole CRd, 0.7.6's detector (measured before the change) */
+static void test_crd_k8(void)
+{
+    static const int mute[3] = { 23, 30, 40 };
+    script_t s; events_t e;
+    int k;
+    for (k = 0; k < 3; k++) {
+        memset(&s, 0, sizeof s);
+        s.crd_ms = 175; s.ms = MS_SM56; s.ms_gap_ms = 10; s.mute_ms = mute[k];
+        run(&s, &e);
+        printf("  K8 crd_clipped %d ms: result %d, CL %.1f ms after CRd ended\n", mute[k], e.result,
+               e.cl_start >= 0 ? (e.cl_start - e.crd_end) / 8.0 : -1.0);
+        CHECK_EQ_I(e.result, V8B_RES_AGREED); CHECK(e.cl_start > 0);
+        CHECK_NEAR(e.cl_start - e.crd_end, 8 * V8B_CL_GAP_MS, 80);
+    }
+    memset(&s, 0, sizeof s);
+    s.crd_ms = 175; s.ms = MS_SM56; s.ms_gap_ms = 10; s.no_pair = 1;
+    run(&s, &e);
+    printf("  K8 crd_1900_only: result %d, CL %.1f ms after CRd ended\n", e.result,
+           e.cl_start >= 0 ? (e.cl_start - e.crd_end) / 8.0 : -1.0);
+    CHECK_EQ_I(e.result, V8B_RES_AGREED); CHECK(e.cl_start > 0);
+    memset(&s, 0, sizeof s);
+    s.crd_ms = 175; s.ms = MS_SM56; s.ms_gap_ms = 10; s.pair_ms = 15; s.no1900 = 1;
+    run(&s, &e);
+    printf("  K8 crd_short: result %d, CL %s\n", e.result, e.cl_start >= 0 ? "sent" : "none");
+    CHECK_EQ_I(e.result, V8B_RES_NO_CRD); CHECK(e.cl_start < 0);
+    memset(&s, 0, sizeof s);
+    s.crd_ms = 175; s.ms = MS_SM56; s.ms_gap_ms = 10;
+    run(&s, &e);
+    printf("  K8 crd_full: result %d, CL at %ld (0.7's detector: %ld)\n", e.result, e.cl_start, (long)K8_CL_07);
+    CHECK_EQ_I(e.result, V8B_RES_AGREED);
+    CHECK(e.cl_start <= K8_CL_07 && e.cl_start >= K8_CL_07 - 80);
 }
 
 int main(void)
@@ -472,5 +518,6 @@ int main(void)
     test_ms_v8();
     test_ms_v8_run();
 
+    test_crd_k8();
     T_REPORT("test_v8bis");
 }

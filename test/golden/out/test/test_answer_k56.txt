@@ -51,7 +51,7 @@
   K1: K56flex client, round trip 250 ms: K56flex 32000 / 31200 bit/s (client 32000 / 31200), data 100009 bits 0 bad down, 104511 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 76 (0 wrong), E 1, B1 bad 0, frames 3128 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
      its E had at 18.460 s, our MP' from 18.191 s, our B1 from 18.611 s (150.4 ms after its E)
   K1: K56flex client, round trip 500 ms: K56flex 32000 / 31200 bit/s (client 32000 / 31200), data 100009 bits 0 bad down, 107709 bits 0 bad up; client: 0 bad training octets, Js 1, MP 16 MP' 118 (0 wrong), E 1, B1 bad 0, frames 3128 lost 0; end: phase 15 error 0 k56_failed 0 lost 0
-     its E had at 21.143 s, our MP' from 20.619 s, our B1 from 21.269 s (126.1 ms after its E)
+     its E had at 21.123 s, our MP' from 20.599 s, our B1 from 21.249 s (126.1 ms after its E)
   K1: K56flex client silent from its E: ended 2.000 s after our MP' began, error 7, our furthest segment 12
   K2: J24 late at 12400 .. 12447 of our silence 2, robbed 24: 0 calls short of data, 0 frames lost, 0 bad training octets, 0 silences 2 short; residues of the J's arrival seen FEF7BD
   K4 s_phase1: data 48000 / 31200 bit/s, up 100065 bits 0 bad, down 150009 bits 0 bad, frames lost 0, bad training octets 0; end: phase 15 error 0

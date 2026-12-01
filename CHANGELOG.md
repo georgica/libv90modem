@@ -56,6 +56,16 @@ Changed, answering K56flex (spec K1, the clean-room x2/K56flex gap spec):
   an HSF-style MP (9600 up, 52000 down). Simulation and own answerer
   only.
 
+Changed, answering K56flex's V.8bis (spec K8):
+- The client's CRd is taken from 20 ms of its 1529 + 2225 Hz pair (10 ms
+  windows every 5 ms, three in a row), or from 60 ms of its 1900 Hz alone,
+  instead of 150 ms of the pair. A Cisco gateway was seen muting V.8bis's
+  dual tones after 23 to 40 ms; such a CRd was never taken before. A
+  muted pair between the two is waited out. Our CL still follows the CRd's
+  end by 120 ms; that end is now seen up to 5 ms sooner (a CL 5 ms
+  earlier). Simulation, and Gough Lui's recordings: every CRd the 0.7
+  detector found is found, 135 ms sooner.
+
 Changed, answering V.90 (spec 4.3, from D-Modem's emulated Agere client):
 - The sign-selection metric of the downstream encoder clamps the spectral
   shaping coefficients b1 and b2 to magnitude 1 (V.90 5.4.5.6's limit). An
