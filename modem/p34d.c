@@ -79,6 +79,7 @@ int p34d_init(p34d_t *p, const p34d_cfg *cfg)
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     p->state = P34_WAIT_S;
+    p->up_grace = P34_UP_GRACE_MS / 1000;
     p->ja_at = p->sd_at = -1;
     r = v90tx_init(&p->tx, cfg->alaw, cfg->uinfo);
     ec_init(&p->ec); p->ec_mu = -1;
@@ -286,8 +287,41 @@ static void rate_down(p34d_t *p)
 #endif
     if (drn >= now) drn = now - 1;
     if (drn < 2) { retrain(p, WHY_RX_ERRORS); return; }
+    /* an up-step of ours that a drop followed within the grace: wait twice
+     * as long before the next (60 s at most; t_mark: the up-step's Rd) */
+    if ((p->up_flags & P34_UP_LAST) && clk_diff(p->now, p->t_mark) < MS(1000 * (int32_t)p->up_grace))
+        p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
+    if (!(p->up_flags & P34_UP_DROPPED) || now > (p->up_flags >> 4)) p->up_flags = (uint8_t)((now > 15 ? 15 : now) << 4);
+    p->up_flags = (uint8_t)((p->up_flags & 0xF0u) | P34_UP_DROPPED);
+    p->up_good = 0;
     p->mp.max_rate = (uint8_t)drn;
     p->rate_drops++;
+    start_rd(p);
+}
+
+/* In data mode, a symbol with no event: is the line good again for a
+ * higher upstream rate than a drop of ours left (p34d.h, P34_UP_*)? */
+static void up_watch(p34d_t *p)
+{
+    int cur = p->up_rate / 2400, from = p->up_flags >> 4, n;
+    if (!(p->up_flags & P34_UP_DROPPED) || p->clearing) return;
+    /* an up-step the caller did not take: nothing more to ask for */
+    if ((p->up_flags & P34_UP_LAST) && cur < p->mp.max_rate) {
+        from = cur; p->up_flags = (uint8_t)((from << 4) | P34_UP_DROPPED);
+    }
+    if (p->cfg.max_up_rate && from > p->cfg.max_up_rate / 2400) from = p->cfg.max_up_rate / 2400;
+    if (from > 14) from = 14;
+    /* the grace runs from our last drop; an up-step since leaves the next
+     * to the 5 s of good error alone */
+    if (cur >= from || (!(p->up_flags & P34_UP_LAST) && clk_diff(p->now, p->t_mark) < MS(1000 * (int32_t)p->up_grace))) {
+        p->up_good = 0; return;
+    }
+    n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);  /* TRN2d's own rule */
+    if (n <= cur) { p->up_good = 0; return; }
+    if (++p->up_good < P34_UP_SYMS(p->cfg.sym_rate)) return;
+    p->up_good = 0;
+    p->mp.max_rate = (uint8_t)(n > from ? from : n);
+    p->up_flags = (uint8_t)((from << 4) | P34_UP_DROPPED | P34_UP_LAST);
     start_rd(p);
 }
 
@@ -381,6 +415,10 @@ static void rx_symbol(p34d_t *p)
         /* out of step with the caller's frames: a retrain (V.34 11.5,
          * which V.90's upstream keeps) starts them again with B1 */
         case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
+        /* nothing wrong: is the line good again for more? (0.8.0) */
+        case V34UP_NONE:
+            if (p->state == P34_DATA && !p->in_reneg) up_watch(p);
+            break;
         default: break;
         }
         break;

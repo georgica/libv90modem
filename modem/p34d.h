@@ -106,6 +106,17 @@ enum {
 #define P34_RD_RETRAIN 1
 #define P34_RD_SPENT   2
 
+/* Renegotiating the upstream back up (0.8.0, audit §6), as v34dx (its
+ * V34DX_UP_*): after a drop of ours (rate_down), the receiver's error good
+ * for a higher rate by TRN2d's own rule (v34up_rate_n) for P34_UP_SYMS
+ * (5 s), and our last Rd at least the grace old, our Rd with that ceiling
+ * (mp.max_rate), no higher than the rate the drop came from. reneg_limit
+ * still only lowers it within a renegotiation the caller began */
+#define P34_UP_GRACE_MS 10000
+#define P34_UP_SYMS(sym_rate) (5 * (sym_rate))
+#define P34_UP_DROPPED 0x01
+#define P34_UP_LAST    0x02
+
 #define P34_MAX_ECHO_DELAY 1919  /* the longest echo delay that can be given */
 #define P34_FBUF 2720       /* longest sequence (DIL descriptor) plus a next frame sync */
 
@@ -144,7 +155,10 @@ typedef struct {
     uint8_t    fbuf[P34_FBUF];
     int        fn;                  /* bits collected, 0 = hunting for a frame sync */
     seqhunt_t  sh;                  /* run of ones */
-    int        want_cp;             /* 0: DIL descriptor, 1: CP sequences */
+    int16_t    want_cp;             /* 0: DIL descriptor, 1: CP sequences */
+    int16_t    up_good;             /* renegotiating back up (0.8.0, as v34dx's): symbols in a row with the
+                                       line good for a higher upstream rate (with want_cp: the int
+                                       that was want_cp) */
     int        got_cpt, got_cp, got_cp_ack, got_e;
     int        got_cps, got_cps_ack;    /* CP with the request for silence (bit 30) */
     int32_t    snr_db10;            /* upstream slicer SNR when CPt arrived, 0.1 dB */
@@ -153,7 +167,12 @@ typedef struct {
     uint16_t   peer_up_rates;       /* CP bits 36:48 */
     /* data mode */
     int        b1_left;             /* symbols of B1 still to come, <0 = not started */
-    int        tx_ready;
+    int16_t    tx_ready;
+    uint8_t    up_grace;            /* ... s since our last Rd before an up-step (P34_UP_GRACE_MS, doubled
+                                       after each up-step a drop followed within it, to 60 s) */
+    uint8_t    up_flags;            /* P34_UP_*, and in bits 4:7 the upstream rate a drop of ours came
+                                       from, units of 2400 bit/s (with tx_ready and up_grace: the
+                                       int that was tx_ready) */
     int        down_rate, up_rate;  /* bit/s */
     int        in_reneg;            /* a rate renegotiation is under way */
     int16_t    clearing;            /* ... of ours, to send MP with drn = 0 */

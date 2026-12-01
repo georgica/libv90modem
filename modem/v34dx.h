@@ -102,6 +102,20 @@ enum {
 #define DX_STOPPED_RX  0x0200       /* our receiver was delivering data (the far B1 passed) */
 #define DX_NOTE_FAR    0x0400       /* the far end's S began the renegotiation under way */
 
+/* Renegotiating back up (0.8.0, audit §6): after a rate drop of ours
+ * (rate_down), once our receiver's error has been good for a higher rate
+ * by Phase 4's own rule (v34up_rate_n: 4.5 dB above where the watch drops
+ * it again, V34UP_SLACK_DB10) for V34DX_UP_SYMS (5 s), and our last renegotiation is at least
+ * the grace old (V34DX_UP_GRACE_MS, doubled each time an up-step is
+ * followed by a drop within it, at most 60 s), we renegotiate with the
+ * higher ceiling: no higher than the rate the drop came from, nor the
+ * configured cap. Only ever lowered inside a renegotiation the far end
+ * began (reneg_limits): the raise is ours alone */
+#define V34DX_UP_GRACE_MS 10000
+#define V34DX_UP_SYMS(sym_rate) (5 * (sym_rate))
+#define DX_UP_DROPPED  0x01         /* up_flags: a drop of ours this call: up-steps may follow */
+#define DX_UP_LAST     0x02         /* ... the last renegotiation of ours was an up-step */
+
 /* transmit signals, for tx_count[] / tx_first[] */
 enum { DXS_SIL, DXS_S, DXS_SBAR, DXS_PP, DXS_TRN, DXS_J, DXS_JP, DXS_TRN4, DXS_MP, DXS_E, DXS_DATA, DXS_N };
 
@@ -164,10 +178,19 @@ typedef struct {
     int32_t     snr_db10;           /* receiver SNR when our MP was made, 0.1 dB */
     int         line_n;             /* what that allows, units of 2400 bit/s */
     /* data mode */
-    int         rates_done;
+    int16_t     rates_done;
+    uint8_t     up_grace;           /* renegotiating back up (0.8.0): s since our last renegotiation
+                                       before an up-step, V34DX_UP_GRACE_MS doubled after each up-step
+                                       a drop followed within it, to 60 s */
+    uint8_t     up_flags;           /* DX_UP_*, and in bits 4:7 the receive rate a drop of ours came
+                                       from (units of 2400 bit/s): up-steps go no higher. (rates_done,
+                                       up_grace and up_flags: the int that was rates_done) */
     int         tx_rate, rx_rate;   /* bit/s */
     int         tx_ready;
-    int         in_reneg, clearing;
+    int         in_reneg;
+    int16_t     clearing;
+    int16_t     up_good;            /* symbols in a row with the line good for a higher rate (and
+                                       clearing: the int that was clearing) */
     int         n_reneg;            /* rate renegotiations completed */
     int         tx_starts, rx_starts;   /* times data mode began in each direction: the first
                                        bit asked of getbit / given to putbit after each is

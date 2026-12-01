@@ -8188,3 +8188,33 @@ watch lets go (a lost line: the signal watch ends the call as before).
   0 / +30 / -60 ppm; 144 holes) the base retrained after 90, E2 after 36;
   each remaining one is the feedback line running away after the fill
   (finish F3); 7 zero-fill cases the base held now retrain (limits.md).
+
+## v080 E4: V.34 and the V.90 upstream renegotiate back up (2026-12-01)
+
+Audit §6's "raising renegotiation ceilings back up", owner's decision
+D-E4 (on by default). v34dx (V.34, either role) and p34d (answering
+V.90's V.34 upstream) only ever lowered their receive ceilings: a drop
+for a passing noise burst, or a slip, stayed for the rest of the call
+(line D: a 900 s V.34 call at 4800 after a dup every 15 s).
+
+Now, after a drop of ours, in data mode with nothing else wrong, each
+symbol asks whether the line is good for a higher rate by Phase 4's own
+rule (v34up_rate_n of the data-mode SNR). After 5 s of that, our last
+renegotiation at least the grace old (10 s; doubled each time an up-step
+is followed by a drop within it, to 60 s; an up-step since the last drop
+needs no grace before the next), we renegotiate (start_reneg_tx /
+start_rd) with the ceiling raised, no higher than the rate the drop came
+from. An up-step the far end does not take is not asked again. The
+hysteresis against the drop is the watch's 4.5 dB slack. reneg_limits /
+reneg_limit still only lower, inside a renegotiation the far end began.
+State: grace, flags and the count live in bytes carved out of existing
+flag ints (no struct grows).
+
+- `test_v34dx` up_after_drop (36, 26 for 5 s, 36 dB): the answerer
+  26400 -> 14400 -> 26400, 11.4 s after the line recovered; the caller
+  28800 -> 16800 -> 26400 in 16.8 s (data mode's own measure sits about
+  1 dB under Phase 4's 4-point TRN: one step under is accepted).
+  edge_no_flap: after a drop, 300 s at 0.5 +- 1 dB above the up-step's
+  threshold: 1 up-step.
+- `test_p34` case 44, the same line for V.90's upstream: 28800 -> 16800
+  -> 26400 in 11.4 s, no upstream error after it.

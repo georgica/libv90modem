@@ -81,6 +81,7 @@ int v34dx_init(v34dx_t *p, const v34dx_cfg *cfg)
     int k, i, samples;
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
+    p->up_grace = V34DX_UP_GRACE_MS / 1000;
     if (v34mod_init(&p->mod, cfg->sym_rate, cfg->tx_car_num, cfg->tx_car_den, cfg->tx_preemph,
                     cfg->level, cfg->tx_pwr_red) != 0 || cfg->rx_car_den <= 0) {
         p->state = DX_FAILED; p->error = DX_ERR_CFG;
@@ -423,9 +424,47 @@ static void rate_down(v34dx_t *p)
     int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10, p->cfg.sym_rate), cur = p->rx_rate / 2400;
     if (n >= cur) n = cur - 1;
     if (n < (p->cfg.sym_rate == 2400 ? 1 : 2)) { retrain(p, WHY_RX_ERRORS); return; }
+    /* an up-step of ours that a drop followed within the grace: the line
+     * sits on the edge; wait twice as long before the next one (60 s at
+     * most). t_neg is still the up-step's (start_reneg_tx below moves it) */
+    if ((p->up_flags & DX_UP_LAST) && clk_diff(p->now, p->t_neg) < MS(1000 * (int32_t)p->up_grace))
+        p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
+    /* the rate this drop came from: up-steps go no higher (bits 4:7) */
+    if (!(p->up_flags & DX_UP_DROPPED) || cur > (p->up_flags >> 4)) p->up_flags = (uint8_t)((cur > 15 ? 15 : cur) << 4);
+    p->up_flags = (uint8_t)((p->up_flags & 0xF0u) | DX_UP_DROPPED);
+    p->up_good = 0;
     p->line_n = n;
     set_mp_limits(p, 0);
     p->rate_drops++;
+    start_reneg_tx(p);
+}
+
+/* In data mode, a symbol with no event: is the line good again for a
+ * higher receive rate than a drop of ours left (v34dx.h, V34DX_UP_SYMS)? */
+static void up_watch(v34dx_t *p)
+{
+    int cur = p->rx_rate / 2400, from = p->up_flags >> 4, n;
+    int top = p->cfg.peer_1664 ? 14 : 12;
+    if (!(p->up_flags & DX_UP_DROPPED) || p->clearing || p->far_clear) return;
+    /* an up-step the far end did not take (its MP, or the renegotiation's
+     * own measure): nothing more to ask for */
+    if ((p->up_flags & DX_UP_LAST) && cur < p->line_n) {
+        from = cur; p->up_flags = (uint8_t)((from << 4) | DX_UP_DROPPED);
+    }
+    if (p->cfg.max_rx_rate && from > p->cfg.max_rx_rate / 2400) from = p->cfg.max_rx_rate / 2400;
+    if (from > top) from = top;
+    /* the grace runs from our last drop; an up-step since leaves the next to
+     * the 5 s of good error alone */
+    if (cur >= from || (!(p->up_flags & DX_UP_LAST) && clk_diff(p->now, p->t_neg) < MS(1000 * (int32_t)p->up_grace))) {
+        p->up_good = 0; return;
+    }
+    n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);   /* Phase 4's own rule */
+    if (n <= cur) { p->up_good = 0; return; }
+    if (++p->up_good < V34DX_UP_SYMS(p->cfg.sym_rate)) return;
+    p->up_good = 0;
+    p->line_n = n > from ? from : n;
+    p->up_flags = (uint8_t)((from << 4) | DX_UP_DROPPED | DX_UP_LAST);
+    set_mp_limits(p, 0);
     start_reneg_tx(p);
 }
 
@@ -543,6 +582,10 @@ static void rx_symbol(v34dx_t *p)
         /* out of step with the far end's frames: a retrain (11.5) starts
          * them again with B1 */
         case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
+        /* nothing wrong: is the line good again for more? (0.8.0) */
+        case V34UP_NONE:
+            if (p->state == DX_DATA && !p->in_reneg) up_watch(p);
+            break;
         default: break;
         }
         break;

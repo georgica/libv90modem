@@ -51,6 +51,22 @@ to them; docs/limits.md "A packet bearer's faults"):
   the retrain limit after about 50 s (`test_bearer` V.90 `loss`: now up,
   99.8 % delivered). A fill longer than 500 ms is a lost line, as before.
   Repeated or late packets (a shift of the PCM stream) still retrain.
+- V.34 (both roles) and answering V.90's V.34 upstream renegotiate back up
+  (audit §6; owner's decision D-E4: on by default). After a rate drop of
+  ours, once our receiver's error has been good for a higher rate by
+  Phase 4's own rule (TRN's: 9 dB and 3 dB a bit per symbol) for 5 s and
+  our last renegotiation is at least the grace old (10 s, doubled after
+  each up-step a drop followed within it, at most 60 s), we renegotiate
+  with the higher ceiling, no higher than the rate the drop came from. A
+  far end that does not take it is not asked again. The ceilings are
+  still only lowered inside a renegotiation the far end began. A line
+  36 dB, 26 dB for 5 s, 36 dB again: back at 26400 (V.34 answerer, from
+  14400) 11.4 s after the line recovered, the V.34 caller at 26400 (from
+  16800; 28800 before) in 16.8 s, V.90's upstream at 26400 (from 16800;
+  28800) in 11.4 s; a line within 1 dB of an up-step's threshold for 300 s
+  gives one up-step. Each up-step is a renegotiation of ours
+  (`v90m_restarts`). The calling V.90 side's own up-steps
+  are unchanged.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

@@ -34,6 +34,7 @@ typedef struct {
     /* rate renegotiation and cleardown, ms after data mode was first reached (0 = never):
      * how long the start-up takes is then no business of these scenarios */
     int snr2_ms; double snr2_db;                /* the line noise changes in mid-call */
+    int snr3_ms; double snr3_db;                /* ... and again (up_after_drop) */
     int a_reneg_sil;                            /* ... with a request for silence (CPs) */
     int a_reneg_ms, a_reneg_kd, a_reneg_scr;    /* the caller asks, optionally for a new K, with SCR before CP */
     int a_clear_ms;                             /* the caller clears down */
@@ -67,6 +68,8 @@ typedef struct {
     int d_end_at;           /* sample at which it gave up */
     int silent_after_end;   /* it sent only silence from then on */
     int retrain_ours, rd_unanswered;    /* as it stopped: why its retrain, P34_RD_* */
+    int up_rate1, up_rate_low, up_back_at;  /* snr2 and snr3: the upstream rate as each came, and the
+                                       sample it was back within a step of the first (-1 never) */
     int req_rc;
     int tone_at;            /* sample at which the caller's Tone A began (a_tone_ms) */
     int far_renegs;         /* renegotiations the digital modem took for the caller's (its S in data mode)
@@ -110,7 +113,7 @@ static void run(const scen_t *s, out_t *o)
     p34a_init(&a, &ac);
 
     rng_seed(&rng, 99 + (uint32_t)s->nseed); rng_seed(&grng, 7);
-    memset(o, 0, sizeof *o); o->d_data_at = -1; o->a = &a; o->d = &d;
+    memset(o, 0, sizeof *o); o->d_data_at = -1; o->up_back_at = -1; o->a = &a; o->d = &d;
     for (i = 0; ; i++) {
         if (i >= (!first ? s->seconds * 8000 : o->d_data_at < 0 ? START_MAX_S * 8000 : o->d_data_at + s->seconds * 8000)) break;
         double rx;
@@ -126,7 +129,14 @@ static void run(const scen_t *s, out_t *o)
            + 0.3 * s->echo * dl_e[(i - 14 - s->echo_bulk + MAXD) % MAXD] + nrms * rng_gauss(&rng);
         if (rx > 32767) rx = 32767;
         if (rx < -32768) rx = -32768;
-        if (s->snr2_ms && o->d_data_at >= 0 && i == o->d_data_at + s->snr2_ms * 8) nrms = s->gain / pow(10.0, s->snr2_db / 20.0);
+        if (s->snr2_ms && o->d_data_at >= 0 && i == o->d_data_at + s->snr2_ms * 8) {
+            nrms = s->gain / pow(10.0, s->snr2_db / 20.0); o->up_rate1 = d.up_rate;
+        }
+        if (s->snr3_ms && o->d_data_at >= 0 && i == o->d_data_at + s->snr3_ms * 8) {
+            nrms = s->gain / pow(10.0, s->snr3_db / 20.0); o->up_rate_low = d.up_rate;
+        }
+        if (s->snr3_ms && o->d_data_at >= 0 && i > o->d_data_at + s->snr3_ms * 8 && o->up_back_at < 0 && d.state == P34_DATA
+            && d.up_rate >= o->up_rate1 - 2400 && d.up_rate > o->up_rate_low) o->up_back_at = i;
         oct = p34d_tick(&d, (int16_t)floor(rx + 0.5));
         dl_o[i % MAXD] = oct; dl_e[i % MAXD] = (int16_t)v90_octet_linear(s->alaw, oct);
         dl_u[i % MAXD] = p34a_tick(&a, dl_o[(i - s->d_down + MAXD) % MAXD]);
@@ -233,7 +243,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 43
+#define NCASES 44
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the
@@ -480,6 +490,26 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.up_bad_before, 0);
     }
     s.snr2_ms = 0; s.seconds = 6;
+
+    /* up_after_drop (0.8.0, audit §6): the line at 36 dB, 26 dB from 1 s
+     * to 6 s into data mode (a drop), then 36 dB again: within 20 s of the
+     * recovery our Rd takes the upstream back up, to the rate of before or
+     * one step under it (data mode's measure of the line can sit a dB under
+     * TRN2d's) */
+    if (T_CASE(only, 44)) {
+        double snr0 = s.snr_db;
+        s.snr_db = 36; s.snr2_ms = 1000; s.snr2_db = 26; s.snr3_ms = 6000; s.snr3_db = 36; s.seconds = 30;
+        run(&s, &o); report("up_after_drop: 36, 26, 36 dB", &s, &o);
+        printf("    upstream %d bit/s, at 26 dB %d (drops %d), back at %d bit/s %.1f s after the line recovered\n",
+               o.up_rate1, o.up_rate_low, o.d->rate_drops, o.up_rate,
+               o.up_back_at < 0 ? -1.0 : (o.up_back_at - o.d_data_at - s.snr3_ms * 8) / 8000.0);
+        CHECK_EQ_I(o.state, P34_DATA);
+        CHECK(o.up_rate_low < o.up_rate1); CHECK(o.d->rate_drops >= 1);
+        CHECK(o.up_rate >= o.up_rate1 - 2400 && o.up_rate > o.up_rate_low);
+        CHECK(o.up_back_at >= 0 && o.up_back_at - o.d_data_at - s.snr3_ms * 8 <= 8000 * 20);
+        CHECK_EQ_I(o.up_bad2, 0);
+        s.snr_db = snr0; s.snr2_ms = 0; s.snr3_ms = 0; s.seconds = 6;
+    }
 
     /* 16. and when it becomes unusable altogether: the renegotiation cannot
      * complete either, and that is a retrain */

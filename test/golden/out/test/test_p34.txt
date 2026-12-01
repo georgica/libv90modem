@@ -29,6 +29,8 @@
     back in data mode 797 ms after the request; silence 1902 octets (0 not silent), Rt 64 + 4 units
   line drops to 28 dB in mid-call: state 11 err 0, data at 2.95 s, down 50666 bit/s (541120 bits, 0 bad), up 19200 bit/s (231264 bits, 15681 bad), up SNR 45.1 dB
     rate lowered 1 time(s); after the last: 165744 bits, 0 bad
+  up_after_drop: 36, 26, 36 dB: state 11 err 0, data at 2.95 s, down 50666 bit/s (1487054 bits, 0 bad), up 26400 bit/s (641478 bits, 15340 bad), up SNR 36.4 dB
+    upstream 28800 bit/s, at 26 dB 16800 (drops 1), back at 26400 bit/s 11.4 s after the line recovered
   line drops to 3 dB in mid-call: state 16 err 0, data at 2.95 s, down 50666 bit/s (102676 bits, 0 bad), up 31200 bit/s (65676 bits, 16986 bad), up SNR 45.1 dB
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 4, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 0
@@ -78,4 +80,4 @@
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 58
     call ended 7.11 s after the caller went
-p34: 451 checks, 0 failures
+p34: 458 checks, 0 failures
