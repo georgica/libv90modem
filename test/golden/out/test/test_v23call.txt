@@ -1,0 +1,134 @@
+V.8 then V.23, the library's caller and answerer
+  videotex way: data at 3.54 s, caller 75/1200 bit/s, answerer 1200/75, modulation 13
+    1200 down, 75 up: caller got 48 of 48 octets, answerer got 9 of 9
+    the caller silent: answerer phase 3, end 2
+  the calling end sends forward (ORIG_V23_OPT_REV / ANS_V23_OPT_REV)
+    data at 4.10 s, caller 1200/75 bit/s, answerer 75/1200
+    1200 up, 75 down: caller got 48 of 48 octets, answerer got 9 of 9
+  mode 1 (ANS_V23_OPT_600 at both ends)
+    data at 3.55 s, caller 75/600 bit/s
+    600 down, 75 up: caller got 48 of 48 octets, answerer got 9 of 9
+  V.23 not offered by the answerer: V.21
+    data at 2.96 s, modulation 1
+V.23 half duplex (V.8's V.23 half-duplex mode)
+  data at 2.84 s, 1200/1200 bit/s both ends, modulation 13
+    turn 1, the caller sends: the answerer got 9 of 9
+    turn 2, the answerer sends: the caller got 48 of 48
+    turn 3, the caller sends: the answerer got 9 of 9
+    turn 4, the answerer sends: the caller got 48 of 48
+    turn 5, the caller sends: the answerer got 9 of 9
+    turn 6, the answerer sends: the caller got 48 of 48
+    both ask at once: the caller first 1, then the answerer 1; caller got 48, answerer 9
+a pre-V.8 V.23 terminal calls the library's answerer (ANSam, no CM)
+  V.23 alone: data at 5.99 s, answerer 1200/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.22bis, V.22 and V.23: V.23 after V.22's 30 s: data at 35.99 s, answerer 1200/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.22, V.21 and V.23: V.23 after 8 s of V.22 and V.21's 20 s: data at 33.98 s, answerer 1200/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.23 alone, turned round (the terminal sends forward): data at 6.54 s, answerer 75/1200 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.23 alone, mode 1: data at 5.99 s, answerer 600/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  a silent caller, V.23 alone: answerer phase 3, end 1 after 36 s
+  a silent caller, V.22, V.21 and V.23 half duplex: connected 0, answerer phase 3, end 1 after 130 s
+the library's caller calls a pre-V.8 V.23 service (ANS, then 1300 Hz)
+  V.23 alone: data at 4.39 s, caller 75/1200 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.22, V.21 and V.23: data at 4.39 s, caller 75/1200 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.32bis, V.22, V.21 and V.23: data at 4.39 s, caller 75/1200 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.23 alone, turned round (390 Hz): data at 4.94 s, caller 1200/75 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.23 alone, mode 1: data at 4.39 s, caller 75/600 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  ... a half-duplex one (ANS, then silence until it has something to say)
+    in V.23 at 3.42 s, connected 0 (nothing heard yet), 1200/1200 bit/s
+    the service sends: the caller got 48 of 48, connected 1
+    the caller sends: the service got 9 of 9
+  ... none: an ANS answerer that then stays silent
+    caller phase 4, end 4
+callers without V.8 against an answerer with V.23 on: as without it
+  a V.22bis caller, no V.23: modulation 3 at 6.84 s
+  a V.22bis caller, V.23: modulation 3 at 6.84 s
+  a V.22bis caller, V.23 half duplex: modulation 3 at 6.84 s
+  a V.21 caller whose mark comes 12 s late, no V.23: modulation 1 at 12.32 s
+  a V.21 caller whose mark comes 12 s late, V.23: modulation 1 at 12.32 s
+  a V.21 caller whose mark comes 12 s late, V.23 half duplex: modulation 1 at 12.32 s
+  a Bell 103 caller whose mark comes 2 s late, no V.23: modulation 8 at 5.58 s
+  a Bell 103 caller whose mark comes 2 s late, V.23: modulation 8 at 5.58 s
+  a Bell 103 caller whose mark comes 2 s late, V.23 half duplex: modulation 8 at 5.58 s
+  a V.21 caller, 6 s late, V.21 alone with V.23, no V.23: modulation 1 at 6.12 s
+  a V.21 caller, 6 s late, V.21 alone with V.23, V.23: modulation 1 at 6.12 s
+  a V.21 caller, 6 s late, V.21 alone with V.23, V.23 half duplex: modulation 1 at 6.12 s
+a V.25 calling tone (1300 Hz, 0.6 s on, 1.8 s off) to an answerer that receives forward
+  the tone alone for 25 s: answerer connected 0, phase 20
+  the tone for 7 s, then the terminal: data at 7.78 s
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+half duplex, echo 6 dB down at each end, a round trip of (turns right of 6, octets read back from our own echo):
+   40 ms: round trip not told 6, 0; told (echo_delay) 6, 0
+   60 ms: round trip not told 6, 0; told (echo_delay) 6, 0
+   80 ms: round trip not told 6, 0; told (echo_delay) 6, 0
+  100 ms: round trip not told 6, 0; told (echo_delay) 6, 0
+  140 ms: round trip not told 6, 0; told (echo_delay) 6, 0
+  200 ms: round trip not told 6, 0; told (echo_delay) 6, 0
+half duplex, both ends ask at once, one-way delay (both texts whole; the calling end's first):
+    0 ms, delay not told: caller first, both whole 1
+    0 ms, delay told: caller first, both whole 1
+   10 ms, delay not told: caller first, both whole 1
+   10 ms, delay told: caller first, both whole 1
+   30 ms, delay not told: caller first, both whole 1
+   30 ms, delay told: caller first, both whole 1
+   50 ms, delay not told: caller first, both whole 0
+   50 ms, delay told: caller first, both whole 1
+  100 ms, delay not told: caller first, both whole 0
+  100 ms, delay told: caller first, both whole 1
+half duplex in hiss at -42 dBm0 (over the -43 dBm on threshold), the far end at -24.5 dBm0:
+  5 s of a quiet line: the carrier on 0 % of it, 0 characters out of the hiss
+  four turns: 4 whole (each read 3 s on), 0 more characters
+half duplex: RTS again in the hang (20 ms of mark after the data) resumes the turn
+  the answerer got "abcd"
+600 octets of continuous text, the forward channel's level 8 dB down at 2 s into them:
+  asymmetric, no step: the caller got 600 of 600, 0 wrong or missing
+  asymmetric, 8 dB step: the caller got 600 of 600, 0 wrong or missing
+  half duplex, no step: the caller got 600 of 600, 0 wrong or missing
+  half duplex, 8 dB step: the caller got 600 of 600, 0 wrong or missing
+half duplex: the far end's page of 1800 octets (15 s) while we hold RTS with a key queued
+  our state 2, end 0; we got 1800 of 1800; then our key reached the far end: 1
+half duplex: a call heard both ways, then 70 s with nobody sending (a page being read)
+  heard: caller 1, answerer 1
+  after 70 s quiet: caller state 2, answerer state 2
+half duplex: a line busy now and then (2100 Hz, 5 ms in 50) and never a carrier, RTS held
+  our turn waited 10.0 s: state 3, end 2
+asymmetric: the far end goes silent in data mode on a noisy line (the reviewer's probe)
+  noise -55 dBm0: the caller ended 1 (end 2) after 420 ms
+  noise -50 dBm0: the caller ended 1 (end 2) after 420 ms
+  noise -48 dBm0: the caller ended 1 (end 2) after 420 ms
+  noise -45 dBm0: the caller ended 1 (end 2) after 420 ms
+half duplex fallback never heard, a V.25 calling tone repeated (0.6 s in 2.4 s) for 180 s
+  listen_first 0: ended 1 (end 1) after 61 s, connected 0
+  listen_first 1: ended 1 (end 1) after 61 s, connected 0
+half duplex without V.8 (the answerer's V.23 alone): 30 s of speech on the line
+  connected 0, characters out of it 0, answerer phase 20
+the engine on its own (raw ends, no V.8): calls out of 3 line seeds with all the text
+  line loss (no noise; echo 6 dB below the transmit level, asymmetric):
+     0 dB (received at -14.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    10 dB (received at -24.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    20 dB (received at -34.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    26 dB (received at -40.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    30 dB (received at -44.5 dBm0): mode 2 0, mode 1 3, half duplex 3
+    36 dB (received at -50.5 dBm0): mode 2 0, mode 1 0, half duplex 0
+    42 dB (received at -56.5 dBm0): mode 2 0, mode 1 0, half duplex 0
+  our own signal's echo (20 dB loss: the far end's arrives 20 dB down, plus the echo's own loss):
+    echo 12 dB down: mode 2 3, mode 1 3
+    echo  6 dB down: mode 2 3, mode 1 3
+    echo  0 dB down: mode 2 3, mode 1 3
+  noise at each receiver (10 dB loss: the far end at -24.5 dBm0; echo 12 dB down, asymmetric):
+    -60 dBm0: mode 2 3, mode 1 3, half duplex 3
+    -50 dBm0: mode 2 3, mode 1 3, half duplex 3
+    -45 dBm0: mode 2 3, mode 1 3, half duplex 3
+    -40 dBm0: mode 2 3, mode 1 3, half duplex 3
+    -35 dBm0: mode 2 1, mode 1 3, half duplex 0
+    -30 dBm0: mode 2 0, mode 1 3, half duplex 0
+v23call: 241 checks, 0 failures

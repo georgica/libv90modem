@@ -1,7 +1,7 @@
 # libv90modem
 
 A voice-band data modem in software: V.92, V.90, V.34, V.32bis, V.22bis,
-V.22, V.21, Bell 212A and Bell 103, started by V.8, and U.S. Robotics' x2
+V.22, V.21, V.23, Bell 212A and Bell 103, started by V.8, and U.S. Robotics' x2
 and (experimental) K56flex on the answering side only, on mu-law lines and,
 with experimental options, on A-law lines (0.8.0), with V.42 error control
 (LAPM) and V.42bis / V.44 compression. It answers (for V.90 and V.92 as the
@@ -133,6 +133,7 @@ built and why; `docs/history/` keeps the development logs.
 | x2 | `V90M_MOD_X2` with V.34, not in the defaults: the server side | no | U.S. Robotics' 56k of 1997: PCM downstream 32000 to 56000 bit/s, V.34 upstream (28800; 31200 with `V90M_OPT_X2_UP31200`); the client's rate changes and retrains followed (retrains: 0.8.0), our own retrain on a lost upstream only with `V90M_OPT_X2_SERVER_RETRAIN`; mu-law, and A-law only with `V90M_OPT_X2_ALAW` (experimental, simulation only); no robbed bits; no way back to V.34 once the client takes it up (below, and [docs/answering.md](docs/answering.md)) |
 | K56flex | `V90M_MOD_K56` with V.34, not in the defaults: the server side; experimental | no | Rockwell's and Lucent's 56k of 1997, agreed in V.8bis before V.8: PCM downstream 32000 to 56000 bit/s behind no pad, 3 dB or 6 dB, with robbed bits; V.34 upstream; the client's renegotiations and retrains followed (ours never begun); mu-law, and A-law only with `V90M_OPT_K56_ALAW` (experimental, 0 dB only); training lengths SM56's, or a real server's with `V90M_OPT_K56_REAL` (experimental); a version 1 client declined, or taken with `V90M_OPT_K56_V1` (experimental); no way back to V.34 once the client takes it up ([docs/answering.md](docs/answering.md)) |
 | Bell 212A | `V90M_MOD_BELL212A` with V.22, not in the defaults | the same | 1200 bit/s; answering with 2225 Hz after 4 s of an unanswered V.22bis answer sequence; calling on hearing 2225 Hz (Bell 103 when no 1200 bit/s answer comes) |
+| V.23 | `V90M_MOD_V23`, not in the defaults | the same | 1200 bit/s forward channel (1300 / 2100 Hz; 600 bit/s in mode 1) / 75 bit/s backward channel (390 / 450 Hz) FSK; by default the answering side sends the fast channel, the calling side the slow one; turned round or half duplex (with `v90m_v23_rts`) by options; after V.8 or an answer tone; no error control |
 | V.14 | yes | yes | start-stop characters on the synchronous bit pump |
 | V.42 | yes | yes | LAPM, detection phase, start-stop fallback, breaks |
 | V.42bis, V.44 | yes | yes | V.44 preferred when both ends have it |
@@ -241,7 +242,8 @@ built and why; `docs/history/` keeps the development logs.
   never answered a real Rockwell or Lucent client, so the training lengths, the tables for
   Lucent clients and the client's renegotiation are assumptions
   ([docs/limits.md](docs/limits.md)).
-- Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
+- Fax (V.17, V.29, V.27ter), half-duplex V.34; V.23 has met no real modem
+  or terminal.
 
 ## Building
 
