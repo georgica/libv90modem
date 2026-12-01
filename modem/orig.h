@@ -60,6 +60,16 @@
  * no 2400 bit/s, no retrain. Bell 103: 300 bit/s FSK, mark 1270 / space 1070
  * Hz out, 2225 / 2025 Hz in, start-stop as V.21.
  *
+ * V.23 (V8_MOD_V23, or V8_MOD_V23HD with ORIG_MODE_V23_HALF): after V.8's
+ * V.23 (duplex or half duplex), or after ANS when V.23 is on offer: the
+ * answerer's mark held 300 ms (1300 Hz; 390 Hz with ORIG_MODE_V23_REV,
+ * where we send forward), or, half duplex, ANS gone 100 ms with nothing
+ * else on offer (else at LEGACY_MS, which would otherwise end the call).
+ * ORIG_V23 runs modem/v23 in e.v23: silent until the answerer's carrier
+ * has held mark 450 ms, then ours; data 200 ms later. ORIG_END_NO_CARRIER
+ * if that takes over 20 s, ORIG_END_LOST once the carrier has been gone
+ * 400 ms in data mode.
+ *
  * Data: a bit pump, as in modem/answer.h. V.21 carries start-stop characters
  * (handed on as start, 8 data, stop bits); V.22bis, V.32bis and V.34 a
  * synchronous stream. One sample in, one sample out, fixed point, no allocation. */
@@ -68,6 +78,7 @@
 #include "v8orig.h"
 #include "v22bis.h"
 #include "v21.h"
+#include "v23.h"
 #include "async.h"
 #include "v34orig.h"
 #include "v90a.h"
@@ -86,8 +97,9 @@ typedef enum {
     ORIG_V34,         /* V.34, Phase 2 to data mode, its retrains included */
     ORIG_V90,         /* V.90 analogue modem, Phase 2 to data mode */
     ORIG_BELL,        /* only Bell offered, ANSam or ANS heard: silent, waiting for a Bell answerer */
-    ORIG_V23          /* V.23: 75 bit/s backward channel (390/450 Hz) transmit,
-                         1200 bit/s forward channel (1300/2100 Hz) receive */
+    ORIG_V23          /* V.23 (e.v23, modem/v23): by default the 75 bit/s backward channel
+                         (390/450 Hz) out, the 1200 bit/s forward channel (1300/2100 Hz)
+                         in; or the other way round, or half duplex */
 } orig_phase;
 
 /* the modulation of a connection: the numbers of ANS_MOD_* (modem/answer.h) */
@@ -101,7 +113,7 @@ typedef enum {
 #define ORIG_MOD_V92    7     /* PCM both ways (V.92 with PCM upstream) */
 #define ORIG_MOD_BELL103  8   /* 300 bit/s FSK on Bell 103's tones, in ORIG_V21 */
 #define ORIG_MOD_BELL212A 9   /* 1200 bit/s, in ORIG_V22: V.22 begun on the Bell answer tone */
-#define ORIG_MOD_V23     13   /* V.23: 75 bit/s backward (tx), 1200 bit/s forward (rx) */
+#define ORIG_MOD_V23     13   /* V.23: by default 75 bit/s backward (tx), 1200 bit/s forward (rx) */
 
 /* orig_cfg.modes: V.90 as the analogue modem, next to the V8_MOD_* bits
  * (the number of ANS_MODE_V90) */
@@ -113,6 +125,12 @@ typedef enum {
  * ANS_MODE_BELL103 and ANS_MODE_BELL212A): see the header */
 #define ORIG_MODE_BELL103  0x40000u
 #define ORIG_MODE_BELL212A 0x80000u
+/* ... and V.23's ways (the numbers of ANS_MODE_V23_HALF, _REV and _600):
+ * half duplex; the calling end sends the forward channel; mode 1 */
+#define ORIG_MODE_V23_HALF 0x10000000u
+#define ORIG_MODE_V23_REV  0x20000000u
+#define ORIG_MODE_V23_600  0x40000000u
+#define ORIG_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
 
 /* why a call ended (orig_t.end) */
 #define ORIG_END_NONE       0
@@ -159,6 +177,7 @@ typedef struct {
         struct { v22bis_t v22; v32_t v32; } leg;   /* ORIG_LEGACY, ORIG_V22, ORIG_V32 */
         v34orig_t v34;                             /* ORIG_V34 */
         v90a_t    v90;                             /* ORIG_V90 */
+        v23_t     v23;                             /* ORIG_V23 */
     } e;
     v21mod_t   fmod; v21demod_t fdem; arx_t uart;
     int        fbit; int32_t cd_run; int64_t cd_thresh;
@@ -175,8 +194,11 @@ typedef struct {
     int32_t    tc;           /* A.2.1.2: samples since the unscrambled binary 1 was first heard (-1: not) */
     /* Bell */
     belltone_t btone;        /* the Bell answer tone, 2225 Hz */
-    tonedet_t  t2100;        /* ORIG_BELL: 2100 Hz (ANSam, ANS), which is no Bell 103 carrier */
-    int32_t    bell_run;     /* ORIG_BELL: samples of a carrier in the Bell 103 answer channel that is not 2100 Hz */
+    tonedet_t  t2100;        /* ORIG_BELL: 2100 Hz (ANSam, ANS), which is no Bell 103 carrier;
+                                ORIG_LEGACY with V.23 on offer: the V.23 answerer's mark (1300 Hz,
+                                or 390 Hz with ORIG_MODE_V23_REV), or (half duplex) ANS, 2100 Hz */
+    int32_t    bell_run;     /* ORIG_BELL: samples of a carrier in the Bell 103 answer channel that
+                                is not 2100 Hz; ORIG_LEGACY, V.23 half duplex: samples since ANS */
     int        fsk_mod;      /* ORIG_V21: ORIG_MOD_V21 or ORIG_MOD_BELL103 */
     int        via_bell;     /* ORIG_V22: begun on the Bell answer tone (Bell 212A) */
     int        b212_failed;  /* a Bell 212A start got no answer: Bell 103 from now on */

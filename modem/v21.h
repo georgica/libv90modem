@@ -48,11 +48,9 @@ int v21mod_run(v21mod_t *m, const uint8_t *bits, int nbits, int16_t *out, int ma
 int16_t v21mod_tick(v21mod_t *m, int bit, int *bit_done);
 
 /* ---- Noncoherent FSK demodulator ---- */
-/* One bit of the slowest channel we demodulate: V.23's 75-baud backward
- * channel is 8000/75 = 106 samples. (V.21/Bell at 300 baud use 26; V.23's
- * 1200-baud forward channel 6.) The full-bit window also sharpens the
- * 390/450 Hz discrimination of that narrow backward channel. */
-#define V21_MAXWIN 106
+/* (V.23's receivers have their own correlator, one bit of 75 baud long:
+ * modem/v23.h) */
+#define V21_MAXWIN 64
 
 typedef struct {
     uint32_t pmark, pspace;   /* local oscillator phases */

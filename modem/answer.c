@@ -202,7 +202,7 @@ void ans_start_no_cm(answer_t *a)
 {
     if (a->cfg.modes & V8_MOD_V22) ans_start_v22(a);
     else if (a->cfg.modes & V8_MOD_V21) ans_start_v21(a);
-    else if (a->cfg.modes & V8_MOD_V23) ans_start_v23(a);  /* a bare V.23 terminal */
+    else if (a->cfg.modes & ANS_V23_MODES) ans_start_v23(a, (a->cfg.modes & ANS_MODE_V23_HALF) != 0);  /* a bare V.23 terminal */
     else ans_fail(a, ANS_END_FAILED);
 }
 
@@ -240,7 +240,8 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     else if (a->v8.selected == 1 && (a->cfg.modes & V8_MOD_V34)) ans_start_v34(a);
     else if (a->v8.selected == 3 && (a->cfg.modes & V8_MOD_V32)) ans_start_v32(a);
     else if (a->v8.selected == 4) ans_start_v22(a);
-    else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a);
+    else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a, 0);
+    else if (a->v8.selected == 11 && (a->cfg.modes & V8_MOD_V23HD)) ans_start_v23(a, 1);
     else if (a->v8.selected == 12) ans_start_v21(a);
     else ans_fail(a, ANS_END_NO_COMMON);               /* nothing in common */
     return tx;

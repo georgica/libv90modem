@@ -60,6 +60,16 @@
  * starts the retrain at the best agreed rate. No MNP link within 15 s ends
  * the call with ANS_END_HST_FAILED; no back carrier for 5 s in data mode,
  * ANS_END_LOST. Not heard within W: V.22bis or V.21 as without HST.
+ * V.23 (V8_MOD_V23, and V8_MOD_V23HD with ANS_MODE_V23_HALF; not in the
+ * API's defaults): chosen by V.8 (V.23 duplex, or half duplex), or for a
+ * caller without V.8: at once after ANSam when it is the only legacy
+ * modulation offered, after V.22's 8 s of silence when V.21 is not
+ * offered, after 3 s of V.21 without a carrier when it is. ANS_V23 runs
+ * modem/v23 in u.v23: our forward channel at mark from the start (or the
+ * backward one, ANS_MODE_V23_REV), the caller's carrier at mark held 200
+ * ms before data; ANS_END_FAILED if none comes in 30 s, ANS_END_LOST once
+ * it has been gone 400 ms in data mode. Half duplex is in data mode at
+ * once and turned round by v23_rts.
  * One sample in, one sample out. The data interface is a bit pump: getbit is
  * called for every transmitted line bit, putbit for every received one, once
  * the connection is up. Characters travel start-stop framed in that bit stream
@@ -69,6 +79,7 @@
 #include "v8ans.h"
 #include "v22bis.h"
 #include "v21.h"
+#include "v23.h"
 #include "tonedet.h"
 #include "async.h"
 #include "p2d.h"
@@ -109,8 +120,9 @@ typedef enum {
     ANS_HST,             /* HST: from the detection on (u.hst), data mode included */
     ANS_QC,              /* V.92 short Phase 1 after the caller's QC1a (u.qc): QCA1d, QTS,
                             ANSpcm, TONEq (modem/qcd); then ANS_P2, or ANSam and ANS_V8 again */
-    ANS_V23,             /* V.23: 1200 bit/s forward channel (1300/2100 Hz) transmit,
-                            75 bit/s backward channel (390/450 Hz) receive */
+    ANS_V23,             /* V.23 (u.v23, modem/v23): by default the 1200 bit/s forward channel
+                            (1300/2100 Hz) out, the 75 bit/s backward channel (390/450 Hz)
+                            in; or the other way round, or half duplex */
     ANS_NPHASES          /* the number of phases (not a phase): a new one goes above */
 } ans_phase;
 
@@ -154,6 +166,15 @@ typedef enum {
 /* with ANS_MODE_V92: a caller's V.92 QC1a is not taken (V.8 as in 0.7.3,
  * the QC1a ignored): V90M_OPT_NO_QC */
 #define ANS_MODE_NO_QC 0x8000000u
+/* V.23 (with V8_MOD_V23 or V8_MOD_V23HD, the V.8 bits that offer it):
+ * half duplex, the forward channel both ways turned round by v23_rts
+ * (offered in V.8 as V.23 half duplex); the calling end sends the forward
+ * channel and the answering end the backward one (both ends must say so);
+ * the forward channel in mode 1, 600 baud */
+#define ANS_MODE_V23_HALF 0x10000000u
+#define ANS_MODE_V23_REV  0x20000000u
+#define ANS_MODE_V23_600  0x40000000u
+#define ANS_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1
@@ -237,7 +258,7 @@ typedef struct {
      * others; V.22 and V.21, which may follow it, keep their own storage).
      * u.qc: short Phase 1 of V.92's Quick Connect, during ANS_QC only
      * (after V.8, before Phase 2: none of the others is in use then). */
-    union { v32_t v32; v92d_t v92; x2d_t x2; v8bis_t v8b; k56d_t k56; hst_t hst; qcd_t qc; } u;
+    union { v32_t v32; v92d_t v92; x2d_t x2; v8bis_t v8b; k56d_t k56; hst_t hst; qcd_t qc; v23_t v23; } u;
     v32_aadet_t aadet;       /* 1800 Hz from the caller while the answer tone runs */
     v21mod_t   fmod;
     int        bpos;         /* the place in bpf */
@@ -292,6 +313,9 @@ typedef struct {
 typedef char hst_size_check[sizeof(hst_t) <= sizeof(v92d_t) ? 1 : -1];
 /* and so does short Phase 1's */
 typedef char qcd_size_check[sizeof(qcd_t) <= sizeof(v92d_t) ? 1 : -1];
+/* and so does V.23's (u.v23, from ANS_V23 on: after V.8 or the legacy
+ * waits, none of the others) */
+typedef char v23_size_check[sizeof(v23_t) <= sizeof(v92d_t) ? 1 : -1];
 
 void    answer_init(answer_t *a, const answer_cfg *cfg);
 /* The same modem at the G.711 interface: one received codeword in, one out

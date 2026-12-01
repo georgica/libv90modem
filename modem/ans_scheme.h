@@ -80,7 +80,7 @@ void ans_start_no_cm(answer_t *a);      /* modem/answer.c: a caller without V.8,
                                            answers it: V.22bis, else V.21, else the end */
 void ans_start_v22(answer_t *a);        /* modem/ans_legacy.c */
 void ans_start_v21(answer_t *a);
-void ans_start_v23(answer_t *a);
+void ans_start_v23(answer_t *a, int half);   /* half duplex, or as ANS_MODE_V23_REV says */
 void ans_start_v32(answer_t *a);
 void ans_start_p2(answer_t *a);         /* modem/ans_v90.c */
 void ans_v90_retrain(answer_t *a, int why);  /* a V.90 retrain is due (why: WHY_*): ANS_RETRAIN, or the end */

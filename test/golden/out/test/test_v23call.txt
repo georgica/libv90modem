@@ -1,0 +1,63 @@
+V.8 then V.23, the library's caller and answerer
+  videotex way: data at 3.54 s, caller 75/1200 bit/s, answerer 1200/75, modulation 13
+    1200 down, 75 up: caller got 48 of 48 octets, answerer got 9 of 9
+    the caller silent: answerer phase 3, end 2
+  the calling end sends forward (ORIG_MODE_V23_REV / ANS_MODE_V23_REV)
+    data at 3.55 s, caller 1200/75 bit/s, answerer 75/1200
+    1200 up, 75 down: caller got 48 of 48 octets, answerer got 9 of 9
+  mode 1 (ANS_MODE_V23_600 at both ends)
+    data at 3.55 s, caller 75/600 bit/s
+    600 down, 75 up: caller got 48 of 48 octets, answerer got 9 of 9
+  V.23 not offered by the answerer: V.21
+    data at 2.96 s, modulation 1
+V.23 half duplex (V.8's V.23 half-duplex mode)
+  data at 2.84 s, 1200/1200 bit/s both ends, modulation 13
+    turn 1, the caller sends: the answerer got 9 of 9
+    turn 2, the answerer sends: the caller got 48 of 48
+    turn 3, the caller sends: the answerer got 9 of 9
+    turn 4, the answerer sends: the caller got 48 of 48
+    turn 5, the caller sends: the answerer got 9 of 9
+    turn 6, the answerer sends: the caller got 48 of 48
+    both ask at once: the caller first 1, then the answerer 1; caller got 48, answerer 9
+a pre-V.8 V.23 terminal calls the library's answerer (ANSam, no CM)
+  V.23 alone: data at 5.99 s, answerer 1200/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.22bis, V.22 and V.23: V.23 after 8 s of V.22: data at 13.99 s, answerer 1200/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.22, V.21 and V.23: V.21 offered 3 s, then V.23: data at 16.50 s, answerer 1200/75 bit/s, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  a silent caller, V.23 alone: answerer phase 3, end 1 after 36 s
+the library's caller calls a pre-V.8 V.23 service (ANS, then 1300 Hz)
+  V.23 alone: data at 4.39 s, caller 75/1200 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.22, V.21 and V.23: data at 4.39 s, caller 75/1200 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  V.32bis, V.22, V.21 and V.23: data at 4.39 s, caller 75/1200 bit/s, modulation 13, V.8 0
+    text: caller got 48 of 48 octets, answerer got 9 of 9
+  ... a half-duplex one (ANS, then silence until it has something to say)
+    data at 3.42 s, 1200/1200 bit/s
+    the service sends: the caller got 48 of 48
+    the caller sends: the service got 9 of 9
+  ... none: an ANS answerer that then stays silent
+    caller phase 4, end 4
+the engine on its own (raw ends, no V.8): calls out of 3 line seeds with all the text
+  line loss (no noise; echo 6 dB below the transmit level, asymmetric):
+     0 dB (received at -14.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    10 dB (received at -24.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    20 dB (received at -34.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    26 dB (received at -40.5 dBm0): mode 2 3, mode 1 3, half duplex 3
+    30 dB (received at -44.5 dBm0): mode 2 0, mode 1 3, half duplex 3
+    36 dB (received at -50.5 dBm0): mode 2 0, mode 1 0, half duplex 0
+    42 dB (received at -56.5 dBm0): mode 2 0, mode 1 0, half duplex 0
+  our own signal's echo (20 dB loss: the far end's arrives 20 dB down, plus the echo's own loss):
+    echo 12 dB down: mode 2 3, mode 1 3
+    echo  6 dB down: mode 2 3, mode 1 3
+    echo  0 dB down: mode 2 3, mode 1 3
+  noise at each receiver (10 dB loss: the far end at -24.5 dBm0; echo 12 dB down, asymmetric):
+    -60 dBm0: mode 2 3, mode 1 3, half duplex 3
+    -50 dBm0: mode 2 3, mode 1 3, half duplex 3
+    -45 dBm0: mode 2 3, mode 1 3, half duplex 0
+    -40 dBm0: mode 2 3, mode 1 3, half duplex 0
+    -35 dBm0: mode 2 1, mode 1 3, half duplex 0
+    -30 dBm0: mode 2 0, mode 1 2, half duplex 0
+v23call: 112 checks, 0 failures

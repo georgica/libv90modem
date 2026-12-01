@@ -4,7 +4,6 @@
 #include "ans_scheme.h"
 #include "v21_bpf.h"
 #include "bell103_bpf.h"
-#include "v23_bpf.h"
 
 #define MS(ms) ((int32_t)(ms) * 8)
 
@@ -14,6 +13,11 @@
 #define V22_BELL_MS       4000   /* silent this long: the Bell answer tone from then on */
 #endif
 #define V21_WAIT_MS      20000
+/* V.23 offered with V.21 to a caller without V.8: V.21 this long without
+ * its caller's carrier, then V.23 (whose terminal is silent until it
+ * hears our forward channel); V.23 waits this long for its caller */
+#define V21_OFFER_MS      3000
+#define V23_WAIT_MS      30000
 #define V21_CD_ON_MS       100
 #define CD_LOSS_MS         400
 #define V21_CD_AMP         110   /* about -46 dBm0, as in v8ans */
@@ -30,8 +34,8 @@
  * marks (33 ms) in a row. The band-pass in front passes 980 Hz (-0.1 dB). */
 #define V21_MARK_BLOCKS 20
 #define V21L_980 ((uint32_t)(((uint64_t)V21L_MARK << 32) / 8000))
-#if V21_BPF_N != BELL103_BPF_N || V21_BPF_N != V23_BPF_N
-#error "the receive band-passes share one loop"
+#if V21_BPF_N != BELL103_BPF_N
+#error "the two receive band-passes share one loop"
 #endif
 
 static void bpf_reset(answer_t *a, const int16_t *taps)
@@ -68,21 +72,26 @@ static void start_fsk(answer_t *a, int bell)
 
 void ans_start_v21(answer_t *a) { start_fsk(a, 0); }
 
-/* V.23: answering modem transmits on the forward channel (1300/2100 Hz,
- * 1200 baud) and receives on the backward channel (390/450 Hz, 75 baud).
- * The backward band-pass (v23_bpf) keeps the echo of our own forward channel
- * out of the receiver, as the V.21 band-pass does. */
-void ans_start_v23(answer_t *a)
+/* V.23 (modem/v23, in u.v23): half from V.8's V.23 half-duplex mode, or
+ * from ANS_MODE_V23_HALF without V.8. By default we send the forward
+ * channel (a videotex service) and receive the backward one; with
+ * ANS_MODE_V23_REV the other way round. Our carrier comes up at mark at
+ * once (after our answer tone, or JM and the caller's CJ), and the caller
+ * has V23_WAIT_MS to answer it at mark. */
+void ans_start_v23(answer_t *a, int half)
 {
-    v21mod_init(&a->fmod, V23H_MARK, V23H_SPACE, 8000, 1200, (int16_t)(a->cfg.level * 181 / 128));
-    v21demod_init(&a->fdem, V23L_MARK, V23L_SPACE, 8000, 75);
-    arx_init(&a->uart, 8000, 75);
-    a->cd_thresh = v21demod_energy_of(&a->fdem, V21_CD_AMP);
-    a->fbit = 1; a->cd_run = 0; a->fsk_mod = ANS_MOD_V23;
-    bpf_reset(a, v23_bpf);
+    v23_cfg c;
+    c.plan = half ? V23_HALF : (a->cfg.modes & ANS_MODE_V23_REV) ? V23_SEND_BWD : V23_SEND_FWD;
+    c.start = V23_START_MARK;
+    c.answering = 1;
+    c.mode1 = (a->cfg.modes & ANS_MODE_V23_600) != 0;
+    c.amp = ans_msg_amp(a);
+    c.wait = MS(V23_WAIT_MS);
+    c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
+    v23_init(&a->u.v23, &c);
+    a->fsk_mod = ANS_MOD_V23;
     ans_enter(a, ANS_V23); a->t = 0;
 }
-
 /* V.8 selected V.32 (item 3 covers V.32bis), or a caller without V.8 sent
  * AA: AC goes out now; the 75 ms of silence are behind us either way.
  * V.32bis has one rate for both directions: the lower ceiling counts. */
@@ -147,6 +156,13 @@ static int16_t tick_v21(answer_t *a, int16_t rx)
     }
     out = v21mod_tick(&a->fmod, a->fbit, &done);
     if (done) a->fbit = a->connected ? (a->cfg.getbit(a->cfg.user) & 1) : 1;
+    /* V.23 offered too, to a caller without V.8: V.21 for V21_OFFER_MS,
+     * then V.23 while no V.21 carrier is coming up */
+    if (!a->connected && !a->used_v8 && a->fsk_mod == ANS_MOD_V21 && (a->cfg.modes & ANS_V23_MODES)
+        && a->cd_run <= 0 && a->t > MS(V21_OFFER_MS)) {
+        ans_start_v23(a, (a->cfg.modes & ANS_MODE_V23_HALF) != 0);
+        return out;
+    }
     if (!a->connected && a->t > MS(V21_WAIT_MS)) ans_fail(a, ANS_END_FAILED);
     return out;
 }
@@ -158,33 +174,16 @@ int answer_bell_tone(const answer_t *a)
 }
 
 int answer_v21_mark(const answer_t *a) { return a->v21mark.blocks >= V21_MARK_BLOCKS; }
+
 static int16_t tick_v23(answer_t *a, int16_t rx)
 {
-    int level, c, done, i;
-    int16_t out;
-
-    level = v21demod_tick(&a->fdem, v21_bandpass(a, rx));
-    if (a->fdem.energy < a->cd_thresh) {
-        level = 1;
-        if (a->cd_run > 0) a->cd_run = 0;
-        if (a->connected && --a->cd_run < -MS(CD_LOSS_MS)) { ans_fail(a, ANS_END_LOST); return 0; }
-    } else {
-        if (a->cd_run < 0) a->cd_run = 0;
-        if (a->cd_run < MS(V21_CD_ON_MS)) a->cd_run++;
-        else if (!a->connected) {
-            a->connected = 1; a->modulation = ANS_MOD_V23;
-            a->bitrate = 1200; a->rx_bitrate = 75;
-        }
+    v23_t *v = &a->u.v23;
+    int16_t out = v23_tick(v, rx);
+    if (v->state == V23S_FAILED) { ans_fail(a, v->end == V23_END_LOST ? ANS_END_LOST : ANS_END_FAILED); return 0; }
+    if (v->connected && !a->connected) {
+        a->connected = 1; a->modulation = ANS_MOD_V23;
+        a->bitrate = v->tx_bps; a->rx_bitrate = v->rx_bps;
     }
-    c = arx_tick(&a->uart, level);
-    if (c >= 0 && a->connected) {
-        a->cfg.putbit(a->cfg.user, 0);
-        for (i = 0; i < 8; i++) a->cfg.putbit(a->cfg.user, (c >> i) & 1);
-        a->cfg.putbit(a->cfg.user, 1);
-    }
-    out = v21mod_tick(&a->fmod, a->fbit, &done);
-    if (done) a->fbit = a->connected ? (a->cfg.getbit(a->cfg.user) & 1) : 1;
-    if (!a->connected && a->t > MS(V21_WAIT_MS)) ans_fail(a, ANS_END_FAILED);
     return out;
 }
 
@@ -235,6 +234,10 @@ static int16_t tick_v22(answer_t *a, int16_t rx)
         } else if (!a->used_v8 && (a->cfg.modes & V8_MOD_V21) && a->v22.state == V22S_WAIT
                    && !a->v22.rx.carrier && a->t > MS(V22_LEGACY_MS)) {
             ans_start_v21(a);
+        } else if (!a->used_v8 && !(a->cfg.modes & V8_MOD_V21) && (a->cfg.modes & ANS_V23_MODES) && a->v22.state == V22S_WAIT
+                   && !a->v22.rx.carrier && a->t > MS(V22_LEGACY_MS)) {
+            /* V.23 offered, V.21 not: V.23 in its place */
+            ans_start_v23(a, (a->cfg.modes & ANS_MODE_V23_HALF) != 0);
         } else if (a->t > MS(V22_TOTAL_MS) || a->v22.state == V22S_FAILED) {
             ans_fail(a, ANS_END_FAILED);
         }
