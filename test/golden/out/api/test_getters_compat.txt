@@ -1,0 +1,17 @@
+prefix
+  size   8 of 336: the prefix, the rest untouched: yes
+  size 144 of 336: the prefix, the rest untouched: yes
+  size 308 of 336: the prefix, the rest untouched: yes
+options_field
+  every option valid in .options: yes; a modulation or an unknown bit there: V90M_EINVAL
+  V90M_OPT_NEG_EVENTS in .modulations / in .options: 6 / 6 negotiation events, the caller heard the same
+v90
+  30 moments, both ends, 0 with a member off its getter; ended 4 / 0
+v92
+  38 moments, both ends, 0 with a member off its getter; ended 0 / 3
+x2
+  17 moments, 0 with a member off its getter; data at 10.67 s, end 4
+k56flex
+  23 moments, 0 with a member off its getter; data at 16.45 s, end 4
+every call: 108 moments, 0 with a member off its getter
+getters_compat: 53 checks, 0 failures

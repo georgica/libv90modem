@@ -110,4 +110,5 @@ block_size 160: 5 events, in data 1 at 14400 / 450; 7104 octets to the caller, 8
 block_size 4000: 5 events, in data 1 at 14400 / 450; 7104 octets to the caller, 896 to us, 0 wrong
   in data at 14400 / 450, data intact: pass
   blocks of 1, 160 and 4000: the same samples, events and endpoint status: pass
-test_answer_hst: 244 checks, 0 failures
+v90m_get_status against the getters: 2197 moments, 0 off
+test_answer_hst: 246 checks, 0 failures

@@ -132,4 +132,5 @@ courier: N(SA) 1 on every LN: its 0x34, 0x35, 0x36 by marks; then its reversal, 
   our receiver in data on it at 14400 (RATES rx 14400): pass
   retrains 1, reversals 1; LNs ours 0, last 0x00, the caller's last 0x16, violations 0; data 12288 to the caller, 2048 to us, 0 wrong
   the data both ways intact: pass
-test_answer_hst: 626 checks, 0 failures
+v90m_get_status against the getters: 1734 moments, 0 off
+test_answer_hst: 628 checks, 0 failures

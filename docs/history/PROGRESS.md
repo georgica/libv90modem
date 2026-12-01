@@ -8234,3 +8234,51 @@ nearly all taken in 0.8.0.
   no such field).
 - test_api pins that now fail, left for F15: `sizeof(v90m_cfg)` 88 (pin
   80), `v90m_mem_size()`, `v90m_ec_mem_size()` 54640 (pin 50536, F11).
+
+## v080 F6: the second Su of sim/v92a on a 12-symbol boundary (2026-12-01)
+
+Plan Task F6 (0.6.0 queue 9), committed in 247f6a9; this entry and its
+golden come with the gates below.
+- `sim/v92a.c`: the second Su ends (and the Su-bar after Jp begins) when
+  its own count is 0 mod 12 (it was 0 mod 6), so 12-symbol aligned from
+  the first Su's start (144 + 24 before it); `su2_syms` records it.
+- `test_v92call` su2_boundary: every call to data; before, 1 of 47 off
+  (6 mod 12: scenario 29, the CX93001 on the FXS port), after 0 of 47
+  (5 values of Jp's fraction). Scenario 29 reaches data 261 ms later
+  (9400 ms; up 26666 as before, 0 bad). No other library test changed:
+  the sim hid no library bug (golden: only test_v92call moved at F6).
+
+## v080 finish lane F1-F14: the gates (2026-12-01)
+
+Each task's commit in a snapshot (x86-64, -j2); "pins" are test_api's
+memory and struct-size pins, left for F15 (see each task).
+- F2 586075b: golden test_qcsig and test_answer_qc only; replay 848
+  identical; bench 19 identical; ubsan pass; cost-check: x2 data mode
+  +0.07 % over the base (55947629 against 55907318), removed in 5dae657
+  (tonedet_tick back to its own body: 55907384). The base itself fails
+  cost-check (x2 +1.19 %, x2-v42 three counts over 1 %, against the
+  stored figures): the integration's, not this lane's.
+- F6 247f6a9: golden test_v92call only; replay identical; bench
+  identical; ubsan pass.
+- F10 d660a80: golden test_p2v90 (and F6's); replay: 12 files, the four
+  recordings pw_27_v92, usr1, usr2, usr7 in the three V.92 flag sets:
+  three ended in P2D_ERR_TONE_A in L2 and usr1 in P2D_ERR_INFO1A; each
+  now retrains within Phase 2 (RT_SIL then WAIT_REV1; usr1 100 ms later,
+  when the caller's Tone A has run 50 ms) and, open loop, ends 10 s on;
+  bench identical; ubsan pass.
+- F11 98014f0: golden test_v44, test_lapm, test_api (its ec pin); replay
+  as F10 (no further file); bench identical; ubsan: the pin only.
+- F14 6801ca7 and d5d4c87: golden test_getters_compat (new),
+  test_answer_hst 1-6 (a summary line each); replay as F10; bench
+  identical; ubsan: the pins only.
+- HEAD 5dae657, every gate: check passes but for three pins
+  (`v90m_mem_size()`, `sizeof(v90m_cfg)` 88, `v90m_ec_mem_size()` 54640);
+  headers 117 alone, diag names 121, symbols, deps 31, BinModem profile;
+  golden: the twelve programs above; replay 12 files as F10, manifest
+  re-recorded; bench 19 identical; check-ubsan: no runtime error, the
+  pins only.
+- HEAD cost-check (qprof, agreeing with qemu to 0.23 ppm): 32 of 35
+  counts within 1 %; the three over are x2 (55907223, the base's
+  55907318) and x2v42 32000/56000 without compression (+1.13 %, +1.08 %),
+  all as on the base; V.42's three counts identical (V.44 at 8192 costs
+  nothing in data mode), every engine's count at HEAD at or under F2's.
