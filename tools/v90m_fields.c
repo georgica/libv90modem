@@ -34,27 +34,7 @@
 #include "../modem/v34mp.h"
 #include "../modem/v8msg.h"
 
-typedef struct { const uint8_t *d; long n, bs, txo; int lin; } rec_t;
-static uint8_t rec_sent(const rec_t *r, long i) { return r->d[(i / 80) * r->bs + r->txo + i % 80]; }
-static int16_t rec_heard(const rec_t *r, long i, int alaw)
-{
-    if (r->lin) {
-        const uint8_t *q = r->d + (i / 80) * r->bs + 2 * (i % 80);
-        return (int16_t)(uint16_t)(q[0] | (q[1] << 8));
-    }
-    return (int16_t)v90_octet_linear(alaw, r->d[(i / 80) * r->bs + i % 80]);
-}
-static int silent(int alaw, uint8_t c) { return alaw ? (c & 0x7F) == 0x55 : (c & 0x7F) == 0x7F; }
-
-static long recorded_answer(const rec_t *r, int alaw)
-{
-    long i, run = 0;
-    for (i = 0; i < r->n; i++) {
-        if (silent(alaw, rec_sent(r, i))) run++;
-        else { if (run >= 1590 && run <= 1612 && i > 8000) return i; run = 0; }
-    }
-    return -1;
-}
+#include "rec.h"
 
 static int level_rms(int dbm0)
 {
@@ -455,7 +435,6 @@ int main(int argc, char **argv)
     rec_t r; v90m_cfg c; v90m_t *m; answer_t *a;
     long len, k0, i, diff = 0, first = -1, quiet_run = 0;
     int arg, err, car, k;
-    FILE *f;
 
     for (arg = 1; arg < argc && argv[arg][0] == '-' && argv[arg][1]; arg++) {
         const char *o = argv[arg];
@@ -469,18 +448,11 @@ int main(int argc, char **argv)
         else if (arg + 1 < argc && !strcmp(o, "-P")) opt_code = atoi(argv[++arg]);
         else break;
     }
-    if (arg >= argc || !(f = fopen(argv[arg], "rb"))) {
+    if (arg >= argc || (len = rec_read("v90m-fields", argv[arg], file, sizeof file)) < 0) {
         fprintf(stderr, "usage: v90m-fields [-a] [-9] [-Q] [-u BPS] [-d BPS] [-l DBM0] [-e SAMPLES] [-P CODE] RECORDING\n");
         return 2;
     }
-    len = (long)fread(file, 1, sizeof file, f);
-    if (len == (long)sizeof file && fgetc(f) != EOF)
-        fprintf(stderr, "v90m-fields: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
-    fclose(f);
-    memset(&r, 0, sizeof r);
-    r.d = file; r.bs = 160; r.txo = 80;
-    if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { r.lin = 1; r.bs = 240; r.txo = 160; r.d = file + 8; len -= 8; }
-    r.n = len / r.bs * 80;
+    rec_open(&r, file, len);
 
     configure(&c, r.lin);
     if (!(m = v90m_create(&c, &err))) { fprintf(stderr, "v90m_create: %d\n", err); return 1; }
@@ -488,9 +460,9 @@ int main(int argc, char **argv)
     for (k0 = 0; k0 < 8000 * 5; k0++) {
         uint8_t s = opt_alaw ? 0xD5 : 0xFF, t;
         v90m_process_g711(m, &s, &t, 1);
-        if (!silent(opt_alaw, t)) break;
+        if (!rec_silent(opt_alaw, t)) break;
     }
-    ans0 = recorded_answer(&r, opt_alaw);
+    ans0 = rec_answer(&r, opt_alaw);
     if (ans0 < 0) { fprintf(stderr, "no answer tone in the recording\n"); return 1; }
     printf("%8.3f RECORDING %s receive, %ld samples, answer tone at %.3f s into it\n", 0.0, r.lin ? "linear" : "companded", r.n, ans0 / 8000.0);
     v90m_reset(m, &c);
@@ -510,7 +482,7 @@ int main(int argc, char **argv)
     for (i = 0; i < r.n; i++) {
         uint8_t want = rec_sent(&r, i), tx;
         int16_t x = rec_heard(&r, i, opt_alaw);
-        quiet_run = silent(opt_alaw, want) ? quiet_run + 1 : 0;
+        quiet_run = rec_silent(opt_alaw, want) ? quiet_run + 1 : 0;
         v21_tick(i, x);
         dpsk_tick(i, x);
         power_tick(i, x, quiet_run > 400);

@@ -23,6 +23,7 @@
 #include <string.h>
 #include "../modem/v8bis.h"
 #include "../v90/v90_pcm.h"
+#include "rec.h"
 
 #define FS 8000
 #define MAXS (2L << 20)                 /* samples at most: 262 s */
@@ -34,22 +35,15 @@ static uint8_t file[(24 << 20) + 64];
 
 static void load_rec(long len, int alaw)
 {
-    const uint8_t *d = file;
-    long bs = 160, nb, i, j;
-    int lin = 0;
-    if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
-    nb = len / bs;
-    if (nb * 80 > MAXS) {
+    rec_t r;
+    long i;
+    rec_open(&r, file, len);
+    if (r.n > MAXS) {
         fprintf(stderr, "v8bis-scan: only the first %ld s scanned\n", MAXS / 80 * 80 / FS);
-        nb = MAXS / 80;
+        r.n = MAXS / 80 * 80;
     }
-    for (i = 0; i < nb; i++) {
-        const uint8_t *b = d + i * bs;
-        for (j = 0; j < 80; j++)
-            heard[i * 80 + j] = lin ? (int16_t)(uint16_t)(b[2 * j] | b[2 * j + 1] << 8)
-                                    : (int16_t)v90_octet_linear(alaw, b[j]);
-    }
-    nheard = nb * 80;
+    for (i = 0; i < r.n; i++) heard[i] = rec_heard(&r, i, alaw);
+    nheard = r.n;
 }
 
 /* one channel; returns the MSs without the K56flex block that v8bis_ms_v8
@@ -95,14 +89,9 @@ int main(int argc, char **argv)
     if (arg < argc && !strcmp(argv[arg], "-a")) { alaw = 1; arg++; }
     if (arg >= argc) { fprintf(stderr, "usage: v8bis-scan [-a] FILE...\n"); return 2; }
     for (; arg < argc; arg++) {
-        FILE *f = fopen(argv[arg], "rb");
-        long len;
+        long len = rec_read("v8bis-scan", argv[arg], file, sizeof file);
         int h;
-        if (!f) { fprintf(stderr, "v8bis-scan: cannot open %s\n", argv[arg]); return 2; }
-        len = (long)fread(file, 1, sizeof file, f);
-        if (len == (long)sizeof file && fgetc(f) != EOF)
-            fprintf(stderr, "v8bis-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
-        fclose(f);
+        if (len < 0) { fprintf(stderr, "v8bis-scan: cannot open %s\n", argv[arg]); return 2; }
         load_rec(len, alaw);
         h = scan(argv[arg], 1, &frames);
         h += scan(argv[arg], 0, &frames);

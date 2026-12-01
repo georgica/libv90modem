@@ -47,6 +47,7 @@
 #include "../v90/v90_pcm.h"
 #include "../v42/v42_hdlc.h"
 #include "../v42/mnp_frame.h"
+#include "rec.h"
 
 #define FS 8000
 #define DBM0 15770.0
@@ -65,23 +66,18 @@ static uint8_t file[(24 << 20) + 64];
 /* a recording of v90m-replay's formats */
 static int load_rec(long len, int alaw)
 {
-    const uint8_t *d = file;
-    long bs = 160, nb, i, j;
-    int lin = 0;
-    if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
-    nb = len / bs;
-    if (nb * 80 > (long)(sizeof ch[0] / sizeof ch[0][0])) {
-        nb = (long)(sizeof ch[0] / sizeof ch[0][0]) / 80;
-        fprintf(stderr, "hst-scan: only the first %ld s scanned\n", nb * 80 / FS);
+    rec_t r;
+    long i;
+    rec_open(&r, file, len);
+    if (r.n > (long)(sizeof ch[0] / sizeof ch[0][0])) {
+        r.n = (long)(sizeof ch[0] / sizeof ch[0][0]) / 80 * 80;
+        fprintf(stderr, "hst-scan: only the first %ld s scanned\n", r.n / FS);
     }
-    for (i = 0; i < nb; i++) {
-        const uint8_t *b = d + i * bs;
-        for (j = 0; j < 80; j++) {
-            ch[0][i * 80 + j] = lin ? (int16_t)le16(b + 2 * j) : (int16_t)v90_octet_linear(alaw, b[j]);
-            ch[1][i * 80 + j] = (int16_t)v90_octet_linear(alaw, b[(lin ? 160 : 80) + j]);
-        }
+    for (i = 0; i < r.n; i++) {
+        ch[0][i] = rec_heard(&r, i, alaw);
+        ch[1][i] = (int16_t)v90_octet_linear(alaw, rec_sent(&r, i));
     }
-    nch[0] = nch[1] = nb * 80;
+    nch[0] = nch[1] = r.n;
     nchan = 2;
     return 0;
 }
@@ -413,13 +409,8 @@ int main(int argc, char **argv)
     }
     if (arg >= argc || (back && fwd)) { fprintf(stderr, "usage: hst-scan [-a] [-w] [-b | -f] FILE...\n"); return 2; }
     for (; arg < argc; arg++) {
-        FILE *f = fopen(argv[arg], "rb");
-        long len;
-        if (!f) { fprintf(stderr, "hst-scan: cannot open %s\n", argv[arg]); return 2; }
-        len = (long)fread(file, 1, sizeof file, f);
-        if (len == (long)sizeof file && fgetc(f) != EOF)
-            fprintf(stderr, "hst-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
-        fclose(f);
+        long len = rec_read("hst-scan", argv[arg], file, sizeof file);
+        if (len < 0) { fprintf(stderr, "hst-scan: cannot open %s\n", argv[arg]); return 2; }
         if (wav ? load_wav(len, argv[arg]) : load_rec(len, alaw)) return 2;
         if (back) hits += scan_b(argv[arg]) > 0;
         else if (fwd) {

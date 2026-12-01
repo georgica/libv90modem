@@ -16,6 +16,7 @@
 #include <string.h>
 #include "../modem/v8bis.h"
 #include "../v90/v90_pcm.h"
+#include "rec.h"
 
 int main(int argc, char **argv)
 {
@@ -25,24 +26,15 @@ int main(int argc, char **argv)
     if (arg < argc && !strcmp(argv[arg], "-a")) { alaw = 1; arg++; }
     if (arg >= argc) { fprintf(stderr, "usage: k56-crd-scan [-a] RECORDING...\n"); return 2; }
     for (; arg < argc; arg++) {
-        FILE *f = fopen(argv[arg], "rb");
-        const uint8_t *d = file;
-        long len, n, i, bs = 160, t = 0, e = 0;
-        int lin = 0;
+        long len = rec_read("k56-crd-scan", argv[arg], file, sizeof file), n, i, t = 0, e = 0;
+        rec_t rc;
         v8bis_crd_t c;
-        if (!f) { fprintf(stderr, "k56-crd-scan: cannot open %s\n", argv[arg]); return 2; }
-        len = (long)fread(file, 1, sizeof file, f);
-        if (len == (long)sizeof file && fgetc(f) != EOF)
-            fprintf(stderr, "k56-crd-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
-        fclose(f);
-        if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
-        n = len / bs * 80;
+        if (len < 0) { fprintf(stderr, "k56-crd-scan: cannot open %s\n", argv[arg]); return 2; }
+        rec_open(&rc, file, len);
+        n = rc.n;
         v8bis_crd_init(&c);
         for (i = 0; i < n; i++) {
-            const uint8_t *b = d + (i / 80) * bs;
-            int16_t x = lin ? (int16_t)(uint16_t)(b[2 * (i % 80)] | (b[2 * (i % 80) + 1] << 8))
-                            : (int16_t)v90_octet_linear(alaw, b[i % 80]);
-            int r = v8bis_crd_tick(&c, x);
+            int r = v8bis_crd_tick(&c, rec_heard(&rc, i, alaw));
             if (r == V8B_CRD_TONE) { t++; printf("%s: %.3f s: the CRd pair held\n", argv[arg], i / 8000.0); }
             if (r == V8B_CRD_END) { e++; printf("%s: %.3f s: its 1900 Hz ended\n", argv[arg], i / 8000.0); }
         }

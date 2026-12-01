@@ -544,7 +544,7 @@ replay-proof:
 # ---- the replay tool (ships with the library): modem and V.42 only, built
 # from the sources with the trace hooks in ----
 REPLAY_SRC := tools/v90m_replay.c tools/trace.c $(LIB_SRC)
-$(BUILD)/v90m-replay: $(REPLAY_SRC) $(LIB_HDR) tools/trace.h
+$(BUILD)/v90m-replay: $(REPLAY_SRC) $(LIB_HDR) tools/trace.h tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CPPFLAGS_ALL) -DP34D_TRACE $(INC) -Itools -o $@ $(REPLAY_SRC) $(LDLIBS)
 replay: $(BUILD)/v90m-replay
@@ -552,7 +552,7 @@ replay: $(BUILD)/v90m-replay
 # (tools/k56_crd_scan.c): RECS=<dir> of v90m-replay recordings (*.raw);
 # a detection is a false CRd. Host only, not part of check.
 RECS ?=
-$(BUILD)/k56-crd-scan: tools/k56_crd_scan.c modem/v8bis.c modem/v8bismsg.c modem/v21.c modem/sintab.c v90/v90_pcm.c v90/v90_pcm_tab.c $(LIB_HDR)
+$(BUILD)/k56-crd-scan: tools/k56_crd_scan.c modem/v8bis.c modem/v8bismsg.c modem/v21.c modem/sintab.c v90/v90_pcm.c v90/v90_pcm_tab.c $(LIB_HDR) tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -o $@ tools/k56_crd_scan.c modem/v8bis.c modem/v8bismsg.c modem/v21.c modem/sintab.c v90/v90_pcm.c v90/v90_pcm_tab.c $(LDLIBS)
 .PHONY: crd-scan
@@ -574,7 +574,7 @@ hst-wsize: $(BUILD)/hst_wsize
 # callers spoke HST). Without -b, hst-scan lists each side's tones and
 # silences. Host only, not part of check.
 HST_SCAN_SRC := tools/hst_scan.c v42/v42_hdlc.c v42/mnp_frame.c $(MODEM_SRC)
-$(BUILD)/hst-scan: $(HST_SCAN_SRC) $(HDRS) $(wildcard v42/*.h)
+$(BUILD)/hst-scan: $(HST_SCAN_SRC) $(HDRS) $(wildcard v42/*.h) tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -o $@ $(HST_SCAN_SRC) $(LDLIBS)
 .PHONY: hst-scan
@@ -591,7 +591,7 @@ hst-scan: $(BUILD)/hst-scan
 # a recording listed may replay otherwise once QC is answered (the 0.7.4
 # plan's Global Constraints). Host only, not part of check.
 QC_SCAN_SRC := tools/qc_scan.c $(MODEM_SRC)
-$(BUILD)/qc-scan: $(QC_SCAN_SRC) $(HDRS)
+$(BUILD)/qc-scan: $(QC_SCAN_SRC) $(HDRS) tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -o $@ $(QC_SCAN_SRC) $(LDLIBS)
 .PHONY: qc-scan
@@ -610,7 +610,7 @@ qc-scan: $(BUILD)/qc-scan
 # MS for V.8 that asks for ACK(1) may replay otherwise since 0.7.4 (the
 # plan's Global Constraints, F13). Host only, not part of check.
 V8BIS_SCAN_SRC := tools/v8bis_scan.c modem/v8bis.c modem/v8bismsg.c modem/v21.c modem/sintab.c v90/v90_pcm.c v90/v90_pcm_tab.c
-$(BUILD)/v8bis-scan: $(V8BIS_SCAN_SRC) $(LIB_HDR)
+$(BUILD)/v8bis-scan: $(V8BIS_SCAN_SRC) $(LIB_HDR) tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(T_CFLAGS) -o $@ $(V8BIS_SCAN_SRC) $(LDLIBS)
 .PHONY: v8bis-scan
@@ -638,7 +638,7 @@ k56-dump: $(BUILD)/k56enc-dump
 # what the caller of a recorded call sent, field by field (tools/v90m_fields.c;
 # not installed): the answering modem as v90m-replay runs it, without the
 # trace hooks, and the library's receivers on the caller's signal
-$(BUILD)/v90m-fields: tools/v90m_fields.c $(LIB_SRC) $(LIB_HDR)
+$(BUILD)/v90m-fields: tools/v90m_fields.c $(LIB_SRC) $(LIB_HDR) tools/rec.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CPPFLAGS_ALL) $(INC) -o $@ tools/v90m_fields.c $(LIB_SRC) $(LDLIBS)
 

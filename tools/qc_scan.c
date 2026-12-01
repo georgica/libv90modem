@@ -27,6 +27,7 @@
 #include "../modem/v8ans.h"
 #include "../modem/qc.h"
 #include "../v90/v90_pcm.h"
+#include "rec.h"
 
 #define FS 8000
 #define MAXS (2L << 20)                 /* samples at most: 262 s */
@@ -34,41 +35,20 @@
 #define SQUELCH_AMP 110
 
 static int16_t heard[MAXS];
-static uint8_t sent[MAXS];
 static long nheard;
 static uint8_t file[(24 << 20) + 64];
+static rec_t rec;                       /* its n: the samples scanned */
 
 static void load_rec(long len, int alaw)
 {
-    const uint8_t *d = file;
-    long bs = 160, nb, i, j;
-    int lin = 0;
-    if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { lin = 1; bs = 240; d = file + 8; len -= 8; }
-    nb = len / bs;
-    if (nb * 80 > MAXS) {
+    long i;
+    rec_open(&rec, file, len);
+    if (rec.n > MAXS) {
         fprintf(stderr, "qc-scan: only the first %ld s scanned\n", MAXS / 80 * 80 / FS);
-        nb = MAXS / 80;
+        rec.n = MAXS / 80 * 80;
     }
-    for (i = 0; i < nb; i++) {
-        const uint8_t *b = d + i * bs;
-        for (j = 0; j < 80; j++) {
-            heard[i * 80 + j] = lin ? (int16_t)(uint16_t)(b[2 * j] | b[2 * j + 1] << 8)
-                                    : (int16_t)v90_octet_linear(alaw, b[j]);
-            sent[i * 80 + j] = b[(lin ? 160 : 80) + j];
-        }
-    }
-    nheard = nb * 80;
-}
-
-/* the answer tone sent (tools/v90m_replay.c recorded_answer); -1: none */
-static long answer_tone(int alaw)
-{
-    long i, run = 0;
-    for (i = 0; i < nheard; i++) {
-        if (alaw ? (sent[i] & 0x7F) == 0x55 : (sent[i] & 0x7F) == 0x7F) run++;
-        else { if (run >= 1590 && run <= 1612 && i > 8000) return i; run = 0; }
-    }
-    return -1;
+    for (i = 0; i < rec.n; i++) heard[i] = rec_heard(&rec, i, alaw);
+    nheard = rec.n;
 }
 
 static int scan(const char *name, int alaw)
@@ -80,7 +60,7 @@ static int scan(const char *name, int alaw)
     int64_t squelch;
     uint8_t st = 0, oct = 0;
     int16_t tx;
-    long i, k0 = answer_tone(alaw) - FS / 5;
+    long i, k0 = rec_answer(&rec, alaw) - FS / 5;
     int hits = 0;
 
     memset(&local, 0, sizeof local);
@@ -117,13 +97,8 @@ int main(int argc, char **argv)
     if (arg < argc && !strcmp(argv[arg], "-a")) { alaw = 1; arg++; }
     if (arg >= argc) { fprintf(stderr, "usage: qc-scan [-a] FILE...\n"); return 2; }
     for (; arg < argc; arg++) {
-        FILE *f = fopen(argv[arg], "rb");
-        long len;
-        if (!f) { fprintf(stderr, "qc-scan: cannot open %s\n", argv[arg]); return 2; }
-        len = (long)fread(file, 1, sizeof file, f);
-        if (len == (long)sizeof file && fgetc(f) != EOF)
-            fprintf(stderr, "qc-scan: %s is longer than the %ld octets read; the rest is left out\n", argv[arg], len);
-        fclose(f);
+        long len = rec_read("qc-scan", argv[arg], file, sizeof file);
+        if (len < 0) { fprintf(stderr, "qc-scan: cannot open %s\n", argv[arg]); return 2; }
         load_rec(len, alaw);
         hits += scan(argv[arg], alaw) > 0;
         n++;
