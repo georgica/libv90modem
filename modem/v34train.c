@@ -130,6 +130,11 @@ enum { SRES_WAIT, SRES_PHASE, SRES_TIME, SRES_SBAR };
 #define SRES_SKIP    8      /* symbols left to the filters before measuring */
 #define SRES_AVG     16     /* symbols averaged for the carrier phase (even) */
 #define SRES_MINTIME 24     /* symbols of timing recovery before S-bar is looked for */
+/* qamrx's point is wrapped to int32 by design, so on hostile input it can
+ * reach full scale. Held to +-(2^30 - 1) here, every energy (2^61), pair
+ * sum of energies (2^62) and pair sum of points (2^31 - 2) below fits; real
+ * lines stay under 2^24, where nothing changes. */
+#define SRES_ZMAX    0x3FFFFFFF
 
 int sres_in_s(const sres_t *s)
 {
@@ -149,8 +154,12 @@ void sres_resume(sres_t *s)
 int sres_symbol(sres_t *s, qamrx_t *r)
 {
     int32_t zr = r->zr, zi = r->zi, dr, di;
-    int64_t e = (int64_t)zr * zr + (int64_t)zi * zi;
+    int64_t e;
     const int64_t half = (int64_t)QRX_REF * QRX_REF;        /* half the power of S */
+
+    if (zr > SRES_ZMAX) zr = SRES_ZMAX; else if (zr < -SRES_ZMAX) zr = -SRES_ZMAX;
+    if (zi > SRES_ZMAX) zi = SRES_ZMAX; else if (zi < -SRES_ZMAX) zi = -SRES_ZMAX;
+    e = (int64_t)zr * zr + (int64_t)zi * zi;
 
     switch (s->state) {
     case SRES_WAIT:

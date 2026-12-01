@@ -92,6 +92,11 @@ Fixed:
   without V.8 (0.7.5 skipped them). With HST offered, such a caller no
   longer meets the HST wait: the QC1a decided against HST, and the endpoint
   linked before the call may be gone by then.
+- The S detector that re-acquires a later S (V.90's Phase 3, a
+  renegotiation of V.34, V.90, x2 or K56flex out of data mode) holds the
+  points it reads to +-(2^30 - 1): at full scale, which only hostile input
+  reaches, its energies and pair sums overflowed (undefined behaviour).
+  Real lines stay far below it; nothing they do changes.
 - Answering x2: the client's retrain request (its Tone A), which ends the
   call with `V90M_END_RETRAIN_FAILED`, is counted in `v90m_stats.retrains`
   and as the far end's in `v90m_get_restarts`, as K56flex's is (0.7.5 left
