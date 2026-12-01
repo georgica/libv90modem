@@ -2,7 +2,7 @@
  * See v42.h. Clause numbers refer to ITU-T V.42 (03/2002) unless they say
  * V.42 bis. */
 #include <string.h>
-#include "v42.h"
+#include "v42_priv.h"
 
 #define PREAMBLE_FLAGS 16    /* flags sent ahead of the first frame (8.3.2.1 NOTE 2) */
 #define FLAGS_SEEN     3     /* "continuous flags" that start the protocol phase */
@@ -12,58 +12,17 @@
  * short as soon as its flags arrive. Ten ADPs are at most 520 bits. */
 #define ORIG_WAIT_BITS 600
 /* MNP: the longest LR body the start-stop hunter takes (an LI is at most
- * 254, mnp_lr_parse reads no extended one), and the longest LT information
- * that fits an HDLC frame of v42_hdlc.h with the standard header */
+ * 254, mnp_lr_parse reads no extended one) */
 #define LR_MAX_BODY    255
-#define HDLC_MAX_LT    (V42HDLC_MAX_PAYLOAD - MNP_LT_STD_HDR)
+/* MNP in framing 3: an LT of MNP_MAX_N401 octets (mnp.n401 256 is accepted
+ * whatever the build) with the standard header and FCS-16 fits the HDLC
+ * receiver's longest frame; a smaller V42_MAX_N401 would drop the far end's
+ * long LTs as too long */
+#if V42HDLC_MAX_FRAME < MNP_MAX_BODY + 2
+#error "V42_MAX_N401 must be at least 256 (MNP_MAX_N401) for MNP in HDLC"
+#endif
 /* MNP: busy below k x N401 octets free (mnp.h): never all the time */
 typedef char v42ec_rxbuf_mnp[V42EC_RXBUF > MNP_MAX_K * MNP_MAX_N401 ? 1 : -1];
-
-/* ------------------------------------------------------------------ rings */
-static void ring_reset(v42ec_ring_t *r) { r->head = r->len = 0; }
-static size_t ring_free(const v42ec_ring_t *r) { return r->size - r->len; }
-
-static size_t ring_put(v42ec_ring_t *r, const uint8_t *p, size_t n)
-{
-    size_t i, w;
-    if (n > ring_free(r)) n = ring_free(r);
-    w = (r->head + r->len) % r->size;
-    for (i = 0; i < n; i++) {
-        r->buf[w] = p[i];
-        if (++w == r->size) w = 0;
-    }
-    r->len += n;
-    return n;
-}
-
-/* longest contiguous run at the head */
-static const uint8_t *ring_peek(const v42ec_ring_t *r, size_t *n)
-{
-    size_t c = r->size - r->head;
-    *n = r->len < c ? r->len : c;
-    return r->buf + r->head;
-}
-
-static void ring_drop(v42ec_ring_t *r, size_t n)
-{
-    r->head = (r->head + n) % r->size;
-    r->len -= n;
-    if (r->len == 0) r->head = 0;
-}
-
-static size_t ring_get(v42ec_ring_t *r, uint8_t *p, size_t n)
-{
-    size_t done = 0;
-    if (n > r->len) n = r->len;
-    while (done < n) {
-        size_t c; const uint8_t *s = ring_peek(r, &c);
-        if (c > n - done) c = n - done;
-        memcpy(p + done, s, c);
-        ring_drop(r, c);
-        done += c;
-    }
-    return n;
-}
 
 /* ------------------------------------------------------------------ setup */
 void v42ec_cfg_default(v42ec_cfg_t *cfg, int originator)
@@ -242,7 +201,7 @@ static int dec_pending(const v42ec_t *e)
     return e->comp_rx && ops(e)->dec_pending(e) != 0;
 }
 
-static void finish(v42ec_t *e, int reason)
+void v42ec__finish(v42ec_t *e, int reason)
 {
     e->state = V42EC_DISCONNECTED;
     e->reason = reason;
@@ -268,7 +227,7 @@ static void start_protocol(v42ec_t *e)
 static void enter_async(v42ec_t *e)
 {
     e->t400 = e->t_est = -1;
-    if (!e->cfg.fallback) { finish(e, V42EC_R_NO_EC); return; }
+    if (!e->cfg.fallback) { v42ec__finish(e, V42EC_R_NO_EC); return; }
     e->state = V42EC_ASYNC;
     e->protocol = V42EC_PROTO_ASYNC;
     e->hdlc_tx_on = 0;
@@ -346,13 +305,11 @@ static void drain_rx(v42ec_t *e)
     }
 }
 
-static void mnp_sync(v42ec_t *e);
-
 static void sync(v42ec_t *e)
 {
     const uint8_t *p;
 
-    if (e->protocol == V42EC_PROTO_MNP) { mnp_sync(e); return; }
+    if (e->protocol == V42EC_PROTO_MNP) { v42ec__mnp_sync(e); return; }
 
     if (e->state == V42EC_DETECT || e->state == V42EC_ASYNC || e->state == V42EC_DISCONNECTED)
         return;
@@ -383,7 +340,7 @@ static void sync(v42ec_t *e)
     case V42LAPM_CONNECTED:    e->state = V42EC_CONNECTED; break;
     case V42LAPM_RELEASING:    e->state = V42EC_RELEASING; break;
     case V42LAPM_DISCONNECTED:
-        finish(e, e->reason_override ? e->reason_override : e->l.lapm.reason);
+        v42ec__finish(e, e->reason_override ? e->reason_override : e->l.lapm.reason);
         return;
     default:                   e->state = V42EC_ESTABLISH; break;
     }
@@ -401,182 +358,24 @@ static void sync(v42ec_t *e)
      * user's buffer */
     if (!e->brk_have && v42lapm_rx_avail(&e->l.lapm, &p) == 0
         && !dec_pending(e)
-        && v42lapm_get_break(&e->l.lapm, &e->brk_opt, &e->brk_len)) {
-        e->brk_have = 1;
-        e->brk_after = e->brk_opt == V42_BRK_NONDESTRUCTIVE_INSEQ ? e->rxr.len : 0;
-    }
+        && v42lapm_get_break(&e->l.lapm, &e->brk_opt, &e->brk_len))
+        brk_up(e, e->brk_opt, e->brk_len);
 }
 
 /* -------------------------------------------------------------------- MNP */
-/* MNP on: is this body an LR (complete, its FCS already checked)? An LAPM
- * frame cannot be one: its second octet is a control field */
-static int is_lr(const uint8_t *f, int len)
-{
-    mnp_lr_t lr;
-    return mnp_lr_parse(f, len, &lr) != -1;
-}
-
-/* in LAPM's establishment, an LR still leads to MNP: answerer, no ODP,
- * LAPM has taken nothing (V.42 7.2.1.3: flags first, then the frame) */
-static int lr_still_taken(const v42ec_t *e)
-{
-    return e->cfg.mnp.enable && e->sub == 0 && e->state == V42EC_ESTABLISH
-        && e->protocol == V42EC_PROTO_LAPM && e->l.lapm.state == V42LAPM_IDLE
-        && e->l.lapm.established == 0;
-}
-
-/* MNP on, detection: the start-stop hunter is inside a frame that begins
- * as an LR does, its LI (2..254) and type 1 (A.6.2; is_lr's first test),
- * so T400 is held for it. A caller that sends no LR (typed text, SYN DLE
- * STX included) gets T400 as with MNP off. */
-static int lr_partly_in(const v42ec_t *e)
-{
-    const mnp2_rx_t *h = &e->hunt2;
-    return e->cfg.mnp.enable && e->sub == 0 && e->state == V42EC_DETECT && mnp2_rx_in_frame(h)
-        && h->len >= 2 && h->buf[0] >= 2 && h->buf[0] <= 254 && h->buf[1] == 1;
-}
-
-/* Detection picks MNP: the link starts in LAPM's place with the caller's
- * LR (f is the hunter's or the HDLC receiver's, outside the union) and
- * answers in its framing fr */
-static void mnp_pick(v42ec_t *e, const uint8_t *f, int len, int fr)
-{
-    e->protocol = V42EC_PROTO_MNP;
-    e->state = V42EC_ESTABLISH;
-    e->t400 = e->t_est = -1;
-    e->want_hdlc = 0;
-    e->adp_strip = 0;
-    e->seen_resets = 0;
-    e->mnp_brk = 0;
-    ring_reset(&e->rxr);                 /* the LR's characters are not the user's */
-    mnp_init(&e->l.mnp, &e->cfg.mnp.link);
-    if (e->tx_bps > 0) mnp_set_rates(&e->l.mnp, e->tx_bps, e->rx_bps);    /* v42ec_set_rates */
-    v42hdlc_rx_set_fcs(&e->hrx, V42HDLC_FCS16);
-    if (e->hst_call) {
-        /* the HST profile: our 0xC0 offer, from the pump in ANS_HST */
-        int st;
-        hst_link_t *L = e->link_get(e->link_ctx, &st);
-        if (st == HST_LINK_ON && L) mnp_hst_offer(&e->l.mnp, L);
-        /* kept for the reset at this call's CONNECTED: the LI and its LI
-         * octets, at most V42EC_LR_CAP (is_lr: an LI of at most 254) */
-        memcpy(e->lr_cap, f, (size_t)f[0] + 1);
-        e->lr_cap_len = f[0] + 1; e->lr_cap_fr = fr;
-    }
-    /* a refusal: LD, then DISCONNECTED */
-    if (mnp_accept_lr(&e->l.mnp, f, len, fr) == 0 && e->hst_call)
-        e->agreed_due = 1;
-    mnp_sync(e);
-}
-
-/* follow what the MNP link has done: resets, state, the LT it holds,
- * busy, LNs */
-static void mnp_sync(v42ec_t *e)
-{
-    mnp_t *m = &e->l.mnp;
-    const uint8_t *p;
-    int code;
-
-    if (e->state == V42EC_DISCONNECTED) return;
-    if (m->resets != e->seen_resets) {
-        /* a destructive break reset the link (Tables 4 and 5): data in both
-         * directions is discarded, unless it is our own break's LNA, whose
-         * data was discarded when it was asked for and what the user wrote
-         * since goes now (mnp.h, Breaks). One frame resets at most once,
-         * and this runs after every frame. */
-        e->seen_resets = m->resets;
-        if (e->mnp_brk) e->mnp_brk = 0;
-        else {
-            ring_reset(&e->txr); ring_reset(&e->rxr);
-            e->brk_tx_pend = 0; e->brk_have = 0;
-        }
-    }
-    switch (m->state) {
-    case MNP_S_CONNECTED:    e->state = V42EC_CONNECTED; e->lr_cap_len = 0; break;
-    case MNP_S_DISCONNECTED: finish(e, m->reason); return;
-    default:                 e->state = V42EC_ESTABLISH; return;
-    }
-    /* the link holds one LT: into the ring before the next frame */
-    for (;;) {
-        int n = mnp_rx_avail(m, &p);
-        size_t c = (size_t)n < ring_free(&e->rxr) ? (size_t)n : ring_free(&e->rxr);
-        if (c == 0) break;
-        ring_put(&e->rxr, p, c);
-        mnp_rx_consume(m, (int)c);
-    }
-    /* our credit is k: busy while the ring cannot take k LTs */
-    mnp_set_busy(m, ring_free(&e->rxr) < (size_t)m->k * (size_t)m->n401);
-    /* a break is handed up once everything received before it is in the
-     * user's buffer; LN types that are no break are dropped */
-    while (!e->brk_have && mnp_rx_avail(m, &p) == 0 && mnp_get_ln(m, &code)) {
-        int opt = mnp_brk_of_ln(code);
-        if (opt < 0) continue;
-        e->brk_have = 1; e->brk_opt = opt; e->brk_len = 0;
-        e->brk_after = opt == V42_BRK_NONDESTRUCTIVE_INSEQ ? e->rxr.len : 0;
-    }
-}
-
-/* queued user data into at most one new LT, and an in-sequence break
- * once the data written before it has gone */
-static void feed_mnp(v42ec_t *e)
-{
-    mnp_t *m = &e->l.mnp;
-    int room = mnp_can_send(m);
-
-    if (room > 0) {
-        uint8_t info[MNP_MAX_N401];
-        size_t n, limit = e->txr.len;
-        if (m->framing == 3 && room > HDLC_MAX_LT) room = HDLC_MAX_LT;
-        if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
-        if (limit > (size_t)room) limit = (size_t)room;
-        n = ring_get(&e->txr, info, limit);
-        if (e->brk_tx_pend) e->brk_tx_after -= n;
-        if (n > 0) (void)mnp_send(m, info, (int)n);
-    }
-    if (e->brk_tx_pend && e->brk_tx_after == 0 && mnp_send_ln(m, MNP_LN_INSEQ) == 0)
-        e->brk_tx_pend = 0;
-}
-
-/* the link's next frame into the framer of its framing, switching the
- * transmitter between HDLC (flags first) and start-stop at a frame's
- * boundary */
-static void mnp_next(v42ec_t *e)
-{
-    mnp_t *m = &e->l.mnp;
-    uint8_t f[MNP_MAX_BODY];
-    int n;
-    if (e->state == V42EC_CONNECTED) feed_mnp(e);
-    n = mnp_tx_frame(m, f);
-    if (n <= 0) return;
-    if (m->tx_framing == 3) {
-        if (!e->hdlc_tx_on) { e->hdlc_tx_on = 1; v42hdlc_tx_flags(&e->htx, 2); }
-        (void)v42hdlc_tx_frame(&e->htx, f, n, 0);
-    } else {
-        e->hdlc_tx_on = 0;
-        (void)mnp2_tx_frame(&m->tx2, f, n);
-    }
-    if (m->rev_lna_out) {
-        /* an LNA granting a reversal or a rate change: its closing flag is
-         * waited for */
-        m->rev_lna_out = 0;
-        m->rev_wait = 1;
-        m->rev_frame0 = e->htx.frames;
-    }
-    mnp_sync(e);
-}
-
 /* MNP's line bit: flags between HDLC frames, mark between start-stop
  * ones; no new frame while the line is stopped */
 static int mnp_tx_bit(v42ec_t *e)
 {
     mnp_t *m = &e->l.mnp;
     if (e->hdlc_tx_on) {
-        if (!e->stopped && v42hdlc_tx_need_frame(&e->htx)) mnp_next(e);
+        if (!e->stopped && v42hdlc_tx_need_frame(&e->htx)) v42ec__mnp_next(e);
         if (e->hdlc_tx_on) return v42hdlc_tx_bit(&e->htx);
     }
     if (v42async_tx_idle(&e->atx)) {
         int c = mnp2_tx_octet(&m->tx2);
         if (c < 0 && !e->stopped) {
-            mnp_next(e);
+            v42ec__mnp_next(e);
             if (e->hdlc_tx_on) return v42hdlc_tx_bit(&e->htx);
             c = mnp2_tx_octet(&m->tx2);
         }
@@ -597,21 +396,21 @@ static void mnp_rx_bit(v42ec_t *e, int bit)
     if (e->state == V42EC_DISCONNECTED) return;
     if (both || m->framing == 3) {
         r = v42hdlc_rx_bit(&e->hrx, bit);
-        if (r > 0) { mnp_rx_frame(m, e->hrx.buf, r); mnp_sync(e); }
-        else if ((r == V42HDLC_RX_BAD_FCS || r == V42HDLC_RX_LONG) && fr == 3) { mnp_rx_bad(m); mnp_sync(e); }
+        if (r > 0) { mnp_rx_frame(m, e->hrx.buf, r); v42ec__mnp_sync(e); }
+        else if ((r == V42HDLC_RX_BAD_FCS || r == V42HDLC_RX_LONG) && fr == 3) { mnp_rx_bad(m); v42ec__mnp_sync(e); }
     }
     if ((both || m->framing == 2) && e->state != V42EC_DISCONNECTED) {
         int c = v42async_rx_bit(&e->det_rx.rx, bit);
         if (c >= 0) {
             r = mnp2_rx_octet(&m->rx2, (uint8_t)c);
-            if (r == MNP2_RX_FRAME) { mnp_rx_frame(m, m->rx2.buf, m->rx2.len); mnp_sync(e); }
-            else if (r == MNP2_RX_BAD && fr == 2) { mnp_rx_bad(m); mnp_sync(e); }
+            if (r == MNP2_RX_FRAME) { mnp_rx_frame(m, m->rx2.buf, m->rx2.len); v42ec__mnp_sync(e); }
+            else if (r == MNP2_RX_BAD && fr == 2) { mnp_rx_bad(m); v42ec__mnp_sync(e); }
         }
     }
 }
 
 /* ----------------------------------------------------------- the HST link */
-static void rx_line(v42ec_t *e, int bit);
+static void rx_line(v42ec_t *e, int bit, int poll);
 
 /* HST, after each bit we transmit: ep_idle (between frames, at an octet
  * boundary), and rev_lna_sent once the LNA granting a reversal has gone
@@ -650,13 +449,16 @@ static void hst_tx_after(v42ec_t *e, hst_link_t *L)
  * again until the next init or reset. A mailbox we have not marked
  * (ep_seen), or whose ring read count is behind the last one polled, is a
  * new call's: the endpoint starts again. */
-static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
+/* linked, and the modem has not decided against HST: link_poll has work */
+static int link_live(const v42ec_t *e) { return e->link_get && !e->link_none; }
+
+/* link_poll on a live link: the per-bit callers have tested link_live */
+static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
 {
     hst_link_t *L;
     int b;
 
     *state = HST_LINK_NONE;
-    if (!e->link_get || e->link_none) return NULL;
     L = e->link_get(e->link_ctx, state);
     if (*state != HST_LINK_ON || !L) {
         /* not (or no longer) in ANS_HST: nothing of the pump's is ours */
@@ -673,19 +475,16 @@ static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
          * back: a new, zeroed one, so a new call, and a host that did not
          * reset us between the two.
          * Start again as v42ec_reset would for a new call: nothing of the
-         * last call is kept (its window, a captured LR, its protocol) */
-        v42ec_cfg_t c = e->cfg;
-        hst_link_get_fn get = e->link_get;
-        void *ctx = e->link_ctx;
-        v42ec_init(e, &c);
-        v42ec_set_link(e, get, ctx);
+         * last call is kept (its window, a captured LR, its protocol):
+         * linking again does that (v42ec_init with our configuration) */
+        v42ec_set_link(e, e->link_get, e->link_ctx);
     }
     if (!e->hst_call) {
         e->hst_call = 1;                    /* HST to the call's end (D19) */
         e->t400 = -1;
     }
     L->ep_seen = 1;
-    while ((b = hst_pre_get(L)) >= 0) rx_line(e, b);
+    while ((b = hst_pre_get(L)) >= 0) rx_line(e, b, 0);
     e->link_r = L->pre_r;
     if (L->tx_bps > 0 && L->rx_bps > 0 && (L->tx_bps != e->tx_bps || L->rx_bps != e->rx_bps))
         (void)v42ec_set_rates(e, L->tx_bps, L->rx_bps);
@@ -704,85 +503,10 @@ static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
     return L;
 }
 
-/* an HST call: an LR may still start MNP (detection, or LAPM's
- * establishment before LAPM has taken anything) */
-static int hst_hunting(const v42ec_t *e)
+static hst_link_t *link_poll(v42ec_t *e, int *state, unsigned ms)
 {
-    return e->protocol != V42EC_PROTO_MNP
-        && (e->state == V42EC_DETECT
-            || (e->state == V42EC_ESTABLISH && e->l.lapm.established == 0));
-}
-
-/* An HST call, T400's place (decision 19): from the tick that sees our
- * training out, V42EC_HST_WINDOW_MS for an LR, then NO_EC (no start-stop,
- * whatever cfg.fallback says). L NULL (the modem has left ANS_HST before
- * the window began): it begins at once. A window that has run out stays
- * at 0, so a reset cannot start it again. 1 when it has ended the
- * endpoint. */
-static int hst_window(v42ec_t *e, const hst_link_t *L, unsigned ms)
-{
-    if (!hst_hunting(e)) return 0;
-    if (e->hst_win < 0) {
-        if (!L || L->trained) e->hst_win = V42EC_HST_WINDOW_MS;
-        return 0;
-    }
-    e->hst_win -= (int)ms;
-    if (e->hst_win > 0) return 0;
-    e->hst_win = 0;
-    if (e->protocol == V42EC_PROTO_LAPM) v42lapm_abort(&e->l.lapm, V42LAPM_R_PROTOCOL);
-    finish(e, V42EC_R_NO_EC);
-    return 1;
-}
-
-void v42ec_set_link(v42ec_t *e, hst_link_get_fn get, void *ctx)
-{
-    if (!e->cfg.mnp.enable) get = NULL;     /* MNP off or an originator */
-    if (get) {
-        /* a link is for a call not yet decided: start that call afresh,
-         * as v42ec_reset with our configuration would, so that a host
-         * that links again between calls without a reset still meets the
-         * next caller's LR in detection */
-        v42ec_cfg_t c = e->cfg;
-        v42ec_init(e, &c);
-    }
-    e->link_get = get;
-    e->link_ctx = get ? ctx : NULL;
-    /* no HST call in progress for this link yet */
-    e->hst_call = 0;
-    e->link_none = 0;
-    e->hst_win = -1;
-    e->link_r = 0;
-    e->lr_cap_len = 0;
-    e->agreed_due = 0;
-}
-
-int v42ec_linked(const v42ec_t *e) { return e->link_get != NULL; }
-
-void v42ec_reset(v42ec_t *e, const v42ec_cfg_t *cfg)
-{
-    hst_link_get_fn get = e->link_get;
-    void *ctx = e->link_ctx;
-    int keep = 0, win = e->hst_win, n = e->lr_cap_len, fr = e->lr_cap_fr;
-    unsigned r = e->link_r;
-    uint8_t lr[V42EC_LR_CAP];
-
-    /* the reset at this HST call's CONNECTED: ON now, nothing sent since
-     * the last start, the same mailbox (its ring read count not gone back) */
-    if (get && e->hst_call && !e->tx_seen) {
-        int st;
-        hst_link_t *L = get(ctx, &st);
-        keep = st == HST_LINK_ON && L && L->ep_seen && L->pre_r - r < 0x80000000u;
-    }
-    if (keep && n > 0) memcpy(lr, e->lr_cap, (size_t)n);
-    v42ec_init(e, cfg);
-    if (!get) return;
-    v42ec_set_link(e, get, ctx);
-    if (!e->link_get || !keep) return;      /* MNP off: unlinked; or a new call */
-    e->hst_call = 1;
-    e->t400 = -1;
-    e->hst_win = win;
-    e->link_r = r;
-    if (n > 0) mnp_pick(e, lr, n, fr);      /* answered again; kept again */
+    if (!link_live(e)) { *state = HST_LINK_NONE; return NULL; }
+    return link_poll_live(e, state, ms);
 }
 
 /* ------------------------------------------------------------ transmitter */
@@ -793,10 +517,11 @@ static void feed_lapm(v42ec_t *e)
 
     if (room > 0) {
         uint8_t info[V42_MAX_N401];
-        size_t n = 0, limit = e->txr.len;
+        size_t n = 0;
 
-        if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
         if (e->comp_tx) {
+            size_t limit = e->txr.len;
+            if (e->brk_tx_pend && limit > e->brk_tx_after) limit = e->brk_tx_after;
             for (;;) {
                 size_t avail, c;
                 const uint8_t *p = ring_peek(&e->txr, &avail);
@@ -814,9 +539,7 @@ static void feed_lapm(v42ec_t *e)
                 && ops(e)->flush(e, info, (size_t)room, &n))
                 e->enc_dirty = 0;
         } else {
-            if (limit > (size_t)room) limit = (size_t)room;
-            n = ring_get(&e->txr, info, limit);
-            if (e->brk_tx_pend) e->brk_tx_after -= n;
+            n = take_user(e, info, (size_t)room);
         }
         if (n > 0) v42lapm_send(&e->l.lapm, info, (int)n);
     }
@@ -849,12 +572,14 @@ static int hdlc_bit(v42ec_t *e)
     return v42hdlc_tx_bit(&e->htx);
 }
 
-int v42ec_tx_bit(v42ec_t *e)
+/* v42ec_tx_bit, every case; also v42ec_tx_octets', so that it is not
+ * folded into v42ec_tx_bit's fast path (which then needs no frame) */
+static int tx_bit_full(v42ec_t *e)
 {
     hst_link_t *L = NULL;
-    if (e->link_get) {
+    if (link_live(e)) {
         int ls;
-        L = link_poll(e, &ls, 0);           /* an LR in the ring is answered now */
+        L = link_poll_live(e, &ls, 0);      /* an LR in the ring is answered now */
     }
     e->tx_seen = 1;                         /* after the poll, which may start a new call */
     if (e->protocol == V42EC_PROTO_MNP) {   /* also after release: the LD */
@@ -896,12 +621,25 @@ int v42ec_tx_bit(v42ec_t *e)
     return v42det_tx_bit(&e->det_tx);
 }
 
+/* The fast path, tx_bit_full's own branch for it: LAPM's HDLC transmitter
+ * (establishing, connected, releasing, the last UA or DM), unlinked or not
+ * an HST call. The protocol is tested first: on an HST call it is MNP, and
+ * the test fails at once (HST holding pays one compare, not the rest). */
+int v42ec_tx_bit(v42ec_t *e)
+{
+    if (e->protocol != V42EC_PROTO_MNP && e->hdlc_tx_on && !link_live(e)) {
+        e->tx_seen = 1;
+        return hdlc_bit(e);
+    }
+    return tx_bit_full(e);
+}
+
 void v42ec_tx_octets(v42ec_t *e, uint8_t *buf, size_t n)
 {
     size_t i; int b;
     for (i = 0; i < n; i++) {
         unsigned o = 0;
-        for (b = 0; b < 8; b++) o |= (unsigned)v42ec_tx_bit(e) << b;
+        for (b = 0; b < 8; b++) o |= (unsigned)tx_bit_full(e) << b;
         buf[i] = (uint8_t)o;
     }
 }
@@ -922,19 +660,20 @@ static void async_char(v42ec_t *e, int c)
     if (ring_put(&e->rxr, &ch, 1) == 0) e->async_overruns++;
 }
 
-/* one line bit into the receive path: the line's (v42ec_rx_bit) or the
- * pre-connect ring's (link_poll) */
-static void rx_line(v42ec_t *e, int bit)
+/* one line bit into the receive path: the line's (v42ec_rx_bit; poll 1,
+ * the ring's bits first) or the pre-connect ring's (link_poll; poll 0) */
+static void rx_line(v42ec_t *e, int bit, int poll)
 {
     int r;
 
+    if (poll && link_live(e)) { int ls; (void)link_poll_live(e, &ls, 0); }
     bit = bit ? 1 : 0;
     if (e->protocol == V42EC_PROTO_MNP) { mnp_rx_bit(e, bit); return; }
     if (e->state != V42EC_DETECT && e->state != V42EC_ASYNC && e->state != V42EC_DISCONNECTED) {
         /* HDLC alone: establishing, connected, releasing */
         r = v42hdlc_rx_bit(&e->hrx, bit);
         if (r > 0) {
-            if (lr_still_taken(e) && is_lr(e->hrx.buf, r)) { mnp_pick(e, e->hrx.buf, r, 3); return; }
+            if (v42ec__lr_still_taken(e) && v42ec__is_lr(e->hrx.buf, r)) { v42ec__mnp_pick(e, e->hrx.buf, r, 3); return; }
             v42lapm_rx_frame(&e->l.lapm, e->hrx.buf, r, e->hrx.last_fcs32);
             sync(e);
         }
@@ -974,12 +713,12 @@ static void rx_line(v42ec_t *e, int bit)
         /* MNP on, no ODP: an LR in start-stop characters (framing mode 2) */
         if (e->cfg.mnp.enable && e->sub == 0 && e->det_rx.last_char >= 0
             && mnp2_rx_octet(&e->hunt2, (uint8_t)e->det_rx.last_char) == MNP2_RX_FRAME
-            && is_lr(e->hunt2.buf, e->hunt2.len)) {
-            mnp_pick(e, e->hunt2.buf, e->hunt2.len, 2);
+            && v42ec__is_lr(e->hunt2.buf, e->hunt2.len)) {
+            v42ec__mnp_pick(e, e->hunt2.buf, e->hunt2.len, 2);
             return;
         }
         /* T400 was held for a frame that has ended without being an LR */
-        if (e->t400_held && e->t400 >= 0 && !lr_partly_in(e)) {
+        if (e->t400_held && e->t400 >= 0 && !v42ec__lr_partly_in(e)) {
             enter_async(e);
             return;
         }
@@ -992,8 +731,8 @@ static void rx_line(v42ec_t *e, int bit)
             r = v42hdlc_rx_bit(&e->hrx, bit);
             /* MNP on, no ODP: an LR in HDLC (mode 3), with or without its
              * opening flag (its FCS and its layout are the test) */
-            if (r > 0 && e->cfg.mnp.enable && e->sub == 0 && is_lr(e->hrx.buf, r)) {
-                mnp_pick(e, e->hrx.buf, r, 3);
+            if (r > 0 && e->cfg.mnp.enable && e->sub == 0 && v42ec__is_lr(e->hrx.buf, r)) {
+                v42ec__mnp_pick(e, e->hrx.buf, r, 3);
                 return;
             }
             if (r > 0 && e->hrx.resynced != rs && e->hrx.buf[0] != 0x01 && e->hrx.buf[0] != 0x03) r = 0;
@@ -1010,11 +749,18 @@ static void rx_line(v42ec_t *e, int bit)
     }
 }
 
+/* The fast path, rx_line's own branch for it: LAPM's states with HDLC
+ * alone, unlinked or not an HST call, and a bit with fewer than five ones
+ * before it, which v42hdlc_rx_bit takes inline and which ends no frame
+ * (it returns 0). The protocol first, as in v42ec_tx_bit. */
 void v42ec_rx_bit(v42ec_t *e, int bit)
 {
-    int ls;
-    if (e->link_get) (void)link_poll(e, &ls, 0);   /* the ring's bits came first */
-    rx_line(e, bit);
+    if (e->protocol != V42EC_PROTO_MNP && e->hrx.ones < 5 && !link_live(e)
+        && e->state != V42EC_DETECT && e->state != V42EC_ASYNC && e->state != V42EC_DISCONNECTED) {
+        (void)v42hdlc_rx_bit(&e->hrx, bit ? 1 : 0);
+        return;
+    }
+    rx_line(e, bit, 1);
 }
 
 void v42ec_rx_octets(v42ec_t *e, const uint8_t *buf, size_t n)
@@ -1060,7 +806,7 @@ void v42ec_tick(v42ec_t *e, unsigned ms)
     /* linked: T400 is held while the modem has not decided and counts
      * once it has decided against HST (HST_LINK_NONE, as unlinked); on an
      * HST call the window takes its place for the whole call */
-    if (e->hst_call && hst_window(e, L, ms)) return;
+    if (e->hst_call && v42ec__hst_window(e, L, ms)) return;
     if (e->t400 >= 0 && !e->hst_call && ls != HST_LINK_UNDECIDED) {
         e->t400 -= (int)ms;
         if (e->t400 <= 0) {
@@ -1068,7 +814,7 @@ void v42ec_tick(v42ec_t *e, unsigned ms)
              * still arriving in start-stop is waited for, once and at most
              * V42EC_T400_LR_HOLD_MS (v42.h) */
             e->t400 = -1;
-            if (!e->t400_held && lr_partly_in(e)) {
+            if (!e->t400_held && v42ec__lr_partly_in(e)) {
                 e->t400_held = 1;
                 e->t400 = V42EC_T400_LR_HOLD_MS;
                 return;
@@ -1078,17 +824,17 @@ void v42ec_tick(v42ec_t *e, unsigned ms)
             return;
         }
     }
-    if (e->t_est >= 0 && !(e->hst_call && hst_hunting(e))) {   /* HST: the window's */
+    if (e->t_est >= 0 && !(e->hst_call && v42ec__hst_hunting(e))) {   /* HST: the window's */
         e->t_est -= (int)ms;
         if (e->t_est <= 0) {
             v42lapm_abort(&e->l.lapm, V42LAPM_R_PROTOCOL);
-            finish(e, V42EC_R_NO_SABME);
+            v42ec__finish(e, V42EC_R_NO_SABME);
             return;
         }
     }
     if (e->protocol == V42EC_PROTO_MNP) {
         mnp_tick(&e->l.mnp, ms);
-        mnp_sync(e);
+        v42ec__mnp_sync(e);
     } else if (e->state != V42EC_DETECT) {
         v42lapm_tick(&e->l.lapm, ms);
         sync(e);
@@ -1158,7 +904,7 @@ void v42ec_release(v42ec_t *e)
     switch (e->state) {
     case V42EC_DETECT:
     case V42EC_ASYNC:
-        finish(e, V42LAPM_R_LOCAL);
+        v42ec__finish(e, V42LAPM_R_LOCAL);
         break;
     case V42EC_ESTABLISH:
     case V42EC_CONNECTED:
@@ -1177,7 +923,7 @@ void v42ec_abort(v42ec_t *e)
     if (e->protocol == V42EC_PROTO_MNP) mnp_abort(&e->l.mnp);   /* only an LD owed still goes */
     else v42lapm_abort(&e->l.lapm, V42LAPM_R_LOCAL);   /* only a UA or DM owed still goes */
     e->orig_wait = 0;
-    finish(e, V42LAPM_R_LOCAL);
+    v42ec__finish(e, V42LAPM_R_LOCAL);
 }
 
 int v42ec_send_break(v42ec_t *e, int opt, int len10ms)
@@ -1188,9 +934,7 @@ int v42ec_send_break(v42ec_t *e, int opt, int len10ms)
         int ln = mnp_ln_of_brk(opt);
         if (ln < 0 || m->ln_code >= 0 || m->hst) return -1;   /* HST: LN codes are attention */
         if (ln == MNP_LN_INSEQ) {
-            /* after the data already written; feed_mnp() hands it on */
-            e->brk_tx_pend = 1; e->brk_tx_opt = opt; e->brk_tx_len = len10ms;
-            e->brk_tx_after = e->txr.len;
+            brk_pend_inseq(e, opt, len10ms);       /* feed_mnp() hands it on */
             return 0;
         }
         if (mnp_send_ln(m, ln) != 0) return -1;
@@ -1202,14 +946,12 @@ int v42ec_send_break(v42ec_t *e, int opt, int len10ms)
             e->brk_have = 0;
             e->mnp_brk = 1;
         }
-        mnp_sync(e);
+        v42ec__mnp_sync(e);
         return 0;
     }
     if (opt == V42_BRK_NONDESTRUCTIVE_INSEQ) {
-        /* goes after the data already written; feed_lapm() hands it on */
         if (e->l.lapm.brk_tx != 0) return -1;
-        e->brk_tx_pend = 1; e->brk_tx_opt = opt; e->brk_tx_len = len10ms;
-        e->brk_tx_after = e->txr.len;
+        brk_pend_inseq(e, opt, len10ms);           /* feed_lapm() hands it on */
         return 0;
     }
     if (v42lapm_send_break(&e->l.lapm, opt, len10ms) != 0) return -1;

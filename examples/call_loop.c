@@ -24,7 +24,6 @@
 #include <string.h>
 #include "v90modem.h"
 
-static const char *const conn_name[] = { "none", "V.21", "V.22", "V.22bis", "V.90", "V.34", "V.32bis", "V.92", "Bell 103", "Bell 212A" };
 static const char *const end_name[] = { "none", "start-up failed", "line lost", "far end cleared down", "we cleared down",
                                         "no answer tone", "no JM", "nothing in common", "retrain failed" };
 
@@ -42,10 +41,10 @@ static void on_event(void *u, v90m_event ev)
     v90m_get_state(e->m, &st);
     switch (ev) {
     case V90M_EV_CONNECTED:
-        printf("%-8s CONNECT %d/%d %s%s\n", e->who, st.tx_bps, st.rx_bps, conn_name[st.modulation], st.used_v8 ? "" : " (no V.8)");
+        printf("%-8s CONNECT %d/%d %s%s\n", e->who, st.tx_bps, st.rx_bps, v90m_conn_name(st.modulation), st.used_v8 ? "" : " (no V.8)");
         break;
     case V90M_EV_RATES:
-        printf("%-8s rates now %d/%d %s\n", e->who, st.tx_bps, st.rx_bps, conn_name[st.modulation]);
+        printf("%-8s rates now %d/%d %s\n", e->who, st.tx_bps, st.rx_bps, v90m_conn_name(st.modulation));
         break;
     case V90M_EV_ENDED:
         printf("%-8s ended: %s\n", e->who, end_name[st.end]);
@@ -143,7 +142,7 @@ int main(int argc, char **argv)
             printf("\n");
             /* hang up: an orderly cleardown where the modulation has one,
              * else just stop */
-            if (v90m_cleardown(cl.m) != V90M_OK) { printf("caller   hangs up (no cleardown in %s)\n", conn_name[sc.modulation]); break; }
+            if (v90m_cleardown(cl.m) != V90M_OK) { printf("caller   hangs up (no cleardown in %s)\n", v90m_conn_name(sc.modulation)); break; }
         }
         if (k_done >= 0) {
             /* the cleardown takes a fraction of a second: until both ends have

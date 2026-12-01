@@ -8,11 +8,15 @@
  *    end, the far end's at the other, in the renegotiation's MP exchange,
  *    begun by the end that cleared down;
  *  - a retrain into a line gone silent: a failed retrain, in its Phase 2;
+ *  - the caller gone and noise or a reorder tone on the line in its place
+ *    (V.90 and V.92 answering): our renegotiation that nothing answers, a
+ *    lost call within the bound of docs/answering.md (V.92: no report);
  *  - the names, NULL, v90m_reset.
  * The engines' own stages (a renegotiation's E and B1, a renegotiation
  * that became a retrain) are test_v34dx's and test_p34's; this is the
  * report the host reads. Linked with the development archive alone, for
  * the engine's handles (api/v90modem_priv.h: the stage at the engine). */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -57,7 +61,28 @@ static void show(const char *who, const v90m_t *m, v90m_data_end *d)
            d->far_ask_bps, d->our_rx_bps, d->snr_db10 / 10.0, d->level_db10 / 10.0, d->quiet_ms);
 }
 
-enum { EV_SILENCE, EV_CLEAR_ANSWERER, EV_CLEAR_CALLER, EV_RETRAIN_SILENCE };
+enum { EV_SILENCE, EV_CLEAR_ANSWERER, EV_CLEAR_CALLER, EV_RETRAIN_SILENCE, EV_NOISE, EV_REORDER, EV_NOISY };
+
+/* what the answerer hears once the caller has gone (EV_NOISE, EV_REORDER):
+ * noise of RMS 1000 (about -24 dBm0), or a reorder tone, 480 and 620 Hz of
+ * RMS 1000 each, 0.25 s on and 0.25 s off; n counts from the event. And a
+ * caller still there on a line gone noisy (EV_NOISY): its signal and noise
+ * of RMS 30 (more than V.92's PCM upstream at its rate stands) */
+static uint32_t lcg;
+static int16_t gone_line(int what, long n, int16_t caller)
+{
+    if (what == EV_NOISE || what == EV_NOISY) {
+        int32_t s = 0; int i;
+        for (i = 0; i < 12; i++) { lcg = lcg * 1664525u + 1013904223u; s += (int32_t)(lcg >> 16) - 32768; }
+        if (what == EV_NOISY) return (int16_t)(caller + (int64_t)s * 30 / 65536);
+        return (int16_t)((int64_t)s * 1000 / 65536);
+    }
+    if ((n / 2000) % 2) return 0;
+    return (int16_t)floor(1414.2136 * (sin(6.283185307179586 * 480.0 * n / 8000.0) + sin(6.283185307179586 * 620.0 * n / 8000.0)) + 0.5);
+}
+
+static long gone_ms;        /* the answerer's end, ms after the event */
+static v90m_end an_end;
 
 /* the call to data mode in conn; one event 1 s into it; then until both
  * ends have ended (at most 60 s). While data moves, neither end reports */
@@ -72,14 +97,18 @@ static void call(const char *name, unsigned mods, v90m_conn conn, int what, v90m
     end_init(&an, V90M_ROLE_ANSWER, mods);
     printf("  %s, %s:\n", name, what == EV_SILENCE ? "the caller's signal stops in data mode"
            : what == EV_CLEAR_ANSWERER ? "the answerer clears down" : what == EV_CLEAR_CALLER ? "the caller clears down"
+           : what == EV_NOISE ? "the caller gone, noise in its place" : what == EV_REORDER ? "the caller gone, a reorder tone"
+           : what == EV_NOISY ? "the caller there, the line noisy"
            : "the answerer retrains into a line gone silent");
+    lcg = 12345u; gone_ms = -1;
     if (cl.m && an.m) {
         for (k = 0; k < 8000L * 60; k++) {
             int16_t c_tx, a_tx;
             v90m_process_linear(cl.m, &c_rx, &c_tx, 1);
             v90m_process_linear(an.m, &a_rx, &a_tx, 1);
             /* from the event on (silence, retrain) the answerer hears nothing */
-            a_rx = fired && (what == EV_SILENCE || what == EV_RETRAIN_SILENCE) ? 0 : c_tx;
+            a_rx = fired && (what == EV_SILENCE || what == EV_RETRAIN_SILENCE) ? 0
+                 : fired && what >= EV_NOISE ? gone_line(what, k - k_ev, c_tx) : c_tx;
             c_rx = a_tx;
             v90m_get_state(cl.m, &s1); v90m_get_state(an.m, &s2);
             if (k_ev < 0 && s1.moving && s2.moving && s1.modulation == conn) k_ev = k + 8000;
@@ -96,12 +125,20 @@ static void call(const char *name, unsigned mods, v90m_conn conn, int what, v90m
                 default: break;
                 }
             }
+            if (s2.end != V90M_END_NONE && gone_ms < 0) gone_ms = (k - k_ev) / 8;
             if (s1.end != V90M_END_NONE && s2.end != V90M_END_NONE) break;
             /* the caller may hold on in its own retrain after the answerer
              * ended: the answerer is what is looked at then */
             if (what != EV_CLEAR_ANSWERER && what != EV_CLEAR_CALLER && s2.end != V90M_END_NONE && k > k_ev + 8000L * 5) break;
         }
         CHECK(fired); CHECK(none_while);
+        an_end = s2.end;
+        if (what == EV_NOISE || what == EV_REORDER) printf("    the answerer ended %ld ms after the caller went\n", gone_ms);
+        if (what == EV_NOISY) {
+            v90m_stats st; v90m_get_stats(an.m, &st);
+            printf("    the answerer after %ld s: modulation %d, moving %d, %d bit/s up; retrains %u, renegotiations %u\n",
+                   (k - k_ev) / 8000, (int)s2.modulation, s2.moving, s2.rx_bps, st.retrains, st.renegotiations);
+        }
         show("answerer", an.m, da);
         show("caller", cl.m, dc);
     }
@@ -151,6 +188,33 @@ int main(void)
     call("V.90", v90, V90M_CONN_V90, EV_RETRAIN_SILENCE, &c, &a);
     CHECK_EQ_I(a.check, V90M_STOP_RETRAIN_FAILED); CHECK_EQ_I(a.stage, V90M_STAGE_RETRAIN);
     CHECK_EQ_I(a.retrain_phase, V90M_PHASE_PHASE2);
+
+    /* the caller gone, noise or a reorder tone in its place: our receiver's
+     * error begins our renegotiation, nothing answers our Rd, and 9.6.1's
+     * time ends it as lost (in the MP of our renegotiation) */
+    {
+        int w;
+        for (w = EV_NOISE; w <= EV_REORDER; w++) {
+            call("V.90", v90, V90M_CONN_V90, w, &c, &a);
+            CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 8000);
+            CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(a.stage, V90M_STAGE_RENEG_MP);
+            CHECK_EQ_I(a.reneg_far, 0); CHECK(a.reneg_ms > 6000 && a.reneg_ms < 7000);
+        }
+        /* V.92: the decoder's decisions no longer on the points start our
+         * renegotiation, and nothing answers its Rd with Ru */
+        for (w = EV_NOISE; w <= EV_REORDER; w++) {
+            call("V.92", V90M_MOD_V92 | v90, V90M_CONN_V92, w, &c, &a);
+            CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 11000);
+            CHECK(is_none(&a));
+        }
+        /* and no lost call while the caller is there: the noisy line drops
+         * the rate, or retrains, and the call goes on (to the 60 s end of
+         * the run) */
+        call("V.92", V90M_MOD_V92 | v90, V90M_CONN_V92, EV_NOISY, &c, &a);
+        CHECK_EQ_I(an_end, V90M_END_NONE);
+        call("V.90", v90, V90M_CONN_V90, EV_NOISY, &c, &a);
+        CHECK_EQ_I(an_end, V90M_END_NONE);
+    }
 
     /* the names, NULL, nothing before a call and after v90m_reset */
     CHECK(!strcmp(v90m_stop_name(V90M_STOP_SIGNAL), "signal")); CHECK(!strcmp(v90m_stop_name(V90M_STOP_OTHER), "other"));

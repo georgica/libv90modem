@@ -242,7 +242,7 @@ One modem, either role, takes `v90m_mem_size()` octets, at most
 ARMv5. The answering side's state sets it; the calling side's, whose
 modulations after V.8 share memory, is some 52 KiB, so making the calling
 side smaller no longer lowers `v90m_mem_size()`. A V.42 endpoint takes at
-most `V90M_EC_MEM_SIZE` (50 KiB; 49792 octets on x86-64), a start-stop
+most `V90M_EC_MEM_SIZE` (50 KiB; 50448 octets on x86-64), a start-stop
 framer `V90M_ASYNC_MEM_SIZE` (2 KiB; 1064 octets). All three can live in
 memory of the caller's (`v90m_init`, `v90m_ec_init`, `v90m_async_init`);
 nothing is allocated after that.
@@ -250,39 +250,52 @@ nothing is allocated after that.
 CPU, as ARM instructions counted under qemu (ARMv5, gcc -O2; cycles on a
 real ARM926 have not been measured): the box v90d runs on, an ARM926EJ-S
 at 400 MHz, runs the answering modem's V.90 data mode of 0.5.0 at 32 % of
-its CPU, which makes it about 122 M counted instructions a second. 0.6.0
-does the same arithmetic in fewer instructions, with output identical bit
-for bit (`docs/history/audit-0.6.md`):
+its CPU, which makes it about 122 M counted instructions a second. `make
+cost-check` counts every figure below and fails when one grows by more
+than 1 % over `test/golden/costs.txt` (docs/testing.md). 0.6.0 and audit 2
+(for 0.8.0) each did the same arithmetic in fewer instructions, with output identical
+bit for bit (`docs/history/audit-0.6.md`, `docs/history/audit-0.8.md`):
 
-| | M instructions per second of line, data mode (0.5.0 in brackets) | heaviest single tick, at 0.5.0 |
+| | M instructions per second of line, data mode: audit 2, for 0.8.0 (0.6.0; 0.5.0) | heaviest single tick |
 |---|---|---|
-| answering, V.90 | 31.19 (39.20) | 87 k |
-| answering, V.34 | 33.42 (40.53) | not measured |
-| answering, x2 (32000) | 56.58 (82.57) | not measured |
-| answering, x2 with V.42 (our endpoint counted), 32000 / 56000: no compression; V.42bis; V.44 | 58.89 / 61.50; 69.24 / 77.19; 89.25 / 108.78 (text that compresses far beyond real traffic: a ceiling) | not measured |
-| answering, K56flex (56000) | 32.12 (39.27); a client that ignores our MP 58.60 (84.43) | not measured |
-| calling, V.90 (0 / 100 ppm clock offset) | 46.97 / 50.95 (55.11 / 59.31) | 98 k (start of Phase 2) |
-| calling, V.92 (0 / 100 ppm) | 62.12 / 66.52 (69.95 / 74.32) | 98 k |
-| calling, Bell 103 / Bell 212A | 9.88 / 4.66 (9.86 / 4.43) | 2.3 k / 2.8 k |
-| V.42 endpoint, 56 kbit/s both ways: none / V.42bis / V.44 | 5.21 / 9.08 / 9.48 (before the V.42 work: 7.96 / 11.81 / 12.19) | |
+| answering, V.90 | 30.74 (31.19; 39.20) | 87 k at 0.5.0 |
+| answering, V.92 (PCM upstream) | 28.97 (not counted) | not measured |
+| answering, V.34 | 31.80 (33.42; 40.53) | not measured |
+| answering, x2 (32000) | 55.25 (56.58; 82.57) | not measured |
+| answering, x2 with V.42 (our endpoint counted), 32000 / 56000: no compression; V.42bis; V.44 | 57.99 / 60.82; 68.35 / 76.51; 88.35 / 108.10 (0.6.0: 58.89 / 61.50; 69.24 / 77.19; 89.25 / 108.78; text that compresses far beyond real traffic: a ceiling) | not measured |
+| answering, K56flex (56000) | 31.52 (32.12; 39.27); a client that ignores our MP 57.22 (58.60; 84.43) | not measured |
+| calling, V.90 (0 / 100 ppm clock offset) | 46.87 / 50.81 (46.97 / 50.95; 55.11 / 59.31) | 100 k at 0.7.5 (start of Phase 2) |
+| calling, V.92 (0 / 100 ppm) | 60.17 / 64.59 (62.12 / 66.52; 69.95 / 74.32) | 100 k at 0.7.5 |
+| calling, Bell 103 / Bell 212A | 9.88 / 4.73 (9.88 / 4.66; 9.86 / 4.43) | 2.3 k / 2.8 k at 0.5.0 |
+| V.42 endpoint, 56 kbit/s both ways: none / V.42bis / V.44 | 6.02 / 9.89 / 10.29 (5.21 / 9.08 / 9.48; before 0.6.0's V.42 work 7.96 / 11.81 / 12.19) | |
+| HST, holding the forward channel / the back channel (14400) | 13.48 / 28.32 (0.7.0: 14.47 / 29.29) | not measured |
 
-The heaviest ticks were measured at 0.5.0 and not again; the changes of
-0.6.0 only made ticks cheaper.
+Not every change was cheaper. 0.7.0's MNP and HST work put a link check
+and an out-of-line receive step on every bit of every V.42 endpoint:
++39 % with no compression (5.21 to 7.26 M), +23 % and +22 % with V.42bis
+and V.44, and x2 with V.44 at 56000 at 110.32 M of the box's 122 M. No
+0.7.x release counted its costs, so it went unseen until audit 2 (toward
+0.8.0), which won back 1.24 M of the 2.05 M without changing a bit of
+output and added the `make cost-check` gate. Bell 212A calling is 1.5 %
+dearer since 0.7.1 (`v90m_get_restarts`' per-sample bookkeeping).
 
 x2 costs about 1.8 times V.90 (`make cost-x2`, which measures V.90
 answering the same way): the V.34 upstream the client dictates (64-state
-trellis, non-linear encoding, expanded shaping). One x2 call fits the box, with V.42bis too (77.19 M at
-56000); two do not (2 x 77.19 = 154.37 M of about 122 M; even without
-compression 2 x 61.50 = 123.0 M). K56flex
+trellis, non-linear encoding, expanded shaping). One x2 call fits the box,
+with V.42bis too (76.51 M at 56000); two do not (2 x 76.51 = 153.02 M of
+about 122 M; without compression 2 x 60.82 = 121.64 M, too close to the
+whole box to count on). K56flex
 costs about what V.90 does (`make cost-k56`), because it asks the client
 in its MP for the upstream V.90 has (16 states, linear, minimum shaping);
 a client that ignores that and sends x2's upstream costs about what x2
 does.
 
-The calling side's retrains and rate renegotiations stay under 98 k a tick
-(a 10 ms block of the box is about 1.22 M). The measurements and how they
-were made are in `docs/history/PROGRESS.md` ("cpu") and, for 0.6.0,
-`docs/history/audit-0.6.md`.
+The calling side's retrains and rate renegotiations stay under 100 k a
+tick (a 10 ms block of the box is about 1.22 M; 98 k at 0.5.0, 100 063 at
+0.7.5). The measurements and how they were made are in
+`docs/history/PROGRESS.md` ("cpu"), `docs/history/audit-0.6.md` and
+`docs/history/audit-0.8.md`; the details per modulation in
+`docs/limits.md`, "CPU".
 
 ## Examples
 
@@ -303,14 +316,14 @@ clears down; `-m` picks what the caller offers:
 ```
 $ build/call_loop
 libv90modem 0.7.6
-caller   CONNECT 40000/50666 V.92
-answerer CONNECT 50666/40000 V.92
+caller   CONNECT 38666/52000 V.92
+answerer CONNECT 52000/38666 V.92
 caller   got "hello from the answerer"
 answerer got "hello from the caller"
 caller   SNR 60.0 dB, round trip 2 samples
 answerer ended: far end cleared down
 caller   ended: we cleared down
-line time 12.51 s
+line time 12.93 s
 ```
 
 ## Tried on real modems

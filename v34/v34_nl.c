@@ -48,7 +48,9 @@ v34_pt_t v34_nl_decode(const v34_params_t *p, v34_pt_t xp)
          * closes the error by a factor of three or more each round for any
          * point a constellation holds (up to four times the mean energy) */
         int64_t ep = (int64_t)xp.re * xp.re + (int64_t)xp.im * xp.im, e, phi, nphi;
-        /* the nine divisions by energy_q8 through its reciprocal, once a call */
+        /* the nine divisions by energy_q8 through its reciprocal, formed
+         * once per call of this function (a 32-bit division and divlu while
+         * energy_q8 < 2^32: divrcp.h) */
         uint64_t rc = divrcp_rcp(p->energy_q8);
         uint32_t ar = (uint32_t)(xp.re < 0 ? -xp.re : xp.re) << 16, ai = (uint32_t)(xp.im < 0 ? -xp.im : xp.im) << 16;
         uint32_t ph, qr, qi;

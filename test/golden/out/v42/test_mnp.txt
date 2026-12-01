@@ -20,11 +20,14 @@ break: LN 1 to the peer, LN 3 from it, each once; release: LD 255
 break: the peer's LD 255: reason PEER_DISC
 repeated_lr: our LR lost, T401 resend, the caller's LR: LR again, connected at 2209 ms; 3 LRs of ours
 lna_match: an older LNA, then the match: no frame after it
+lna_wrong: n400 3, every LN answered by a wrong LNA: 4 LNs, then N400
 destructive: LN 1 received or sent: stored and held data dropped, one reset, N(S) 1 both ways after; both at once: one reset
 destructive_peer: LN 1 from ours mid-transfer: one reset each end, then 16 KiB each way intact
 destructive_peer: LN 1 from the peer mid-transfer: one reset each end, then 16 KiB each way intact
 destructive_peer: LN 1 from both ends at once mid-transfer: one reset each end, then 16 KiB each way intact
 ln_order: LN 3 after the pending LTs, LN 2 at once, data held until the LNA; LN: 13 sends, then LD 4
 stall: alternating credit ends in N400; credit 0 with LAs stays up 180 s; silent at credit 0: 13 T401s
+idle_silent: nothing outstanding, the far end silent for an hour: still up, 1200 LAs (T404)
+hst_hold_n400: n400 2, an LT out through a 12000 ms hold: up, then N400 9400 ms after it
 size: mnp_t within 4096 octets
-test_mnp: 486 checks, 0 failures
+test_mnp: 511 checks, 0 failures

@@ -188,6 +188,12 @@ int     v34dx_renegotiate(v34dx_t *p, int max_rx_rate);
 int     v34dx_cleardown(v34dx_t *p);
 /* From Phase 4 on: give up and ask for a retrain; the state goes to DX_RETRAIN. */
 int     v34dx_retrain(v34dx_t *p);
+/* who began the renegotiation now under way (CEV_* of callev.h): the far
+ * end when its S was heard in data mode (DX_RN_S), else ours, rate_down's */
+static inline int v34dx_reneg_cev(const v34dx_t *p)
+{
+    return p->state == DX_RN_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+}
 
 /* Our transmit ceiling (bit/s, 0 = none) given the far receiver's own
  * projection for it at the symbol rate in use (INFO1 bits 30:33, x 2400

@@ -18,6 +18,12 @@
 #define V32_RALL     0x1Fu
 #define V32_BITRATE(idx) (2400 * (2 + (idx)))
 
+/* v32_t.rt_why, who began the last retrain: the values of modem/callev.h's
+ * WHY_* (api/v90modem.c checks that they are) */
+#define V32_WHY_FAR       0     /* the far end: its 1800 Hz or AC */
+#define V32_WHY_OURS      1     /* ours: v32_retrain, or a renegotiation step unanswered */
+#define V32_WHY_RX_ERRORS 2     /* ours: the receiver's error */
+
 typedef int  (*v32_getbit_fn)(void *user);
 typedef void (*v32_putbit_fn)(void *user, int bit);
 
@@ -336,9 +342,7 @@ typedef struct {
     int32_t   mse_data;        /* the receiver's error in data mode before the preamble came */
     /* timing record for tests: symbols sent in each state the last time through */
     uint32_t  seg_len[V32S_NSTATES];
-    int       rt_why;          /* the last retrain begun: 0 the far end's (its 1800 Hz or AC),
-                                  1 ours (v32_retrain, a renegotiation step unanswered),
-                                  2 ours for the receiver's error (modem/callev.h WHY_*) */
+    int       rt_why;          /* the last retrain begun: V32_WHY_* below */
 } v32_t;
 
 /* answer mode (6.2): AC first */

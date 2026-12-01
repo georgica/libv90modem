@@ -88,28 +88,7 @@
 #include "v90modem_priv.h"
 #include "v90_pcm.h"
 #include "trace.h"
-
-typedef struct { const uint8_t *d; long n, bs, txo; int lin; } rec_t;
-static uint8_t rec_sent(const rec_t *r, long i) { return r->d[(i / 80) * r->bs + r->txo + i % 80]; }
-static uint8_t rec_heard(const rec_t *r, long i) { return r->d[(i / 80) * r->bs + i % 80]; }
-static int16_t rec_heard_lin(const rec_t *r, long i)
-{
-    const uint8_t *q = r->d + (i / 80) * r->bs + 2 * (i % 80);
-    return (int16_t)(uint16_t)(q[0] | (q[1] << 8));
-}
-static int silent(int alaw, uint8_t c) { return alaw ? (c & 0x7F) == 0x55 : (c & 0x7F) == 0x7F; }
-
-/* the answer tone: the first sound sent after 200 ms of silence, more than
- * a second into the recording */
-static long recorded_answer(const rec_t *r, int alaw)
-{
-    long i, run = 0;
-    for (i = 0; i < r->n; i++) {
-        if (silent(alaw, rec_sent(r, i))) run++;
-        else { if (run >= 1590 && run <= 1612 && i > 8000) return i; run = 0; }
-    }
-    return -1;
-}
+#include "rec.h"
 
 /* the transmit level in hundredths of dBm0 (at most 0) as the library's rms
  * value: whole dB by the steps this tool always used, the rest by steps of
@@ -324,11 +303,13 @@ static void hst_watch(const answer_t *a, const v90m_state *st, long i)
         hst_ev(i, "rates: %d bit/s sent, %d received", H.tx, H.rx);
     }
 }
+/* modem/answer.h's phases, each named */
+static const char *const ph[] = { "V8", "V22", "V21", "FAILED", "P2", "P3", "V90", "RETRAIN", "V34", "V32", "V32_SIL", "P3X",
+                                  "V92", "X2", "V8BIS", "K56", "K56RT", "HST_WAIT", "HST", "QC" };
+typedef char ph_names_every_phase[sizeof ph / sizeof ph[0] == ANS_NPHASES ? 1 : -1];
 static void hst_report(const v90m_state *st)
 {
     int k;
-    static const char *ph[] = { "V8", "V22", "V21", "FAILED", "P2", "P3", "V90", "RETRAIN", "V34", "V32", "V32_SIL", "P3X",
-                                "V92", "X2", "V8BIS", "K56", "K56RT", "HST_WAIT", "HST" };
     if (!H.on) return;
     printf("HST: the wait began at %ld.%03ld s", (H.wait_at + 4) / 8 / 1000, (H.wait_at + 4) / 8 % 1000);
     if (H.end_at < 0) printf(" and had not ended\n");
@@ -367,14 +348,13 @@ static void configure(v90m_cfg *c, int lin)
 int main(int argc, char **argv)
 {
     static uint8_t file[(24 << 20) + 8];
-    static long dsec[120];
+    static long dsec[(sizeof file / 160 * 80 + 7999) / 8000];     /* every second the buffer holds */
     rec_t r; v90m_cfg c; v90m_ec_cfg ecc; v90m_t *m; answer_t *a;
     long len, ans, k0, i, diff = 0, first = -1;
     int arg, err, lv = -1, lr = -1;
     long start = -1;
     int bad = 0;
     const char *bits_path = "bits.txt";
-    FILE *f;
 
     for (arg = 1; arg < argc && argv[arg][0] == '-' && argv[arg][1]; arg++) {
         const char *o = argv[arg];
@@ -401,7 +381,7 @@ int main(int argc, char **argv)
         else if (arg + 1 < argc && !strcmp(o, "-P")) opt_code = atoi(argv[++arg]);
         else break;
     }
-    if (bad || arg >= argc || !(f = fopen(argv[arg], "rb"))) {
+    if (bad || arg >= argc || (len = rec_read("v90m-replay", argv[arg], file, sizeof file)) < 0) {
         fprintf(stderr, "usage: v90m-replay [-a] [-9] [-Q] [-x] [-k | -K] [-1] [-B] [-H] [-M] [-F] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
                         "  -l: a number with up to two decimals, e.g. -14.4; -r: the transmit rms, 1..16384;\n"
                         "  -s: a sample index, 0 or more; -B: Bell 103 and 212A offered too;\n"
@@ -410,12 +390,7 @@ int main(int argc, char **argv)
                         "  -M: mark only in data mode; -F: print the caller's V.42 frames\n");
         return 2;
     }
-    len = (long)fread(file, 1, sizeof file, f);
-    fclose(f);
-    memset(&r, 0, sizeof r);
-    r.d = file; r.bs = 160; r.txo = 80;
-    if (len >= 8 && !memcmp(file, "V90DLIN1", 8)) { r.lin = 1; r.bs = 240; r.txo = 160; r.d = file + 8; len -= 8; }
-    r.n = len / r.bs * 80;
+    rec_open(&r, file, len);
     printf("recording: %s receive, %ld samples\n", r.lin ? "16-bit linear" : "companded", r.n);
     trace_bits_path = bits_path;
     if (getenv("RXBITS")) rxbits = fopen(getenv("RXBITS"), "w");
@@ -434,14 +409,14 @@ int main(int argc, char **argv)
         printf("the modem starts at sample %ld of the recording (%.3f s); times are the recording's\n", start, start / 8000.0);
     } else {
     /* where this modem starts its answer tone: run it on silence until it
-     * sends its first sound, which is what recorded_answer() finds (with
+     * sends its first sound, which is what rec_answer() finds (with
      * K56flex offered: the first after V.8bis, which hears nothing) */
     for (k0 = 0; k0 < 8000 * 5; k0++) {
         uint8_t s = opt_alaw ? 0xD5 : 0xFF, t;
         v90m_process_g711(m, &s, &t, 1);
-        if (!silent(opt_alaw, t) && a->phase != ANS_V8BIS) break;
+        if (!rec_silent(opt_alaw, t) && a->phase != ANS_V8BIS) break;
     }
-    ans = recorded_answer(&r, opt_alaw);
+    ans = rec_answer(&r, opt_alaw);
     if (ans < 0) { fprintf(stderr, "no answer tone in the recording\n"); return 1; }
     printf("answer tone at %.3f s in the recording; the modem starts %.3f s before it\n", ans / 8000.0, k0 / 8000.0);
     }
@@ -466,8 +441,8 @@ int main(int argc, char **argv)
                     || (a->phase == ANS_X2 && (a->u.x2.state == X2D_START || a->u.x2.state == X2D_DATA || a->u.x2.state == X2D_RENEG));
         if (rec_tx92 && (a->phase == ANS_V92 || a->phase == ANS_P3X)) { a->u.v92.cfg.getbit = rp_ones; a->u.v92.cfg.putbit = rp_drop; }
         if (r.lin) { int16_t x = rec_heard_lin(&r, i); v90m_process_lin_rx(m, &x, &tx, 1); }
-        else { uint8_t x = rec_heard(&r, i); v90m_process_g711(m, &x, &tx, 1); }
-        if (tx != want) { if (first < 0) first = i; diff++; dsec[(i / 8000) % 120]++; }
+        else { uint8_t x = rec_heard_octet(&r, i); v90m_process_g711(m, &x, &tx, 1); }
+        if (tx != want) { if (first < 0) first = i; diff++; dsec[i / 8000]++; }
         if (txbits && a->phase == ANS_X2) x2_down(&a->u.x2.tx, txown ? tx : want);
 
         trace_a(a, i);
@@ -535,7 +510,7 @@ int main(int argc, char **argv)
                    q.heard, q.uqts, q.lapm, q.accepted, q.level_db10, q.toneq_ms, q.fallback, q.short_p2);
     }
     if (opt_hst) { v90m_state st; v90m_get_state(m, &st); hst_report(&st); }
-    for (i = 0; i < 120; i++) if (dsec[i]) printf("  second %ld: %ld samples differ\n", i, dsec[i]);
+    for (i = 0; i < (long)(sizeof dsec / sizeof dsec[0]); i++) if (dsec[i]) printf("  second %ld: %ld samples differ\n", i, dsec[i]);
     printf("%ld samples; after the answer our transmit differs from the recording in %ld (first at %.3f s)\n", r.n, diff, first / 8000.0);
     if (txbits) printf("downstream frames decoded %ld, not levels %ld\n", tx_frames, tx_bad);
     if (opt_frames) printf("V.42 frames in: %lu with a good FCS, %lu bad\n", fr_good, fr_bad);

@@ -10,23 +10,213 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-The ABI of 0.7.5 kept: no struct changes size, `v90m_mem_size()` unchanged
-(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592, the SONAME stays
-`libv90modem.so.0.7`.
+The ABI of 0.7.6 kept: no struct changes size, `v90m_mem_size()` unchanged
+(x86-64 106320, 32-bit ARM 106016), `V90M_MEM_SIZE` 110592. The additions
+are ABI-additive over 0.7.6; the 0.8.0 release sets its own SONAME
+(`libv90modem.so.0.8` by the Makefile rule), not 0.7.6's `.so.0.7`.
+
+Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
+fixes, a byte-identical refactor and bit-identical CPU work. Where a line
+below says what 0.7.5 did, 0.7.6 did the same: its two fixes touch none of
+it.
 
 Added, either role; nothing changes for a program that does not use it (the
-transmitted and received signal are as 0.7.5's):
+transmitted and received signal are as 0.7.6's):
 - `v90m_get_negotiation` (`v90m_negotiation`, `v90m_basis`, `V90M_V8_*`):
   whether the far modem's V.8 menu was received, the modes and PCM bits of
   CM and JM, and the modulation the start-up is on with its reason: chosen
   by V.8, by V.92 Quick Connect, heard, or a fallback tried on a caller
   without V.8 with nothing heard yet.
+- `v90m_basis_name`, the short name of a `v90m_basis` for a log line, as
+  the other public enums' name helpers.
 - `V90M_EV_NEGOTIATION`, appended to `v90m_event` and sent only with the new
   option `V90M_OPT_NEG_EVENTS`: it, or the start-up diagnostics' phase or
   modulation, changed before data mode.
 - Source compatibility: a `switch` over `v90m_event` without `default` needs
   a case for it (`-Wswitch`); binaries are unaffected.
 - Simulation and own answerer only.
+
+Fixed:
+- Answering V.90: a rate renegotiation we begin (when the upstream gets
+  worse) waits for the caller's answer. 0.7.5
+  took the CP, CP' and E of the start-up's Phase 4 for this one's, sent one
+  MP and B1d and went back to data mode 0.13 s after its Rd without hearing
+  the caller (V.90 9.6.1.1.1: MP until CP). Behind a 300 ms round trip it
+  then took the caller's S, its answer to our Rd, for a second
+  renegotiation; with the caller gone and noise or a reorder tone on the
+  line it renegotiated every 1.1 s and never ended the call.
+- Answering V.90: a caller that hangs up in data mode and leaves noise or a
+  tone on the line (a reorder tone) ends the call, `V90M_END_LOST`, about
+  7.1 s after it went. The receiver's error starts our renegotiation, and
+  when no S has answered its Rd by V.90 9.6.1's limit the caller is taken
+  as gone (`P34_ERR_CARRIER`, `v90m_data_end`: `signal` in `reneg_mp`) in
+  place of 9.6.1's retrain, which nothing would answer (docs/answering.md,
+  "When the caller hangs up"). A caller that answers with S and then stalls
+  is still retrained.
+- Answering V.92: the same, about 8.3 s after the caller went (8.7 s with
+  a reorder tone); the call stayed up before, its carrier watch hearing a
+  signal and the decoder flagging nothing. A new watch on the upstream
+  decisions (fewer than 9/16 within a quarter of the spacing of their
+  point, in 5 of 16 windows of 64 ms; noise or a tone sits there half the
+  time, a caller 98 % on the simulator) asks for a rate drop; a drop of
+  ours whose Rd no Ru answers by its time limit ends the call as lost
+  (`V92D_ERR_CARRIER`). The same watch makes the rate drop come on a
+  noisy line where the decoder's flagged frames did not (the 0.6 audit's
+  T21.10, in part; docs/limits.md).
+- V.90's 9.4.1 limit is now checked from INFO1a in every pre-data state,
+  not only from Ri on (the silence a caller's CPs ask for in Phase 4
+  included); a Phase 3 whose own limits have not fired cannot
+  carry the start-up past 15 s plus five round trips without a retrain.
+- Diagnostics: a V.90 start-up stopped in P34_SIL or P34_RT outside a
+  renegotiation is reported as a retrain's Phase 4, not data mode. The
+  tone detector's block counter saturates instead of overflowing after
+  about 248 days of a continuous tone.
+- Answering V.90 and V.92 (and V.34 after a V.90 Phase 2): `v90m_retrain`
+  is refused with `V90M_ESTATE` when its retrain would be past the retrain
+  limit (three begun without a minute of data mode between them), and the
+  call is kept, as on the calling side. 0.7.5 returned `V90M_OK` and ended
+  the call at once with `V90M_END_RETRAIN_FAILED`. Answering V.34 refuses
+  the retrain that would be its fifth in a row without data mode between
+  (it cannot be reached from data mode). The docs now give each
+  modulation's limit as the code has it (V.34's is the fifth in a row, not
+  the fourth).
+- Answering V.90, V.92 and V.34: a start-up that never reached data mode
+  ends `V90M_END_FAILED` ("no connection was made") also when the retrain
+  limit ended it. Since 0.7.5 V.90's Phase 4 retrains (on its 9.4.1 limit,
+  and on Tone A), and the fourth such retrain before any data mode ended the
+  call `V90M_END_RETRAIN_FAILED`.
+- Answering, a V.92 Quick Connect that falls back to V.8 (no TONEq) and
+  then gets no CM: `v90m_state.used_v8` reads 0 (0.7.5 kept the 1 the QC1a
+  set), `v90m_get_negotiation` says `V90M_BASIS_TRYING` for the fallbacks,
+  and the Bell 212A tone and V.21 are tried after V.22bis as for any caller
+  without V.8 (0.7.5 skipped them). With HST offered, such a caller no
+  longer meets the HST wait: the QC1a decided against HST, and the endpoint
+  linked before the call may be gone by then.
+- The S detector that re-acquires a later S (V.90's Phase 3, a
+  renegotiation of V.34, V.90, x2 or K56flex out of data mode) holds the
+  points it reads to +-(2^30 - 1): at full scale, which only hostile input
+  reaches, its energies and pair sums overflowed (undefined behaviour).
+  Real lines stay far below it; nothing they do changes.
+- Answering x2: the client's retrain request (its Tone A), which ends the
+  call with `V90M_END_RETRAIN_FAILED`, is counted in `v90m_stats.retrains`
+  and as the far end's in `v90m_get_restarts`, as K56flex's is (0.7.5 left
+  it out of both).
+- Calling V.90: `v90m_cleardown` with the downstream already gone ends as
+  `V90M_END_CLEARDOWN_OURS` (0.7.5's carrier and renegotiation limits fired
+  first and ended it as lost), and our cleardown is no longer counted as a
+  renegotiation of the far end's in `v90m_get_restarts`. Calling V.34: a
+  Phase 2 retrain the answerer began with Tone A is counted as the far
+  end's, and Phase 2 retrains are no longer lost from the counts when that
+  Phase 2 fails. `answer_v90_cfg` clamps `max_tx_code` as `answer_init`
+  does.
+- HST, holding the back channel: a caller that hangs up ends the call
+  `V90M_END_LOST` about 10 s on, as documented, also when a reorder tone
+  or line noise (over -45 dBm0) follows it. The watchdog took any power on
+  the line for the far modem's carrier, and the forward receiver could
+  start a training on noise from the tones of the last real one it heard;
+  the call went on for a minute of our 0x2R requests and ended
+  `V90M_END_RETRAIN_FAILED`. Now only the far modem's signal (its AB, a
+  training or data) holds the watchdog off. Simulation and own answerer
+  only.
+- HST, holding the back channel: when the far end grants our reversal
+  (the LNA to our 0x1R) while a rate change is pending (the host's
+  `v90m_retrain`, our upshift or downshift, a watchdog's request), we now
+  switch at once and withdraw the change. The change used to block the
+  switch until the 5 s watchdog took the forward channel back: 5 s with no
+  data either way, a retrain counted, and `v90m_stats.reversals` one short
+  of the far end's. Simulation and own answerer only.
+- HST: an 0x3R announced but never carried out no longer unlocks the
+  receiver at 2 s and turns into a retrain one rate down. The receiver
+  stays armed past the pump's 4 s bound, which drops the change with no
+  failure and no interruption of data (`test_answer_hst` `rev_stale_3r`,
+  now in the default profile too). Its reported SNR is 0 outside training
+  and data instead of the last stale figure. Simulation and own answerer
+  only.
+Fixed (V.42/MNP and the API):
+- MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
+  counts toward `mnp.n400`, as its T401 retransmissions do. A far end that
+  kept answering so held the link (and, for a break, the data) for ever.
+- MNP on an HST call: a T401 that runs out while an attention holds our
+  LTs (until the reversal or rate change is done, at most 12 s) counts no
+  retry. With `mnp.n400` 2 or 3 the link ended inside a reversal.
+- For a NULL endpoint `v90m_ec_tx_busy` and `v90m_ec_get_break` return 0
+  and `v90m_ec_tx_idle` 1, the answers that end a wait on them (0.7.5:
+  `V90M_EINVAL` from all three, which reads as yes), and
+  `v90m_ec_get_break` 0 for a NULL `opt` or `len10ms`, the break kept.
+  `v90m_ec_write`, `v90m_ec_read`, `v90m_async_write` and `v90m_async_read`
+  return 0 for a NULL buffer; they read through it before.
+- A build with `-DV42_MAX_N401` below 256 stops with an error: MNP's
+  256-octet LTs (accepted whatever the build) did not fit its HDLC frames.
+Fixed (tools and the build):
+- rtp2rec: an RFC 4733 telephone-event (a DTMF digit) is no longer taken
+  for an RFC 2198 redundant G.711 block. Digit 0 or 8 read as a PCMU or
+  PCMA block and stopped the conversion ("both PCMU and PCMA").
+- `v90m-replay`, `v90m-fields` and the scanners say when an input is
+  longer than what they read; `v90m-replay`'s per-second difference counts
+  no longer wrap every 120 s.
+- `make` rebuilds the tools `make check` runs (rec_orig, rec_hst,
+  bench_hst), the API test programs and the development archive's
+  simulator objects when the headers they use change; `make check-deps`
+  (part of `make check`) checks it.
+
+The replay proof (742 runs: the 106 recorded calls in seven
+configurations): the runs of four calls change, and the decided bits of
+two more. The four, a U.S. Robotics 56K modem of 1998 answered in V.90:
+the renegotiation our receiver begins about 21 s in waits for the
+caller's answer, which a recording replayed open loop does not hold,
+where 0.7.5 completed it at once and repeated it every 1.1 s.
+At V.90 9.6.1's limit, some 6 s later, three of them end as lost; the
+fourth, whose caller sends an S of its own in that time, retrains. The
+two: their decided bits end two bits sooner at a retrain, where 9.4.1's
+limit is now checked first. Every other run is identical.
+
+Added (tools):
+- `make cost-check`: every cost target counted on ARMv5 under qemu and
+  compared with `test/golden/costs.txt`; a count more than 1 % over fails.
+  No 0.7.x release ran the costs, and the V.42 regression below shipped
+  unseen in 0.7.0 to 0.7.6. `make cost-v92a`: the answering V.92 modem's
+  data mode, through the API (asked for by the 0.6.0 audit).
+
+Faster (output identical, bit for bit; ARMv5 instructions counted under
+qemu, M a second of line in data mode, 0.7.5 -> 0.8.0):
+- V.42 per endpoint at 56 kbit/s both ways: no compression 7.26 -> 6.02,
+  V.42bis 11.13 -> 9.89, V.44 11.53 -> 10.29. 0.7.0's MNP and HST work had
+  made them 39 / 23 / 22 % dearer than 0.6.0's 5.21 / 9.08 / 9.48 (a link
+  test, a protocol test and an out-of-line receive step on every bit);
+  LAPM now takes a fast path past them, the protocol tested first so that
+  MNP on HST pays nothing for it.
+- x2 answering 56.70 -> 55.25; with V.42, 32000 / 56000: no compression
+  60.04 -> 57.99 / 63.04 -> 60.82, V.42bis 70.39 -> 68.35 / 78.72 ->
+  76.51, V.44 90.40 -> 88.35 / 110.32 -> 108.10. Still one x2 call per
+  box.
+- V.90 answering 31.36 -> 30.74; V.34 answering 33.39 -> 31.80; K56flex
+  answering 32.11 -> 31.52, a client that ignores our MP 58.58 -> 57.22; V.92
+  answering 29.16 -> 28.97 (with the new watch on its upstream decisions,
+  +0.52, above).
+- V.90 calling 46.96 / 50.94 -> 46.87 / 50.81 (0 / 100 ppm); V.92 calling
+  62.11 / 66.52 -> 60.17 / 64.59. Bell 103 / 212A unchanged (9.88 /
+  4.73; 212A is 1.5 % over 0.6.0's since 0.7.1).
+- HST holding the forward channel 14.58 -> 13.48, the back channel 29.42
+  -> 28.32.
+- How: 64-bit software divisions done in 32 bits where the numerator or
+  the divisor fits (`div_s64_u32`, `divrcp_rcp`), G.711 encoding and V.92's
+  Table 1 search by segment instead of binary search, V.92's division by
+  three skipping zero words, V.42's fast paths, and MNP's HST attention
+  skipped when it has nothing to do. Each replaced expression was checked
+  against the old one exhaustively or on wide random inputs, and the
+  golden outputs, the 742 replays and the bench hashes are unchanged.
+
+Refactored (no change in behaviour; every output byte-identical):
+duplicated code of 0.7.x in one place each (the SNR-to-rate rule, Phase
+2's RTDEd measure, HST's receiver disarm and code clamp, V.42's frame
+sizes, helpers and break hand-up, the recording reader of the tools);
+MNP's part of the V.42 endpoint in `v42/v42_mnp.c`; the calling side's
+longest functions (`orig_tick`, `v92d_tick`) split by phase.
+
+Documentation: an HST section in docs/answering.md; each modulation's
+retrain limit as the code has it; MNP's bounded and unbounded waits and its
+unverified mode 2 FCS; `echo_delay`'s bound; the CPU figures counted again
+(README, docs/limits.md, with the history of the regressions).
 
 ## 0.7.6 (2026-11-30)
 
@@ -1100,7 +1290,7 @@ Changed (API: callbacks, NULL, configuration checks):
   leaves the answering side's state the larger. Rebuild against the new
   header.
 
-Fixed (error control):
+Fixed (V.42/MNP and the API):
 - XID values longer than they need to be: a value padded with leading
   zero octets past 4 (V.44's past 3) was read from its leading octets
   (N401 sent as `00 00 00 08 00` read as 1 bit, V.44 P1T 2048 in 4

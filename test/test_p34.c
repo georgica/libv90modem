@@ -46,6 +46,9 @@ typedef struct {
     int a_mute_ms;                              /* the caller falls silent this long after we began MP, for good */
     int a_trn2d_ms;                             /* the caller trains on TRN2d as a known sequence and needs this
                                                    much of it: an MP that comes sooner makes it give up the same way */
+    int gone_ms; int gone_rms;                  /* the caller hangs up: from then on the line brings noise of this
+                                                   RMS in its place, or (gone_rms < 0) a reorder tone, 480 and
+                                                   620 Hz of RMS -gone_rms each, 0.25 s on and 0.25 s off */
 } scen_t;
 
 typedef struct {
@@ -63,6 +66,8 @@ typedef struct {
     int silent_after_end;   /* it sent only silence from then on */
     int req_rc;
     int tone_at;            /* sample at which the caller's Tone A began (a_tone_ms) */
+    int far_renegs;         /* renegotiations the digital modem took for the caller's (its S in data mode)
+                               after the mid-call event */
     p34a_t *a; p34d_t *d;
 } out_t;
 
@@ -75,7 +80,9 @@ static void run(const scen_t *s, out_t *o)
     double nrms = s->snr_db > 0 ? s->gain / pow(10.0, s->snr_db / 20.0) : 0;
     uint8_t oct = v90_pcm_octet(s->alaw, 0, 1);
     int i, k, a_starts = 0, d_rx = 0, d_was = 0;
-    const int first = s->a_reneg_ms ? s->a_reneg_ms : s->a_clear_ms ? s->a_clear_ms : s->d_reneg_ms ? s->d_reneg_ms : s->d_clear_ms ? s->d_clear_ms : s->snr2_ms;
+    const int first = s->a_reneg_ms ? s->a_reneg_ms : s->a_clear_ms ? s->a_clear_ms : s->d_reneg_ms ? s->d_reneg_ms : s->d_clear_ms ? s->d_clear_ms
+                    : s->gone_ms ? s->gone_ms : s->snr2_ms;
+    rng_t grng;
     long sink0_n = 0, sink0_bad = 0;
 
     memset(&dc, 0, sizeof dc); memset(&ac, 0, sizeof ac);
@@ -98,7 +105,7 @@ static void run(const scen_t *s, out_t *o)
     ac.getbit = src_bit; ac.putbit = sink_bit; ac.user = &aio;
     p34a_init(&a, &ac);
 
-    rng_seed(&rng, 99 + (uint32_t)s->nseed);
+    rng_seed(&rng, 99 + (uint32_t)s->nseed); rng_seed(&grng, 7);
     memset(o, 0, sizeof *o); o->d_data_at = -1; o->a = &a; o->d = &d;
     for (i = 0; ; i++) {
         if (i >= (!first ? s->seconds * 8000 : o->d_data_at < 0 ? START_MAX_S * 8000 : o->d_data_at + s->seconds * 8000)) break;
@@ -119,6 +126,13 @@ static void run(const scen_t *s, out_t *o)
         oct = p34d_tick(&d, (int16_t)floor(rx + 0.5));
         dl_o[i % MAXD] = oct; dl_e[i % MAXD] = (int16_t)v90_octet_linear(s->alaw, oct);
         dl_u[i % MAXD] = p34a_tick(&a, dl_o[(i - s->d_down + MAXD) % MAXD]);
+        if (s->gone_ms && o->d_data_at >= 0 && i >= o->d_data_at + s->gone_ms * 8) {
+            int g = i - o->d_data_at - s->gone_ms * 8;
+            dl_u[i % MAXD] = s->gone_rms > 0 ? s->gone_rms * rng_gauss(&grng)
+                           : (g / 2000) % 2 ? 0.0
+                           : -s->gone_rms * 1.4142136 * (sin(6.283185307179586 * 480.0 * g / 8000.0)
+                                                         + sin(6.283185307179586 * 620.0 * g / 8000.0));
+        }
         if (s->a_tone_ms || s->a_trn2d_ms || s->a_mute_ms) {
             static int mp_at, trn_at; int since;
             if (i == 0) mp_at = trn_at = -1;
@@ -155,6 +169,7 @@ static void run(const scen_t *s, out_t *o)
             if (d.up.rx_ready && !d_rx) { dio.sink.s = 23; sink0_n = dio.sink.n; sink0_bad = dio.sink.bad; }
             d_rx = d.up.rx_ready;
             if (first && ms > first && o->d_data2_at == 0 && d_was != P34_DATA && d.state == P34_DATA) o->d_data2_at = i;
+            if (first && ms >= first && d_was != P34_RENEG_S && d.state == P34_RENEG_S) o->far_renegs++;
             d_was = d.state;
         }
         if (d.state == P34_RETRAIN) { o->d_end_at = i; break; }
@@ -213,7 +228,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 36
+#define NCASES 42
 
 int main(int argc, char **argv)
 {
@@ -375,7 +390,7 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.a->renegs, 1);
         CHECK_EQ_I(o.a->rd_units, 64); CHECK_EQ_I(o.a->rdbar_units, 4); CHECK_EQ_I(o.a->rd_bad, 0);
         CHECK(o.ev_at > 0 && o.d_data2_at > o.ev_at && o.d_data2_at < o.ev_at + 8000);
-        CHECK(o.down_bits > 295000); CHECK_EQ_I(o.down_bad, 0);
+        CHECK(o.down_bits > 280000); CHECK_EQ_I(o.down_bad, 0);   /* B1d once the caller's CP is in */
         CHECK_EQ_I(o.up_bad_before, 0);
         CHECK(o.up_bits2 > 80000); CHECK_EQ_I(o.up_bad2, 0);
     }
@@ -509,6 +524,32 @@ int main(int argc, char **argv)
     }
     s.a_mute_ms = 0; s.seconds = 9;
 
+    /* 9.4.1's limit is from INFO1a, before Ri too: directly at the
+     * engine, waiting for the first S with its clock past the limit.
+     * Before audit 2 the watch began at Ri and this was no retrain */
+    if (T_CASE(only, 42)) {
+        static p34d_t d0; p34d_cfg c0;
+        memset(&c0, 0, sizeof c0);
+        c0.sym_rate = 3200; c0.car_num = 3; c0.car_den = 5; c0.uinfo = 91;
+        CHECK_EQ_I(p34d_init(&d0, &c0), 0);
+        d0.state = P34_WAIT_S; d0.now = 15001L * 8 + 5 * c0.rtd;
+        (void)p34d_tick(&d0, 0);
+        printf("  waiting for S past 9.4.1's limit: state %d, retrain ours %d\n", (int)d0.state, (int)d0.retrain_ours);
+        CHECK_EQ_I(d0.state, P34_RETRAIN); CHECK_EQ_I(d0.retrain_ours, WHY_OURS);
+        /* and in Phase 4's silence (the caller's CPs: Ed, silence, Rt),
+         * which outside a renegotiation is a pre-data state too */
+        {
+            static const p34d_state st[] = { P34_SIL, P34_RT };
+            int k;
+            for (k = 0; k < 2; k++) {
+                CHECK_EQ_I(p34d_init(&d0, &c0), 0);
+                d0.state = st[k]; d0.now = 15001L * 8 + 5 * c0.rtd;
+                (void)p34d_tick(&d0, 0);
+                CHECK_EQ_I(d0.state, P34_RETRAIN); CHECK_EQ_I(d0.retrain_ours, WHY_OURS);
+            }
+        }
+    }
+
     /* 20. the caller renegotiates just as the upstream gets worse: our MP's
      * upstream ceiling is what the renegotiation's own signals show, not
      * TRN2d's (a caller whose B1 came at a rate nothing could decode any
@@ -526,6 +567,47 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.down_bad, 0);
     }
     s.a_reneg_ms = 0; s.snr2_ms = 0; s.seconds = 6;
+
+    /* 22. we renegotiate behind a 300 ms round trip: MP waits for this
+     * renegotiation's CP (9.6.1.1.1), not Phase 4's. Data mode comes back
+     * no sooner than the caller's answer can, and the caller's S, which
+     * answers our Rd, is not taken for a renegotiation of its own */
+    s.d_down = s.d_up = 1200; s.d_reneg_ms = 1000; s.seconds = 6;
+    if (T_CASE(only, 37)) {
+        run(&s, &o); report("we renegotiate, 300 ms round trip", &s, &o);
+        printf("    back in data mode %.0f ms after the request; the caller's own renegotiations seen %d\n",
+               (o.d_data2_at - o.ev_at) / 8.0, o.far_renegs);
+        CHECK_EQ_I(o.req_rc, 0);
+        CHECK_EQ_I(o.state, P34_DATA); CHECK_EQ_I(o.error, 0);
+        CHECK_EQ_I(o.a->renegs, 1); CHECK_EQ_I(o.far_renegs, 0);
+        CHECK(o.ev_at > 0 && o.d_data2_at > o.ev_at + s.d_down + s.d_up && o.d_data2_at < o.ev_at + 8000);
+        CHECK_EQ_I(o.down_bad, 0); CHECK_EQ_I(o.up_bad_before, 0);
+        CHECK(o.up_bits2 > 60000); CHECK_EQ_I(o.up_bad2, 0);
+    }
+    s.d_down = 20; s.d_up = 24; s.d_reneg_ms = 0;
+
+    /* 23. the caller hangs up in data mode and the line brings noise or a
+     * reorder tone in its place, as loud as the caller or louder: nothing
+     * that our receiver's signal watch takes for silence. The receiver's
+     * error starts our renegotiation, no S answers its Rd, and the call
+     * ends as lost when 9.6.1's time runs out (case 29 is the caller
+     * still there under noise, which answers and is retrained) */
+    {
+        static const int lv[4] = { 600, 2000, 8000, -1000 };
+        static const char *const what[4] = { "the caller gone, noise RMS 600", "the caller gone, noise RMS 2000",
+                                             "the caller gone, noise RMS 8000", "the caller gone, a reorder tone" };
+        int g;
+        for (g = 0; g < 4; g++) {
+            if (!T_CASE(only, 38 + g)) continue;
+            s.gone_ms = 1000; s.gone_rms = lv[g]; s.seconds = 20;
+            run(&s, &o); report(what[g], &s, &o);
+            printf("    call ended %.2f s after the caller went, rate lowered %d time(s)\n", (o.d_end_at - o.ev_at) / 8000.0, o.d->rate_drops);
+            CHECK_EQ_I(o.state, P34_FAILED); CHECK_EQ_I(o.error, P34_ERR_CARRIER);
+            CHECK(o.ev_at > 0 && o.d_end_at > o.ev_at && o.d_end_at < o.ev_at + 8 * 8000);
+            CHECK(o.silent_after_end);
+        }
+        s.gone_ms = 0; s.gone_rms = 0; s.seconds = 6;
+    }
 
     T_REPORT("p34");
 }

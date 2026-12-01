@@ -113,6 +113,37 @@ static void run(int rate, int cn, int cd, double ppm, int gap_syms, double phase
     }
 }
 
+/* Points at full scale (CALL-B6): qamrx's output is wrapped to int32 by
+ * design, so on hostile input the S detector can see INT32_MIN and
+ * INT32_MAX, and its energies, pair sums and pair means must not overflow.
+ * Every state is driven through with such points (run under check-ubsan). */
+static void hostile(void)
+{
+    static qamrx_t rx; static sres_t sr;
+    int i, ends = 0;
+    qamrx_init(&rx, 3200, 3, 5);
+    sres_init(&sr);
+    /* SRES_WAIT, SRES_PHASE, then SRES_TIME: upper half plane at full scale
+     * (the first point the corner, whose energy alone is 2^63) */
+    for (i = 0; i < 14 + 16 + 30; i++) {
+        rx.zr = INT32_MIN; rx.zi = i ? INT32_MAX : INT32_MIN;
+        ends += sres_symbol(&sr, &rx);
+    }
+    CHECK(sres_in_s(&sr));
+    /* S-bar to its end */
+    for (i = 0; i < 2 + V34_SBAR_LEN; i++) {
+        rx.zr = INT32_MIN; rx.zi = INT32_MIN;
+        ends += sres_symbol(&sr, &rx);
+    }
+    CHECK_EQ_I(ends, 1);
+    /* out of data mode: S at once, then gone (the pair with the one before) */
+    sres_resume(&sr);
+    rx.zr = INT32_MAX; rx.zi = INT32_MAX; (void)sres_symbol(&sr, &rx);
+    rx.zr = INT32_MIN; rx.zi = INT32_MAX; (void)sres_symbol(&sr, &rx);
+    rx.zr = 0; rx.zi = 0; (void)sres_symbol(&sr, &rx);
+    CHECK(!sres_in_s(&sr));
+}
+
 int main(void)
 {
     static const int gaps[] = { 1500, 2777, 4001, 5555, 7003, 9000 };
@@ -171,5 +202,6 @@ int main(void)
         tilt_hz = 0;
     }
 
+    hostile();
     T_REPORT("sres");
 }

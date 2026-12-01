@@ -1,6 +1,7 @@
 /* MNP framing mode 2 and the frame layouts (mnp_frame.h). */
 #include <string.h>
 #include "mnp_frame.h"
+#include "v42_util.h"
 
 #define SYN 0x16
 #define DLE 0x10
@@ -177,6 +178,11 @@ static int byte_ok(int v)
     return v >= 0 && v <= 255;
 }
 
+static int lt_ok(const mnp_hdr_t *h)
+{
+    return byte_ok(h->ns) && h->dlen >= 1 && h->dlen <= MNP_MAX_N401 && h->data != NULL;
+}
+
 /* HST's streamlined layouts: the type first, no LI, no parameter octets */
 static int build_stream(uint8_t *out, int max, const mnp_hdr_t *h)
 {
@@ -185,7 +191,7 @@ static int build_stream(uint8_t *out, int max, const mnp_hdr_t *h)
     b[n++] = (uint8_t)h->type;
     switch (h->type) {
     case MNP_LT:
-        if (!byte_ok(h->ns) || h->dlen < 1 || h->dlen > MNP_MAX_N401 || h->data == NULL) return -1;
+        if (!lt_ok(h)) return -1;
         if (2 + h->dlen > max) return -1;
         out[0] = MNP_LT;
         out[1] = (uint8_t)h->ns;
@@ -224,7 +230,7 @@ int mnp_hdr_build(uint8_t *out, int max, int layout, const mnp_hdr_t *h)
     if (layout != MNP_LAYOUT_STD && layout != MNP_LAYOUT_OPT) return -1;
     switch (h->type) {
     case MNP_LT:
-        if (!byte_ok(h->ns) || h->dlen < 1 || h->dlen > MNP_MAX_N401 || h->data == NULL) return -1;
+        if (!lt_ok(h)) return -1;
         if (opt) { b[n++] = 2; b[n++] = MNP_LT; b[n++] = (uint8_t)h->ns; }
         else { b[n++] = 4; b[n++] = MNP_LT; b[n++] = 1; b[n++] = 1; b[n++] = (uint8_t)h->ns; }
         if (n + h->dlen > max) return -1;
@@ -486,11 +492,6 @@ int mnp_lr_parse(const uint8_t *f, int len, mnp_lr_t *lr)
     }
     if (!have_c2 || !have_framing || !have_k) return -1;
     return lr->const1 == 2 ? 0 : MNP_LR_BAD_CONST1;
-}
-
-static int imin(int a, int b)
-{
-    return a < b ? a : b;
 }
 
 int mnp_c0_best(unsigned rates)

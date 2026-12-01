@@ -83,7 +83,8 @@ enum {
     P34_ERR_RATE,       /* no common upstream rate */
     P34_ERR_B1,         /* the start-up's B1 wrong (no B1 in time: a retrain of ours, 9.4.1) */
     P34_ERR_CLEARDOWN,  /* the caller asked to clear down */
-    P34_ERR_CARRIER,    /* upstream signal lost in data mode */
+    P34_ERR_CARRIER,    /* upstream signal lost in data mode; or our renegotiation's Rd answered
+                           by no S in 9.6.1's time: the caller gone, noise or a tone in its place */
     P34_ERR_HANGUP      /* we cleared down (p34d_cleardown) */
 } ;
 

@@ -596,7 +596,8 @@ void v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c)
 typedef char v90m_check_cause[(SAME(V90M_CAUSE_NONE, CEV_NONE) && SAME(V90M_CAUSE_FAR, CEV_FAR)
                                && SAME(V90M_CAUSE_OURS, CEV_OF(WHY_OURS)) && SAME(V90M_CAUSE_RX_ERRORS, CEV_OF(WHY_RX_ERRORS))
                                && SAME(V90M_CAUSE_RX_LOST, CEV_OF(WHY_RX_LOST)) && SAME(V90M_CAUSE_HOST, CEV_HOST)
-                               && WHY_RX_ERRORS == 2) ? 1 : -1];      /* (v32/'s rt_why says 2) */
+                               && WHY_FAR == V32_WHY_FAR && WHY_OURS == V32_WHY_OURS
+                               && WHY_RX_ERRORS == V32_WHY_RX_ERRORS) ? 1 : -1];  /* v32_t.rt_why */
 
 void v90m_get_restarts(const v90m_t *m, v90m_restarts *r)
 {
@@ -686,12 +687,6 @@ void v90m_get_qc(const v90m_t *m, v90m_qc *q)
     q->short_p2 = (f & V8A_QC_SHORT_FULL) ? 2 : (f & V8A_QC_SHORT) ? 1 : 0;
 }
 
-const char *v90m_cause_name(v90m_cause c)
-{
-    static const char *const names[] = { "none", "far", "ours", "rx_errors", "rx_lost", "host" };
-    return (unsigned)c < sizeof names / sizeof names[0] ? names[c] : "?";
-}
-
 answer_t *v90m__answer(v90m_t *m) { return &m->u.a; }
 orig_t   *v90m__orig(v90m_t *m) { return &m->u.o; }
 
@@ -720,12 +715,12 @@ int  v90m_async_getbit(void *a) { return v14_getbit(&((v90m_async_t *)a)->v); }
 void v90m_async_putbit(void *a, int bit) { v14_putbit(&((v90m_async_t *)a)->v, bit); }
 size_t v90m_async_write(v90m_async_t *a, const uint8_t *buf, size_t n)
 {
-    if (!a) return 0;
+    if (!a || !buf) return 0;
     return (size_t)v14_write(&a->v, buf, n > 0x7FFFFFFF ? 0x7FFFFFFF : (int)n);
 }
 size_t v90m_async_read(v90m_async_t *a, uint8_t *buf, size_t max)
 {
-    if (!a) return 0;
+    if (!a || !buf) return 0;
     return (size_t)v14_read(&a->v, buf, max > 0x7FFFFFFF ? 0x7FFFFFFF : (int)max);
 }
 size_t v90m_async_tx_pending(const v90m_async_t *a) { return a ? (size_t)v14_tx_pending(&a->v) : 0; }
@@ -862,12 +857,14 @@ int    v90m_ec_set_rates(v90m_ec_t *e, int tx_bps, int rx_bps)
     if (!e || v42ec_set_rates(&e->e, tx_bps, rx_bps) != 0) return V90M_EINVAL;
     return V90M_OK;
 }
-size_t v90m_ec_write(v90m_ec_t *e, const uint8_t *d, size_t n) { return e ? v42ec_write(&e->e, d, n) : 0; }
+size_t v90m_ec_write(v90m_ec_t *e, const uint8_t *d, size_t n) { return e && d ? v42ec_write(&e->e, d, n) : 0; }
 size_t v90m_ec_write_space(const v90m_ec_t *e) { return e ? v42ec_write_space(&e->e) : 0; }
-size_t v90m_ec_read(v90m_ec_t *e, uint8_t *d, size_t max) { return e ? v42ec_read(&e->e, d, max) : 0; }
+size_t v90m_ec_read(v90m_ec_t *e, uint8_t *d, size_t max) { return e && d ? v42ec_read(&e->e, d, max) : 0; }
 size_t v90m_ec_read_avail(const v90m_ec_t *e) { return e ? v42ec_read_avail(&e->e) : 0; }
-int    v90m_ec_tx_idle(const v90m_ec_t *e) { return e ? v42ec_tx_idle(&e->e) : V90M_EINVAL; }
-int    v90m_ec_tx_busy(const v90m_ec_t *e) { return e ? v42ec_tx_busy(&e->e) : V90M_EINVAL; }
+/* the yes-or-no ones give for NULL the answer that ends a wait on them:
+ * tx_idle yes (nothing is owed), tx_busy and get_break no */
+int    v90m_ec_tx_idle(const v90m_ec_t *e) { return e ? v42ec_tx_idle(&e->e) : 1; }
+int    v90m_ec_tx_busy(const v90m_ec_t *e) { return e ? v42ec_tx_busy(&e->e) : 0; }
 void   v90m_ec_release(v90m_ec_t *e) { if (e) v42ec_release(&e->e); }
 void   v90m_ec_abort(v90m_ec_t *e) { if (e) v42ec_abort(&e->e); }
 int    v90m_ec_send_break(v90m_ec_t *e, int opt, int len10ms)
@@ -876,7 +873,7 @@ int    v90m_ec_send_break(v90m_ec_t *e, int opt, int len10ms)
                && opt != V90M_BRK_DESTRUCTIVE_EXPEDITED)) return V90M_EINVAL;
     return v42ec_send_break(&e->e, opt, len10ms) == 0 ? V90M_OK : V90M_ESTATE;
 }
-int    v90m_ec_get_break(v90m_ec_t *e, int *opt, int *len10ms) { return e ? v42ec_get_break(&e->e, opt, len10ms) : V90M_EINVAL; }
+int    v90m_ec_get_break(v90m_ec_t *e, int *opt, int *len10ms) { return e && opt && len10ms ? v42ec_get_break(&e->e, opt, len10ms) : 0; }
 int    v90m_ec_state(const v90m_ec_t *e) { return e ? v42ec_state(&e->e) : V90M_EINVAL; }
 
 void v90m_ec_get_status(const v90m_ec_t *e, v90m_ec_status *st)

@@ -15,9 +15,11 @@
 #define V90D_MODEM_V34UP_H
 #include <stdint.h>
 #include "qamrx.h"
+#include "probe.h"
 #include "ec.h"
 #include "ecdly.h"
 #include "v34train.h"
+#include "fixdiv.h"
 #include "../v34/v34.h"
 
 /* is the line still good enough for the rate? (rx.mse in data mode is the
@@ -30,6 +32,22 @@
 #define V34UP_BAD_SYMS   3200   /* for about a second */
 #define V34UP_DEAD_MSE   (65536 / 8)    /* -9 dB: nothing is being received */
 #define V34UP_LOSS_SYMS  1600   /* about half a second without signal */
+
+/* what the receiver's error says of the line, in dB x 10 */
+static inline int32_t v34up_snr_db10(int32_t mse)
+{
+    return probe_db10(65536, mse > 0 ? mse : 1);
+}
+
+/* the rate a 4-point signal at snr_db10 supports, in 2400 bit/s units:
+ * V34UP_SNR0_DB10 is the zero, and each 3 dB above it one more bit per
+ * symbol. One rule for Phase 4, rate_down and the renegotiation ceilings
+ * (ANS-R1); the integer order is the former copies' */
+static inline int v34up_rate_n(int32_t snr_db10, int sym_rate)
+{
+    int32_t b10 = (snr_db10 - V34UP_SNR0_DB10) * 10 / 30;     /* bits per symbol x 10 */
+    return (int)(((int64_t)sym_rate * b10) / 10) / 2400;
+}
 
 typedef struct {
     /* (in an order that leaves no padding) */
@@ -83,12 +101,14 @@ static inline int v34up_b1_in(const v34up_t *u)
 }
 
 /* Data mode's scaling: the equaliser's output (QRX_REF units) to the
- * constellation's (v34_pt_t), and a decision back */
+ * constellation's (v34_pt_t), and a decision back. The gain is above 0 and
+ * below 2^19 (v34_gain_q14), so the divisions in are div_s64_u32's (C's
+ * quotient, cheaper on a 32-bit target) */
 static inline v34_pt_t v34up_scale_in(const v34up_t *u)
 {
     v34_pt_t in;
-    int64_t g = u->gain;
-    in.re = clip16((int32_t)(((int64_t)u->rx.zr * 512) / g)); in.im = clip16((int32_t)(((int64_t)u->rx.zi * 512) / g));
+    uint32_t g = (uint32_t)u->gain;
+    in.re = clip16((int32_t)div_s64_u32((int64_t)u->rx.zr * 512, g)); in.im = clip16((int32_t)div_s64_u32((int64_t)u->rx.zi * 512, g));
     return in;
 }
 static inline void v34up_scale_out(const v34up_t *u, v34_pt_t pt, int32_t *dr, int32_t *di)

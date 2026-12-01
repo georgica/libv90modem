@@ -50,4 +50,18 @@
     answerer   8.13 s: far menu 1, CM 1012 pcm 1, JM 0002 pcm 2, V.92 (V.8)
     answerer  10.06 s: far menu 1, CM 1012 pcm 1, JM 0002 pcm 2, V.92 (V.8)
     answerer  12.31 s: far menu 1, CM 1012 pcm 1, JM 0002 pcm 2, V.92 (V.8)
-test_neg: 161 checks, 0 failures
+  V.92 Quick Connect not completed, then a silent caller:
+    answerer   0.00 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, none (none)
+    answerer   1.40 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, V.90 (QC)
+    answerer   3.63 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, none (none)
+    answerer   8.71 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, V.22bis (trying)
+    answerer  12.71 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, Bell 212A (trying)
+    answerer  16.71 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, V.21 (trying)
+  V.92 Quick Connect not completed, then a silent caller (HST offered, endpoint gone):
+    answerer   0.00 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, none (none)
+    answerer   1.40 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, V.90 (QC)
+    answerer   3.63 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, none (none)
+    answerer   8.71 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, V.22bis (trying)
+    answerer  12.71 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, Bell 212A (trying)
+    answerer  16.71 s: far menu 0, CM 0000 pcm 0, JM 0000 pcm 0, V.21 (trying)
+test_neg: 195 checks, 0 failures

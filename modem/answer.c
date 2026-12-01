@@ -52,9 +52,13 @@ int ans_retrain_or(const answer_t *a, int why) { return a->connected && a->retra
 
 void ans_rt_begin(answer_t *a, const rt_policy_t *p, int why)
 {
-    if (a->rt_recent >= p->limit) { ans_fail(a, ANS_END_RETRAIN_FAILED); return; }
+    /* a start-up that never reached data mode made no connection, however
+     * many retrains it took (V90M_END_FAILED) */
+    if (ans_rt_full(a, p)) { ans_fail(a, a->connected ? ANS_END_RETRAIN_FAILED : ANS_END_FAILED); return; }
     ans_rt_count(a, why); a->rt_recent++; a->retraining = 1;
 }
+
+int ans_rt_full(const answer_t *a, const rt_policy_t *p) { return a->rt_recent >= p->limit; }
 
 void ans_rt_count(answer_t *a, int why) { a->retrains++; callev_retrain(&a->ev, why); }
 
@@ -122,7 +126,7 @@ static void k56_offer(answer_t *a)
     a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34) && !a->p2cfg.alaw;
     if (a->t != 0 || (a->phase != ANS_V8 && a->phase != ANS_V8BIS)) return;
     if (a->k56_offered) {
-        v8bis_init(&a->u.v8b, (int16_t)(a->cfg.level * 181 / 128), V8B_NS_DEFAULT,
+        v8bis_init(&a->u.v8b, ans_msg_amp(a), V8B_NS_DEFAULT,
                    (a->cfg.modes & ANS_MODE_K56_V2_ONLY) ? V8B_VERS_2 : V8B_VERS_BOTH,
                    (a->cfg.modes & ANS_MODE_K56_V1) != 0);
         ans_enter(a, ANS_V8BIS);
@@ -155,7 +159,7 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
      * (recorded on the box, 2026-11-15). */
     local.has_prot = 1; local.prot = V8_PROT_LAPM;
     local.has_access = local.has_pcm; local.access = local.has_pcm ? V8_ACC_DIGITAL : 0;
-    v8ans_init(&a->v8, 8000, (int16_t)(cfg->level * 181 / 128), &local);
+    v8ans_init(&a->v8, 8000, ans_msg_amp(a), &local);
     ans_enter(a, ANS_V8); a->t = 0; a->t_phase = 0; a->used_v8 = 0;
     a->connected = 0; a->modulation = ANS_MOD_NONE; a->bitrate = 0; a->rx_bitrate = 0; a->pcm = 0xFF; a->end = ANS_END_NONE; a->retrains = 0; a->retraining = 0; a->rt_recent = 0; a->rt_clock = 0;
     a->fbit = 1; a->cd_run = 0; a->cd_thresh = 0;
@@ -188,7 +192,10 @@ static int before_first_tick(const answer_t *a)
 void answer_v90_cfg(answer_t *a, const p2d_cfg *cfg)
 {
     if (!before_first_tick(a)) return;
-    a->p2cfg = *cfg; x2_offer(a); k56_offer(a);
+    a->p2cfg = *cfg;
+    /* as answer_init: this internal route gets no range check of its own */
+    a->p2cfg.max_tx_code = cfg->max_tx_code >= 1 && cfg->max_tx_code <= 31 ? cfg->max_tx_code : V90_MAX_TX_CODE;
+    x2_offer(a); k56_offer(a);
 }
 
 void ans_start_no_cm(answer_t *a)
@@ -211,8 +218,11 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     if (v8ans_tick(&a->v8, rx, &tx) != V8A_DONE) return tx;
     if (a->v8.result == V8A_RES_NO_CM) {           /* pre-V.8 caller */
         /* HST offered, and an endpoint linked now (decision 18): listen
-         * for its back channel first */
-        if ((a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED)) ans_start_hst_wait(a);
+         * for its back channel first; not after a QC1a was taken, which
+         * decided HST (answer_hst_decided) and may have outlived the
+         * endpoint */
+        if ((a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED)
+            && !(a->v8.qc.flags & V8A_QC_ACCEPTED)) ans_start_hst_wait(a);
         else ans_start_no_cm(a);
         return tx;
     }
@@ -318,7 +328,7 @@ int answer_reneg_cev(const answer_t *a)
     case ANS_V92:   /* its Ru, our Rd asked for, or ours to drop the upstream */
         return a->u.v92.reneg_ours == 0 ? CEV_FAR : a->u.v92.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);
     case ANS_V34:   /* the caller's S heard (DX_RN_S), else ours: rate_down's */
-        return a->v34.dx.state == DX_RN_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+        return v34dx_reneg_cev(&a->v34.dx);
     case ANS_X2: case ANS_K56:      /* only the client renegotiates */
         return CEV_FAR;
     default:

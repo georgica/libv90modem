@@ -61,12 +61,17 @@ void p2d_init(p2d_t *p, const p2d_cfg *cfg)
     send_info0d(p, 0);
 }
 
+/* the INFO0d that p2d_init queued, dropped */
+static void drop_info0d(p2d_t *p)
+{
+    dpsktx_init(&p->tx, DPSK_FC_B, p->level, 0);
+    p->n_info0d = 0;
+}
+
 void p2d_init_retrain(p2d_t *p, const p2d_cfg *cfg)
 {
     p2d_init(p, cfg);
-    /* drop the INFO0d that p2d_init queued: a retrain has none */
-    dpsktx_init(&p->tx, DPSK_FC_B, p->level, 0);
-    p->n_info0d = 0;
+    drop_info0d(p);                         /* a retrain has none */
     p->got0a = 1;
     dpsktx_on(&p->tx);
     go(p, P2D_WAIT_REV1);
@@ -77,8 +82,7 @@ void p2d_offer_v92(p2d_t *p, int pcm_up)
     p->v92 = 1; p->pcm_up = pcm_up != 0;
     if (p->state == P2D_INFO0 && p->now == 0) {
         /* replace the INFO0d that p2d_init queued by one with bit 27 set */
-        dpsktx_init(&p->tx, DPSK_FC_B, p->level, 0);
-        p->n_info0d = 0;
+        drop_info0d(p);
         send_info0d(p, 0);
     }
 }
@@ -93,8 +97,7 @@ void p2d_offer_short(p2d_t *p)
     p->v92 |= P2D_V92_SHORT;
     if (p->state == P2D_INFO0 && p->now == 0) {
         /* replace the queued INFO0d by one with bits 26 and 27 set */
-        dpsktx_init(&p->tx, DPSK_FC_B, p->level, 0);
-        p->n_info0d = 0;
+        drop_info0d(p);
         send_info0d(p, 0);
     }
 }
@@ -104,6 +107,27 @@ static int short_wanted(const p2d_t *p)
 {
     return (p->v92 & (P2D_V92_ON | P2D_V92_SHORT | P2D_V92_SHORT_FULL)) == (P2D_V92_ON | P2D_V92_SHORT)
         && p->info0a.v92 && p->info0a.short_p2;
+}
+
+/* the caller's INFO0a again (in p->rx.frame) before it has heard Tone B's
+ * reversal (9.2.1.2.1, 9.4.1.2.1): back to the INFO0 exchange, INFO0d
+ * again unless the INFO0a acknowledges ours */
+static void info0a_back(p2d_t *p)
+{
+    info0a_parse(p->rx.frame, &p->info0a);
+    p->resend = !p->info0a.ack;
+    go(p, P2D_INFO0);
+}
+
+/* RTDEd, in the full and the short Phase 2: Tone A's reversal received
+ * now, from Tone B's sent at b_rev_line; returns where it was on the line */
+static int32_t measure_rtd(p2d_t *p)
+{
+    int32_t line = p->now - DPSK_RX_REV_DELAY;
+    p->rtd = line - p->b_rev_line - TURN - p->cfg.io_delay;
+    if (p->rtd < 0) p->rtd = 0;
+    p->rev2_at = line;
+    return line;
 }
 
 /* 9.2.1.2.1: the caller's INFO0a again (in p->rx.frame) once the INFO0
@@ -212,9 +236,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
 
     case P2D_WAIT_REV1:
         if (ev & DPSK_EV_FRAME) {           /* 9.2.1.2.1: INFO0a again */
-            info0a_parse(p->rx.frame, &p->info0a);
-            p->resend = !p->info0a.ack;
-            go(p, P2D_INFO0);
+            info0a_back(p);
         } else if (ev & DPSK_EV_REVERSAL) {
             p->act_at = p->now - DPSK_RX_REV_DELAY + TURN - DPSK_TX_DELAY - p->cfg.io_delay;
             go(p, P2D_REPLY1);
@@ -237,10 +259,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
         if (ev & DPSK_EV_FRAME) {
             info0a_again(p);
         } else if (ev & DPSK_EV_REVERSAL) {
-            int32_t line = p->now - DPSK_RX_REV_DELAY;
-            p->rtd = line - p->b_rev_line - TURN - p->cfg.io_delay;
-            if (p->rtd < 0) p->rtd = 0;
-            p->rev2_at = line;
+            int32_t line = measure_rtd(p);
             /* tone A runs 10 ms on, then L1 for 160 ms, then L2 */
             p->probe_from = line + TAIL + MS(160) + MS(10);
             proberx_init(&p->prx);
@@ -340,9 +359,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
         /* 9.4.1.1.3: Tone A heard; Tone B, on since INFO0d ended, for 50 ms
          * more at least, its reversal, 10 ms of it, then silence */
         if (ev & DPSK_EV_FRAME) {           /* 9.4.1.2.1: INFO0a again */
-            info0a_parse(p->rx.frame, &p->info0a);
-            p->resend = !p->info0a.ack;
-            go(p, P2D_INFO0);
+            info0a_back(p);
         } else if (p->t == MS(50)) {
             dpsktx_reverse(&p->tx);
             p->b_rev_line = p->now + DPSK_TX_DELAY;
@@ -356,11 +373,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
         if (ev & DPSK_EV_FRAME) {
             info0a_again(p);
         } else if (ev & DPSK_EV_REVERSAL) {
-            /* 9.4.1.1.4: RTDEd, as in the full Phase 2 (WAIT_REV2) */
-            int32_t line = p->now - DPSK_RX_REV_DELAY;
-            p->rtd = line - p->b_rev_line - TURN - p->cfg.io_delay;
-            if (p->rtd < 0) p->rtd = 0;
-            p->rev2_at = line;
+            (void)measure_rtd(p);           /* 9.4.1.1.4: as in the full Phase 2 (WAIT_REV2) */
             p->peer_v92 = p->info0a.v92;
             dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO1A_BITS));
             dpskrx_expect_also(&p->rx, INFO_PAYLOAD(INFO0A_BITS));     /* 9.4.1.2.1 */

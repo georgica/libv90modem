@@ -334,5 +334,16 @@ int main(void)
         }
     }
 
+    /* a failed Phase 2's answered Tone A is the far end's and is not lost
+     * from the totals (CALL-B5); white-box, the engine at that boundary */
+    {
+        static v34orig_t v;
+        v = O.e.v34;
+        v.state = V34O_PHASE2; v.p2.state = P2L_FAILED; v.p2.retrains = 65537;
+        v.retrains = v.retrains_ours = 0;
+        (void)v34orig_tick(&v, 0);
+        CHECK_EQ_I(v.state, V34O_ENDED); CHECK_EQ_I(v.retrains, 1); CHECK_EQ_I(v.retrains_ours, 0);
+    }
+
     T_REPORT("orig_v34");
 }

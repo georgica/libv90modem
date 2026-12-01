@@ -2,7 +2,8 @@
  *
  * Numbers are 96 bits in three 32-bit limbs, least significant first. The
  * encoder divides by the moduli (16 bits at a time, so that every division
- * is a plain 32-bit one); the decoder, which is the side that runs on the
+ * is of a number below 2^24 by at most 255: a multiply by the modulus's
+ * reciprocal, divmod3); the decoder, which is the side that runs on the
  * target, only multiplies (Horner) and compares. */
 #include <string.h>
 #include "v92_mod.h"
@@ -42,18 +43,37 @@ static uint32_t muladd3(uint32_t *a, uint32_t m, uint32_t add)
     return (uint32_t)c;
 }
 
-/* a = a / m, returns a mod m; 1 <= m <= 255 */
+/* ceil(2^32 / m) for 2 <= m <= 255 (0 for m = 0 and 1, unused) */
+#define RCP1(m)  (0xFFFFFFFFu / ((m) < 2 ? 1u : (uint32_t)(m)) + 1u)
+#define RCP4(m)  RCP1(m), RCP1((m) + 1), RCP1((m) + 2), RCP1((m) + 3)
+#define RCP16(m) RCP4(m), RCP4((m) + 4), RCP4((m) + 8), RCP4((m) + 12)
+#define RCP64(m) RCP16(m), RCP16((m) + 16), RCP16((m) + 32), RCP16((m) + 48)
+static const uint32_t rcp_m[256] = { RCP64(0), RCP64(64), RCP64(128), RCP64(192) };
+
+/* x / m for x < 2^24, 2 <= m <= 255, by m's reciprocal r = ceil(2^32 / m):
+ * r m = 2^32 + e with e < m, so x r / 2^32 = x / m + x e / (m 2^32), and
+ * x e < 2^32 keeps the excess below 1 / m, which the fraction of x / m
+ * ((m - 1) / m at most) cannot reach 1 with */
+static uint32_t div24(uint32_t x, uint32_t r) { return (uint32_t)(((uint64_t)x * r) >> 32); }
+
+/* a = a / m, returns a mod m; 1 <= m <= 255. Each step divides a number
+ * below m 2^16 < 2^24 by m (audit 2, CPU-E5: by its reciprocal, not a
+ * division; CPU-P6: the leading zero limbs skipped, 0 / m being 0 with
+ * the remainder still 0) */
 static unsigned divmod3(uint32_t *a, unsigned m)
 {
-    uint32_t rem = 0;
-    int i;
-    for (i = 2; i >= 0; i--) {
-        uint32_t hi = (rem << 16) | (a[i] >> 16);
-        uint32_t lo;
-        rem = hi % m;
+    uint32_t rem = 0, r = rcp_m[m & 255];
+    int i = 2;
+    if (m == 1) return 0;                           /* a / 1 = a */
+    while (i >= 0 && a[i] == 0) i--;
+    for (; i >= 0; i--) {
+        uint32_t hi = (rem << 16) | (a[i] >> 16), qh, ql, lo;
+        qh = div24(hi, r);
+        rem = hi - qh * m;
         lo = (rem << 16) | (a[i] & 0xFFFF);
-        rem = lo % m;
-        a[i] = ((hi / m) << 16) | (lo / m);
+        ql = div24(lo, r);
+        rem = lo - ql * m;
+        a[i] = (qh << 16) | ql;
     }
     return rem;
 }

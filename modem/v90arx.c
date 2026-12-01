@@ -4,6 +4,7 @@
 #include "v90arx.h"
 #include "clock.h"
 #include "divrcp.h"
+#include "fixdiv.h"
 #include "v34_tabs.h"           /* the fractional delay bank, shared with qamrx */
 #include "interp2.h"
 #include "v90_pcm.h"
@@ -198,6 +199,7 @@ static void estimate(v90arx_t *r, int32_t k, int64_t pd, int g)
     n = (int64_t)e * r->L * ((int64_t)1 << 17);
     if (pd == (int64_t)r->L * r->L) es = divrcp_sdiv(n, (uint64_t)pd, r->ll_rcp);
     else if (n > INT32_MIN && n <= INT32_MAX && pd <= INT32_MAX) es = (int32_t)n / (int32_t)pd;
+    else if (pd <= (int64_t)UINT32_MAX) es = div_s64_u32(n, (uint32_t)pd);
     else es = n / pd;
     es >>= g;
     r->hnext = upd_sb(r->h, r->sb, m0, es);

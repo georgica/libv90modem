@@ -175,7 +175,8 @@ enum {
     ANS_END_CLEARDOWN_FAR,  /* the caller cleared down */
     ANS_END_CLEARDOWN_OURS, /* we cleared down (answer_cleardown) */
     ANS_END_NO_COMMON,      /* V.8: nothing in common with the caller */
-    ANS_END_RETRAIN_FAILED, /* V.90, V.92, V.34: a retrain due past the limit in a row;
+    ANS_END_RETRAIN_FAILED, /* V.90, V.92, V.34: a retrain due past the limit in a row
+                               (once connected; a start-up's: ANS_END_FAILED);
                                x2: the client asked for a retrain (its Tone A) */
     ANS_END_X2_FAILED,      /* the x2 start-up, or a rate change of the client's, did not complete */
     ANS_END_K56_FAILED,     /* past the point of no return, the K56flex start-up, a rate change
@@ -248,7 +249,8 @@ typedef struct {
     int        end;          /* ANS_END_*: why the call ended (ANS_FAILED) */
     int        retrains;     /* V.90 retrains begun */
     int        retraining;   /* from there until data mode is back: connected stays 1, no data
-                                moves (a rate renegotiation is not a retrain: 0) */
+                                moves (a rate renegotiation is not a retrain: 0); also set by a
+                                start-up's retrain before any data mode, with connected 0 */
     int        rt_recent;    /* retrains lately: one is forgotten per minute of data mode */
     int32_t    rt_clock;
     /* V.92 */
@@ -303,6 +305,8 @@ uint8_t answer_tick_pcm(answer_t *a, uint8_t rx);
  * anyway; this entry only leaves out the G.711 decoder, and with it the
  * quantiser. Set cfg.rx_linear with it. */
 uint8_t answer_tick_lin(answer_t *a, int16_t rx);
+/* the amplitude of the V.8, V.8 bis, V.21 and QC messages: the level x 181/128 (about the square root of 2) */
+static inline int16_t ans_msg_amp(const answer_t *a) { return (int16_t)(a->cfg.level * 181 / 128); }
 /* optional, between answer_init and the first tick: Phase 2 parameters other
  * than the defaults (-12 dBm0, mu-law, no I/O delay, 3200 and 3000 symbols/s);
  * after the first tick it changes nothing */
@@ -367,7 +371,8 @@ hst_link_t *answer_hst_link(answer_t *a, int *state);
 unsigned answer_hst_reversals(const answer_t *a);
 /* 1 once the modem has decided whether to offer HST (it has left ANS_V8
  * and ANS_V8BIS, or took a QC1a: still 1 after a fall-back to V.8): an
- * endpoint can no longer be linked for this call. */
+ * endpoint can no longer be linked for this call. A QC1a taken decides
+ * against HST: no HST wait after the fall-back, CM or not. */
 int     answer_hst_decided(const answer_t *a);
 /* The echo delay in samples the running engine measured or was given (V.90,
  * V.92, x2, K56flex): the engine of the phase; between engines (a retrain,

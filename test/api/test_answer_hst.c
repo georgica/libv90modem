@@ -134,7 +134,9 @@
  *   back_silent holding the back channel, the caller gone: our 0x26 1 s on,
  *               the forward channel taken back 5 s on, V90M_END_LOST 5 s
  *               later (ANS_ERR_HST_CARRIER); the caller gone at our switch to
- *               the back channel: taken back 3 s on, LOST 5 s later; never
+ *               the back channel: taken back 3 s on, LOST 5 s later; the
+ *               first with a reorder tone or -40 dBm0 of noise on the line
+ *               after the caller went (audit 2 HST-B1): the same; never
  *               more than 12 s connected without a far signal (holding
  *               forward: lost_fwd, 5 s)
  *   retrain_failed  holding back at 9600, the one rate agreed, the line at
@@ -157,6 +159,9 @@
  *               0x26 the endpoint cannot take counts as a failed retrain
  *               HST_RC_UNTAKEN_MS on; V90M_END_RETRAIN_FAILED within 50 s,
  *               no 0x2R sent
+ *   rev_ours_pending  (audit 2 HST-B2) our 0x1R out, then v90m_retrain
+ *               before its LNA: the LNA wins, the switch at once (not the
+ *               5 s watchdog's take-back), reversals 2 at both ends
  *   retrain_ignored  retrain_back against a caller that acknowledges our
  *               0x2R and never trains: 3 failed retrains at each agreed
  *               rate, 14400 down to 4800, then V90M_END_RETRAIN_FAILED
@@ -613,6 +618,9 @@ static double xn_rms, xn_pw; static long xn_n; static int xn_meas;
 static uint32_t xn_r = 1;
 static double xn_uniform(void) { xn_r = xn_r * 1664525u + 1013904223u; return ((xn_r >> 8) + 0.5) / 16777216.0; }
 static double xn_gauss(void) { return sqrt(-2 * log(xn_uniform())) * cos(2 * PI * xn_uniform()); }
+/* a reorder tone added at our input (back_silent): 480 + 620 Hz, each of
+ * peak tone_amp, 0 none */
+static double tone_amp;
 
 /* one block of b samples, the line taking our samples d late (d >= b) */
 static void block(int b, int d)
@@ -626,6 +634,7 @@ static void block(int b, int d)
         rx[i] = v32line_tick(&L, atx, peer, &C);
         if (xn_meas) { xn_pw += (double)rx[i] * rx[i]; xn_n++; }
         if (xn_rms > 0) rx[i] = sat16(rx[i] + xn_rms * xn_gauss());
+        if (tone_amp > 0) rx[i] = sat16(rx[i] + tone_amp * (sin(2 * PI * 480 * s / 8000.0) + sin(2 * PI * 620 * s / 8000.0)));
         if (rx_tap) rx_tap(rx[i]);
         if (C.kind == K_HST && C.lr_start < 0 && HC.mnp.est_tries > 0) C.lr_start = s;
         if (C.kind == K_HST && C.lr_start >= 0 && C.lr_end < 0 && HC.mnp.line_framing == 0) C.lr_end = s;
@@ -646,7 +655,7 @@ static void block(int b, int d)
 static void rc_watch(void);
 static void run_start(void)
 {
-    xn_rms = 0; xn_meas = 0; xn_pw = 0; xn_n = 0; xn_r = 1;
+    xn_rms = 0; xn_meas = 0; xn_pw = 0; xn_n = 0; xn_r = 1; tone_amp = 0;
     memset(txq, 0, sizeof txq);
     nsamp = 0; now_ms = 0; txhash = 2166136261u;
 }
@@ -1327,11 +1336,10 @@ static void rev_ours_la(void)
  * once it holds forward; it changes nothing for it, nor for an 0x2R. Our
  * receiver, in data at 14400 throughout, follows the holder's 0x35: no
  * training by HST_RC_BOUND_MS, no change made, none failed: no LN of ours,
- * the call goes on at 14400, one retrain more (the follow's; data stopped
- * that once); 40 s on, the data both ways intact. The BinModem profile
- * only (by marks, as the default build does, a change not made unlocks the
- * receiver at HST_SW_SYMS) */
-#if HST_LONG_V17
+ * the call goes on at 14400, no retrain and data never stopped for it;
+ * 40 s on, the data both ways intact. In the release profile
+ * too: the receiver stays armed past the pump's HST_RC_BOUND_MS, so the
+ * change not made is dropped first (audit 2 HST-B3) */
 static void rev_stale_3r(void)
 {
     hstcall_cfg hc;
@@ -1362,10 +1370,15 @@ static void rev_stale_3r(void)
            C.r, O.to_send, O.r, C.to_send, C.bad + O.bad);
     bound("one reversal: to the back channel; the caller's 0x35 had", RV.n == 1 && ss.reversals == 1 && HC.reversals == 1 && es.attn_rx == 0x35);
     bound("no LN of ours, the call up at 14400", es.attn_tx == 0 && st.end == V90M_END_NONE && O.end_ms < 0 && st.rx_bps == 14400 && st.moving);
+#if HST_LONG_V17
+    /* this profile's receiver reaches data again by itself: the follow's
+     * retrain and its one stop are counted, though nothing failed */
     bound("one retrain more, data stopped that once", ss.retrains == 2 && count_ev(V90M_EV_DATA_STOPPED, mi) == 1);
+#else
+    bound("no retrain and data never stopped for it", ss.retrains == 1 && count_ev(V90M_EV_DATA_STOPPED, mi) == 0);
+#endif
     bound("the data both ways, intact", C.r == O.to_send && O.r == C.to_send && C.bad == 0 && O.bad == 0);
 }
-#endif
 
 /* both ends always behind: reversals back and forth, 20 within 120 s;
  * then no more data, the backlogs drained */
@@ -2082,6 +2095,55 @@ static void retrain_untaken(void)
           st.end == V90M_END_RETRAIN_FAILED && O.end_ms - t0 <= 50000 && !sent_2r);
 }
 
+/* rev_ours_pending (audit 2 HST-B2): holding the back channel, our 0x1R
+ * out, and before its LNA a change of ours asked (the host's
+ * v90m_retrain: our 0x26, waiting in the mailbox). The LNA grants our
+ * reversal: the caller has stopped its forward carrier for our training,
+ * so the change pending is withdrawn and we switch at once (before, the
+ * change blocked the switch: the forward channel taken back by the 5 s
+ * watchdog, 5041 ms after the LNA, a retrain, the reversal counts apart) */
+static void rev_ours_pending(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_ec_status es;
+    v90m_stats ss;
+    long t0, t_ask = -1, t_lna = -1, t_sw = -1;
+    int nsw, r = -99;
+    printf("rev_ours_pending: our 0x1R out, then v90m_retrain before its LNA\n");
+    hc_defaults(&hc);
+    hc.rev_backlog = 64;
+    our_init(&O, &oc);
+    line_init(0, 505u);
+    cal_init_hst(&hc, 2048, 2048, 505u);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(300000L, data_done);
+    nsw = RV.n;
+    t0 = now_ms;
+    O.to_send += 2048;                    /* our backlog: our 0x1R */
+    while (now_ms < t0 + 60000L && O.end_ms < 0 && RV.n == nsw) {
+        answer_t *a;
+        run_ms(now_ms + 1, NULL);
+        a = ans();
+        v90m_ec_get_status(O.ec, &es);
+        if (t_ask < 0 && a->u.hst.link.role == HST_ROLE_BACK && es.attn_tx == 0x16) { r = v90m_retrain(O.m); t_ask = now_ms; }
+        if (t_ask >= 0 && t_lna < 0 && our_mnp()->ln_code != 0x16) t_lna = now_ms;   /* its LNA */
+    }
+    if (RV.n > nsw) t_sw = RV.sw[nsw];
+    if (verbose) printf("  (our 0x1R out and v90m_retrain at %ld ms, its LNA at %ld, the switch at %ld)\n", t_ask, t_lna, t_sw);
+    run_ms(now_ms + 300000L, data_done);
+    v90m_get_stats(O.m, &ss);
+    printf("  switches %d, v90m_retrain %d; reversals %u (the caller's %d); data %ld of %ld to the caller, %ld of %ld to us, %ld wrong\n",
+           RV.n, r, ss.reversals, HC.reversals, C.r, O.to_send, O.r, C.to_send, C.bad + O.bad);
+    bound("v90m_retrain taken while our 0x1R waits for its LNA", t_ask >= 0 && r == V90M_OK);
+    bound("our reversal at its LNA, within 300 ms, not a take-back", t_lna >= 0 && t_sw >= t_lna && t_sw - t_lna < 300
+          && RV.to[nsw] == HST_ROLE_FWD && !RV.took_back[nsw]);
+    bound("the reversals counted alike at both ends", ss.reversals == 2 && HC.reversals == 2);
+    bound("the data both ways, intact; the call up", C.r == O.to_send && O.r == C.to_send && C.bad == 0 && O.bad == 0 && O.end_ms < 0);
+}
+
 /* retrain_ignored: retrain_back against a caller that acknowledges our
  * 0x2R and never trains (hstcall ignore_2r, BinModem's way): each counts
  * as a failed retrain HST_RC_BOUND_MS on, HST_RC_FAILS at a rate then one
@@ -2125,26 +2187,37 @@ static void retrain_ignored(void)
  * the caller's off: our 0x26 1 s on, the forward channel taken back 5 s
  * on (a retrain), V90M_END_LOST 5 s after that (ANS_ERR_HST_CARRIER); and
  * the caller gone at our switch to the back channel (its training never
- * comes): the forward channel taken back within 3 s, then LOST. Neither
- * stays connected more than 12 s without a far signal */
+ * comes): the forward channel taken back within 3 s, then LOST. Holding
+ * the back channel, the caller gone, then a reorder tone (480 + 620 Hz,
+ * -24 dBm0 each) from 3 s on, or white noise at -40 dBm0 from the drop:
+ * power is not the far modem's signal, the same watchdogs, the same end
+ * (audit 2 HST-B1: 61 s and V90M_END_RETRAIN_FAILED before). None stays
+ * connected more than 12 s without a far signal */
+static const char *const back_silent_what[4] = {
+    "holding the back channel, the caller gone", "the caller gone at our switch to the back channel",
+    "holding the back channel, the caller gone, a reorder tone 3 s on", "holding the back channel, the caller gone, white noise -40 dBm0"
+};
 static void back_silent(void)
 {
     int k;
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < 4; k++) {
         hstcall_cfg hc;
         our_cfg oc = hst_ours();
         long t_drop, d_ln = -1, d_back = -1, d_end;
         int i26, nsw;
         hc_defaults(&hc);
         hc.rev_backlog = 64;
-        printf("back_silent: %s\n", k ? "the caller gone at our switch to the back channel" : "holding the back channel, the caller gone");
-        rc_call(&hc, &oc, 100000000L, 2048, 2302u + (uint32_t)k);
+        printf("back_silent: %s\n", back_silent_what[k]);
+        rc_call(&hc, &oc, 100000000L, 2048, 2302u + (uint32_t)(k & 1));
         C.after_fwd = 1;
-        if (k == 0) { run_ms(60000L, holding_back_data); run_ms(now_ms + 2000, ended); }
+        if (k != 1) { run_ms(60000L, holding_back_data); run_ms(now_ms + 2000, ended); }
         else while (now_ms < 60000L && RV.n == 0 && O.end_ms < 0) run_ms(now_ms + 1, NULL);
         t_drop = now_ms; nsw = RV.n;
         HC.cfg.drop_at_ms = (int)HC.ms + 1;
-        run_ms(now_ms + 20000, ended);
+        if (k == 2) { run_ms(now_ms + 3000, ended); tone_amp = v32line_rms(-24) * sqrt(2.0); }
+        if (k == 3) xn_rms = v32line_rms(-40);
+        run_ms(t_drop + 20000, ended);
+        xn_rms = 0; tone_amp = 0;
         i26 = rc_ln_index(0x26, 0);
         if (i26 >= 0) d_ln = RC.ln_ms[i26] - t_drop;
         if (RV.n > nsw) d_back = RV.sw[nsw] - t_drop;
@@ -2154,8 +2227,8 @@ static void back_silent(void)
         if (verbose) printf("  (the caller gone at %ld ms; our 0x26 %ld ms on, taken back %ld, ended %ld)\n", t_drop, d_ln, d_back, d_end);
         CHECK_EQ_I(O.end, V90M_END_LOST);
         CHECK(strcmp(v90m_err_name(diag_err()), "ANS_ERR_HST_CARRIER") == 0);
-        if (k == 0) {
-            bound("our 0x26 1 s after the forward carrier went (+ its detection, < 100 ms)", d_ln >= 1000 && d_ln < 1100);
+        if (k != 1) {
+            if (k != 3) bound("our 0x26 1 s after the forward carrier went (+ its detection, < 100 ms)", d_ln >= 1000 && d_ln < 1100);
             bound("the forward channel taken back 5 s after it went", RV.n == nsw + 1 && RV.took_back[nsw] && d_back >= 5000 && d_back < 5100);
             bound("V90M_END_LOST 5 s after that (+ the back receivers' release, < 300 ms)", d_end >= 10000 && d_end < 10300);
         } else {
@@ -2481,7 +2554,7 @@ static void courier(void)
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r == O.to_send && O.r == C.to_send && O.end_ms < 0);
 }
 
-#define NCASES 39
+#define NCASES 40
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2516,8 +2589,8 @@ static int in_part(int c)
     case 2: return c == RATES_45;
     case 3: return c == RATES_6;
     case 4: return c >= 2 && c <= 11;
-    case 5: return c >= 12 && c <= 24;
-    case 6: return c >= 25 && c <= NCASES;
+    case 5: return (c >= 12 && c <= 24) || c == 40;
+    case 6: return c >= 25 && c <= 39;
     default: return 1;
     }
 }
@@ -2560,15 +2633,14 @@ static void run_case(int c)
     case 30: unlock_loop(); break;
     case 31: levels(); break;
     case 32: back_silent_pending(); break;
-#if HST_LONG_V17
-    case 33: rev_stale_3r(); break;       /* the BinModem profile's own */
-#endif
+    case 33: rev_stale_3r(); break;
     case 34: retrain_ignored(); break;
     case 35: max_down_low(); break;
     case 36: rc_late_switch(); break;
     case 37: retrain_untaken(); break;
     case 38: max_down_4800(); break;
     case 39: courier(); break;
+    case 40: rev_ours_pending(); break;
     default: break;
     }
 }
@@ -2577,7 +2649,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 38, 36, 37, 39 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;

@@ -43,9 +43,14 @@
  * v90m_get_state, v90m_get_stats, v90m_get_diag, v90m_get_v34_cap,
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
  * v90m_get_negotiation and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
- * returning size_t or unsigned long 0, a void one does nothing. Except the four called for
- * every bit, v90m_ec_tx_bit, v90m_ec_rx_bit, v90m_async_getbit and
- * v90m_async_putbit: their object must not be NULL. */
+ * returning size_t or unsigned long 0, a void one does nothing; the three that
+ * read as yes or no give the answer that ends a wait on them: v90m_ec_tx_idle
+ * 1 (nothing is owed), v90m_ec_tx_busy and v90m_ec_get_break 0. A NULL buffer with a length above 0 is refused the same way:
+ * v90m_process_* return V90M_EINVAL, the write and read functions 0 (nothing
+ * moved), and v90m_ec_get_break with opt or len10ms NULL returns 0 and keeps
+ * the break. Except the four called for every bit, v90m_ec_tx_bit,
+ * v90m_ec_rx_bit, v90m_async_getbit and v90m_async_putbit: their object must
+ * not be NULL. */
 #ifndef V90MODEM_H
 #define V90MODEM_H
 
@@ -281,7 +286,7 @@ typedef void (*v90m_event_fn)(void *user, v90m_event ev);
 
 typedef struct {
     v90m_role      role;
-    unsigned       modulations;     /* V90M_MOD_*; default all but V.92 and Bell. Either role:
+    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex and HST. Either role:
                                        at least one (0 gives V90M_EINVAL), and V.92 only with
                                        V.90 (else V90M_ENOTSUP) */
     int            alaw;            /* the codec's law: 0 mu-law, 1 A-law */
@@ -376,14 +381,18 @@ int      v90m_process_linear(v90m_t *m, const int16_t *rx, int16_t *tx, size_t n
 /* Ask for a retrain. Answering: in data mode of V.92, V.90, V.34, V.32bis,
  * HST (holding the fast channel our short training; holding the back
  * channel our MNP attention 0x2R at the rate in force, the far modem's
- * training answering it) (x2, K56flex: V90M_ESTATE). Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90,
+ * training answering it) (x2, K56flex: V90M_ESTATE); V.92, V.90 (and
+ * V.34 after a V.90 Phase 2): V90M_ESTATE when three have run without a
+ * minute of data mode between them; V.34: when four have run without data
+ * mode between them. Calling: once connected in V.22bis at 2400 bit/s, V.32bis, V.34, V.90,
  * V.92. V90M_OK, or V90M_ESTATE (none of those, or one under way).
  * Calling V.90 / V.92: 70 ms of silence and Tone A, Phase 2 to data mode
  * again (some 7 to 11 s); also during a rate renegotiation; V90M_ESTATE when
  * one is under way or three have run without a minute of data mode between
- * them. A retrain that fails, or one more due past that limit (the far end's,
- * or one the receiver needs), ends the call with V90M_END_RETRAIN_FAILED
- * (the receiver's after a cleardown, V.90 9.7 / V.92 9.11). */
+ * them. Either role: a retrain that fails, or one more due past that limit
+ * (the far end's, or one the receiver needs; never v90m_retrain's), ends
+ * the call with V90M_END_RETRAIN_FAILED (the receiver's after a cleardown,
+ * V.90 9.7 / V.92 9.11). */
 int      v90m_retrain(v90m_t *m);
 /* Hang up, telling the far modem where the modulation has a way to (V.90
  * 9.7, V.92 9.11, V.34 11.7, either role): V90M_OK when that has begun
@@ -413,7 +422,10 @@ typedef enum {
     V90M_END_RETRAIN_FAILED,    /* (appended) V.90 / V.92, V.34 (either role):
                                    a retrain failed (in its Phase 2, 3 or 4), or one
                                    more was due past the limit
-                                   (see v90m_retrain); answering x2: the client asked for
+                                   (see v90m_retrain; answering V.90 / V.92
+                                   / V.34: after data mode only, a start-up
+                                   that never reached it ends
+                                   V90M_END_FAILED); answering x2: the client asked for
                                    a retrain in data mode or in its rate change (its
                                    Tone A), which x2 cannot serve; answering HST,
                                    holding the back channel at the lowest agreed rate:
@@ -582,7 +594,7 @@ void     v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c);
  * its Rd or Ru; x2's and K56flex's clients, a V.32bis answerer's preamble:
  * always), else ours. A retrain is the far end's when its signal began it
  * (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's
- * tone B, HST: the far end's 0x2R or 0x3R carried out with training, ours
+ * tone B, an x2 client's Tone A, which ends the call, HST: the far end's 0x2R or 0x3R carried out with training, ours
  * granted or its own), else ours. V.22bis: calling only (answering, its
  * retrains are in neither count). The far end's and the host's counts stop
  * at 65535 (where the far end's would, the ours read too high). A
@@ -612,7 +624,10 @@ typedef enum {
 typedef struct {
     unsigned   reneg_ours, reneg_far;       /* renegotiations, counted as
                                                v90m_stats.renegotiations is */
-    unsigned   retrain_ours, retrain_far;   /* retrains begun */
+    unsigned   retrain_ours, retrain_far;   /* retrains begun (V.22bis's
+                                               when they complete: one
+                                               that never does is in
+                                               neither) */
     unsigned   retrain_host;                /* of retrain_ours, v90m_retrain's */
     v90m_cause last;            /* the cause of the one of them begun last (a
                                    renegotiation once it counts), _NONE before */
@@ -713,7 +728,10 @@ typedef enum {
     V90M_STOP_NONE = 0,         /* no report (above) */
     V90M_STOP_SIGNAL,           /* our receiver's signal watch: the far signal out of its
                                    equaliser 12 dB or more under its nominal for half a
-                                   second (P34_ERR_CARRIER, DX_ERR_CARRIER) */
+                                   second (P34_ERR_CARRIER, DX_ERR_CARRIER); answering V.90
+                                   from 0.8.0 also: our renegotiation's Rd answered by no S
+                                   (stage V90M_STAGE_RENEG_MP: the caller gone, noise or a
+                                   tone in its place) */
     V90M_STOP_B1,               /* the far end's B1 more than one bit in eight wrong, in a
                                    start-up's Phase 4 (in a renegotiation that is a retrain
                                    from 0.7.5 on) */
@@ -820,6 +838,8 @@ typedef struct {
     v90m_basis basis;       /* why */
 } v90m_negotiation;
 void     v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n);
+/* "none", "trying", "heard", "v8", "qc"; never NULL, "?" outside the enum */
+const char *v90m_basis_name(v90m_basis b);
 
 /* ------------------------------------- start-stop characters (V.14 basic)
  * Characters (1 start, 8 data LSB first, 1 stop, mark idle) on the bit pump
@@ -877,7 +897,9 @@ typedef struct {
     struct {
         int enable;        /* 0..1, default 0: MNP off, the endpoint is 0.6.0's */
         int k;             /* 1..8, default 8 */
-        int n401;          /* 1..256, default 64 (256 needs opt bit 0, value 1) */
+        int n401;          /* 1..256, default 64 (256 needs opt bit 0, value 1;
+                              opt bit 0 agreed gives 256 both ways, and n401
+                              then only sets our LR's parameter 4) */
         int opt;           /* parameter 8 bitmap, 0..3, default 2 (fixed-field LT/LA, no 256) */
         int framing;       /* highest framing mode we offer or accept, 2..3, default 3 */
         int t401_min_ms;   /* floor for the computed T401, 500..60000, default 1500 */

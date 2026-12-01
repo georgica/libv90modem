@@ -46,7 +46,7 @@ One endpoint on the bit pump of a connected modem:
 ```
 getbit  -> v90m_ec_tx_bit(ec)          every bit the modem sends
 putbit  -> v90m_ec_rx_bit(ec, bit)     every bit the modem receives
-every ms   v90m_ec_tick(ec, ms)        timers (T400, T401, T403)
+every ms   v90m_ec_tick(ec, ms)        timers (T400, T401, T403; MNP's T401, T402, T404)
 octets     v90m_ec_write / v90m_ec_read
 ```
 
@@ -152,7 +152,18 @@ offer included. An answer has the form of the command it answers, three
 octets or four. The V.44 parameters go last, in the user data subfield,
 which has no group length (V.42 12.2.1.3). A responder that answers a
 smaller window `k` or a shorter `N401` than we proposed for our sending
-direction is taken at its word.
+direction is taken at its word. Compression values answered above ours
+(V.42bis P1, P2; V.44 P1, P2, P3) are not an error: "the lower value
+shall be selected" by both ends (V.42bis 5.1, V.44 7.4), so ours are
+taken, and a far end that then encodes above them is a compression error
+(`V90M_EC_R_COMPRESSION`).
+
+**An SABME after data.** In the connected state an SABME ends the link
+(`V90M_EC_R_PROTOCOL`), as V.42 8.4.9.1 has it ("the receipt, while in the
+connected state, of an SABME" is a criterion for termination); LAPM does
+not reset the link as LAPD does. The one exception is the clause's own: an
+answerer that receives the originator's SABME again before any data has
+moved (our UA was lost) answers UA once more.
 
 **Bounded waits** (a ruling that departs from V.42). V.42, like HDLC,
 starts the retransmission count again at each timer recovery (8.4.8): a
@@ -256,6 +267,23 @@ moving until `v90m_ec_tx_busy` is 0.
   LR gets start-stop at 750 ms as with MNP off. The hold needs the LR's
   first octets: an LR begun in the last ~165 ms before T400 at 300 bit/s
   falls to start-stop.
+- *The start-stop FCS.* The FCS of framing mode 2 (its initial value and
+  octet order) is not given by any public text; the code takes CRC-16/ARC
+  (initial 0, low octet first) and the test peer was written from the same
+  reading, so nothing here verifies it. No recording of an MNP-only caller
+  exists yet: if the reading is wrong, a mode 2 LR is dropped as a bad
+  frame and the call falls back to start-stop without error control
+  ([limits.md](limits.md), "Not checked against a specification"). HST
+  calls are not affected (MNP in HDLC, mode 3).
+- *Bounded waits.* As LAPM's: `mnp.n400` go-backs and T401 recoveries with
+  N(R) not moving end the link (`V90M_EC_R_N400`), and so do `mnp.n400`
+  retransmissions of our LN, on T401 or on an LNA with the wrong N(RA). Not
+  counted: a far end that answers each T401 with an LA of credit N(k) 0
+  (as LAPM's RNR), and on an HST call a T401 that runs out while an
+  attention holds our LTs (at most 12 s). MNP has no inactivity timer: a
+  far end gone silent with nothing of ours outstanding gets an LA every 3 s
+  (T404; 7 s below 2400 bit/s) for ever, and the modem's loss of carrier is
+  what ends the call.
 
 **Memory.** At most `V90M_EC_MEM_SIZE` (50 KiB; `v90m_ec_mem_size()` gives
 the exact size, 50448 octets on x86-64, 50200 on 32-bit ARM).

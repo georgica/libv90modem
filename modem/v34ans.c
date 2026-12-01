@@ -58,6 +58,12 @@ void v34ans_dx_cfg(const p2ans_t *p2, const v34ans_cfg *cfg, v34dx_cfg *dx)
     dx->getbit = cfg->getbit; dx->putbit = cfg->putbit; dx->user = cfg->user;
 }
 
+/* Phase 2's retrains (p2.retrains) are ours, all of them */
+static void p2_retrains(v34ans_t *a)
+{
+    a->retrains += a->p2.retrains; a->retrains_ours += a->p2.retrains;
+}
+
 int16_t v34ans_tick(v34ans_t *a, int16_t rx)
 {
     int16_t out = 0;
@@ -67,7 +73,7 @@ int16_t v34ans_tick(v34ans_t *a, int16_t rx)
         if (a->p2.state == P2N_DONE) {
             v34dx_cfg c;
             a->info0c = a->p2.info0c; a->have0c = 1;
-            a->retrains += a->p2.retrains; a->retrains_ours += a->p2.retrains;
+            p2_retrains(a);
             v34ans_dx_cfg(&a->p2, &a->cfg, &c);
             if (v34dx_init(&a->dx, &c) != 0) end(a, V34A_ERR_TRAINING);
             else a->state = V34A_TRAINING;
@@ -77,7 +83,7 @@ int16_t v34ans_tick(v34ans_t *a, int16_t rx)
             a->state = V34A_X2;
         } else if (a->p2.state == P2N_K56) {
             a->info0c = a->p2.info0c; a->have0c = 1;
-            a->retrains += a->p2.retrains; a->retrains_ours += a->p2.retrains;
+            p2_retrains(a);
             a->state = V34A_K56;
         }
         break;

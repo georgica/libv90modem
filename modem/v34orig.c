@@ -72,12 +72,17 @@ int16_t v34orig_tick(v34orig_t *o, int16_t rx)
             v34dx_cfg c;
             /* a retrain's Phase 2 has no INFO0: the first one's holds */
             if (!o->have0a || o->p2.n_info0c > 0) { o->info0a = o->p2.info0a; o->have0a = 1; }
-            o->retrains += o->p2.retrains; o->retrains_ours += o->p2.retrains;
+            o->retrains += P2CALL_RETRAINS(&o->p2);
+            o->retrains_ours += P2CALL_RETRAINS(&o->p2) - P2CALL_RETRAINS_FAR(&o->p2);
             v34orig_dx_cfg(&o->p2, &o->cfg, o->info0a.c1664, &c);
             /* 11.3.1.1.1: silent, waiting for the answerer's S */
             if (v34dx_init(&o->dx, &c) != 0) end(o, V34O_ERR_TRAINING);
             else o->state = V34O_TRAINING;
         } else if (o->p2.state == P2L_FAILED) {
+            /* a failed Phase 2's retrains count too, and a Tone A we
+             * answered was the answerer's, not ours (CALL-B5) */
+            o->retrains += P2CALL_RETRAINS(&o->p2);
+            o->retrains_ours += P2CALL_RETRAINS(&o->p2) - P2CALL_RETRAINS_FAR(&o->p2);
             end(o, V34O_ERR_PHASE2);
         } else if (o->connects > 0 && ++o->t > MS(V34O_RT_P2_MS)) {
             /* a retrain's Phase 2 once the call has carried data (orig's

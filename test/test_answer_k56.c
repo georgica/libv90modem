@@ -1445,8 +1445,9 @@ static void cfg_after_start_tests(void)
     /* before the first sample: the law decides the offers */
     answer_init(&A, &ac);
     CHECK_EQ_I(A.k56_offered, 1); CHECK_EQ_I(A.x2_offered, 1); CHECK_EQ_I(A.phase, ANS_V8BIS);
-    pc = A.p2cfg; pc.alaw = 1; answer_v90_cfg(&A, &pc);
+    pc = A.p2cfg; pc.alaw = 1; pc.max_tx_code = 99; answer_v90_cfg(&A, &pc);
     CHECK_EQ_I(A.k56_offered, 0); CHECK_EQ_I(A.x2_offered, 0); CHECK_EQ_I(A.phase, ANS_V8);
+    CHECK_EQ_I(A.p2cfg.max_tx_code, ANS_MAX_TX_CODE);   /* clamped as in answer_init (ANS-C2) */
     /* after it: nothing changes */
     answer_init(&A, &ac);
     (void)answer_tick(&A, 0);
