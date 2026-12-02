@@ -58,6 +58,7 @@ void v90arx_init(v90arx_t *r, const v90arx_cfg_t *cfg)
     r->step = ONE32;
     r->tnext = ONE32;
     r->gain = 4096;
+    r->fill_k = r->fill_k_auto = V90ARX_FILL_K;
     v92_p6_init(&r->sd);
     r->L = (int16_t)v90_ucode_linear(cfg->alaw, (unsigned)cfg->uinfo);
     if (r->L < 1) r->L = 1;             /* mu-law Ucode 0: it divides */
@@ -93,6 +94,16 @@ void v90arx_fill_watch(v90arx_t *r, int on)
         r->fill_left = 0; r->fill_len = 0; r->fill_seen = 0; r->fill_hist = 0;
     }
     r->fill_on = (int16_t)on;
+}
+static int fill_hosting(const v90arx_t *r) { return r->fill_k == V90ARX_FILL_K_HOST; }
+void v90arx_fill_host(v90arx_t *r, int on)
+{
+    r->fill_k = (int16_t)(on ? V90ARX_FILL_K_HOST : r->fill_k_auto);
+}
+void v90arx_fill_auto(v90arx_t *r, int on)
+{
+    r->fill_k_auto = (int16_t)(on ? V90ARX_FILL_K : 0);
+    if (!fill_hosting(r)) r->fill_k = r->fill_k_auto;
 }
 
 void v90arx_hold(v90arx_t *r, int on)
@@ -622,10 +633,11 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
     r->pq += (((int64_t)q * q << 8) - r->pq) >> 8;
     fill = 0;
     if (r->fill_on) {
-        /* the window's power against the data's, 18 dB (64) under it: fill */
+        /* the window's power against the data's, 18 dB (64) under it, or 15 dB
+         * (32) in a host's gap (V90ARX_FILL_K_HOST): fill */
         int16_t xo = r->x[r->xpos + V90ARX_FILL_WIN];
         r->fpow += (int64_t)q * q - (int64_t)xo * xo;
-        int low = r->fpow * 16 * 64 < r->dlev;
+        int low = r->fill_k && r->fpow * 16 * r->fill_k < r->dlev;
         r->fill_hist = (r->fill_hist << 1) | (uint64_t)low;
         if (low) {
             r->fill_left = V90ARX_FILL_TAIL;

@@ -253,6 +253,10 @@ void    orig_init(orig_t *o, const orig_cfg *cfg);
 int16_t orig_tick(orig_t *o, int16_t rx);
 /* 1 while user data moves both ways: connected and not retraining */
 int     orig_moving(const orig_t *o);
+/* the host's fill (v90m_line_gap) in the sample given next (1) or not (0):
+ * the V.90 / V.92 downstream's fill watch (v90arx_fill_host); the other
+ * receivers ride a fill out by themselves */
+void    orig_line_fill(orig_t *o, int on);
 /* the receiver's signal to error ratio in data mode, 0.1 dB (0..600), as
  * answer_snr_db10; -1 where there is none (V.21) */
 int     orig_snr_db10(const orig_t *o);

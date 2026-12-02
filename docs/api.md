@@ -662,7 +662,8 @@ Added in 0.8.0 (API-I1). `int v90m_get_status(const v90m_t *m,
 v90m_status *s, size_t size)` fills one versioned struct with every status
 the separate getters give: `state`, `stats`, `diag`, `v34_cap`,
 `restarts`, `k56`, `x2`, `qc`, `data_end` and `negotiation`, each the very
-struct its getter fills, with the same values at the same moment
+struct its getter fills, with the same values at the same moment, and
+`line`, the host's line events taken (below; it has no getter of its own)
 (`test/api/test_getters_compat.c` checks it field for field through V.90,
 V.92, x2 and K56flex calls, and `test_answer_hst` through HST's).
 
@@ -688,6 +689,53 @@ The 0.7 getters (`v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 parts `v90m_get_status` is made of (owner's ruling D-F3): nsdiald, v90d
 and every 0.7 program build unchanged. They are deprecated for new code
 in favour of `v90m_get_status`; none is dropped in 0.8.
+
+## The host's line events
+
+Added in 0.8.0 (the jitter gap/slip API; its shape agreed with nsdiald's
+owner, D-F5). A host with a jitter buffer tells the modem where it played
+fill and where it inserted or dropped a frame. What the receivers do with
+it, and why a wrong report costs nothing, is in
+[line-interface.md](line-interface.md#the-hosts-line-events).
+
+A position is a sample of the modem's own count of received samples:
+every sample given to `v90m_process_*` since `v90m_create`, `v90m_init` or
+`v90m_reset` counts one, the first is 0. It is 32 bits and wraps after 6.2
+days; positions are taken modulo 2^32.
+
+| | |
+|---|---|
+| `int v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n)` | samples `first_sample` to `first_sample + n - 1` are the host's fill (a lost or late frame played as zeros or comfort noise in its own slot: the count does not move). `n` 1 to `V90M_LINE_GAP_MAX` (8000); `first_sample` within 8000 samples of the count now, either way. Call it before giving the fill |
+| `int v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample)` | the host's own whole slip: `delta > 0` samples inserted (the stream later from there), `< 0` dropped (they never reach the modem). `at_sample`: for an insertion the first sample inserted, for a drop the first sample given after the dropped ones; the call may come before or after them. `1 <= abs(delta) <= V90M_LINE_SLIP_MAX` (480, a 60 ms frame); `at_sample` within 8000 samples of the count now, either way |
+| `int v90m_line_hint(v90m_t *m, int32_t approx_delta, uint32_t at_sample)` | advice from a host that cannot tell exactly (an ATA's report, seconds late): a step of about `approx_delta` samples, signed as `delta`, near `at_sample`; `approx_delta` 0: the alignment was lost there by an unknown amount (a jitter buffer's resync). `abs(approx_delta) <= 480`; `at_sample` from 40000 samples (5 s) before the count now to 8000 after |
+
+Each returns `V90M_OK` (taken, and counted), `V90M_EINVAL` (`m` NULL, or a
+value out of range; checked first), or `V90M_ESTATE` (no user data
+moving: before data mode, in a training, retrain or rate renegotiation,
+after the end; nothing done, nothing counted). A slip reported after the
+fact may meet the receiver already retraining for it: `V90M_ESTATE`, which
+is fine. Safe from a callback: they only record.
+
+`v90m_status.line` (`v90m_line_events`) counts the reports taken since
+the modem was made or reset: `gaps_host`, `slips_host`, `hints`.
+
+What 0.8.0 does with them:
+
+- **Gap**: the V.90 and V.92 calling receiver (the PCM downstream) takes
+  the span as fill where its signal is at least 15 dB under the data's
+  level (alone, its fill watch needs 18 dB) and holds across it, as for a
+  hole it finds itself. Answering, and in the other calling modulations,
+  the receivers ride a fill out by themselves
+  ([limits.md](limits.md), "A packet bearer's faults"): the report is
+  counted.
+- **Slip, hint**: counted. The receivers come back in step by their own
+  watches, as without the call; re-alignment in place at the host's figure
+  waits for the receivers' slip hooks (line E9 to E11, not in 0.8.0).
+
+`test/api/test_line_events.c` checks every bound and state, the gap held
+with the receiver's own fill watch at work and forced off, and that a call
+with false and true slip and hint reports is the same call, sample for
+sample, as one without them.
 
 ## Control calls
 

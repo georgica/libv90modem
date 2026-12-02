@@ -9238,3 +9238,46 @@ steps, echo -20/-26/-32 dB, 6 alignments of the far signal against ours,
   x2d still takes its client's ceiling (line E's E5 not done: bursts at
   31200 at 33 dB there), and line B's own burst came with the echo 6 dB
   louder than this sweep's loudest.
+
+## v080 F7: the host's gaps, slips and hints (2026-12-02)
+
+0.6.0 queue item 10, the jitter report's item 1, in the shape nsdiald's
+owner confirmed (D-F5 as relayed on 2026-12-02: `v90m_line_slip` takes
+`at_sample`, |delta| up to 480, a whole 60 ms frame; `v90m_line_hint`'s
+0 means alignment lost). `v90m_line_gap(m, first_sample, n)`,
+`v90m_line_slip(m, delta, at_sample)`, `v90m_line_hint(m, approx_delta,
+at_sample)`: positions in the modem's own count (callev's `now`);
+`V90M_EINVAL` out of range, `V90M_ESTATE` with no data moving; counts in
+`v90m_status.line` (F14's struct was in the base: there, as the plan
+says).
+- Line E's slip hooks are not in the base: E9 to E11 were not done
+  (docs/limits.md), so there is no `<mod>_slip` to forward to. Slips and
+  hints are counted only, and the receivers' own watches act as without
+  them; a false report costs nothing by construction.
+- The gap reaches the one receiver a fill throws off, the calling PCM
+  downstream: inside the host's span (from 32 samples before it to 128
+  after) the fill watch takes a window as low at 15 dB under the data's
+  level, not 18; the window's timing stays the power's. No live window
+  came deeper than 11 dB under the data (fill_never_on_data: 4 dB of
+  margin). Others ride a fill out already: counted. (A tail of 32 first:
+  V.92's reported fill held 304 samples where the watch alone holds 305,
+  one window over the fill's end missed.)
+- test/api/test_line_events: 20 ms of comfort noise at -50 dBm0 heard by
+  the caller, the fill watch forced off (v90arx_fill_auto): unreported, a
+  retrain (V.90); reported, held, no restart, 1114 of 281231 bits wrong in
+  6 s, the same call, sample for sample, as the watch's own (V.90 and
+  V.92); reported 80 samples late, held; 400 late, the same call as none;
+  in three pieces with 0.5 s of live data inside the span, the same call
+  as reported whole; on live data, nothing held. With the watch on, the
+  report changes nothing for that fill. Slips +-1, +-40, +-240, +-480 on
+  every modulation (answerer hearing; V.90 and V.92 also caller hearing),
+  with false slip, gap and hint reports: the same call as without
+  reports, sample for sample. Against the plan's bar (data on, no more
+  bits wrong than the slip's) only V.32bis's -240 and -480 pass: the rest
+  wait for E9 to E11.
+- Found, not F7's (the call without reports is the same): K56flex's
+  upstream after a one-sample slip stays out of step for the rest of a
+  120 s run (the BER checker never locks again: 467416 bits wrong or
+  unlocked against 584 checked), no restart and no end (a whole-frame +480 ends
+  the call, as documented). x2 and the PCM downstream reach their retrain
+  limits under -40 slips 15 s apart (as documented).

@@ -80,6 +80,11 @@ struct v90m {
     uint8_t  k56_ran;           /* answering: K56flex's start-up (u.a.u.k56) has run this call:
                                    v90m_get_k56's 0.8.0 fields (0.8.0; on x86-64 in the pad
                                    before u) */
+    struct {                    /* the host's line events (v90m_line_gap ...; 0.8.0) */
+        uint32_t gap_first;     /* calling: the host's fill with LINE_GAP_LEAD before it and */
+        uint32_t gap_len;       /* LINE_GAP_TAIL after, in the modem's count (ev.now); 0: none */
+        v90m_line_events n;     /* the reports taken */
+    } line;
     union { answer_t a; orig_t o; } u;     /* by cfg.role */
 };
 
@@ -513,6 +518,23 @@ static int block_end(v90m_t *m, size_t i, size_t n, uint8_t *tx8, int16_t *tx16)
     return V90M_OK;
 }
 
+/* calling, before each sample is given to the modem: the host's fill
+ * (v90m_line_gap) on from LINE_GAP_LEAD before its span (a host's count a
+ * little off) to LINE_GAP_TAIL after it (the receiver's windows over the
+ * fill's end reach it late: the interpolator, the window), then off. Over
+ * live data the margin costs nothing (V90ARX_FILL_K_HOST): only what is
+ * fill by its level is held */
+#define LINE_GAP_LEAD 32
+#define LINE_GAP_TAIL 128
+static void line_fill_tick(v90m_t *m)
+{
+    uint32_t k = m->u.o.ev.now - m->line.gap_first;
+    if ((int32_t)k < 0) return;             /* not yet */
+    if (k < m->line.gap_len) { orig_line_fill(&m->u.o, 1); return; }
+    orig_line_fill(&m->u.o, 0);
+    m->line.gap_len = 0;
+}
+
 int v90m_process_g711(v90m_t *m, const uint8_t *rx, uint8_t *tx, size_t n)
 {
     size_t i;
@@ -521,6 +543,7 @@ int v90m_process_g711(v90m_t *m, const uint8_t *rx, uint8_t *tx, size_t n)
     if (ORIGINATING(m)) {
         int alaw = m->cfg.alaw != 0;
         for (i = 0; i < n; i++) {
+            if (m->line.gap_len) line_fill_tick(m);
             tx[i] = pcm_encode(alaw, orig_tick(&m->u.o, (int16_t)v90_octet_linear(alaw, rx[i])));
             after_orig(m);
             if (m->dead) break;
@@ -537,7 +560,12 @@ int v90m_process_lin_rx(v90m_t *m, const int16_t *rx, uint8_t *tx, size_t n)
     m->busy = 1;
     if (ORIGINATING(m)) {
         int alaw = m->cfg.alaw != 0;
-        for (i = 0; i < n; i++) { tx[i] = pcm_encode(alaw, orig_tick(&m->u.o, rx[i])); after_orig(m); if (m->dead) break; }
+        for (i = 0; i < n; i++) {
+            if (m->line.gap_len) line_fill_tick(m);
+            tx[i] = pcm_encode(alaw, orig_tick(&m->u.o, rx[i]));
+            after_orig(m);
+            if (m->dead) break;
+        }
     } else
         for (i = 0; i < n; i++) { tx[i] = answer_tick_lin(&m->u.a, rx[i]); after_answer(m); if (m->dead) break; }
     return block_end(m, i, n, tx, NULL);
@@ -549,7 +577,12 @@ int v90m_process_linear(v90m_t *m, const int16_t *rx, int16_t *tx, size_t n)
     if (!m || (n && (!rx || !tx))) return V90M_EINVAL;
     m->busy = 1;
     if (ORIGINATING(m))
-        for (i = 0; i < n; i++) { tx[i] = orig_tick(&m->u.o, rx[i]); after_orig(m); if (m->dead) break; }
+        for (i = 0; i < n; i++) {
+            if (m->line.gap_len) line_fill_tick(m);
+            tx[i] = orig_tick(&m->u.o, rx[i]);
+            after_orig(m);
+            if (m->dead) break;
+        }
     else
         for (i = 0; i < n; i++) { tx[i] = answer_tick(&m->u.a, rx[i]); after_answer(m); if (m->dead) break; }
     return block_end(m, i, n, NULL, tx);
@@ -604,6 +637,72 @@ int v90m_v23_turn(const v90m_t *m)
     if (!m) return V90M_EINVAL;
     if (!(v = v23_half(m))) return V90M_ESTATE;
     return v23_turn(v);
+}
+
+/* ------------------------------------------- the host's line events (0.8.0) */
+#define LINE_AHEAD     8000     /* a position at most this far after the count now */
+#define LINE_BACK      8000     /* ... before it (v90m_line_gap, v90m_line_slip) */
+#define LINE_HINT_BACK 40000    /* ... before it (v90m_line_hint: an ATA's, seconds late) */
+
+static uint32_t line_now(const v90m_t *m) { return ORIGINATING(m) ? m->u.o.ev.now : m->u.a.ev.now; }
+static int line_near(const v90m_t *m, uint32_t at, int32_t back)
+{
+    int32_t d = (int32_t)(at - line_now(m));
+    return d >= -back && d <= LINE_AHEAD;
+}
+static int line_moving(const v90m_t *m)
+{
+    int orig = ORIGINATING(m);
+    return moving_of(m, orig) && !failed_of(m, orig);
+}
+static int line_delta_ok(int32_t d) { return d >= -V90M_LINE_SLIP_MAX && d <= V90M_LINE_SLIP_MAX; }
+
+/* one span of the host's fill: a new one joins the one waiting or under
+ * way, with the samples between them (live data there stays unheld: the
+ * watch's level decides), while the whole is within 2 s; past that the new
+ * one alone (two reports that far apart, both still ahead: not a jitter
+ * buffer's) */
+static void line_gap_add(v90m_t *m, uint32_t first, uint32_t len)
+{
+    if (m->line.gap_len) {
+        uint32_t e0 = m->line.gap_first + m->line.gap_len, e1 = first + len;
+        uint32_t a = (int32_t)(first - m->line.gap_first) < 0 ? first : m->line.gap_first;
+        uint32_t e = (int32_t)(e1 - e0) > 0 ? e1 : e0;
+        if (e - a <= 2u * V90M_LINE_GAP_MAX + LINE_GAP_LEAD + LINE_GAP_TAIL) {
+            m->line.gap_first = a; m->line.gap_len = e - a;
+            return;
+        }
+    }
+    m->line.gap_first = first; m->line.gap_len = len;
+}
+
+int v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n)
+{
+    if (!m || n < 1 || n > V90M_LINE_GAP_MAX || !line_near(m, first_sample, LINE_BACK)) return V90M_EINVAL;
+    if (!line_moving(m)) return V90M_ESTATE;
+    /* calling: the PCM downstream's fill watch (orig_line_fill); answering,
+     * the receivers ride a fill out by themselves */
+    if (ORIGINATING(m)) line_gap_add(m, first_sample - LINE_GAP_LEAD, LINE_GAP_LEAD + n + LINE_GAP_TAIL);
+    m->line.n.gaps_host++;
+    return V90M_OK;
+}
+
+int v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample)
+{
+    if (!m || delta == 0 || !line_delta_ok(delta) || !line_near(m, at_sample, LINE_BACK)) return V90M_EINVAL;
+    if (!line_moving(m)) return V90M_ESTATE;
+    /* counted: no receiver has a slip hook yet (line E9 to E11), and their
+     * own watches bring them back in step as without the report */
+    m->line.n.slips_host++;
+    return V90M_OK;
+}
+
+int v90m_line_hint(v90m_t *m, int32_t approx_delta, uint32_t at_sample)
+{
+    if (!m || !line_delta_ok(approx_delta) || !line_near(m, at_sample, LINE_HINT_BACK)) return V90M_EINVAL;
+    if (!line_moving(m)) return V90M_ESTATE;
+    m->line.n.hints++;          /* advice: the receivers' own watches decide */
+    return V90M_OK;
 }
 
 void v90m_get_state(const v90m_t *m, v90m_state *st)
@@ -1120,6 +1219,7 @@ int v90m_get_status(const v90m_t *m, v90m_status *s, size_t size)
     v90m_get_qc(m, &t.qc);
     v90m_get_data_end(m, &t.data_end);
     v90m_get_negotiation(m, &t.negotiation);
+    t.line = m->line.n;
     n = size < sizeof t ? size : sizeof t;
     t.size = n;
     memcpy(s, &t, n);

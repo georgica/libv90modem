@@ -190,6 +190,32 @@ to them; docs/limits.md "A packet bearer's faults"):
   thresholds every 12 s for 300 s: the grace reaches 60 s, 6 drops and 6
   up-steps (`test_v34dx` burst_flap).
 
+Added, the host's line events (the jitter gap/slip API; 0.6.0 queue item
+10; shape agreed with nsdiald's owner, D-F5; ABI-additive but for
+`v90m_status`, which appends `line`):
+- `v90m_line_gap(m, first_sample, n)`: the host played fill in samples
+  `first_sample .. + n - 1` of the modem's count (n up to
+  `V90M_LINE_GAP_MAX`, 8000). The calling V.90 / V.92 receiver holds
+  across it where the signal is 15 dB under the data's (its own fill
+  watch: 18 dB); 20 ms of comfort noise with that watch forced off:
+  a retrain unreported, held reported. A gap named on live data holds
+  nothing. Other receivers: counted (they ride a fill out already).
+- `v90m_line_slip(m, delta, at_sample)`: the host inserted (`delta > 0`)
+  or dropped (`< 0`) a whole frame, up to `V90M_LINE_SLIP_MAX` (480)
+  samples; `at_sample` makes the result the same whether the call comes
+  before or after. `v90m_line_hint(m, approx_delta, at_sample)`: a step of
+  about that much, up to 5 s back; 0 = alignment lost by an unknown
+  amount. Both are counted only in 0.8.0: the receivers' own watches act,
+  as without them (in-place re-alignment needs line E9 to E11's slip
+  hooks, not in 0.8.0), so a false report costs nothing.
+- Each: `V90M_OK`, `V90M_EINVAL` (out of range), `V90M_ESTATE` (no data
+  moving: a no-op). `v90m_status.line` (`v90m_line_events`: `gaps_host`,
+  `slips_host`, `hints`) counts those taken. `test/api/test_line_events.c`.
+- Sizes on x86-64 (F15 re-pins): `v90m_mem_size()` 106480 -> 106504
+  (the API's line state), `v90m_status` 336 -> 352; the V.90 / V.92
+  calling receiver's state grows 8 octets (the fill watch's two levels),
+  inside the union the answering state already sizes.
+
 Changed, behaviour (the finish lane's audit §6 items):
 - x2 (answering): a deaf upstream retrains, then ends (owner's decision
   D-F2; 0.6.0 had ruled no watchdog). The upstream receiver's error over

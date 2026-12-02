@@ -763,6 +763,11 @@ int orig_moving(const orig_t *o)
     return 1;
 }
 
+void orig_line_fill(orig_t *o, int on)
+{
+    if (o->phase == ORIG_V90) v90arx_fill_host(&o->e.v90.rx, on);
+}
+
 int orig_retraining(const orig_t *o)
 {
     if (o->phase == ORIG_V22) return o->e.leg.v22.retraining != 0;

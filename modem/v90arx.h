@@ -213,6 +213,9 @@ typedef struct {
                                    its decisions in the feedback line */
     int16_t fill_len;           /* samples the fill has lasted (saturates at V90ARX_FILL_MAX + 1) */
     int16_t fill_seen;          /* a symbol held for fill since v90arx_fill_take */
+    int16_t fill_k;             /* a window is low under the data's level / fill_k: V90ARX_FILL_K,
+                                   V90ARX_FILL_K_HOST in a host's gap, 0 none */
+    int16_t fill_k_auto;        /* fill_k outside a host's gap (v90arx_fill_auto) */
     uint64_t fill_hist;         /* the low flag of the last 64 samples, newest in bit 0 */
 } v90arx_t;
 
@@ -240,7 +243,21 @@ typedef struct {
  * line running away, test_v90arx_robust fill_short) */
 #define V90ARX_FILL_LAG  15
 #define V90ARX_FILL_MASK 0x1FFFFu
+/* a window is low when its power per sample is under the data's level by
+ * the factor fill_k: 64, 18 dB, alone; 32, 15 dB, where the host
+ * says it played fill (v90m_line_gap). No window of a live downstream fell
+ * more than 11 dB under the data's level (fill_never_on_data), so a host
+ * that names live data as fill moves nothing; the window's timing (the
+ * fill's start, V90ARX_FILL_LAG) stays the power's alone */
+#define V90ARX_FILL_K      64
+#define V90ARX_FILL_K_HOST 32
 void v90arx_fill_watch(v90arx_t *r, int on);
+/* the host's fill (1) from this sample on, or no more (0): the windows
+ * taken as low from V90ARX_FILL_K_HOST's level */
+void v90arx_fill_host(v90arx_t *r, int on);
+/* tests: the watch's own finding on (1, the default) or off (0: only a
+ * host's fill is held) */
+void v90arx_fill_auto(v90arx_t *r, int on);
 /* 1 while the symbols decided now are held for fill */
 static inline int v90arx_fill(const v90arx_t *r)
 {
