@@ -257,7 +257,9 @@ static void print_after(const char *what, int mi, const run_t *r, const after_t 
  * (the grace from t_rate: renegotiations for the frames do not restart
  * it); each: the rate back within GRACE_S of every fall (the last one's
  * stretch too, if the call ends below); a
- * renegotiation for the frames raises it one step at a time (I2). Then
+ * renegotiation for the frames raises it one step at a time (I2); at 5 s,
+ * the rate at the end 28800 or more (the bypass cap counts only resyncs
+ * that relapsed: 0.8.0 follow-up). Then
  * irregular late packets (exponential gaps, mean 8 s, 300 s, seed 5: six
  * slips in 9 s ended a call RETRAIN_FAILED): the call up, the rate back
  * within GRACE_S of every fall */
@@ -276,6 +278,9 @@ static void restores(int mi)
         CHECK(r.low_max <= 8000L * GRACE_S);    /* each fall back within GRACE_S, the last one too */
         CHECK_EQ_I(o.big, 0);
         if (SP[i] == 5) CHECK(o.rises >= 1);   /* (the one-step restore is exercised: I2) */
+        /* and the rate held once back (0.8.0 follow-up: real slips spent
+         * the cap of bypassed resyncs and parked V.34 at 12000) */
+        if (SP[i] == 5) CHECK(r.rate >= 28800);
     }
 }
 

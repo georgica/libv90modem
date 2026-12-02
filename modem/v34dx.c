@@ -589,6 +589,45 @@ static void frames_reneg(v34dx_t *p, int resync)
     start_reneg_tx(p);
 }
 
+/* The error watch's alarm (V34UP_SLOW, the frames not suspect; inrow: its
+ * bad symbols in a row). After data mode came back from a resync of ours: an
+ * alarm within DX_RESYNC_MS says the resync did not help (a worse line: a
+ * relapse); within DX_RS_GAP_MS, DX_RS_RUN times running, alarms that keep
+ * coming back: a worse line too. Otherwise (after a start-up, a retrain, a
+ * renegotiation for the frames or a far one, or long after a resync) the
+ * resync first: it is what a slip needs, and the drop would be read off a
+ * slipped decoder.
+ *
+ * An alarm whose bad symbols came in one unbroken run (half the watch's
+ * count or more in a row) is taken for a step, not a worse line: a slip the
+ * receiver could not follow (160 samples are 68 4/7 symbols at 3429: out of
+ * lock, unseen by the frame watch), answered by the resync where those
+ * rules would drop; a drop read off it took the mean of a receiver out of
+ * lock (0.8.0 F19 review). Those bypasses are capped (bits 4:5, DX_RS_BYP):
+ * DX_RS_RUN of them in a row, each after a resync that relapsed, then the
+ * drop all the same: a line that keeps making long bad runs (no slip)
+ * steps down, and retrains below the lowest rate, as before. A resync the
+ * error watch then left quiet for DX_RESYNC_MS restored clean data and
+ * starts that count afresh (0.8.0 follow-up: slips every 5 s spent the cap
+ * and parked a 3429 call at 12000). DX_RESYNC_MS because it is the window
+ * the relapse rule already judges a resync by, and a line that stays bad
+ * alarms about a second into data (V34UP_BAD_SYMS symbols), well inside it. */
+static void resync_rule(v34dx_t *p, int32_t inrow)
+{
+    int entry = (p->up_flags2 & DX_RS_ENTRY) != 0;
+    int near = entry && (int64_t)p->t < MS(DX_RS_GAP_MS);
+    int relapse = entry && (int64_t)p->t < MS(DX_RESYNC_MS);
+    unsigned run = near ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
+    unsigned byp = relapse ? (p->up_flags2 >> 4) & 3u : 0u;
+    int worse = relapse || run >= DX_RS_RUN;
+    if (worse && inrow >= V34UP_BAD_SYMS / 2 && byp < DX_RS_RUN) { byp++; worse = 0; }
+    if (run > 3u) run = 3u;                 /* (two bits) */
+    if (worse) { rate_down(p, 0); return; }
+    p->up_flags2 = (uint8_t)((run << 2) | (byp << 4));
+    frames_reneg(p, 1);
+}
+
+
 /* ---- echo: delay search and training during the TRN of Phase 3 ---- */
 
 /* the TRN sample the far search starts on: after the near search, and late
@@ -756,33 +795,7 @@ static void rx_symbol(v34dx_t *p)
          * that got worse: one renegotiation, the drop some 2 s later */
         case V34UP_SLOW:
             if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
-            else {
-                /* the alarm soon after data mode came back from a resync of
-                 * ours: within DX_RESYNC_MS, the resync did not help (a worse
-                 * line); within DX_RS_GAP_MS, DX_RS_RUN times running, alarms
-                 * that keep coming back: a worse line too. Otherwise (after a
-                 * start-up, a retrain, a renegotiation for the frames or a far
-                 * one, or long after a resync) the resync first: it is what a
-                 * slip needs, and the drop would be read off a slipped decoder.
-                 * An alarm whose bad symbols came in one unbroken run (half the
-                 * watch's count or more in a row) is taken for a step, not a
-                 * worse line: a slip the receiver could not follow (160 samples
-                 * are 68 4/7 symbols at 3429: out of lock, unseen by the frame
-                 * watch), answered by the resync where those rules would drop;
-                 * a drop read off it took the mean of a receiver out of lock
-                 * (0.8.0 F19 review). Up to DX_RS_RUN such resyncs in a run
-                 * (bits 4:5, DX_RS_BYP), then the drop all the same: a line
-                 * that keeps making long bad runs (no slip) steps down, and
-                 * retrains below the lowest rate, as before */
-                int near = (p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RS_GAP_MS);
-                unsigned run = near ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
-                unsigned byp = near ? (p->up_flags2 >> 4) & 3u : 0u;
-                int worse = ((p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RESYNC_MS)) || run >= DX_RS_RUN;
-                if (worse && inrow >= V34UP_BAD_SYMS / 2 && byp < DX_RS_RUN) { byp++; worse = 0; }
-                if (run > 3u) run = 3u;                 /* (two bits) */
-                if (worse) rate_down(p, 0);
-                else { p->up_flags2 = (uint8_t)((run << 2) | (byp << 4)); frames_reneg(p, 1); }
-            }
+            else resync_rule(p, inrow);
             break;
         case V34UP_LOST:   fail(p, DX_ERR_CARRIER); break;
         /* out of step with the far end's frames (0.7.7's watch) */

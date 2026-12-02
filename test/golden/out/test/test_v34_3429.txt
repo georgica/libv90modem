@@ -69,4 +69,5 @@
   retrained: 3429 sym/s, 28800 / 28800 bit/s, no errors
   calling: renegotiated to 16800 and retrained at 3429, 28800 / 31200 bit/s
   noise bursts 1 s in 2.5 s, 15 dB down, 88 s: from 31200 bit/s, 2 drops, at most 5 renegotiations between two; in data, 4800 bit/s
-test_v34_3429: 1174 checks, 0 failures
+  noise without a pause, 15 dB down and 1 dB a second louder: from 31200 bit/s, 1 drops, at most 1 renegotiations between two, 1 in all; retrained, 4800 bit/s
+test_v34_3429: 1180 checks, 0 failures

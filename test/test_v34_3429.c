@@ -5,7 +5,8 @@
  * calling (modem/orig against the library's answerer, modem/answer);
  * precoder, pre-emphasis and the caller's clock at 3429; renegotiation and
  * retrain at 3429; K56flex keeping 3200; long bad runs that are no slip
- * still stepping the rate down; and the opt-out
+ * still stepping the rate down, and garbage that never stops ending in a
+ * retrain; and the opt-out
  * (ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429: V90M_OPT_V34_NO_3429), and a
  * far end that does not allow 3429, against the hashes of two calls made
  * before 3429 existed (0.8.0 int-080 + F20/F4/F13, 25f6144). */
@@ -24,7 +25,7 @@
 #include "../modem/answer.h"
 #include "../sim/v34peer.h"
 
-#define NCASES 9
+#define NCASES 10
 #define CASE_UNITS     1
 #define CASE_ANS_MU    2
 #define CASE_ANS_A     3
@@ -34,6 +35,7 @@
 #define CASE_LINE      7
 #define CASE_K56_RENEG 8
 #define CASE_LONG_RUNS 9
+#define CASE_GARBAGE   10
 
 /* FNV-1a over 16-bit samples; `after` from the first sample `from` says so */
 typedef struct { uint32_t all, after; int on; } hh_t;
@@ -573,42 +575,76 @@ static void k56_reneg(void)
 /* ---------------- case 9: long bad runs that are no slip ---------------- */
 /* The error watch's alarm after an unbroken run of bad symbols is taken for
  * a slip and answered by a resync where the drop would come (0.8.0 F19
- * review), but only DX_RS_RUN times in a run: noise bursts of 1 s (15 dB
- * under the signal: past every rate's limit, short of dead) every 2.5 s,
- * which make such a run each time and pass before the resync's B1, still
- * step the rate down, and below the lowest a retrain comes: never a resync
- * for ever */
-static void long_runs(void)
+ * review), but only DX_RS_RUN times in a row of resyncs that relapsed:
+ * noise bursts of 1 s (15 dB under the signal: past every rate's limit,
+ * short of dead) every 2.5 s, which make such a run each time and pass
+ * before the resync's B1, still step the rate down, and below the lowest a
+ * retrain comes: never a resync for ever */
+typedef struct { int r0, drops, most_between, renegs; } runs_t;
+/* (ramp: the noise that many dB a second louder, to as loud as the signal) */
+static void bad_runs(long len, long period, double down_db, double ramp, long secs, runs_t *o)
 {
     line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
-    int drops = 0, last_drops = 0, last_reneg = 0, most_between = 0, r0;
-    long end;
+    int last_drops = 0, last_reneg = 0;
+    long end, from;
+    memset(o, 0, sizeof *o);
     line_base(&lc, 1);
     memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = 1;
     peer_3429(&pc);
     ans_start(&lc, &ac, &pc);
     CHECK_EQ_I(ans_to_data(25000), 1);
     CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
-    r0 = A.m.dx.rx_rate;
+    o->r0 = A.m.dx.rx_rate;
     rng_seed(&burst_rng, 4711);
-    burst_from = L.n + 8000L * 2; burst_len = 8000; burst_period = 20000; burst_rms = 1500.0 / pow(10.0, 15.0 / 20.0);
-    end = L.n + 8000L * 90;
+    burst_from = L.n + 8000L * 2; burst_len = len; burst_period = period; burst_rms = 1500.0 / pow(10.0, down_db / 20.0);
+    end = L.n + 8000L * secs; from = burst_from;
     while (L.n < end && A.m.state != V34A_ENDED && A.m.retrains == 0) {
+        if (ramp > 0) { double db = down_db - ramp * (double)(L.n - from) / 8000.0; burst_rms = 1500.0 / pow(10.0, (db > 0 ? db : 0) / 20.0); }
         ans_run(8);
         if (A.m.dx.rate_drops != last_drops) {
-            drops += A.m.dx.rate_drops > last_drops ? A.m.dx.rate_drops - last_drops : 0;
+            o->drops += A.m.dx.rate_drops > last_drops ? A.m.dx.rate_drops - last_drops : 0;
             last_drops = A.m.dx.rate_drops; last_reneg = A.m.dx.n_reneg;
         }
-        if (A.m.dx.n_reneg - last_reneg > most_between) most_between = A.m.dx.n_reneg - last_reneg;
+        if (A.m.dx.n_reneg - last_reneg > o->most_between) o->most_between = A.m.dx.n_reneg - last_reneg;
     }
+    o->renegs = A.m.dx.n_reneg;
     burst_from = -1;
+}
+
+static void long_runs(void)
+{
+    runs_t o;
+    bad_runs(8000, 20000, 15.0, 0, 90, &o);
     printf("  noise bursts 1 s in 2.5 s, 15 dB down, 88 s: from %d bit/s, %d drops, at most %d renegotiations between two;"
-           " %s, %d bit/s\n", r0, drops, most_between,
+           " %s, %d bit/s\n", o.r0, o.drops, o.most_between,
            A.m.retrains ? "retrained" : A.m.state == V34A_ENDED ? "ended" : "in data", A.m.dx.rx_rate);
-    CHECK(drops >= 2);
-    CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED || A.m.dx.rx_rate < r0);
+    CHECK(o.drops >= 2);
+    CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED || A.m.dx.rx_rate < o.r0);
     /* each streak of resyncs bounded: DX_RS_RUN taken for slips, the others by the rules before them */
-    CHECK(most_between <= 2 * DX_RS_RUN + 2);
+    CHECK(o.most_between <= 2 * DX_RS_RUN + 2);
+}
+
+/* ---------------- case 10: garbage that never stops ---------------- */
+/* (0.8.0 follow-up: a resync the error watch leaves quiet for DX_RESYNC_MS
+ * starts the bypass count afresh, so slips every 5 s keep the rate.) A
+ * line gone to garbage that never clears, no slip anywhere: noise from 15
+ * dB under the signal, 1 dB a second louder to as loud as the signal (each
+ * rate's limit passed in turn, every resync relapsing within DX_RESYNC_MS
+ * so the count never starts afresh), 120 s. The rate steps down and a
+ * retrain (or the end) follows: never a resync for ever. (Noise that holds
+ * still finds a rate it allows, the lowest at 8 dB, and stays there; one
+ * that stays past the lowest rate's limit is the dead watch's) */
+static void garbage(void)
+{
+    runs_t o;
+    bad_runs(8000, 8000, 15.0, 1.0, 120, &o);
+    printf("  noise without a pause, 15 dB down and 1 dB a second louder: from %d bit/s, %d drops, at most %d"
+           " renegotiations between two, %d in all; %s, %d bit/s\n", o.r0, o.drops, o.most_between, o.renegs,
+           A.m.retrains ? "retrained" : A.m.state == V34A_ENDED ? "ended" : "in data", A.m.dx.rx_rate);
+    CHECK(o.drops >= 1);
+    CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED);
+    CHECK(o.most_between <= 2 * DX_RS_RUN + 2);
+    CHECK(o.renegs <= (o.drops + 1) * (2 * DX_RS_RUN + 2));
 }
 
 int main(int argc, char **argv)
@@ -623,5 +659,6 @@ int main(int argc, char **argv)
     if (T_CASE(only, CASE_LINE)) lines();
     if (T_CASE(only, CASE_K56_RENEG)) k56_reneg();
     if (T_CASE(only, CASE_LONG_RUNS)) long_runs();
+    if (T_CASE(only, CASE_GARBAGE)) garbage();
     T_REPORT("test_v34_3429");
 }
