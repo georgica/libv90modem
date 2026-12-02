@@ -320,7 +320,7 @@ static void frames_reneg(p34d_t *p, int resync)
         p->mp.max_rate++;
         p->up_flags |= P34_UP_LAST; rate_moved(p);
     }
-    if (resync) p->up_flags2 = (uint8_t)((p->up_flags2 & 0x0Cu) | P34_RESYNC);
+    if (resync) p->up_flags2 = (uint8_t)((p->up_flags2 & 0x3Cu) | P34_RESYNC);
     else { p->up_flags |= P34_RN_FRAMES; p->up_flags2 = 0; }
     p->up_flags |= P34_HOLD; v34up_hold(&p->up);
     start_rd(p);
@@ -545,16 +545,23 @@ static void rx_symbol(p34d_t *p)
                  * one, or long after a resync) the resync first: it is what a
                  * slip needs, and the drop would be read off a slipped decoder.
                  * An alarm whose bad symbols came in one unbroken run (half the
-                 * watch's count or more in a row) is a step, not a worse line:
-                 * a slip the receiver could not follow (160 samples are 68 4/7
-                 * symbols at 3429: out of lock, unseen by the frame watch),
-                 * answered by the resync however many came before; a drop read
-                 * off it took the mean of a receiver out of lock (0.8.0 F19
-                 * review) */
-                unsigned run = (p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
-                if ((((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN)
-                    && inrow < V34UP_BAD_SYMS / 2) rate_down(p, 0);
-                else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
+                 * watch's count or more in a row) is taken for a step, not a
+                 * worse line: a slip the receiver could not follow (160 samples
+                 * are 68 4/7 symbols at 3429: out of lock, unseen by the frame
+                 * watch), answered by the resync where those rules would drop;
+                 * a drop read off it took the mean of a receiver out of lock
+                 * (0.8.0 F19 review). Up to P34_RS_RUN such resyncs in a run
+                 * (bits 4:5, P34_RS_BYP), then the drop all the same: a line
+                 * that keeps making long bad runs (no slip) steps down, and
+                 * retrains below the lowest rate, as before */
+                int near = (p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RS_GAP_MS);
+                unsigned run = near ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
+                unsigned byp = near ? (p->up_flags2 >> 4) & 3u : 0u;
+                int worse = ((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN;
+                if (worse && inrow >= V34UP_BAD_SYMS / 2 && byp < P34_RS_RUN) { byp++; worse = 0; }
+                if (run > 3u) run = 3u;                 /* (two bits) */
+                if (worse) rate_down(p, 0);
+                else { p->up_flags2 = (uint8_t)((run << 2) | (byp << 4)); frames_reneg(p, 1); }
             }
             break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
@@ -797,7 +804,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             fprintf(stderr, "P34 data again (reneg %d), state %d lasted %lu samples, up %d\n", p->in_reneg, (int)p->state, (unsigned long)p->t, (int)p->up_rate);
 #endif
             p->in_reneg = 0; p->up_flags = (uint8_t)(p->up_flags & ~P34_RN_FRAMES);
-            p->up_flags2 = (uint8_t)((p->up_flags2 & P34_RESYNC) ? (P34_RS_ENTRY | (p->up_flags2 & 0x0Cu)) : 0u);   /* (as v34dx) */
+            p->up_flags2 = (uint8_t)((p->up_flags2 & P34_RESYNC) ? (P34_RS_ENTRY | (p->up_flags2 & 0x3Cu)) : 0u);   /* (as v34dx) */
             enter(p, P34_DATA); }
         else if (p->in_reneg && (int64_t)p->t > T_RENEG_RTD(p)) retrain(p, (p->up_flags & P34_RN_FRAMES) ? WHY_RX_FRAMES : 1);
         break;

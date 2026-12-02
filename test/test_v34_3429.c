@@ -4,7 +4,8 @@
  * A-law, answering (modem/v34ans against the test peer sim/v34peer) and
  * calling (modem/orig against the library's answerer, modem/answer);
  * precoder, pre-emphasis and the caller's clock at 3429; renegotiation and
- * retrain at 3429; K56flex keeping 3200; and the opt-out
+ * retrain at 3429; K56flex keeping 3200; long bad runs that are no slip
+ * still stepping the rate down; and the opt-out
  * (ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429: V90M_OPT_V34_NO_3429), and a
  * far end that does not allow 3429, against the hashes of two calls made
  * before 3429 existed (0.8.0 int-080 + F20/F4/F13, 25f6144). */
@@ -23,7 +24,7 @@
 #include "../modem/answer.h"
 #include "../sim/v34peer.h"
 
-#define NCASES 8
+#define NCASES 9
 #define CASE_UNITS     1
 #define CASE_ANS_MU    2
 #define CASE_ANS_A     3
@@ -32,6 +33,7 @@
 #define CASE_SAME      6
 #define CASE_LINE      7
 #define CASE_K56_RENEG 8
+#define CASE_LONG_RUNS 9
 
 /* FNV-1a over 16-bit samples; `after` from the first sample `from` says so */
 typedef struct { uint32_t all, after; int on; } hh_t;
@@ -47,10 +49,17 @@ static void hh(hh_t *h, int16_t s, int from)
 typedef struct { v8ans_t v8; v34ans_t m; v34ans_cfg cfg; int phase; } ans_t;
 static ans_t A; static v34peer_t C; static line34_t L; static bend_t UA, UC; static hh_t HA, HC;
 
+/* noise bursts into the answerer (case 9): from sample burst_from on,
+ * burst_len samples of it every burst_period, RMS burst_rms */
+static long burst_from = -1, burst_len, burst_period; static double burst_rms; static rng_t burst_rng;
 static int16_t a_tick(void *u, int16_t rx)
 {
     ans_t *a = (ans_t *)u;
     int16_t tx = 0;
+    if (burst_from >= 0 && L.n >= burst_from && (L.n - burst_from) % burst_period < burst_len) {
+        double v = rx + burst_rms * rng_gauss(&burst_rng);
+        rx = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
     if (a->phase == 0) {
         if (v8ans_tick(&a->v8, rx, &tx) == V8A_DONE) {
             if (a->v8.result == V8A_RES_OK && a->v8.selected == 1) { v34ans_init(&a->m, &a->cfg); a->phase = 1; }
@@ -561,6 +570,47 @@ static void k56_reneg(void)
     printf("  calling: renegotiated to 16800 and retrained at %d, %d / %d bit/s\n", O.e.v34.dx.cfg.sym_rate, O.bitrate, O.rx_bitrate);
 }
 
+/* ---------------- case 9: long bad runs that are no slip ---------------- */
+/* The error watch's alarm after an unbroken run of bad symbols is taken for
+ * a slip and answered by a resync where the drop would come (0.8.0 F19
+ * review), but only DX_RS_RUN times in a run: noise bursts of 1 s (15 dB
+ * under the signal: past every rate's limit, short of dead) every 2.5 s,
+ * which make such a run each time and pass before the resync's B1, still
+ * step the rate down, and below the lowest a retrain comes: never a resync
+ * for ever */
+static void long_runs(void)
+{
+    line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
+    int drops = 0, last_drops = 0, last_reneg = 0, most_between = 0, r0;
+    long end;
+    line_base(&lc, 1);
+    memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = 1;
+    peer_3429(&pc);
+    ans_start(&lc, &ac, &pc);
+    CHECK_EQ_I(ans_to_data(25000), 1);
+    CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+    r0 = A.m.dx.rx_rate;
+    rng_seed(&burst_rng, 4711);
+    burst_from = L.n + 8000L * 2; burst_len = 8000; burst_period = 20000; burst_rms = 1500.0 / pow(10.0, 15.0 / 20.0);
+    end = L.n + 8000L * 90;
+    while (L.n < end && A.m.state != V34A_ENDED && A.m.retrains == 0) {
+        ans_run(8);
+        if (A.m.dx.rate_drops != last_drops) {
+            drops += A.m.dx.rate_drops > last_drops ? A.m.dx.rate_drops - last_drops : 0;
+            last_drops = A.m.dx.rate_drops; last_reneg = A.m.dx.n_reneg;
+        }
+        if (A.m.dx.n_reneg - last_reneg > most_between) most_between = A.m.dx.n_reneg - last_reneg;
+    }
+    burst_from = -1;
+    printf("  noise bursts 1 s in 2.5 s, 15 dB down, 88 s: from %d bit/s, %d drops, at most %d renegotiations between two;"
+           " %s, %d bit/s\n", r0, drops, most_between,
+           A.m.retrains ? "retrained" : A.m.state == V34A_ENDED ? "ended" : "in data", A.m.dx.rx_rate);
+    CHECK(drops >= 2);
+    CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED || A.m.dx.rx_rate < r0);
+    /* each streak of resyncs bounded: DX_RS_RUN taken for slips, the others by the rules before them */
+    CHECK(most_between <= 2 * DX_RS_RUN + 2);
+}
+
 int main(int argc, char **argv)
 {
     const int only = t_case_arg(argc, argv, NCASES);
@@ -572,5 +622,6 @@ int main(int argc, char **argv)
     if (T_CASE(only, CASE_SAME)) same();
     if (T_CASE(only, CASE_LINE)) lines();
     if (T_CASE(only, CASE_K56_RENEG)) k56_reneg();
+    if (T_CASE(only, CASE_LONG_RUNS)) long_runs();
     T_REPORT("test_v34_3429");
 }

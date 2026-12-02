@@ -125,6 +125,9 @@ enum {
                                        the resyncs running, each soon after the last: DX_RS_RUN) */
 #define DX_RS_RUN      3
 #define DX_RS_GAP_MS   5000
+#define DX_RS_BYP      0x30         /* up_flags2 bits 4:5: of those resyncs, the ones that took an
+                                       unbroken run of bad symbols for a slip (0.8.0 F19 review),
+                                       DX_RS_RUN at most before the drop */
 #define DX_RESYNC      0x01         /* up_flags2: the renegotiation of ours under way is the error
                                        watch's first answer, at the same ceilings (a slip?); cause
                                        rx_errors, its time-out as a drop's */

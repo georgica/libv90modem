@@ -127,6 +127,7 @@ enum {
 #define P34_RS_ENTRY   0x02     /* as v34dx's DX_RS_ENTRY (DX_RS_RUN, DX_RS_GAP_MS) */
 #define P34_RS_RUN     3
 #define P34_RS_GAP_MS  5000
+#define P34_RS_BYP     0x30     /* up_flags2 bits 4:5: as v34dx's DX_RS_BYP */
 #define P34_RESYNC     0x01     /* up_flags2: our Rd under way is the error watch's first answer,
                                    at the same ceiling (as v34dx's DX_RESYNC) */
 #define P34_HOLD       0x08     /* nothing decoded goes to putbit (v34up_hold): from a renegotiation for the frames
