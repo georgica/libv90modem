@@ -49,7 +49,7 @@ data end: how a call ended after data mode
     answerer end 2 (V92D_ERR_CARRIER): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
     caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
   V.92, the caller there, the line noisy:
-    the answerer after 46 s: modulation 4, moving 1, 26400 bit/s up; retrains 1, renegotiations 1
+    the answerer after 46 s: modulation 7, moving 1, 34666 bit/s up; retrains 0, renegotiations 1
     answerer end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
     caller   end 0 (none): none in none, renegotiation -, -1 ms in; again tx 0 rx 0; asked 0, offered 0; SNR -0.1 dB, level 0.0 dB, quiet 0 ms
   V.90, the caller there, the line noisy:

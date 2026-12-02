@@ -156,6 +156,17 @@ Changed, behaviour (the finish lane's audit §6 items):
   92 (some 23 dB), which held a call up with 46 % of the upstream bits
   wrong for 60 s: retrains at 5 s, again 5 s into the next data mode, ends.
   At x2's cleanest point (27 dB) and in every other x2 test: no retrain.
+- V.92 (answering, PCM upstream): our rate drop in data mode comes sooner
+  and holds (T21.10). Fewer than 13/16 of the decisions near their points
+  in 8 of the last 16 windows of 64 ms asks for a drop of 4000 bit/s (not
+  at the lowest rate), before the 9/16 watch would; and the drop's design
+  takes the noise of the last half second of data mode when that is more
+  than the start-up's. Noise up 10 dB in data (simulation): the drop 0.5 s
+  after the rise and data again with PCM upstream, the upstream clean
+  (before: 6.2 s late, then B1u failed and the call retrained to V.90; or,
+  from RMS 40, 29 % of the bits wrong for 19.5 s). Up 5 dB: one drop of
+  4000 bit/s (before: none, a bit in 3000 wrong). Steady lines, and every
+  recorded call in the replay proof: no drop.
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line

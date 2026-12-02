@@ -23,4 +23,10 @@
   far echo 300 ms, 20 dB down (echo delay 2415) V.90: 50666 bit/s down, 28800 bit/s up; 152000 / 86400 bits, 0 / 0 bad; SNR 37.0 dB, rtd 2402
   far echo 400 ms, 20 dB down (echo delay 3214) V.90: 50666 bit/s down, 28800 bit/s up; 152000 / 86400 bits, 0 / 0 bad; SNR 36.1 dB, rtd 3202
   far echo 100 ms, 20 dB down (echo delay 814) V.90: 50666 bit/s down, 28800 bit/s up; 152000 / 86400 bits, 0 / 0 bad; SNR 36.4 dB, rtd 802
-answer_v92: 322 checks, 0 failures
+  noise RMS 50, +10 dB 2 s into data: 34666 bit/s up, then drop at 0.53 s, data again at 3.56 s; 1 drop(s), 0 retrain(s), phase 12, PCM upstream 1, 26666 bit/s up; 385200 bits 0 bad after
+  noise RMS 40, +10 dB 2 s into data: 36000 bit/s up, then drop at 0.52 s, data again at 2.92 s; 1 drop(s), 0 retrain(s), phase 12, PCM upstream 1, 28000 bit/s up; 422268 bits 0 bad after
+  noise RMS 60, +5 dB 2 s into data: 32000 bit/s up, then drop at 0.51 s, data again at 2.48 s; 1 drop(s), 0 retrain(s), phase 12, PCM upstream 1, 28000 bit/s up; 434406 bits 0 bad after
+  noise RMS 20, +0 dB 2 s into data: 38666 bit/s up, then drop at -1.00 s, data again at -1.00 s; 0 drop(s), 0 retrain(s), phase 12, PCM upstream 1, 38666 bit/s up; 116000 bits 0 bad after
+  noise RMS 60, +0 dB 2 s into data: 32000 bit/s up, then drop at -1.00 s, data again at -1.00 s; 0 drop(s), 0 retrain(s), phase 12, PCM upstream 1, 32000 bit/s up; 95952 bits 0 bad after
+  noise RMS 100, +0 dB 2 s into data: 29333 bit/s up, then drop at -1.00 s, data again at -1.00 s; 0 drop(s), 0 retrain(s), phase 12, PCM upstream 1, 29333 bit/s up; 87956 bits 0 bad after
+answer_v92: 353 checks, 0 failures
