@@ -494,7 +494,7 @@ int main(void)
      * near their points (in 5 of 16 windows), and its design took the noise
      * measured at the start-up: a drop came late or not at all, and the
      * lower rate could fail B1u, a retrain to V.90 then. Now the design
-     * takes the noise of the last 2 s of data mode, and fewer than 13/16 in
+     * takes the noise of the last half second of data mode, and fewer than 13/16 in
      * 8 of 16 windows asks for a drop of one step (4000 bit/s) first.
      *   - drop_noise_rise: +10 dB (RMS 50 to 158; before: the drop 6.2 s
      *     after the rise, then B1u failed, V.90 at 28800): a drop within
