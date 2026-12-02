@@ -128,6 +128,8 @@ enum {
 #define P34_RS_RUN     3
 #define P34_RS_GAP_MS  5000
 #define P34_RS_BYP     0x30     /* up_flags2 bits 4:5: as v34dx's DX_RS_BYP */
+#define P34_SLIP_QBAD  V34UP_SURE_QBAD  /* the host's slip report: as v34dx's DX_SLIP_QBAD, DX_SLIP_WAIT_MS */
+#define P34_SLIP_WAIT_MS 250
 #define P34_RESYNC     0x01     /* up_flags2: our Rd under way is the error watch's first answer,
                                    at the same ceiling (as v34dx's DX_RESYNC) */
 #define P34_HOLD       0x08     /* nothing decoded goes to putbit (v34up_hold): from a renegotiation for the frames
@@ -215,6 +217,9 @@ typedef struct {
     int64_t    trn2_cpw, trn2_tpw;
     int32_t    trn2_n;
     int32_t    snr_data_db10;
+    uint32_t   slip_at;             /* the host's slip report waiting for its confirmation (slip_on): from
+                                       this sample of our clock on (p34d_slip, 0.8.0 follow-up) */
+    uint8_t    slip_on;
 } p34d_t;
 
 /* Returns 0, or -1 if the configuration cannot work (state is P34_FAILED). */
@@ -224,6 +229,11 @@ uint8_t p34d_tick(p34d_t *p, int16_t rx);
  * P34_DATA and comes back to it when both directions carry data again; no
  * user bit is lost downstream. Returns 0, or -1 when not in data mode. */
 int     p34d_renegotiate(p34d_t *p);
+/* The host says the stream slipped rel samples from now (rel < 0: before): from
+ * data mode, the error watch's resync at once if the receiver goes out of lock
+ * within P34_SLIP_WAIT_MS of it (as v34dx_slip). Returns 0, or -1 when not in
+ * data mode. */
+int     p34d_slip(p34d_t *p, int32_t rel);
 /* From data mode: clear down (9.7): a rate renegotiation whose MP carries
  * drn = 0, then silence. Ends in P34_FAILED with P34_ERR_HANGUP. Returns 0,
  * or -1 when not in data mode (the caller of this just stops then). */

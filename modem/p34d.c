@@ -392,8 +392,9 @@ static void rate_down(p34d_t *p, int one_step)
  * when it relapsed (an alarm within P34_RESYNC_MS of data back) or alarms
  * keep coming back (P34_RS_RUN within P34_RS_GAP_MS); an unbroken run
  * taken for a slip's bypasses that, P34_RS_RUN times in a row of relapsed
- * resyncs at most, the count afresh after a resync that held */
-static void resync_rule(p34d_t *p, int32_t inrow)
+ * resyncs at most, the count afresh after a resync that held. host: the
+ * host's slip report, confirmed (p34_slip_tick): never a drop */
+static void resync_rule(p34d_t *p, int32_t inrow, int host)
 {
     int entry = (p->up_flags2 & P34_RS_ENTRY) != 0;
     int near = entry && (int64_t)p->t < MS(P34_RS_GAP_MS);
@@ -401,11 +402,32 @@ static void resync_rule(p34d_t *p, int32_t inrow)
     unsigned run = near ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
     unsigned byp = relapse ? (p->up_flags2 >> 4) & 3u : 0u;
     int worse = relapse || run >= P34_RS_RUN;
-    if (worse && inrow >= V34UP_BAD_SYMS / 2 && byp < P34_RS_RUN) { byp++; worse = 0; }
+    if (worse && (host || inrow >= V34UP_BAD_SYMS / 2) && byp < P34_RS_RUN) { byp++; worse = 0; }
     if (run > 3u) run = 3u;                 /* (two bits) */
-    if (worse) { rate_down(p, 0); return; }
+    if (worse) { if (!host) rate_down(p, 0); return; }
     p->up_flags2 = (uint8_t)((run << 2) | (byp << 4));
     frames_reneg(p, 1);
+}
+
+/* the host's slip report (p34d_slip) on each data symbol: as v34dx's
+ * dx_slip_tick */
+static void p34_slip_tick(p34d_t *p)
+{
+    int32_t d;
+    if (!p->slip_on) return;
+    if (p->state != P34_DATA || p->in_reneg || p->clearing) { p->slip_on = 0; return; }
+    d = (int32_t)(p->now - p->slip_at);
+    if (d < 0) return;
+    if (p->up.q_bad >= P34_SLIP_QBAD) { p->slip_on = 0; resync_rule(p, p->up.q_bad, 1); }
+    else if (d > MS(P34_SLIP_WAIT_MS)) p->slip_on = 0;
+}
+
+int p34d_slip(p34d_t *p, int32_t rel)
+{
+    if (p->state != P34_DATA || p->in_reneg || p->clearing || !p->up.rx_ready) return -1;
+    p->slip_at = p->now + (uint32_t)(rel > 0 ? rel : 0);
+    p->slip_on = 1;
+    return 0;
 }
 
 /* In data mode, a symbol with no event: is the line good again for a
@@ -557,13 +579,14 @@ static void rx_symbol(p34d_t *p)
          * that did not help (as v34dx; 0.8.0 review C1) */
         case V34UP_SLOW:
             if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
-            else resync_rule(p, inrow);
+            else resync_rule(p, inrow, 0);
             break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
         /* out of step with the caller's frames (0.7.7's watch) */
         case V34UP_FRAMES: frames_reneg(p, 0); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
+            p34_slip_tick(p);
             if (p->state == P34_DATA && !p->in_reneg) up_watch(p);
             break;
         default: break;

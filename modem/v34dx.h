@@ -129,6 +129,12 @@ enum {
                                        run of bad symbols for a slip (0.8.0 F19 review), each after
                                        one that relapsed (a resync left quiet for DX_RESYNC_MS
                                        starts the count afresh), DX_RS_RUN at most before the drop */
+#define DX_SLIP_ON     0x01         /* up_spare: the host's slip report waits for its confirmation
+                                       (v34dx_slip, dx_slip_tick: 0.8.0 follow-up) */
+#define DX_SLIP_QBAD   V34UP_SURE_QBAD  /* ... by this many symbols in a row over the error watch's limit
+                                       (the receiver's own mark of being out of lock: 19 ms at 3429) */
+#define DX_SLIP_WAIT_MS 250         /* ... beginning within this of the slip's sample (the equaliser's
+                                       delay, a host's count a little late), else it lapses */
 #define DX_RESYNC      0x01         /* up_flags2: the renegotiation of ours under way is the error
                                        watch's first answer, at the same ceilings (a slip?); cause
                                        rx_errors, its time-out as a drop's */
@@ -220,7 +226,7 @@ typedef struct {
     int16_t     in_reneg;
     uint8_t     up_flags2;          /* DX_RESYNC (0.8.0 review C1; with in_reneg and up_spare, the int that
                                        was in_reneg) */
-    uint8_t     up_spare;
+    uint8_t     up_spare;           /* DX_SLIP_ON (0.8.0 follow-up) */
     int16_t     clearing;
     int16_t     up_good;            /* symbols in a row with the line good for a higher rate (and
                                        clearing: the int that was clearing) */
@@ -231,6 +237,7 @@ typedef struct {
     /* the far modem's retrain tone, 10 ms blocks */
     tonedet_t   tone;               /* the far modem's retrain tone */
     int         rate_drops;
+    uint32_t    slip_at;            /* the host's slip report (DX_SLIP_ON): from this sample of our clock */
 } v34dx_t;
 
 /* Returns 0, or -1 (state DX_FAILED, DX_ERR_CFG). */
@@ -244,6 +251,12 @@ int     v34dx_renegotiate(v34dx_t *p, int max_rx_rate);
 int     v34dx_cleardown(v34dx_t *p);
 /* From Phase 4 on: give up and ask for a retrain; the state goes to DX_RETRAIN. */
 int     v34dx_retrain(v34dx_t *p);
+/* The host says the stream slipped rel samples from now (rel < 0: before it;
+ * v90m_line_slip): from data mode, the error watch's resync (the alarm's same-
+ * rate renegotiation, under its rules) as soon as the receiver goes out of
+ * lock within DX_SLIP_WAIT_MS of it, where the watch takes about a second;
+ * if it stays in lock, nothing. Returns 0, or -1 when not in data mode. */
+int     v34dx_slip(v34dx_t *p, int32_t rel);
 /* who began the renegotiation now under way (CEV_* of callev.h): the far
  * end when its S was heard in data mode (DX_RN_S), else ours, rate_down's */
 static inline int v34dx_reneg_cev(const v34dx_t *p)

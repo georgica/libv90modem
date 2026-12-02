@@ -1153,21 +1153,27 @@ int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
  * sample inserted, for a drop the first sample given after the dropped
  * ones; the call may come before or after those samples are given.
  * 1 <= |delta| <= V90M_LINE_SLIP_MAX; at_sample within 8000 samples of the
- * count now, either way. 0.8.0: counted; the receivers come back in step
- * by their own watches, as without the call (docs/limits.md: V.32bis and
- * V.22bis ride it out, V.34 and the V.34 upstreams renegotiate at the same
- * rates, x2's upstream and the PCM downstream retrain; K56flex: see
+ * count now, either way. 0.8.0: V.34's receiver (either role) and V.90's
+ * and V.92's V.34 upstream renegotiate at the same rates at once if the
+ * receiver goes out of lock within 250 ms of at_sample, where their error
+ * watch takes about a second; if it stays in lock, nothing happens, so a
+ * report of a slip that did not happen costs nothing, and reports never
+ * bring more renegotiations than the line itself does (the error watch's
+ * rules bound them). The other receivers come back in step by their own
+ * watches, as without the call (docs/limits.md: V.32bis and V.22bis ride
+ * it out, x2's upstream and the PCM downstream retrain; K56flex: see
  * docs/line-interface.md). Re-alignment in place at the host's figure
- * needs the receivers' slip hooks (line E9 to E11), not in this release;
- * a report of a slip that did not happen therefore costs nothing. */
+ * needs the receivers' slip hooks (line E9 to E11), not in this release. */
 int      v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample);
 /* Advice from a host that cannot tell exactly (an ATA's report of a step,
  * seconds late): a step of about approx_delta samples, signed as
  * v90m_line_slip's delta, near at_sample; approx_delta 0: the alignment
  * was lost there by an unknown amount (a jitter buffer's resync).
  * |approx_delta| <= V90M_LINE_SLIP_MAX; at_sample from 40000 samples (5 s)
- * before the count now to 8000 after it. 0.8.0: counted; the receivers'
- * own watches decide, as without it. */
+ * before the count now to 8000 after it. 0.8.0: approx_delta 0 is taken
+ * as v90m_line_slip is (from at_sample, or from now when that is past);
+ * any other is counted only (by the time an ATA reports it, the error
+ * watch or the frame watch has acted). */
 int      v90m_line_hint(v90m_t *m, int32_t approx_delta, uint32_t at_sample);
 /* the reports taken (V90M_OK) since v90m_create, v90m_init or v90m_reset */
 typedef struct {

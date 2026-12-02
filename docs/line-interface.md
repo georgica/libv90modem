@@ -123,23 +123,37 @@ nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
   (`delta > 0`: the stream later by that much) or dropped (`delta < 0`:
   those samples never reach the modem), up to 480 samples (a 60 ms
   frame). `at_sample` is the first sample inserted, or the first given
-  after the dropped ones, so the call may come before or after them. In
-  0.8.0 it is counted and nothing more: the receivers come back in step
-  by their own watches, as without the call (V.32bis and V.22bis ride it
-  out; V.34 and the V.34 upstreams renegotiate at the same rates; x2's
-  upstream and the PCM downstream retrain; K56flex ends the call on a
-  whole-frame shift, but after a one-sample slip its upstream receiver
-  stayed out of step for the rest of `test_line_events`' 120 s with
-  nothing noticed: an open finding of F7's, the library's own, with or
-  without the report).
+  after the dropped ones, so the call may come before or after them.
+  V.34's receiver (calling or answering) and the V.34 upstream of V.90
+  and V.92 answering take it as their error watch's alarm, sooner: if the
+  receiver goes out of lock (64 symbols in a row over the watch's limit,
+  its own mark of lock lost) within 250 ms of `at_sample` (or of the call,
+  when that is later), the same-rate renegotiation whose B1 puts the
+  decoder back in step begins then, where the watch takes about a second;
+  if it stays in lock, the report lapses. Measured (`test_line_events`,
+  +-1 to +-480 samples, 3429 and 3200 symbols a second, both roles): about
+  360 to 1410 bits wrong a slip reported, 6000 to 89000 (most about
+  29000) unreported, one
+  renegotiation either way. Nothing but the receiver's own state starts a
+  renegotiation, under the error watch's rules (the resyncs that relapse
+  are capped, and a report never drops the rate): a false report costs
+  nothing, and a host reporting a slip every 100 ms for a minute brought
+  none on a clean line and none beyond the real slips' on a slipping one.
+  The other receivers come back in step by their own watches, as without
+  the call (V.32bis and V.22bis ride it out; x2's upstream and the PCM
+  downstream retrain; K56flex ends the call on a whole-frame shift, but
+  after a one-sample slip its upstream receiver stayed out of step for the
+  rest of `test_line_events`' 120 s with nothing noticed: an open finding
+  of F7's, the library's own, with or without the report).
   Re-aligning in place at the host's exact figure needs each receiver's
-  slip hook (line E9 to E11), which 0.8.0 does not have. So a false slip
-  report costs nothing, and a true one costs what the slip costs.
+  slip hook (line E9 to E11), which 0.8.0 does not have.
 - **`v90m_line_hint(m, approx_delta, at_sample)`**: for a host that cannot
   tell exactly (an ATA's report of a step of more than 4 ms, two to four
   seconds late: `at_sample` may be up to 5 s back). `approx_delta` 0 says
   the alignment was lost there by an unknown amount (a jitter buffer's
-  resync). Counted; the receivers' own watches decide.
+  resync): taken as a slip report is, its window from now when
+  `at_sample` is past. Any other size is counted only: two to four
+  seconds on, the error watch (a second) or the frame watch has acted.
 
 All three return `V90M_ESTATE` and do nothing when no user data moves
 (before data mode, in a retrain or rate renegotiation, after the end): a

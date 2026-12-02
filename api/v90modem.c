@@ -687,13 +687,32 @@ int v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n)
     return V90M_OK;
 }
 
+/* A slip at `at` of the count (a report or an alignment-lost hint): to the
+ * receiver whose resync answers one (0.8.0 follow-up): V.34's either way
+ * (v34dx_slip) and V.90's / V.92's V.34 upstream (p34d_slip), which resync
+ * at once if the receiver goes out of lock just after it, and do nothing if
+ * it stays in lock (a false report costs nothing; reports never make more
+ * resyncs than the line does, under the error watch's own rules). The
+ * others count it: no slip hook (line E9 to E11), their own watches */
+static void line_slip_to(v90m_t *m, uint32_t at)
+{
+    int32_t rel = (int32_t)(at - line_now(m));
+    if (ORIGINATING(m)) {
+        orig_t *o = &m->u.o;
+        if (o->phase == ORIG_V34 && o->e.v34.state == V34O_DATA) (void)v34dx_slip(&o->e.v34.dx, rel);
+    } else {
+        answer_t *a = &m->u.a;
+        if (a->phase == ANS_V34 && a->v34.state == V34A_DATA) (void)v34dx_slip(&a->v34.dx, rel);
+        else if (a->phase == ANS_V90) (void)p34d_slip(&a->p34, rel);
+    }
+}
+
 int v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample)
 {
     if (!m || delta == 0 || !line_delta_ok(delta) || !line_near(m, at_sample, LINE_BACK)) return V90M_EINVAL;
     if (!line_moving(m)) return V90M_ESTATE;
-    /* counted: no receiver has a slip hook yet (line E9 to E11), and their
-     * own watches bring them back in step as without the report */
     m->line.n.slips_host++;
+    line_slip_to(m, at_sample);
     return V90M_OK;
 }
 
@@ -701,7 +720,11 @@ int v90m_line_hint(v90m_t *m, int32_t approx_delta, uint32_t at_sample)
 {
     if (!m || !line_delta_ok(approx_delta) || !line_near(m, at_sample, LINE_HINT_BACK)) return V90M_EINVAL;
     if (!line_moving(m)) return V90M_ESTATE;
-    m->line.n.hints++;          /* advice: the receivers' own watches decide */
+    m->line.n.hints++;
+    /* alignment lost (0): a slip of unknown size, as a report. A size given
+     * is an ATA's figure seconds late: by then the error watch (a second)
+     * or the frame watch has acted on it; advice, counted only */
+    if (approx_delta == 0) line_slip_to(m, at_sample);
     return V90M_OK;
 }
 

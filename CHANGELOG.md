@@ -205,14 +205,22 @@ Added, the host's line events (the jitter gap/slip API; 0.6.0 queue item
   samples; `at_sample` makes the result the same whether the call comes
   before or after. `v90m_line_hint(m, approx_delta, at_sample)`: a step of
   about that much, up to 5 s back; 0 = alignment lost by an unknown
-  amount. Both are counted only in 0.8.0: the receivers' own watches act,
-  as without them (in-place re-alignment needs line E9 to E11's slip
-  hooks, not in 0.8.0), so a false report costs nothing.
+  amount. V.34's receiver (either role) and V.90's / V.92's V.34 upstream
+  act on a slip report and on a hint of 0 (0.8.0 follow-up): if the
+  receiver goes out of lock within 250 ms of the slip, the error watch's
+  same-rate renegotiation begins then, not a second later (about 400 to
+  1400 bits wrong a slip, against some 29000 unreported); if it stays in
+  lock, nothing. A false report costs nothing, and reports never bring
+  more renegotiations than the line does (the error watch's rules bound
+  them; a report never drops the rate). Other receivers, and hints with a
+  size: counted only (in-place re-alignment needs line E9 to E11's slip
+  hooks, not in 0.8.0).
 - Each: `V90M_OK`, `V90M_EINVAL` (out of range), `V90M_ESTATE` (no data
   moving: a no-op). `v90m_status.line` (`v90m_line_events`: `gaps_host`,
   `slips_host`, `hints`) counts those taken. `test/api/test_line_events.c`.
 - Sizes on x86-64 (F15 re-pins): `v90m_mem_size()` 106480 -> 106504
-  (the API's line state), `v90m_status` 336 -> 352; the V.90 / V.92
+  (the API's line state; 106512 with the follow-up's slip-report state
+  in p34d and v34dx), `v90m_status` 336 -> 352; the V.90 / V.92
   calling receiver's state grows 8 octets (the fill watch's two levels),
   inside the union the answering state already sizes.
 
