@@ -25,7 +25,7 @@
 #include "../modem/answer.h"
 #include "../sim/v34peer.h"
 
-#define NCASES 11
+#define NCASES 12
 #define CASE_UNITS     1
 #define CASE_ANS_MU    2
 #define CASE_ANS_A     3
@@ -37,6 +37,7 @@
 #define CASE_LONG_RUNS 9
 #define CASE_GARBAGE   10
 #define CASE_SPACED    11
+#define CASE_HOLES     12
 
 /* FNV-1a over 16-bit samples; `after` from the first sample `from` says so */
 typedef struct { uint32_t all, after; int on; } hh_t;
@@ -55,6 +56,10 @@ static ans_t A; static v34peer_t C; static line34_t L; static bend_t UA, UC; sta
 /* noise bursts into the answerer (case 9): from sample burst_from on,
  * burst_len samples of it every burst_period, RMS burst_rms */
 static long burst_from = -1, burst_len, burst_period; static double burst_rms; static rng_t burst_rng;
+/* (case 12) a hole in the far signal the answerer hears, hole_len samples
+ * from hole_at in each burst_period (burst_period - hole_len: just before
+ * the burst), as silence or comfort noise at RMS hole_rms; our echo stays */
+static long hole_len, hole_at; static double hole_rms;
 static int16_t a_tick(void *u, int16_t rx)
 {
     ans_t *a = (ans_t *)u;
@@ -62,6 +67,18 @@ static int16_t a_tick(void *u, int16_t rx)
     if (burst_from >= 0 && L.n >= burst_from && (L.n - burst_from) % burst_period < burst_len) {
         double v = rx + burst_rms * rng_gauss(&burst_rng);
         rx = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    }
+    if (burst_from >= 0 && hole_len > 0 && L.n >= burst_from) {
+        /* the far signal muted (the line's mute, before our echo is added:
+         * what our canceller works on keeps the echo) over the next hole;
+         * comfort noise in it, the far signal replaced */
+        long ph = (L.n - burst_from) % burst_period, start = L.n - ph + hole_at;
+        if (start + hole_len <= L.n) start += burst_period;
+        L.c.mute_ca_from = start; L.c.mute_ca_to = start + hole_len;
+        if (hole_rms > 0 && L.n > start && L.n <= start + hole_len) {
+            double v = rx + hole_rms * rng_gauss(&burst_rng);
+            rx = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+        }
     }
     if (a->phase == 0) {
         if (v8ans_tick(&a->v8, rx, &tx) == V8A_DONE) {
@@ -681,6 +698,39 @@ static void spaced_bursts(void)
     }
 }
 
+/* ---------------- case 12: a hole before each burst ---------------- */
+/* (0.8.0 follow-up re-review.) Case 11's 1 s bursts every 3 s, 15 dB down,
+ * each opened by a hole in what the answerer hears (the far signal, before
+ * its echo canceller): 20 or 60 ms of silence or of comfort noise (RMS 50,
+ * about -50 dBm0), as a bearer's fill would make. Each burst's run then
+ * begins at a hole, as a slip's does, and is taken for a slip's; but the
+ * slips' budget (DX_BYP_*: 15 a minute, here 20 come) and their count of
+ * resyncs that relapse bound it: the rate drops within 90 s (20 ms holes:
+ * once, then back up; before the re-review's fix such a
+ * stream never dropped, F19's rule granting what the budget refused). A
+ * hole in the middle of a burst's run (0.5 s in) is no slip's: F19's rule,
+ * as case 11 at 3 s */
+static void holes(void)
+{
+    static const struct { long len, at; double rms; const char *what; } H[] = {
+        { 160, -1, 0.0, "20 ms of silence before" }, { 480, -1, 0.0, "60 ms of silence before" },
+        { 160, -1, 50.0, "20 ms of comfort noise before" }, { 480, -1, 50.0, "60 ms of comfort noise before" },
+        { 160, 4000, 0.0, "20 ms of silence 0.5 s into" },
+    };
+    size_t i;
+    for (i = 0; i < sizeof H / sizeof H[0]; i++) {
+        runs_t o;
+        hole_len = H[i].len; hole_at = H[i].at < 0 ? 24000 - H[i].len : H[i].at; hole_rms = H[i].rms;
+        bad_runs(8000, 24000, 15.0, 0, 90, &o);
+        hole_len = 0; L.c.mute_ca_from = L.c.mute_ca_to = 0;
+        printf("  noise bursts 1 s every 3 s, 15 dB down, %s each, 88 s: %d drops, %d renegotiations, at most %d between"
+               " two; %s, %d bit/s\n", H[i].what, o.drops, o.renegs, o.most_between,
+               A.m.retrains ? "retrained" : A.m.state == V34A_ENDED ? "ended" : "in data", A.m.dx.rx_rate);
+        CHECK(o.drops >= 1 || A.m.retrains >= 1 || A.m.state == V34A_ENDED);
+        if (H[i].at >= 0) CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED || A.m.dx.rx_rate < o.r0);   /* (no slip's: F19's rule, as case 11) */
+    }
+}
+
 int main(int argc, char **argv)
 {
     const int only = t_case_arg(argc, argv, NCASES);
@@ -695,5 +745,6 @@ int main(int argc, char **argv)
     if (T_CASE(only, CASE_LONG_RUNS)) long_runs();
     if (T_CASE(only, CASE_GARBAGE)) garbage();
     if (T_CASE(only, CASE_SPACED)) spaced_bursts();
+    if (T_CASE(only, CASE_HOLES)) holes();
     T_REPORT("test_v34_3429");
 }

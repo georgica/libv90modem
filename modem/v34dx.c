@@ -637,15 +637,23 @@ static int rs_bypass(v34dx_t *p, unsigned byp)
  * the limit that stays until a resync (measured: 1 s bursts 15 dB down and
  * 20 ms late packets, both at 31200), so neither the run's length nor its
  * level tells them apart. What does: a late or lost packet is played as
- * fill, so a slip's run begins at a hole in the signal (v34up_t.since_hole)
- * and a burst's does not (0.8.0 follow-up review: taken for slips on
- * length alone, 1 s bursts every 3 to 5 s were resynced for ever at a rate
- * they garble). Or the host reported a slip that this run followed
- * (DX_SLIP_ON) and it has lasted DX_SLIP_HOST_MS from it */
+ * fill, so a slip's run begins at a hole in the signal (v34up_t.since_hole,
+ * hole_len: the hole's start within DX_HOLE_SLACK after, DX_HOLE_LEAD
+ * before, the run's first bad symbol), and a burst's does not, nor one
+ * with a hole somewhere inside it (0.8.0 follow-up review: taken for slips
+ * on length alone, 1 s bursts every 3 to 5 s were resynced for ever at a
+ * rate they garble). Or the host reported a slip that this run followed
+ * (DX_SLIP_ON) and it has lasted DX_SLIP_HOST_MS from it. The limit, by
+ * design (an owner's decision, 0.8.0 follow-up's default ruling): a burst
+ * that a hole of fill happens to open, every 4 to 5 s, is a slip every 4
+ * to 5 s as far as anything here can tell, and is resynced at its rate as
+ * a slip is, up to the budget (DX_BYP_*: 15 a minute); past the budget,
+ * or closer together, it drops */
 static int rs_slip(const v34dx_t *p)
 {
     int32_t run = p->up.run;
-    if (run >= V34UP_BAD_SYMS / 2 && p->up.since_hole <= run + DX_HOLE_SLACK) return 1;
+    int32_t lead = run - p->up.since_hole - p->up.hole_len;   /* (its first bad symbol to the hole's start) */
+    if (run >= V34UP_BAD_SYMS / 2 && p->up.since_hole < V34UP_NO_HOLE && lead >= -DX_HOLE_SLACK && lead <= DX_HOLE_LEAD) return 1;
     return (p->up_spare & DX_SLIP_ON) && (int32_t)(p->now - p->slip_at) >= 0
         && run >= rs_syms(p, DX_SLIP_HOST_MS)
         && run <= (int32_t)((int64_t)(int32_t)(p->now - p->slip_at) * p->cfg.sym_rate / 8000) + DX_HOLE_SLACK;
@@ -664,7 +672,7 @@ static void resync_rule(v34dx_t *p, int32_t inrow)
     unsigned run, byp, bypl; int relapse;
     if (!rs_worse(p, &run, &byp, &bypl, &relapse)) rs_go(p, run, bypl);
     else if (rs_slip(p) && rs_bypass(p, byp)) rs_go(p, run, byp + 1);
-    else if (inrow >= V34UP_BAD_SYMS / 2 && bypl < DX_RS_RUN) rs_go(p, run, bypl + 1);   /* (F19's rule) */
+    else if (!rs_slip(p) && inrow >= V34UP_BAD_SYMS / 2 && bypl < DX_RS_RUN) rs_go(p, run, bypl + 1);   /* (F19's rule) */
     else { p->up_spare = 0; rate_down(p, 0); }
 }
 

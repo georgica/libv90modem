@@ -422,7 +422,8 @@ static int rs_bypass(p34d_t *p, unsigned byp)
 static int rs_slip(const p34d_t *p)
 {
     int32_t run = p->up.run;
-    if (run >= V34UP_BAD_SYMS / 2 && p->up.since_hole <= run + P34_HOLE_SLACK) return 1;
+    int32_t lead = run - p->up.since_hole - p->up.hole_len;   /* (its first bad symbol to the hole's start) */
+    if (run >= V34UP_BAD_SYMS / 2 && p->up.since_hole < V34UP_NO_HOLE && lead >= -P34_HOLE_SLACK && lead <= P34_HOLE_LEAD) return 1;
     return p->slip_on && (int32_t)(p->now - p->slip_at) >= 0
         && run >= rs_syms(p, P34_SLIP_HOST_MS)
         && run <= (int32_t)((int64_t)(int32_t)(p->now - p->slip_at) * p->cfg.sym_rate / 8000) + P34_HOLE_SLACK;
@@ -435,7 +436,7 @@ static void resync_rule(p34d_t *p, int32_t inrow)
     unsigned run, byp, bypl; int relapse;
     if (!rs_worse(p, &run, &byp, &bypl, &relapse)) rs_go(p, run, bypl);
     else if (rs_slip(p) && rs_bypass(p, byp)) rs_go(p, run, byp + 1);
-    else if (inrow >= V34UP_BAD_SYMS / 2 && bypl < P34_RS_RUN) rs_go(p, run, bypl + 1);   /* (F19's rule) */
+    else if (!rs_slip(p) && inrow >= V34UP_BAD_SYMS / 2 && bypl < P34_RS_RUN) rs_go(p, run, bypl + 1);   /* (F19's rule) */
     else { p->slip_on = 0; rate_down(p, 0); }
 }
 

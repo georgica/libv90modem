@@ -128,7 +128,8 @@ enum {
 #define P34_RS_RUN     3
 #define P34_RS_GAP_MS  5000
 #define P34_RS_BYP     0x30     /* up_flags2 bits 4:5: as v34dx's DX_RS_BYP */
-#define P34_HOLE_SLACK 32       /* as v34dx's DX_HOLE_SLACK, DX_BYP_*, DX_SLIP_*, DX_HOST_* */
+#define P34_HOLE_SLACK 32       /* as v34dx's DX_HOLE_SLACK, DX_HOLE_LEAD, DX_BYP_*, DX_SLIP_*, DX_HOST_* */
+#define P34_HOLE_LEAD  64
 #define P34_BYP_BURST  4
 #define P34_BYP_EVERY_MS 4000
 #define P34_SLIP_HOST_MS 400

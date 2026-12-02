@@ -96,7 +96,7 @@ int v34up_data_begin(v34up_t *u, const v34_cfg_t *c, v34_putbit_fn put, void *us
     u->mse_limit -= u->mse_limit * (d % 30) / 60;
     u->q_bad = u->q_dead = u->q_slow = 0;
     u->run = u->run_good = 0;
-    u->since_hole = V34UP_NO_HOLE;
+    u->since_hole = V34UP_NO_HOLE; u->hole_len = 0;
     u->rx.c_hold = -1; u->rx.glide = 0;     /* QRX_GLIDE: the new data mode's centroid */
     u->quiet = 0;
     return 0;
@@ -158,7 +158,10 @@ int v34up_watch(v34up_t *u, int watch_dead, int watch_slow)
         }
     }
     /* loss of the upstream signal */
-    if (u->zpw < (int64_t)QRX_REF * QRX_REF / 8) u->since_hole = 0;
+    if (u->zpw < (int64_t)QRX_REF * QRX_REF / 8) {
+        if (u->since_hole) u->hole_len = 0;     /* (a new hole) */
+        u->hole_len++; u->since_hole = 0;
+    }
     else if (u->since_hole < V34UP_NO_HOLE) u->since_hole++;
     if (u->zpw < (int64_t)QRX_REF * QRX_REF / 8) {
         if (++u->quiet > V34UP_LOSS_SYMS) return V34UP_LOST;

@@ -79,6 +79,7 @@ typedef struct {
     int32_t      since_hole;    /* data mode: symbols since the signal was last gone (zpw 9 dB
                                    under the reference: a bearer's fill, a late or lost packet
                                    played as silence or comfort noise; 0.8.0 follow-up) */
+    int32_t      hole_len;      /* ... the symbols that hole lasted (as zpw saw it) */
     int32_t      mse_limit;     /* receiver error above which the rate is too high */
     int32_t      gain;          /* data mode: v34_gain_q14 of the constellation */
     v34_params_t par;

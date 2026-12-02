@@ -129,11 +129,15 @@ enum {
                                        a slip's (0.8.0 F19 review; rs_slip), each after
                                        one that relapsed (a resync left quiet for DX_RESYNC_MS
                                        starts the count afresh), DX_RS_RUN at most before the drop */
-#define DX_HOLE_SLACK  32           /* rs_slip: a run beginning this many symbols after a hole in the
-                                       signal is the hole's (the error rises as the fill ends) */
+#define DX_HOLE_SLACK  32           /* rs_slip: a slip's run begins at the hole's start: up to this many
+                                       symbols after it (the error rising as the fill ends), */
+#define DX_HOLE_LEAD   64           /* ... or up to this many before (zpw sees the hole some 2 x 16
+                                       symbols late: measured 28 to 36 in test_slips). A hole inside
+                                       a run that was already going (a burst's) is no slip's */
 #define DX_BYP_BURST   4            /* resyncs for slips where the rules drop: this many at once, */
 #define DX_BYP_EVERY_MS 4000        /* ... one more back every this (15 a minute: slips every 5 s
-                                       hold; a backstop under DX_RS_RUN) */
+                                       hold; a backstop under DX_RS_RUN; and the limit: a stream
+                                       of slip-like runs this often is kept, rs_slip) */
 #define DX_SLIP_HOST_MS 400         /* a run that follows a host's report and lasts this is a slip's (bursts of up to
                                        0.25 s with reports every 0.1 s brought a resync each;
                                        it waits for the run to outlast them) */

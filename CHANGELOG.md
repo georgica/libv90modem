@@ -234,11 +234,19 @@ Added, the host's line events (the jitter gap/slip API; 0.6.0 queue item
   before). Runs with no hole (noise bursts, which leave the receiver as
   out of step as a slip does) keep F19's rule as it was: 1 s bursts every
   2.4 to 6 s give F19's drops and rates exactly (`test_v34_3429` case 11).
+  A run counts as a slip's only when the hole opens it (within some 30
+  symbols), not when one falls inside it; a slip's run past the budget
+  drops, never F19's bypass instead (`test_v34_3429` case 12: bursts
+  every 3 s each opened by a fill hole still drop). Limit, kept by design
+  (owner's decision; the default ruling of the follow-up's review): a
+  stream of bursts each opened by a hole, 4 to 5 s apart (up to 15 a
+  minute), is indistinguishable from slips 4 to 5 s apart and is resynced
+  at its rate as they are.
 - Each: `V90M_OK`, `V90M_EINVAL` (out of range), `V90M_ESTATE` (no data
   moving: a no-op). `v90m_status.line` (`v90m_line_events`: `gaps_host`,
   `slips_host`, `hints`) counts those taken. `test/api/test_line_events.c`.
 - Sizes on x86-64 (F15 re-pins): `v90m_mem_size()` 106480 -> 106504
-  (the API's line state; 106552 with the follow-up's slip-report state
+  (the API's line state; 106568 with the follow-up's slip-report state
   in p34d, v34dx and v34up), `v90m_status` 336 -> 352; the V.90 / V.92
   calling receiver's state grows 8 octets (the fill watch's two levels),
   inside the union the answering state already sizes.
