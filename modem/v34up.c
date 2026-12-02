@@ -107,10 +107,13 @@ int v34up_data(v34up_t *u, int watch_dead, int watch_slow)
      * symbols in a row: the carrier is then out of lock, not hit (a
      * whole-symbol shift of a bearer turns it by f_c x the shift, every
      * point in the wrong cell), and with only sure points steering it
-     * the loop would never pull back in (0.8.0 line E, with PR #22) */
+     * the loop would never pull back in (0.8.0 line E, with PR #22). And
+     * only with the error watch on (watch_slow), whose count is that gate:
+     * x2d keeps it off, and its upstream stayed garbled after a late
+     * packet, no retrain (0.8.0 re-review of 0cee445) */
     r->sure_e2 = (uint64_t)((int64_t)u->gain * u->gain / 16);
     qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE
-                 | (u->rx_ready && u->q_bad < V34UP_SURE_QBAD ? QRX_SURE : 0), 13);
+                 | (u->rx_ready && watch_slow && u->q_bad < V34UP_SURE_QBAD ? QRX_SURE : 0), 13);
     if (v34up_b1_in(u)) {
         if (u->vrx.b1_errors * 8 > u->vrx.b1_bits) return V34UP_B1_BAD;
         u->rx_ready = 1;

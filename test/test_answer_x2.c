@@ -1046,15 +1046,30 @@ static void x2_frames_tests(void)
 {
     x2_outcome o;
     int j, s;
-    LT.ms = 5000; LT.len = 160; RT.words = 1;       /* (counter words: they relock across the retrain) */
-    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 30, 0, &o);
-    printf("  x2_frames_late: retrains ours %d (last cause %d), the client's %d; data again %.1f s after the late packet;"
-           " state %d; up words %ld in the last 2 s, locked %d, again %ld\n", A.u.x2.rt_ours, A.ev.last, A.u.x2.rt_far,
-           LT.back < 0 ? -1.0 : (LT.back - LT.t0) / 8000.0, (int)A.u.x2.state, (long)WU.words - LT.wu2, WU.locked, (long)WU.again);
-    CHECK(o.ok); CHECK_EQ_I(A.u.x2.rt_ours, 1); CHECK_EQ_I(A.ev.last, CEV_FRAMES);
-    CHECK_EQ_I(A.u.x2.state, X2D_DATA); CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
-    CHECK(LT.back > LT.t0 && LT.back - LT.t0 <= 8000L * 12);
-    CHECK_EQ_I(WU.locked, 1); CHECK_EQ_I(WU.again, 0); CHECK((long)WU.words - LT.wu2 > 2000);
+    {
+        /* 20 ms, and (0.8.0 re-review, with PR #22's QRX_SURE) 10 ms and 5 ms
+         * (40 samples, a jerk's size), and 20 ms with noise at our side:
+         * each must come back clean */
+        static const int LEN[4] = { 160, 80, 40, 160 };
+        int li;
+        for (li = 0; li < 4; li++) {
+            LT.ms = 5000; LT.len = LEN[li]; RT.words = 1;   /* (counter words: they relock across the retrain) */
+            NZ = li == 3 ? 20 : 0;      /* (the last at noise RMS 20: with QRX_SURE the carrier never came back, no retrain) */
+            x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 30, 0, &o);
+            printf("  x2_frames_late %d samples, noise %.0f: retrains ours %d (last cause %d), the client's %d; data again %.1f s after the"
+                   " late packet; state %d; up words %ld in the last 2 s, locked %d, again %ld\n", LEN[li], li == 3 ? 20.0 : 0.0, A.u.x2.rt_ours,
+                   A.ev.last, A.u.x2.rt_far, LT.back < 0 ? -1.0 : (LT.back - LT.t0) / 8000.0, (int)A.u.x2.state,
+                   (long)WU.words - LT.wu2, WU.locked, (long)WU.again);
+            CHECK(o.ok); CHECK_EQ_I(A.u.x2.state, X2D_DATA); CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
+            if (li == 0) {
+                CHECK_EQ_I(A.u.x2.rt_ours, 1); CHECK_EQ_I(A.ev.last, CEV_FRAMES);
+                CHECK(LT.back > LT.t0 && LT.back - LT.t0 <= 8000L * 12);
+            }
+            CHECK_EQ_I(A.u.x2.rt_ours, 1);
+            CHECK_EQ_I(WU.locked, 1); CHECK_EQ_I(WU.again, 0); CHECK((long)WU.words - LT.wu2 > 2000);
+        }
+    }
+    NZ = 0;
     for (j = 0; j < 2; j++)
         for (s = 0; s < 3; s++) {
             NZ = j ? 68 : 0; SEEDX = 10 + s;

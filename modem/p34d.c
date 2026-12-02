@@ -77,17 +77,21 @@ static void enter(p34d_t *p, p34d_state s)
 
 int p34d_init(p34d_t *p, const p34d_cfg *cfg)
 {
-    int r, k, best = 0;
+    int r, k, best = 0, grace = P34_UP_GRACE_MS / 1000;
     /* a retrain of a call in data mode before: a Phase 4 below its best
      * upstream rate is booked as a drop from it (as v34dx_init) */
     if (p->state == P34_RETRAIN) {
         best = p->up_rate / 2400;
         if ((p->up_flags & P34_UP_DROPPED) && (p->up_flags >> 4) > best) best = p->up_flags >> 4;
+        /* and the grace, doubled when our own up-step brought the retrain
+         * (as v34dx_init) */
+        if (p->up_grace > grace) grace = p->up_grace;
+        if (p->in_reneg && (p->up_flags & P34_UP_LAST)) grace = grace >= 30 ? 60 : 2 * grace;
     }
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     p->state = P34_WAIT_S;
-    p->up_grace = P34_UP_GRACE_MS / 1000;
+    p->up_grace = (uint8_t)grace;
     if (best > 0) p->up_flags = (uint8_t)(((best > 15 ? 15 : best) << 4) | P34_UP_DROPPED);
     p->ja_at = p->sd_at = -1;
     r = v90tx_init(&p->tx, cfg->alaw, cfg->uinfo);
@@ -440,7 +444,7 @@ static void rx_symbol(p34d_t *p)
 
     case RX_SRES:
         if (sres_symbol(&p->sres, r)) {
-            if (p->in_reneg && !(p->stop_note & P34_NOTE_FAR) && (!(p->up_flags & P34_UP_LAST) || (p->up_flags & P34_RN_FRAMES) || (p->up_flags2 & P34_RESYNC))) {
+            if (p->in_reneg) {
                 /* CP follows. 8.5.2 resets the caller's scrambler and
                  * differential encoder before the first CPt only, so here they
                  * are in a state we do not know: the descrambler finds its way

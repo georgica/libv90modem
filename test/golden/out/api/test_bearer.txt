@@ -53,10 +53,10 @@ bearer: a packet bearer's faults through 60 s of data mode, both directions
       faults A->B: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.90    loss         up after 60 s of data; rates 28800/46666; data stopped 0x, retrains 0, renegotiations 0; 4519889 bits checked, 0 wrong, 8041 unchecked, 8 lock losses; 99.8 % delivered right
       faults A->B: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 8, late 0, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
-  V.90    late         LOST after 50 s of data; rates 28800/56000; data stopped 10x, retrains 6, renegotiations 2; 2005675 bits checked, 0 wrong, 93620 unchecked, 8 lock losses; 46.9 % delivered right
+  V.90    late         LOST after 50 s of data; rates 28800/56000; data stopped 10x, retrains 6, renegotiations 2; 2005675 bits checked, 0 wrong, 85136 unchecked, 8 lock losses; 47.0 % delivered right
       faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 3, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
       (lost, as expected today)
-  V.90    dup          LOST after 50 s of data; rates 28800/56000; data stopped 12x, retrains 6, renegotiations 4; 1945960 bits checked, 0 wrong, 89064 unchecked, 9 lock losses; 45.5 % delivered right
+  V.90    dup          LOST after 50 s of data; rates 28800/56000; data stopped 12x, retrains 6, renegotiations 4; 1945960 bits checked, 0 wrong, 80580 unchecked, 9 lock losses; 45.6 % delivered right
       faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 3, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
       (lost, as expected today)
   V.90    drift+100    no data mode

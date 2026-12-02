@@ -79,7 +79,7 @@ static void neg_reset(v34dx_t *p)
 
 int v34dx_init(v34dx_t *p, const v34dx_cfg *cfg)
 {
-    int k, i, samples, best = 0;
+    int k, i, samples, best = 0, grace = V34DX_UP_GRACE_MS / 1000;
     /* a retrain of a call that has been in data mode (this engine, ended
      * DX_RETRAIN, is the call's last): the best of its receive rate and
      * the rate a drop of ours came from. A Phase 4 below it is booked as a
@@ -89,10 +89,16 @@ int v34dx_init(v34dx_t *p, const v34dx_cfg *cfg)
     if (p->state == DX_RETRAIN) {
         best = p->rx_rate / 2400;
         if ((p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > best) best = p->up_flags >> 4;
+        /* and the grace against flapping as it stood, doubled when our own
+         * up-step brought the retrain (its B1 undecodable): a retrain per
+         * up-step, each re-arming a 10 s grace, ended a call RETRAIN_FAILED
+         * (0.8.0 re-review of 0cee445) */
+        if (p->up_grace > grace) grace = p->up_grace;
+        if (p->in_reneg && (p->up_flags & DX_UP_LAST)) grace = grace >= 30 ? 60 : 2 * grace;
     }
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
-    p->up_grace = V34DX_UP_GRACE_MS / 1000;
+    p->up_grace = (uint8_t)grace;
     if (best > 0) p->up_flags = (uint8_t)(((best > 15 ? 15 : best) << 4) | DX_UP_DROPPED);  /* (up_watch: nothing while the rate is up there) */
     if (v34mod_init(&p->mod, cfg->sym_rate, cfg->tx_car_num, cfg->tx_car_den, cfg->tx_preemph,
                     cfg->level, cfg->tx_pwr_red) != 0 || cfg->rx_car_den <= 0) {

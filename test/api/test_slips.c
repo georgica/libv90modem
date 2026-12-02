@@ -290,6 +290,59 @@ static void irregular(int mi, uint32_t seed)
     CHECK(r.low_max <= 8000L * GRACE_S);
     CHECK_EQ_I(o.big, 0);
 }
+
+/* noise bursts with no slip (0.8.0 re-review of 0cee445): RMS 250 for 1.5 s
+ * every 7 s, 200 s: a failed up-step's retrain re-armed a 10 s grace in the
+ * new start-up and the next up-step failed alike, until the call ended
+ * RETRAIN_FAILED (V.90, 105 s). The call up, at most 2 retrains of ours */
+static void noise_bursts(int mi)
+{
+    static cpair_t p;
+    run_t r;
+    long k0;
+    if (start(&p, mi, &r)) { CHECK(0); return; }
+    k0 = p.k;
+    while (p.k < k0 + 8000L * 200 && !r.ended) {
+        p.line.c.noise_a = (p.k - k0) % (8000L * 7) < 8000L * 3 / 2 ? 250 : 0;
+        run(&p, 80, &r);
+    }
+    finish(&p, &r);
+    printf("  %s noise 1.5 s every 7 s: ", MODS[mi].name);
+    print_run(&r);
+    CHECK(!r.ended); CHECK(r.ra.retrain_ours <= 2);
+    cp_free(&p);
+}
+
+/* our retrain in a noise burst (v90m_retrain, the burst at RMS 250 from 1 s
+ * before to 5 s after): its Phase 4 measures the noisy line. The burst
+ * over, the rate comes back to the start's (a Phase 4 below the call's
+ * best is a drop from it, v34dx_init / p34d_init; without that the rate
+ * stays down for good) */
+static void retrain_in_burst(int mi)
+{
+    static cpair_t p;
+    run_t r;
+    int low = 0, stopped = 0;
+    if (start(&p, mi, &r)) { CHECK(0); return; }
+    p.line.c.noise_a = 250;
+    run(&p, 8000L, &r);
+    CHECK_EQ_I(v90m_retrain(p.a.m), V90M_OK);
+    while (!r.ended && p.k < 8000L * 120) {
+        if (p.line.c.noise_a > 0 && stopped && p.a.s.moving) p.line.c.noise_a = 0;     /* the burst ends with the retrain's data */
+        run(&p, 80, &r);
+        if (!p.a.s.moving) stopped = 1;
+        else if (stopped && !low) low = r.rate;
+        if (low && p.k > 8000L * 120 - 80) break;
+    }
+    run(&p, 8000L * (GRACE_S + 10), &r);
+    finish(&p, &r);
+    printf("  %s retrain in a burst: data again at %d bit/s, at the end %d; ", MODS[mi].name, low, r.rate);
+    print_run(&r);
+    CHECK(!r.ended); CHECK(r.ra.retrain_ours >= 1);
+    CHECK(low > 0 && low < r.r0);           /* (the retrain's Phase 4 measured the burst) */
+    CHECK(r.rate > low);                    /* and the rate came back up from it */
+    cp_free(&p);
+}
 static void one_slip(int mi)
 {
     static cpair_t p;
@@ -311,6 +364,10 @@ static void one_slip(int mi)
 int main(int argc, char **argv)
 {
     int mi, si, li;
+    if (argc == 2 && argv[1][0] == 'n') {  /* n: the noise-burst and retrain cases only */
+        for (mi = 0; mi < 2; mi++) { noise_bursts(mi); retrain_in_burst(mi); }
+        T_REPORT("slips");
+    }
     if (argc == 3) {    /* irregular: MOD SEED */
         irregular(atoi(argv[1]), (uint32_t)atoi(argv[2]));
         T_REPORT("slips");
@@ -325,6 +382,8 @@ int main(int argc, char **argv)
         far_restore(mi);
         restores(mi);
         irregular(mi, 5);
+        noise_bursts(mi);
+        retrain_in_burst(mi);
         if (argc > 1) continue;     /* (any argument: the restore cases only) */
         for (si = 0; si < NSP; si++)
             for (li = 0; li < 2; li++) slips(mi, si, li);
