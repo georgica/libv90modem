@@ -12,7 +12,12 @@
  *     the cleardown asked, the end) of a V.90 and a V.92 call between two
  *     of the library's modems (test/callpair.h, both ends), an x2 call
  *     (sim/x2call) and a K56flex one (sim/k56call) against the answerer;
- *     HST's in test_answer_hst (once a second of every case).
+ *     HST's in test_answer_hst (once a second of every case);
+ *   - 0.9.0's appended tx_sym_rate / rx_sym_rate: V.34 at 3429 both ways
+ *     at 33600 and at 3200 with V90M_OPT_V34_NO_3429, both ends; V.90's
+ *     V.34 upstream and PCM downstream, V.92's PCM both ways, x2's and
+ *     K56flex's 3200 upstream; 0 before data mode, held after the end; a
+ *     program built against 0.8.0's v90m_status gets its prefix alone.
  * 0.7.7's examples as released (test/fixtures/examples-0.7.7, from the
  * v0.7.7 tag) compile and link against this header (make check's
  * test-examples builds them). */
@@ -21,6 +26,7 @@
 #include <stddef.h>
 #include "v90modem.h"
 #include "test.h"
+#include "../../api/v90modem_priv.h"   /* (the V.34 MPs pushed to 33600: v34_symrates) */
 #include "callpair.h"
 #include "x2call.h"
 #include "k56call.h"
@@ -72,6 +78,28 @@ static void prefix(void)
     v90m_destroy(m);
 }
 
+/* 0.9.0: v90m_status.tx_sym_rate / rx_sym_rate of one end */
+static void sym_of(const v90m_t *m, int *tx, int *rx)
+{
+    v90m_status s;
+    memset(&s, 0, sizeof s);
+    v90m_get_status(m, &s, sizeof s);
+    *tx = s.tx_sym_rate; *rx = s.rx_sym_rate;
+}
+
+/* in data mode of a V.90 or V.92 call between two of ours: the PCM
+ * direction 8000, V.90's V.34 upstream 3000 or 3200 (never 3429: V.90 5.2,
+ * our INFO0d), the same at both ends */
+static void sym_pair_check(const v90m_t *a, const v90m_t *b, v90m_conn conn)
+{
+    int atx, arx, btx, brx;
+    sym_of(a, &atx, &arx); sym_of(b, &btx, &brx);
+    printf("  symbols a second: answerer tx %d rx %d, caller tx %d rx %d\n", atx, arx, btx, brx);
+    CHECK_EQ_I(atx, 8000); CHECK_EQ_I(brx, 8000);
+    if (conn == V90M_CONN_V92) { CHECK_EQ_I(arx, 8000); CHECK_EQ_I(btx, 8000); }
+    else { CHECK(arx == 3000 || arx == 3200); CHECK_EQ_I(btx, arx); }
+}
+
 /* a call between two of ours: both ends looked at */
 static void pair(const char *name, unsigned mods, v90m_conn conn)
 {
@@ -88,6 +116,7 @@ static void pair(const char *name, unsigned mods, v90m_conn conn)
     }
     CHECK(p.t_data >= 0);
     getters_same(p.a.m, "data"); getters_same(p.b.m, "data");
+    sym_pair_check(p.a.m, p.b.m, conn);
     k_end = p.k + 8000L;
     while (p.k < k_end && cp_step(&p)) ;
     getters_same(p.a.m, "data + 1 s"); getters_same(p.b.m, "data + 1 s");
@@ -115,6 +144,7 @@ static void client(const char *name, int k56)
     v90m_cfg c; v90m_state st;
     v90m_t *m; int err;
     long n, n0 = sc_points, b0 = sc_bad, data_at = -1, clear_at = -1;
+    int sym_tx = -1, sym_rx = -1, sym0_tx, sym0_rx;
     uint8_t rx = 0xff, tx;
     printf("%s\n", name);
     v90m_cfg_default(&c);
@@ -138,6 +168,7 @@ static void client(const char *name, int k56)
         memset(down, 0x7f, sizeof down);
     }
     getters_same(m, "first sample");
+    sym_of(m, &sym0_tx, &sym0_rx);
     for (n = 0; n < 8000L * 40; n++) {
         int16_t s;
         v90m_process_g711(m, &rx, &tx, 1);
@@ -146,7 +177,7 @@ static void client(const char *name, int k56)
         rx = v90m_g711_encode(0, (int16_t)(s / 2));
         v90m_get_state(m, &st);
         if (n % 8000 == 0) getters_same(m, "once a second");
-        if (st.connected && data_at < 0) { data_at = n; getters_same(m, "connected"); }
+        if (st.connected && data_at < 0) { data_at = n; getters_same(m, "connected"); sym_of(m, &sym_tx, &sym_rx); }
         if (data_at >= 0 && n == data_at + 8000) {
             getters_same(m, "data + 1 s");
             CHECK_EQ_I(v90m_cleardown(m), V90M_OK);
@@ -161,6 +192,17 @@ static void client(const char *name, int k56)
     printf("  %ld moments, %ld with a member off its getter; data at %.2f s, end %d\n",
            sc_points - n0, sc_bad - b0, data_at / 8000.0, (int)st.end);
     CHECK(sc_points - n0 >= 6);
+    {
+        /* 0.9.0: PCM down, the client's V.34 upstream at 3200 (x2's marker
+         * index 4; K56flex 3200 only); 0 before data mode, held after the end */
+        int etx, erx;
+        sym_of(m, &etx, &erx);
+        printf("  symbols a second: before data tx %d rx %d, connected tx %d rx %d, after the end tx %d rx %d\n",
+               sym0_tx, sym0_rx, sym_tx, sym_rx, etx, erx);
+        CHECK_EQ_I(sym0_tx, 0); CHECK_EQ_I(sym0_rx, 0);
+        CHECK_EQ_I(sym_tx, 8000); CHECK_EQ_I(sym_rx, 3200);
+        CHECK_EQ_I(etx, sym_tx); CHECK_EQ_I(erx, sym_rx);
+    }
     v90m_destroy(m);
 }
 
@@ -224,6 +266,91 @@ static void options_field(void)
     CHECK(neg_ev[0] > 0); CHECK_EQ_I(neg_ev[0], neg_ev[1]); CHECK(h0 == h1);
 }
 
+/* force_n > 0: both ends' MPs ask force_n x 2400 for what they receive,
+ * set as each MP is made (v34dx's set_mp_limits, between the measure and
+ * the MP's first bit), as test/test_v34_3429.c does: through the API both
+ * ends send codec values, whose quantising leaves TRN's rate rule 31200 at
+ * 3429 at most, so that 33600 is carried through the codec all the same
+ * (the report under test there, not the rule) */
+static void top_mp(v34dx_t *d, int force_n)
+{
+    uint8_t *rx;
+    if (!force_n || d->state != DX_P4_MP || !d->tx_next || d->in_reneg) return;
+    rx = d->cfg.answer ? &d->mp.max_ca : &d->mp.max_ac;
+    if (*rx < force_n) *rx = (uint8_t)force_n;
+}
+
+/* 0.9.0: a V.34 call between two of ours on a clean line (no noise), the
+ * symbol rates of both ends: 3429 both ways at 33600 by default (the MPs
+ * asking 33600, above); with V90M_OPT_V34_NO_3429 at the answerer (and so a
+ * caller whose far end does not allow 3429) 3200, by the rule alone. 0
+ * before data mode; held after the end. And a program built against
+ * 0.8.0's v90m_status (its sizeof) gets exactly the prefix it knows. */
+static void v34_symrates(const char *name, unsigned opt_a, int force_n, int want_sym, int want_bps)
+{
+    static cpair_t p;
+    bearer_cfg bc;
+    int a0t, a0r, atx, arx, btx, brx, etx, erx;
+    long k_end;
+    printf("%s\n", name);
+    bearer_cfg_clear(&bc);
+    if (cp_init(&p, V90M_MOD_V34 | opt_a, V90M_MOD_V34, V90M_CONN_V34, &bc)) { CHECK(0); return; }
+    sym_of(p.a.m, &a0t, &a0r);
+    while (p.t_data < 0 && p.k < 8000L * 40) {
+        if (!cp_step(&p)) break;
+        top_mp(&v90m__answer(p.a.m)->v34.dx, force_n);
+        if (v90m__orig(p.b.m)->phase == ORIG_V34) top_mp(&v90m__orig(p.b.m)->e.v34.dx, force_n);
+    }
+    CHECK(p.t_data >= 0);
+    sym_of(p.a.m, &atx, &arx); sym_of(p.b.m, &btx, &brx);
+    printf("  data at %.2f s: answerer %d / %d bit/s, symbols tx %d rx %d; caller %d / %d bit/s, tx %d rx %d\n",
+           p.t_data / 8000.0, p.a.s.tx_bps, p.a.s.rx_bps, atx, arx, p.b.s.tx_bps, p.b.s.rx_bps, btx, brx);
+    CHECK_EQ_I(a0t, 0); CHECK_EQ_I(a0r, 0);
+    CHECK_EQ_I(atx, want_sym); CHECK_EQ_I(arx, want_sym); CHECK_EQ_I(btx, want_sym); CHECK_EQ_I(brx, want_sym);
+    CHECK_EQ_I(p.a.s.tx_bps, want_bps); CHECK_EQ_I(p.a.s.rx_bps, want_bps);
+    CHECK_EQ_I(p.b.s.tx_bps, want_bps); CHECK_EQ_I(p.b.s.rx_bps, want_bps);
+    {
+        /* 0.8.0's v90m_status: its members end where pad_080 begins, its
+         * sizeof that rounded up to size_t's alignment (its widest
+         * member): 352 on x86-64, 344 on i386. The symbol rates start at or
+         * past it, so a 0.8.0 library's return (its sizeof) is under
+         * their end: a program can tell */
+        size_t old = (offsetof(v90m_status, pad_080) + sizeof(size_t) - 1) / sizeof(size_t) * sizeof(size_t), i;
+        v90m_status s, full;
+        int ok;
+#if defined(__x86_64__)
+        size_t expect = 352;
+#elif defined(__i386__)
+        size_t expect = 344;
+#else
+        size_t expect = old;
+#endif
+        CHECK_EQ_I((int)old, (int)expect);
+        CHECK(offsetof(v90m_status, tx_sym_rate) >= old);
+        CHECK(offsetof(v90m_status, rx_sym_rate) == offsetof(v90m_status, tx_sym_rate) + sizeof(int));
+        memset(&full, 0xA5, sizeof full);
+        CHECK_EQ_I(v90m_get_status(p.a.m, &full, sizeof full), (int)sizeof full);
+        CHECK_EQ_I(full.pad_080, 0);
+        CHECK(sizeof full >= offsetof(v90m_status, rx_sym_rate) + sizeof(int));
+        memset(&s, 0xA5, sizeof s);
+        CHECK_EQ_I(v90m_get_status(p.a.m, &s, old), (int)sizeof s);
+        CHECK_EQ_I(s.size, old);
+        ok = memcmp((const uint8_t *)&s + sizeof s.size, (const uint8_t *)&full + sizeof s.size, old - sizeof s.size) == 0;
+        for (i = old; i < sizeof s; i++) ok &= ((const uint8_t *)&s)[i] == 0xA5;
+        CHECK(ok);
+        CHECK_EQ_I(s.state.tx_bps, want_bps);
+        printf("  0.8.0's size: the prefix, the symbol rates untouched: %s\n", ok ? "yes" : "no");
+    }
+    CHECK_EQ_I(v90m_cleardown(p.a.m), V90M_OK);
+    k_end = p.k + 8000L * 10;
+    while (p.k < k_end && cp_step(&p)) ;
+    CHECK(p.a.s.end != V90M_END_NONE || p.b.s.end != V90M_END_NONE);
+    sym_of(p.a.m, &etx, &erx);
+    printf("  after the end: answerer tx %d rx %d\n", etx, erx);
+    CHECK_EQ_I(etx, want_sym); CHECK_EQ_I(erx, want_sym);
+    cp_free(&p);
+}
+
 int main(void)
 {
     prefix();
@@ -234,5 +361,7 @@ int main(void)
     client("k56flex", 1);
     printf("every call: %ld moments, %ld with a member off its getter\n", sc_points, sc_bad);
     CHECK(sc_points > 0); CHECK_EQ_I(sc_bad, 0);
+    v34_symrates("v34 symbol rates", 0, 14, 3429, 33600);
+    v34_symrates("v34 symbol rates, V90M_OPT_V34_NO_3429", V90M_OPT_V34_NO_3429, 0, 3200, 28800);
     T_REPORT("getters_compat");
 }

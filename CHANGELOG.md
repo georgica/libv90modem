@@ -8,6 +8,36 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## Unreleased (0.9.0)
+
+### Added
+
+- The symbol rate of each direction in `v90m_status` (the ISP's request:
+  a host can log whether a call used 3429 baud). Appended after `line`, so
+  a 0.8 program keeps working (`v90m_get_status` fills the prefix its
+  size asks for): `pad_080` (always 0; it takes the 4 octets of padding
+  that ended 0.8.0's struct on a 64-bit host, so that what follows starts
+  past every 0.8.0 library's `sizeof`), then `tx_sym_rate` and
+  `rx_sym_rate`. These come first among 0.9.0's appended members; the
+  link supervisor's `v90m_echo` (stage 1) follows them. A V.34 direction
+  reads its symbol rate (2400, 3000, 3200, 3429; V.34 Table 1 also has
+  2743 and 2800, which this modem does not use), a PCM direction 8000,
+  any other modulation 0, and 0 before data mode; the data mode's in
+  force or last reached, as `state.tx_bps` (docs/api.md "The symbol
+  rates"). Answering V.90, x2 and K56flex: tx 8000, rx the caller's V.34
+  upstream (V.90 3000 or 3200; x2 and K56flex 3200); calling, the other
+  way round; V.92 with PCM upstream 8000 both ways.
+  `v90m_status` grows from 352 to 360 octets on x86-64 (344 to 356 on
+  i386); no other struct changes size, `v90m_mem_size()` is unchanged, and
+  nothing the modem sends changes. `test_getters_compat`: a V.34 call
+  between two of ours at 33600 reads 3429 both ways at both ends (the MPs
+  pushed to 33600 as `test_v34_3429` does: through the API both ends send
+  codec values, and the rate rule stops at 31200), 3200 at 28800 with
+  `V90M_OPT_V34_NO_3429`, V.90's 3200 upstream with 8000 down, V.92's 8000
+  both ways, x2's and K56flex's 3200 upstream; 0 before data mode, held
+  after the end; 0.8.0's size gets its prefix alone. Simulation and own
+  answerer only.
+
 ## 0.8.0 (2026-12-02)
 
 Released on the owner's word ahead of the planned live runs (the V.90 Rd

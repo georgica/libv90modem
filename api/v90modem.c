@@ -1223,6 +1223,43 @@ void v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n)
     n->cm_pcm = cm->has_pcm ? cm->pcm & 7u : 0; n->jm_pcm = jm->has_pcm ? jm->pcm & 7u : 0;
 }
 
+/* v90m_status.tx_sym_rate / rx_sym_rate (0.9.0): the symbols a second of
+ * the data mode in force or last reached, read from the engine of the
+ * modulation that state.modulation names. That modulation is set only in
+ * data mode and only ever names the engine that reached it: the calling
+ * side's union changes engine before data mode alone (V.34 to x2 or
+ * K56flex), and the answerer's engines that share its union never meet in
+ * one call (answer.h). Through a retrain the engine's own stays until its
+ * Phase 3 starts the next (V.34's v34dx_init, V.90's p34d_init, ...), so a
+ * retrain at a new symbol rate shows it from there, before its data mode;
+ * a V.90 retrain into V.92's engine (or back) leaves the other's storage
+ * as it was. A PCM direction is 8000 */
+#define PCM_SYMS 8000
+static void sym_rates_of(const v90m_t *m, int *tx, int *rx)
+{
+    *tx = *rx = 0;
+    if (ORIGINATING(m)) {
+        const orig_t *o = &m->u.o;
+        switch (o->modulation) {
+        case ORIG_MOD_V34: *tx = *rx = o->e.v34.dx.cfg.sym_rate; break;   /* both directions (v34dx.h) */
+        case ORIG_MOD_V90: *tx = o->e.v90.mod.sym_rate; *rx = PCM_SYMS; break;
+        case ORIG_MOD_V92: *tx = *rx = PCM_SYMS; break;                     /* PCM upstream */
+        case ORIG_MOD_X2:  *tx = o->e.x2.mod.sym_rate; *rx = PCM_SYMS; break;
+        case ORIG_MOD_K56: *tx = o->e.k56.mod.sym_rate; *rx = PCM_SYMS; break;
+        default: break;                                 /* no V.34-family data mode */
+        }
+        return;
+    }
+    switch (m->u.a.modulation) {
+    case ANS_MOD_V34: *tx = *rx = m->u.a.v34.dx.cfg.sym_rate; break;         /* V.90's INFO1a's V.34 too */
+    case ANS_MOD_V90: *tx = PCM_SYMS; *rx = m->u.a.p34.cfg.sym_rate; break;   /* V.92 with V.34 upstream too */
+    case ANS_MOD_V92: *tx = *rx = PCM_SYMS; break;
+    case ANS_MOD_X2:  *tx = PCM_SYMS; *rx = m->u.a.u.x2.sym_rate; break;
+    case ANS_MOD_K56: *tx = PCM_SYMS; *rx = K56D_SYM_RATE; break;
+    default: break;
+    }
+}
+
 /* API-I1 (owner D-F3): every getter's struct, filled by the getter itself,
  * in one; a smaller size gets its prefix (a program built against an
  * earlier, shorter v90m_status) */
@@ -1243,6 +1280,7 @@ int v90m_get_status(const v90m_t *m, v90m_status *s, size_t size)
     v90m_get_data_end(m, &t.data_end);
     v90m_get_negotiation(m, &t.negotiation);
     t.line = m->line.n;
+    sym_rates_of(m, &t.tx_sym_rate, &t.rx_sym_rate);
     n = size < sizeof t ? size : sizeof t;
     t.size = n;
     memcpy(s, &t, n);

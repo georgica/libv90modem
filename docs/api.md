@@ -683,6 +683,50 @@ V.92, x2 and K56flex calls, and `test_answer_hst` through HST's).
 - It costs the ten getters together: read it once a block (as
   `v90m_process_*` returns), not once a sample. Safe from a callback.
 
+### The symbol rates (0.9.0)
+
+Appended in 0.9.0, after `line` (the first members appended after 0.8.0;
+0.9.0's `v90m_echo`, the link supervisor's, comes after them):
+
+| member | |
+|---|---|
+| `int pad_080` | always 0. 0.8.0's struct ends with `line`, at 348 octets on a 64-bit host, padded to its `sizeof` 352 (344 with no padding on 32-bit): this member takes that padding, so that the members after it start at or past every 0.8.0 library's `sizeof` |
+| `int tx_sym_rate` | the symbols a second of what we send |
+| `int rx_sym_rate` | ... of what we receive |
+
+Each is the data mode's, in force or last reached, like `state.tx_bps`:
+0 before data mode, set when it is reached, held through a retrain or a
+rate renegotiation and after the end, cleared by `v90m_reset`. A V.34
+direction reads 2400, 2743, 2800, 3000, 3200 or 3429 (V.34 Table 1; this
+modem uses 2400, 3000, 3200 and 3429). A PCM direction reads 8000 (its
+symbols are the network's samples), so that 0 keeps meaning "no V.34-family
+data mode": V.32bis, V.22bis, V.22, V.21, Bell, V.23 and HST read 0 both
+ways.
+
+| data mode | answering tx / rx | calling tx / rx |
+|---|---|---|
+| V.34 | the symbol rate / the same (this modem uses one rate both ways) | the same |
+| V.90 (V.92 with V.34 upstream too) | 8000 / the caller's upstream, 3000 or 3200 | upstream / 8000 |
+| V.92 with PCM upstream | 8000 / 8000 | 8000 / 8000 |
+| x2, K56flex | 8000 / the client's upstream, 3200 | 3200 / 8000 |
+
+A V.90 caller whose INFO1a selects V.34 is a V.34 call (`V90M_CONN_V34`):
+its rate both ways. With `V90M_OPT_V34_NO_3429`, or a far modem that does
+not allow 3429, V.34 reads 3200 at most.
+
+Through a retrain the engine's figure stays until the retrain's Phase 3
+begins; a retrain that settles on another symbol rate shows it from there,
+a moment before its data mode (and before `tx_bps` changes). Read the
+pair together with `state.modulation`.
+
+A program that must tell whether the library it runs against knows these
+members compares `v90m_get_status`'s return (the library's own `sizeof`)
+with `offsetof(v90m_status, rx_sym_rate) + sizeof(int)`: a 0.8 library
+returns less, and the two read 0 there (past its `sizeof`, zeroed).
+`test/api/test_getters_compat.c` shows 3429 both ways at 33600 in a V.34
+call, 3200 with `V90M_OPT_V34_NO_3429`, a V.90 call's upstream, V.92's,
+x2's and K56flex's, and 0.8.0's size getting its prefix alone.
+
 The 0.7 getters (`v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 `v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_x2`,
 `v90m_get_qc`, `v90m_get_data_end`, `v90m_get_negotiation`) stay, as the
