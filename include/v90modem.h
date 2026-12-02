@@ -1102,6 +1102,65 @@ void     v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n);
 /* "none", "trying", "heard", "v8", "qc"; never NULL, "?" outside the enum */
 const char *v90m_basis_name(v90m_basis b);
 
+/* ------------------------------------------------- the host's line events
+ * (0.8.0; the jitter gap/slip API, its shape agreed with nsdiald's owner,
+ * D-F5.) A host with a jitter buffer knows what the modem can only infer:
+ * where it played fill, and where it inserted or dropped a frame. These
+ * tell the modem. A position is a sample of the modem's own count of
+ * received samples: every sample given to v90m_process_* since
+ * v90m_create, v90m_init or v90m_reset counts one, the first is 0 (32
+ * bits: it wraps after 6.2 days, and positions are taken modulo 2^32).
+ * Each call is a report, not an order: what the receiver sees decides,
+ * and a report that is wrong (an event that did not happen, or not where
+ * it says) costs no more than the event would have (docs/line-interface.md,
+ * "The host's line events"). Each returns V90M_OK (taken, and counted in
+ * v90m_status.line); V90M_EINVAL (m NULL, or a value out of the ranges
+ * below; checked first); or V90M_ESTATE (no user data moving: before data
+ * mode, in a training, retrain or rate renegotiation, after the end;
+ * nothing done, nothing counted). Safe from a callback: they only record. */
+#define V90M_LINE_GAP_MAX  8000     /* samples a gap: 1 s */
+#define V90M_LINE_SLIP_MAX 480      /* samples a slip: a 60 ms frame */
+/* Samples first_sample .. first_sample + n - 1 are the host's fill (a lost
+ * or late frame played as zeros or comfort noise in its own slot: the
+ * count does not move). n 1..V90M_LINE_GAP_MAX; first_sample within 8000
+ * samples of the count now, either way. Call it before giving the fill:
+ * the samples already given are past. The V.90 and V.92 calling receiver
+ * (the PCM downstream) takes the span as fill where its signal is 15 dB or
+ * more under the data's level (alone it needs 18 dB) and holds its
+ * adaptation and its error watches across it, as for a hole it finds
+ * itself; a span where the signal is the data's level is not held. The
+ * other receivers ride a fill out by themselves (docs/limits.md): the
+ * report is counted. */
+int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
+/* The host's own whole slip of delta samples: delta > 0 inserted (the
+ * stream later by delta from there), < 0 dropped (earlier by -delta: those
+ * samples never reach the modem). at_sample: for an insertion the first
+ * sample inserted, for a drop the first sample given after the dropped
+ * ones; the call may come before or after those samples are given.
+ * 1 <= |delta| <= V90M_LINE_SLIP_MAX; at_sample within 8000 samples of the
+ * count now, either way. 0.8.0: counted; the receivers come back in step
+ * by their own watches, as without the call (docs/limits.md: V.32bis and
+ * V.22bis ride it out, V.34 and the V.34 upstreams renegotiate at the same
+ * rates, x2's upstream and the PCM downstream retrain; K56flex: see
+ * docs/line-interface.md). Re-alignment in place at the host's figure
+ * needs the receivers' slip hooks (line E9 to E11), not in this release;
+ * a report of a slip that did not happen therefore costs nothing. */
+int      v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample);
+/* Advice from a host that cannot tell exactly (an ATA's report of a step,
+ * seconds late): a step of about approx_delta samples, signed as
+ * v90m_line_slip's delta, near at_sample; approx_delta 0: the alignment
+ * was lost there by an unknown amount (a jitter buffer's resync).
+ * |approx_delta| <= V90M_LINE_SLIP_MAX; at_sample from 40000 samples (5 s)
+ * before the count now to 8000 after it. 0.8.0: counted; the receivers'
+ * own watches decide, as without it. */
+int      v90m_line_hint(v90m_t *m, int32_t approx_delta, uint32_t at_sample);
+/* the reports taken (V90M_OK) since v90m_create, v90m_init or v90m_reset */
+typedef struct {
+    unsigned   gaps_host;       /* v90m_line_gap */
+    unsigned   slips_host;      /* v90m_line_slip */
+    unsigned   hints;           /* v90m_line_hint */
+} v90m_line_events;
+
 /* Every status above in one call (0.8.0, API-I1; owner D-F3). The members
  * are the structs the separate getters fill, field for field the same
  * values at the same moment; those getters stay (thin parts of this one:
@@ -1131,6 +1190,7 @@ typedef struct {
     v90m_qc          qc;
     v90m_data_end    data_end;
     v90m_negotiation negotiation;
+    v90m_line_events line;          /* the host's line events (v90m_line_gap ...) */
     /* appended only, from here on */
 } v90m_status;
 int      v90m_get_status(const v90m_t *m, v90m_status *s, size_t size);

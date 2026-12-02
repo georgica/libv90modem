@@ -78,6 +78,78 @@ sample by sample, whatever the block length.
 - **Time-outs** are counted in samples, so line time is what counts, not
   wall time.
 
+## The host's line events
+
+A host behind a jitter buffer (nsdiald on RTP, an ATA) knows what the
+modem can only infer: where it played fill in place of a lost or late
+frame, and where it inserted or dropped a whole frame. Since 0.8.0 it can
+say so: `v90m_line_gap`, `v90m_line_slip` and `v90m_line_hint`
+([api.md](api.md#the-hosts-line-events) has the ranges and returns).
+Positions are in the modem's own count of samples received, so the host
+counts what it gives `v90m_process_*` and reports in that count; nothing
+depends on the size of its blocks.
+
+**A report is never an order.** The library weighs each one against what
+its receiver sees, and a wrong one (an event that did not happen, or not
+where it says) costs no more than the event itself would have; usually
+nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
+
+- **`v90m_line_gap(m, first_sample, n)`**: the fill a jitter buffer plays
+  in a lost or late frame's own slot (zeros, or comfort noise), the count
+  not moving. Report it before giving those samples. The V.90 and V.92
+  calling receiver (the PCM downstream, the one a fill throws off: a fill's
+  symbols decided as data start its feedback line running away) holds its
+  adaptation and its error watches across the span, as for a hole it finds
+  itself (0.8.0 line E2), wherever the signal there is 15 dB or more under
+  the data's level; alone its fill watch takes a window as fill at 18 dB.
+  No window of a live downstream fell more than 11 dB under the data's
+  level (`test/test_v90arx_robust.c`, fill_never_on_data: 4 dB short of
+  15), so a gap named on live data holds nothing and costs nothing, and
+  one named at the wrong sample holds only what lies in it and is fill.
+  Measured
+  (`test_line_events`, 20 ms of comfort noise at -50 dBm0, with the
+  receiver's own watch forced off): unreported, a retrain; reported, held,
+  1114 of 281231 bits wrong in the 6 s after and no retrain (V.90; V.92
+  likewise), the very call the watch makes of it alone, sample for sample.
+  The span is taken 32 samples early and 128 late (a host's count a little
+  off; the receiver sees the fill's end late), which costs nothing over
+  live data. With the watch at work the report changes nothing for such a
+  fill: the watch finds it alone. The other receivers (V.34 either way,
+  V.90's V.34 upstream, x2's and K56flex's, V.32bis, V.22bis) ride a fill
+  out by themselves and lose only its bits
+  ([limits.md](limits.md), "A packet bearer's faults"): there the report is
+  counted, nothing more.
+- **`v90m_line_slip(m, delta, at_sample)`**: a whole frame inserted
+  (`delta > 0`: the stream later by that much) or dropped (`delta < 0`:
+  those samples never reach the modem), up to 480 samples (a 60 ms
+  frame). `at_sample` is the first sample inserted, or the first given
+  after the dropped ones, so the call may come before or after them. In
+  0.8.0 it is counted and nothing more: the receivers come back in step
+  by their own watches, as without the call (V.32bis and V.22bis ride it
+  out; V.34 and the V.34 upstreams renegotiate at the same rates; x2's
+  upstream and the PCM downstream retrain; K56flex ends the call on a
+  whole-frame shift, but after a one-sample slip its upstream receiver
+  stayed out of step for the rest of `test_line_events`' 120 s with
+  nothing noticed: an open finding of F7's, the library's own, with or
+  without the report).
+  Re-aligning in place at the host's exact figure needs each receiver's
+  slip hook (line E9 to E11), which 0.8.0 does not have. So a false slip
+  report costs nothing, and a true one costs what the slip costs.
+- **`v90m_line_hint(m, approx_delta, at_sample)`**: for a host that cannot
+  tell exactly (an ATA's report of a step of more than 4 ms, two to four
+  seconds late: `at_sample` may be up to 5 s back). `approx_delta` 0 says
+  the alignment was lost there by an unknown amount (a jitter buffer's
+  resync). Counted; the receivers' own watches decide.
+
+All three return `V90M_ESTATE` and do nothing when no user data moves
+(before data mode, in a retrain or rate renegotiation, after the end): a
+slip reported after the fact may find the receiver already retraining for
+it. `v90m_status.line` counts the reports taken.
+
+The best a host can do is still not to need them: a fixed jitter buffer,
+no packet loss concealment (a repeated packet is a real shift, not fill),
+no adaptive playout.
+
 ## Echo delay
 
 `v90m_cfg.echo_delay` is the number of samples from a sample leaving the
