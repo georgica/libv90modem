@@ -76,9 +76,29 @@ Each item names where it is recorded.
   differ from 3200's case by case, not by a constant (`test_v34align`:
   the caller hearing 60 ms of noise late, 20.4 % wrong in the 12 s after
   against 8.6 %, and a 5 ms jerk+, 30.1 % against 8.3 %; both recover,
-  as every case does). Not 3429: V.90's and V.92's V.34
-  upstream (`docs/api.md`, the option's row), answering with x2 offered,
-  K56flex's upstream.
+  as every case does). Not 3429: answering with x2 offered, x2's and
+  K56flex's upstream (3200 baud, as their clients are built).
+- **V.90's and V.92's V.34 upstream at 3429 (0.9.0, on by default):
+  simulation, our own pair and two recorded callers only.** Between our
+  own ends every rate 4800 to 33600 is carried at 3429 through mu-law and
+  A-law (`test_v90_3429`; 33600 with our MP set past TRN2d's rule, which
+  stops at 31200 through G.711). Our upstream receiver is a linear
+  equaliser and the caller's signal is not precoded, so a line whose top
+  falls off does worse at 3429 than at 3200; INFO1d projects 3429 under
+  3000 / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
+  (`P2D_3429_TILT_DB10`, set from simulated loop and codec responses only:
+  9 to 13 dB down cost 3429 one or two steps, 3.7 to 8 dB the same rate
+  with 2 to 3 dB less margin). A real caller chooses by its own rule from
+  INFO1d. Calling, ours takes 3429 when INFO1d projects it the most, on a
+  tie the higher symbol rate. Gough Lui's PCtel and Agere SV92 calls,
+  whose INFO1a chose 3429 from the server they were recorded with, now
+  pass Phase 3 at 3429 and decode the caller's CP (`tools/replay-proof.sh
+  gough`); open loop, B1 then comes at the rate of the recorded server's
+  MP, not ours, so neither reaches data, as no V.90 call of that set does
+  in replay. On our own lines the caller's echo of a 3429 upstream costs
+  its downstream receiver 0.3 dB of SNR on average (-0.9 to +0.7 dB over
+  `test_orig_v90`'s lines), within
+  the spread of the seeds' downstream rates.
 - **V.44 with a history over 4096 (0.8.0) is checked against our own codec
   only.** A caller's offer is taken up to 8192, and a P3 left out with
   P1 2048 is taken as 6144 (Table 10's default, 3 x P1). Our encoder and
