@@ -95,6 +95,8 @@ int v34up_data_begin(v34up_t *u, const v34_cfg_t *c, v34_putbit_fn put, void *us
     u->mse_limit = 65536 >> (d / 30);
     u->mse_limit -= u->mse_limit * (d % 30) / 60;
     u->q_bad = u->q_dead = u->q_slow = 0;
+    u->run = u->run_good = 0;
+    u->since_hole = V34UP_NO_HOLE;
     u->rx.c_hold = -1; u->rx.glide = 0;     /* QRX_GLIDE: the new data mode's centroid */
     u->quiet = 0;
     return 0;
@@ -144,6 +146,9 @@ int v34up_watch(v34up_t *u, int watch_dead, int watch_slow)
          * a row, is QRX_SURE's gate; never more than q_slow) */
         if (u->mse_m <= 0) u->mse_m = (int64_t)r->mse << 8;
         else u->mse_m += (((int64_t)r->mse << 8) - u->mse_m) / V34UP_MEAN_SYMS;
+        /* (the run: V34UP_RUN_GOOD under the limit in a row end it) */
+        if (r->mse > u->mse_limit) { u->run++; u->run_good = 0; }
+        else if (u->run && ++u->run_good >= V34UP_RUN_GOOD) u->run = u->run_good = 0;
         if (r->mse > u->mse_limit) {
             u->q_bad++;
             if (++u->q_slow > V34UP_BAD_SYMS) { u->q_slow = u->q_bad = 0; return V34UP_SLOW; }
@@ -153,6 +158,8 @@ int v34up_watch(v34up_t *u, int watch_dead, int watch_slow)
         }
     }
     /* loss of the upstream signal */
+    if (u->zpw < (int64_t)QRX_REF * QRX_REF / 8) u->since_hole = 0;
+    else if (u->since_hole < V34UP_NO_HOLE) u->since_hole++;
     if (u->zpw < (int64_t)QRX_REF * QRX_REF / 8) {
         if (++u->quiet > V34UP_LOSS_SYMS) return V34UP_LOST;
     } else {

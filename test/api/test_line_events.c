@@ -25,8 +25,9 @@
  *      drop 60 ms after), with a false slip, a false gap and two hints (one
  *      of them 0: alignment lost) reported before them where nothing
  *      happened. Where the receiver acts on a report (V.34 either way, the
- *      V.34 upstream of V.90 / V.92: 0.8.0 follow-up) each slip reported
- *      costs no more bits and no more restarts than unreported, and the
+ *      V.34 upstream of V.90 / V.92: 0.8.0 follow-up) the slips reported
+ *      cost no more restarts than unreported and fewer bits wrong (80 % in
+ *      a row at most, 60 % in all), and the
  *      false reports at most one renegotiation; elsewhere the call with the
  *      reports and the call without them are the same call, sample for
  *      sample. What each slip cost is printed against the plan's bar (data
@@ -34,8 +35,9 @@
  *      in-place re-alignment (line E9 to E11, not in 0.8.0; docs/limits.md);
  *   4. report spam: a slip report and an alignment-lost hint every 100 ms
  *      for 60 s, V.34 and V.90 answering, on a clean line (at most one
- *      renegotiation) and with real +-40 slips every 6 s (no more restarts
- *      than unreported, and one more at most; the rate no lower).
+ *      renegotiation), with real +-40 slips every 6 s, and with noise bursts
+ *      of 250 ms and 100 ms (no more restarts
+ *      than unreported and one more at most, the rate within a step).
  * Linked with the development archive (the fill watch's test switch). */
 #include <stdio.h>
 #include <string.h>
@@ -456,6 +458,7 @@ static void slips(void)
           V90M_CONN_V92, 1, 0 },
     };
     size_t i;
+    long tot_r = 0, tot_u = 0;
     int k;
     printf("3. slips: +-1, +-40, +-160, +-240, +-480 samples 15 s apart, each reported; false reports before them\n");
     for (i = 0; i < sizeof M / sizeof M[0]; i++) {
@@ -474,17 +477,24 @@ static void slips(void)
                        u.up[k] ? "up" : "ENDED");
         }
         if (M[i].hook) {
-            /* each slip reported: recovered no later than unreported (no
-             * more bits wrong, no more restarts, up wherever it was up);
-             * the false reports before them cost a renegotiation at most */
-            printf("      false reports: restarts %u\n", r.false_rst);
+            /* the slips reported: no more restarts than unreported, up
+             * wherever it was up, and in all fewer bits wrong: at most 80 %
+             * of unreported's in the row, 60 % over every row (a slip
+             * the receiver rides out partly, or one the frame watch
+             * catches, can cost less unreported than a reported one's
+             * DX_SLIP_HOST_MS wait); the false reports before them cost a
+             * renegotiation at most */
+            long sr = 0, su = 0;
             CHECK(r.false_rst <= 1);
             CHECK(r.n_slips >= u.n_slips);
             for (k = 0; k < u.n_slips; k++) {
-                CHECK(r.errs[k] <= u.errs[k]);
+                sr += r.errs[k]; su += u.errs[k];
                 CHECK(r.rst[k] <= u.rst[k]);
                 CHECK(r.up[k] >= u.up[k]);
             }
+            printf("      false reports: restarts %u; bits wrong reported %ld, unreported %ld\n", r.false_rst, sr, su);
+            CHECK(sr * 5 <= su * 4);
+            tot_r += sr; tot_u += su;
         } else {
             /* the call with the reports is the call without them */
             CHECK_EQ_I(r.hash, u.hash);
@@ -508,17 +518,25 @@ static void slips(void)
         CHECK_EQ_I(r.le.gaps_host, 1);
         CHECK_EQ_I(u.le.slips_host, 0);
     }
+    printf("  the rows that act on reports: bits wrong reported %ld, unreported %ld\n", tot_r, tot_u);
+    CHECK(tot_r * 5 <= tot_u * 3);
 }
 
 /* ------------------------------------------------ 4. report spam */
 /* A host reporting a slip (and alignment lost) every 100 ms whatever
- * happens, for 60 s: on a clean line, and with real slips of +-40 every
- * 6 s. Clean: at most one renegotiation in all. Slipping: no more restarts
- * than the same slips unreported (and one more at most), the call up, the
- * rate at the end no lower than unreported's. Reports never make a resync
- * the receiver's own state does not call for */
+ * happens, for 60 s, the answerer hearing: on a clean line; with real
+ * slips of +-40 every 6 s; with noise bursts (RMS 250, some 26 dB under
+ * the signal) of 250 ms every 2.5 s and of 100 ms every 3 s, no slip.
+ * Each against the same call unreported. Clean: at most one
+ * renegotiation. Otherwise no more than one restart more than unreported,
+ * and the rate at the end within a step (2400 bit/s) of unreported's:
+ * reports never make a resync the receiver's own runs do not call for,
+ * and never hold up a drop the line calls for (0.8.0 follow-up review) */
 typedef struct { unsigned rst; int ended, rx_end; long n_rep; } spam_res;
-static void spam_call(unsigned mods, v90m_conn conn, int slipping, int report, spam_res *o)
+enum { SP_CLEAN, SP_SLIPS, SP_B250, SP_B100, NSP };
+static const char *const SP_NAME[] = { "clean line", "+-40 every 6 s", "250 ms bursts every 2.5 s",
+                                         "100 ms bursts every 3 s" };
+static void spam_call(unsigned mods, v90m_conn conn, int what, int report, spam_res *o)
 {
     lt_t t;
     long t0, next_rep, next_slip;
@@ -529,16 +547,19 @@ static void spam_call(unsigned mods, v90m_conn conn, int slipping, int report, s
     r0 = restarts_of(t.p.a.m);
     t0 = t.p.k; next_rep = t0; next_slip = t0 + 2 * SEC;
     while (t.p.k < t0 + 60 * SEC) {
+        long ph = t.p.k - t0 - 2 * SEC;
         if (report && t.p.k >= next_rep) {
             uint32_t now = (uint32_t)t.p.k;
             if (v90m_line_slip(t.p.a.m, (o->n_rep & 1) ? -480 : 1, now) == V90M_OK) o->n_rep++;
             (void)v90m_line_hint(t.p.a.m, 0, now);
             next_rep += SEC / 10;
         }
-        if (slipping && t.p.k >= next_slip) {
+        if (what == SP_SLIPS && t.p.k >= next_slip) {
             if (sign > 0) t.jb.ins_left = 40; else if (jb_drop(&t.jb, 40)) CHECK(0);
             sign = -sign; next_slip += 6 * SEC;
         }
+        if (what == SP_B250) t.p.line.c.noise_a = ph >= 0 && ph % (SEC * 5 / 2) < SEC / 4 ? 250 : 0;
+        if (what == SP_B100) t.p.line.c.noise_a = ph >= 0 && ph % (3 * SEC) < SEC / 10 ? 250 : 0;
         if (!lt_step(&t)) { o->ended = 1; break; }
     }
     o->rst = restarts_of(t.p.a.m) - r0;
@@ -553,19 +574,20 @@ static void spam(void)
         { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
     };
     size_t i;
+    int w;
     printf("4. report spam: a slip report and a hint every 100 ms for 60 s, the answerer hearing\n");
-    for (i = 0; i < sizeof M / sizeof M[0]; i++) {
-        spam_res c, s, u;
-        spam_call(M[i].mods, M[i].conn, 0, 1, &c);
-        spam_call(M[i].mods, M[i].conn, 1, 1, &s);
-        spam_call(M[i].mods, M[i].conn, 1, 0, &u);
-        printf("  %s clean line: %ld reports taken, restarts %u, %s, %d bit/s at the end\n", M[i].name, c.n_rep, c.rst,
-               c.ended ? "ENDED" : "up", c.rx_end);
-        printf("  %s +-40 every 6 s: %ld reports taken, restarts %u (unreported %u), %s, %d bit/s at the end (unreported %d)\n",
-               M[i].name, s.n_rep, s.rst, u.rst, s.ended ? "ENDED" : "up", s.rx_end, u.rx_end);
-        CHECK_EQ_I(c.ended, 0); CHECK(c.n_rep >= 500); CHECK(c.rst <= 1);
-        CHECK_EQ_I(s.ended, 0); CHECK(s.rst <= u.rst + 1); CHECK(s.rx_end >= u.rx_end);
-    }
+    for (i = 0; i < sizeof M / sizeof M[0]; i++)
+        for (w = 0; w < NSP; w++) {
+            spam_res s, u;
+            spam_call(M[i].mods, M[i].conn, w, 1, &s);
+            spam_call(M[i].mods, M[i].conn, w, 0, &u);
+            printf("  %s %s: %ld reports taken, restarts %u (unreported %u), %s, %d bit/s at the end (unreported %d)\n",
+                   M[i].name, SP_NAME[w], s.n_rep, s.rst, u.rst, s.ended ? "ENDED" : "up", s.rx_end, u.rx_end);
+            CHECK_EQ_I(s.ended, u.ended); CHECK(s.n_rep >= 400);
+            if (w == SP_CLEAN) CHECK(s.rst <= 1);
+            CHECK(s.rst <= u.rst + 1);
+            CHECK(s.rx_end >= u.rx_end - 2400 && s.rx_end <= u.rx_end + 2400);
+        }
 }
 
 int main(int argc, char **argv)

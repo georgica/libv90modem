@@ -387,45 +387,80 @@ static void rate_down(p34d_t *p, int one_step)
     start_rd(p);
 }
 
-/* The error watch's alarm (V34UP_SLOW, the frames not suspect; inrow: its
- * bad symbols in a row): as v34dx's resync_rule. The resync first, the drop
- * when it relapsed (an alarm within P34_RESYNC_MS of data back) or alarms
- * keep coming back (P34_RS_RUN within P34_RS_GAP_MS); an unbroken run
- * taken for a slip's bypasses that, P34_RS_RUN times in a row of relapsed
- * resyncs at most, the count afresh after a resync that held. host: the
- * host's slip report, confirmed (p34_slip_tick): never a drop */
-static void resync_rule(p34d_t *p, int32_t inrow, int host)
+/* The error watch's rules for a resync of ours, as v34dx's rs_worse (the
+ * relapse within P34_RESYNC_MS, P34_RS_RUN alarms within P34_RS_GAP_MS) */
+static int rs_worse(const p34d_t *p, unsigned *run, unsigned *byp, unsigned *bypl, int *relapse)
 {
     int entry = (p->up_flags2 & P34_RS_ENTRY) != 0;
     int near = entry && (int64_t)p->t < MS(P34_RS_GAP_MS);
-    int relapse = entry && (int64_t)p->t < MS(P34_RESYNC_MS);
-    unsigned run = near ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
-    unsigned byp = relapse ? (p->up_flags2 >> 4) & 3u : 0u;
-    int worse = relapse || run >= P34_RS_RUN;
-    if (worse && (host || inrow >= V34UP_BAD_SYMS / 2) && byp < P34_RS_RUN) { byp++; worse = 0; }
-    if (run > 3u) run = 3u;                 /* (two bits) */
-    if (worse) { if (!host) rate_down(p, 0); return; }
+    *relapse = entry && (int64_t)p->t < MS(P34_RESYNC_MS);
+    *run = near ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
+    if (*run > 3u) *run = 3u;               /* (two bits) */
+    *byp = *relapse ? (p->up_flags2 >> 4) & 3u : 0u;
+    *bypl = near ? (p->up_flags2 >> 4) & 3u : 0u;
+    return *relapse || *run >= P34_RS_RUN;
+}
+
+static void rs_go(p34d_t *p, unsigned run, unsigned byp)
+{
+    p->slip_on = 0;
     p->up_flags2 = (uint8_t)((run << 2) | (byp << 4));
     frames_reneg(p, 1);
 }
 
+static int32_t rs_syms(const p34d_t *p, int32_t ms) { return (int32_t)((int64_t)ms * p->cfg.sym_rate / 1000); }
+
+/* as v34dx's rs_bypass */
+static int rs_bypass(p34d_t *p, unsigned byp)
+{
+    return byp < P34_RS_RUN && v34up_budget(p->now, &p->byp_at, &p->byp_used, (uint32_t)MS(P34_BYP_EVERY_MS), P34_BYP_BURST);
+}
+
+/* a slip's run, as v34dx's rs_slip: one that began at a hole in the
+ * signal (a bearer's fill), or followed the host's report and lasted
+ * P34_SLIP_HOST_MS from it */
+static int rs_slip(const p34d_t *p)
+{
+    int32_t run = p->up.run;
+    if (run >= V34UP_BAD_SYMS / 2 && p->up.since_hole <= run + P34_HOLE_SLACK) return 1;
+    return p->slip_on && (int32_t)(p->now - p->slip_at) >= 0
+        && run >= rs_syms(p, P34_SLIP_HOST_MS)
+        && run <= (int32_t)((int64_t)(int32_t)(p->now - p->slip_at) * p->cfg.sym_rate / 8000) + P34_HOLE_SLACK;
+}
+
+/* The error watch's alarm (V34UP_SLOW, the frames not suspect): as
+ * v34dx's resync_rule */
+static void resync_rule(p34d_t *p, int32_t inrow)
+{
+    unsigned run, byp, bypl; int relapse;
+    if (!rs_worse(p, &run, &byp, &bypl, &relapse)) rs_go(p, run, bypl);
+    else if (rs_slip(p) && rs_bypass(p, byp)) rs_go(p, run, byp + 1);
+    else if (inrow >= V34UP_BAD_SYMS / 2 && bypl < P34_RS_RUN) rs_go(p, run, bypl + 1);   /* (F19's rule) */
+    else { p->slip_on = 0; rate_down(p, 0); }
+}
+
 /* the host's slip report (p34d_slip) on each data symbol: as v34dx's
- * dx_slip_tick */
-static void p34_slip_tick(p34d_t *p)
+ * rs_tick */
+static void rs_tick(p34d_t *p)
 {
     int32_t d;
     if (!p->slip_on) return;
     if (p->state != P34_DATA || p->in_reneg || p->clearing) { p->slip_on = 0; return; }
     d = (int32_t)(p->now - p->slip_at);
     if (d < 0) return;
-    if (p->up.q_bad >= P34_SLIP_QBAD) { p->slip_on = 0; resync_rule(p, p->up.q_bad, 1); }
-    else if (d > MS(P34_SLIP_WAIT_MS)) p->slip_on = 0;
+    if (rs_slip(p)) {
+        unsigned run, byp, bypl; int relapse, worse = rs_worse(p, &run, &byp, &bypl, &relapse);
+        p->slip_on = 0;
+        if (relapse || !v34up_budget(p->now, &p->host_at, &p->host_used, (uint32_t)MS(P34_HOST_EVERY_MS), P34_HOST_BURST)) return;
+        if (!worse) rs_go(p, run, bypl);
+        else if (rs_bypass(p, byp)) rs_go(p, run, byp + 1);
+    } else if (d > MS(P34_SLIP_WAIT_MS + P34_SLIP_HOST_MS)) p->slip_on = 0;
 }
 
 int p34d_slip(p34d_t *p, int32_t rel)
 {
     if (p->state != P34_DATA || p->in_reneg || p->clearing || !p->up.rx_ready) return -1;
-    p->slip_at = p->now + (uint32_t)(rel > 0 ? rel : 0);
+    p->slip_at = p->now + (uint32_t)rel;
     p->slip_on = 1;
     return 0;
 }
@@ -579,14 +614,14 @@ static void rx_symbol(p34d_t *p)
          * that did not help (as v34dx; 0.8.0 review C1) */
         case V34UP_SLOW:
             if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
-            else resync_rule(p, inrow, 0);
+            else resync_rule(p, inrow);
             break;
         case V34UP_LOST:   fail(p, P34_ERR_CARRIER); break;
         /* out of step with the caller's frames (0.7.7's watch) */
         case V34UP_FRAMES: frames_reneg(p, 0); break;
         /* nothing wrong: is the line good again for more? (0.8.0) */
         case V34UP_NONE:
-            p34_slip_tick(p);
+            rs_tick(p);
             if (p->state == P34_DATA && !p->in_reneg) up_watch(p);
             break;
         default: break;

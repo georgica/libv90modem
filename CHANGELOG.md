@@ -215,21 +215,31 @@ Added, the host's line events (the jitter gap/slip API; 0.6.0 queue item
   before or after. `v90m_line_hint(m, approx_delta, at_sample)`: a step of
   about that much, up to 5 s back; 0 = alignment lost by an unknown
   amount. V.34's receiver (either role) and V.90's / V.92's V.34 upstream
-  act on a slip report and on a hint of 0 (0.8.0 follow-up): if the
-  receiver goes out of lock within 250 ms of the slip, the error watch's
-  same-rate renegotiation begins then, not a second later (about 400 to
-  1400 bits wrong a slip, against some 29000 unreported); if it stays in
-  lock, nothing. A false report costs nothing, and reports never bring
-  more renegotiations than the line does (the error watch's rules bound
-  them; a report never drops the rate). Other receivers, and hints with a
-  size: counted only (in-place re-alignment needs line E9 to E11's slip
-  hooks, not in 0.8.0).
+  act on a slip report and on a hint of 0 (0.8.0 follow-up): once a run of
+  bad symbols that follows the slip has lasted 400 ms, the error watch's
+  same-rate renegotiation begins, not a second or so later (most slips
+  about 12000 bits wrong, against some 29000 unreported); a run that ends
+  sooner (a burst of noise) or none, and nothing. A false report costs
+  nothing, and reports never bring more renegotiations than the line does
+  (the error watch's rules, never after a relapse, two at once and one
+  more every 5 s at most; a report never drops the rate nor holds up a
+  drop). Other receivers, and hints with a size: counted only (in-place
+  re-alignment needs line E9 to E11's slip hooks, not in 0.8.0).
+- V.34 and V.90's V.34 upstream (0.8.0 follow-up): F19's resync in place
+  of a drop for an unbroken run of bad symbols now starts its count
+  afresh after a resync that held 2.5 s, for runs that begin at a hole in
+  the signal (a bearer's fill: a late packet, a slip's) or follow a host's
+  report, under a budget of four at once and one more every 4 s.
+  test_slips' V.34 call with late packets every 5 s ends at 31200 (12000
+  before). Runs with no hole (noise bursts, which leave the receiver as
+  out of step as a slip does) keep F19's rule as it was: 1 s bursts every
+  2.4 to 6 s give F19's drops and rates exactly (`test_v34_3429` case 11).
 - Each: `V90M_OK`, `V90M_EINVAL` (out of range), `V90M_ESTATE` (no data
   moving: a no-op). `v90m_status.line` (`v90m_line_events`: `gaps_host`,
   `slips_host`, `hints`) counts those taken. `test/api/test_line_events.c`.
 - Sizes on x86-64 (F15 re-pins): `v90m_mem_size()` 106480 -> 106504
-  (the API's line state; 106512 with the follow-up's slip-report state
-  in p34d and v34dx), `v90m_status` 336 -> 352; the V.90 / V.92
+  (the API's line state; 106552 with the follow-up's slip-report state
+  in p34d, v34dx and v34up), `v90m_status` 336 -> 352; the V.90 / V.92
   calling receiver's state grows 8 octets (the fill watch's two levels),
   inside the union the answering state already sizes.
 

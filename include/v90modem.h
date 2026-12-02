@@ -1154,12 +1154,13 @@ int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
  * ones; the call may come before or after those samples are given.
  * 1 <= |delta| <= V90M_LINE_SLIP_MAX; at_sample within 8000 samples of the
  * count now, either way. 0.8.0: V.34's receiver (either role) and V.90's
- * and V.92's V.34 upstream renegotiate at the same rates at once if the
- * receiver goes out of lock within 250 ms of at_sample, where their error
- * watch takes about a second; if it stays in lock, nothing happens, so a
- * report of a slip that did not happen costs nothing, and reports never
- * bring more renegotiations than the line itself does (the error watch's
- * rules bound them). The other receivers come back in step by their own
+ * and V.92's V.34 upstream renegotiate at the same rates (their error
+ * watch's resync) as soon as a run of bad symbols that follows at_sample
+ * has lasted 400 ms, where the watch takes about a second; a run that
+ * ends sooner (a burst of noise) or none brings nothing, so a report of a
+ * slip that did not happen costs nothing, and reports never bring more
+ * renegotiations than the line itself does (the error watch's rules and a
+ * budget bound them). The other receivers come back in step by their own
  * watches, as without the call (docs/limits.md: V.32bis and V.22bis ride
  * it out, x2's upstream and the PCM downstream retrain; K56flex: see
  * docs/line-interface.md). Re-alignment in place at the host's figure

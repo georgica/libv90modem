@@ -125,15 +125,23 @@ enum {
                                        the resyncs running, each soon after the last: DX_RS_RUN) */
 #define DX_RS_RUN      3
 #define DX_RS_GAP_MS   5000
-#define DX_RS_BYP      0x30         /* up_flags2 bits 4:5: resyncs in a row that took an unbroken
-                                       run of bad symbols for a slip (0.8.0 F19 review), each after
+#define DX_RS_BYP      0x30         /* up_flags2 bits 4:5: resyncs in a row that took a run judged
+                                       a slip's (0.8.0 F19 review; rs_slip), each after
                                        one that relapsed (a resync left quiet for DX_RESYNC_MS
                                        starts the count afresh), DX_RS_RUN at most before the drop */
+#define DX_HOLE_SLACK  32           /* rs_slip: a run beginning this many symbols after a hole in the
+                                       signal is the hole's (the error rises as the fill ends) */
+#define DX_BYP_BURST   4            /* resyncs for slips where the rules drop: this many at once, */
+#define DX_BYP_EVERY_MS 4000        /* ... one more back every this (15 a minute: slips every 5 s
+                                       hold; a backstop under DX_RS_RUN) */
+#define DX_SLIP_HOST_MS 400         /* a run that follows a host's report and lasts this is a slip's (bursts of up to
+                                       0.25 s with reports every 0.1 s brought a resync each;
+                                       it waits for the run to outlast them) */
+#define DX_HOST_BURST  2            /* resyncs a host's reports bring: this many at once, */
+#define DX_HOST_EVERY_MS 5000       /* ... one more back every this */
 #define DX_SLIP_ON     0x01         /* up_spare: the host's slip report waits for its confirmation
-                                       (v34dx_slip, dx_slip_tick: 0.8.0 follow-up) */
-#define DX_SLIP_QBAD   V34UP_SURE_QBAD  /* ... by this many symbols in a row over the error watch's limit
-                                       (the receiver's own mark of being out of lock: 19 ms at 3429) */
-#define DX_SLIP_WAIT_MS 250         /* ... beginning within this of the slip's sample (the equaliser's
+                                       (v34dx_slip, rs_tick: 0.8.0 follow-up) */
+#define DX_SLIP_WAIT_MS 250         /* ... its run beginning within this of the slip's sample (the equaliser's
                                        delay, a host's count a little late), else it lapses */
 #define DX_RESYNC      0x01         /* up_flags2: the renegotiation of ours under way is the error
                                        watch's first answer, at the same ceilings (a slip?); cause
@@ -238,6 +246,8 @@ typedef struct {
     tonedet_t   tone;               /* the far modem's retrain tone */
     int         rate_drops;
     uint32_t    slip_at;            /* the host's slip report (DX_SLIP_ON): from this sample of our clock */
+    uint32_t    byp_at, host_at;    /* v34up_budget's clocks: DX_BYP_*, DX_HOST_* (0.8.0 follow-up) */
+    uint8_t     byp_used, host_used;
 } v34dx_t;
 
 /* Returns 0, or -1 (state DX_FAILED, DX_ERR_CFG). */
@@ -253,9 +263,10 @@ int     v34dx_cleardown(v34dx_t *p);
 int     v34dx_retrain(v34dx_t *p);
 /* The host says the stream slipped rel samples from now (rel < 0: before it;
  * v90m_line_slip): from data mode, the error watch's resync (the alarm's same-
- * rate renegotiation, under its rules) as soon as the receiver goes out of
- * lock within DX_SLIP_WAIT_MS of it, where the watch takes about a second;
- * if it stays in lock, nothing. Returns 0, or -1 when not in data mode. */
+ * rate renegotiation, under its rules) as soon as a run of bad symbols that
+ * begins within DX_SLIP_WAIT_MS of it has lasted DX_SLIP_HOST_MS, where the
+ * watch takes about a second (rs_tick; DX_HOST_* bound how many);
+ * if no such run comes, nothing. Returns 0, or -1 when not in data mode. */
 int     v34dx_slip(v34dx_t *p, int32_t rel);
 /* who began the renegotiation now under way (CEV_* of callev.h): the far
  * end when its S was heard in data mode (DX_RN_S), else ours, rate_down's */

@@ -25,7 +25,7 @@
 #include "../modem/answer.h"
 #include "../sim/v34peer.h"
 
-#define NCASES 10
+#define NCASES 11
 #define CASE_UNITS     1
 #define CASE_ANS_MU    2
 #define CASE_ANS_A     3
@@ -36,6 +36,7 @@
 #define CASE_K56_RENEG 8
 #define CASE_LONG_RUNS 9
 #define CASE_GARBAGE   10
+#define CASE_SPACED    11
 
 /* FNV-1a over 16-bit samples; `after` from the first sample `from` says so */
 typedef struct { uint32_t all, after; int on; } hh_t;
@@ -573,13 +574,15 @@ static void k56_reneg(void)
 }
 
 /* ---------------- case 9: long bad runs that are no slip ---------------- */
-/* The error watch's alarm after an unbroken run of bad symbols is taken for
- * a slip and answered by a resync where the drop would come (0.8.0 F19
- * review), but only DX_RS_RUN times in a row of resyncs that relapsed:
- * noise bursts of 1 s (15 dB under the signal: past every rate's limit,
- * short of dead) every 2.5 s, which make such a run each time and pass
- * before the resync's B1, still step the rate down, and below the lowest a
- * retrain comes: never a resync for ever */
+/* The error watch's alarm after an unbroken run of bad symbols may be a
+ * slip's and is answered by a resync where the drop would come (0.8.0 F19
+ * review), but a run with no hole in the signal at its start (no fill: no
+ * slip's) only DX_RS_RUN times in a streak of alarms: noise bursts of 1 s
+ * (15 dB under the signal: past every rate's limit, short of dead) every
+ * 2.5 s, which make such a run each time and pass before the resync's B1,
+ * still step the rate down, and below the lowest a retrain comes. Each
+ * streak's resyncs are bounded (DX_RS_RUN bypasses, the others by the
+ * rules before them) */
 typedef struct { int r0, drops, most_between, renegs; } runs_t;
 /* (ramp: the noise that many dB a second louder, to as loud as the signal) */
 static void bad_runs(long len, long period, double down_db, double ramp, long secs, runs_t *o)
@@ -625,15 +628,13 @@ static void long_runs(void)
 }
 
 /* ---------------- case 10: garbage that never stops ---------------- */
-/* (0.8.0 follow-up: a resync the error watch leaves quiet for DX_RESYNC_MS
- * starts the bypass count afresh, so slips every 5 s keep the rate.) A
- * line gone to garbage that never clears, no slip anywhere: noise from 15
+/* A line gone to garbage that never clears, no slip anywhere: noise from 15
  * dB under the signal, 1 dB a second louder to as loud as the signal (each
- * rate's limit passed in turn, every resync relapsing within DX_RESYNC_MS
- * so the count never starts afresh), 120 s. The rate steps down and a
- * retrain (or the end) follows: never a resync for ever. (Noise that holds
- * still finds a rate it allows, the lowest at 8 dB, and stays there; one
- * that stays past the lowest rate's limit is the dead watch's) */
+ * rate's limit passed in turn, no hole in the signal), 120 s. The rate
+ * steps down and a retrain (or the end) follows, the renegotiations
+ * between two drops bounded. (Noise that holds still finds a rate it
+ * allows, the lowest at 8 dB, and stays there; one that stays past the
+ * lowest rate's limit is the dead watch's) */
 static void garbage(void)
 {
     runs_t o;
@@ -645,6 +646,39 @@ static void garbage(void)
     CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED);
     CHECK(o.most_between <= 2 * DX_RS_RUN + 2);
     CHECK(o.renegs <= (o.drops + 1) * (2 * DX_RS_RUN + 2));
+}
+
+/* ---------------- case 11: noise bursts that are no slip, spaced out ---------------- */
+/* (0.8.0 follow-up review.) Bursts of 1 s, 15 dB under the signal, every
+ * 2.4 to 6 s for 90 s: each makes an unbroken run of bad symbols that
+ * leaves the receiver as a slip leaves it (out of lock until a resync),
+ * but with no hole in the signal at its start. Taken for slips (the bypass
+ * count started afresh after each resync that held) 1 s bursts every 3 to
+ * 5 s were resynced at 31200 for the whole call, garbled a second in every
+ * few. They keep F19's rule: where the alarms make a streak (under
+ * DX_RS_GAP_MS apart) the rate steps down after DX_RS_RUN bypasses, as
+ * F19 alone did; spaced wider (6 s) each alarm is a first one, answered by a
+ * resync, as before F19 (a resync every 6 s, for the length of the call) */
+static void spaced_bursts(void)
+{
+    static const long SP[] = { 19200, 20960, 24000, 28000, 32000, 40000, 48000 };
+    size_t i;
+    for (i = 0; i < sizeof SP / sizeof SP[0]; i++) {
+        runs_t o;
+        bad_runs(8000, SP[i], 15.0, 0, 90, &o);
+        printf("  noise bursts 1 s every %ld.%02ld s, 15 dB down, 88 s: %d drops, %d renegotiations, at most %d between two;"
+               " %s, %d bit/s\n", SP[i] / 8000, SP[i] % 8000 / 80, o.drops, o.renegs, o.most_between,
+               A.m.retrains ? "retrained" : A.m.state == V34A_ENDED ? "ended" : "in data", A.m.dx.rx_rate);
+        if (SP[i] <= 8000L * DX_RS_GAP_MS / 1000) {
+            /* a streak: down a rate (or a retrain), each streak's resyncs bounded */
+            CHECK(o.drops >= 1 || A.m.retrains >= 1 || A.m.state == V34A_ENDED);
+            CHECK(A.m.retrains >= 1 || A.m.state == V34A_ENDED || A.m.dx.rx_rate < o.r0);
+            CHECK(o.most_between <= 2 * DX_RS_RUN + 2);
+        } else {
+            /* each alarm a first one: a resync a burst, no more */
+            CHECK(o.renegs <= 90 * 8000L / SP[i] + 1);
+        }
+    }
 }
 
 int main(int argc, char **argv)
@@ -660,5 +694,6 @@ int main(int argc, char **argv)
     if (T_CASE(only, CASE_K56_RENEG)) k56_reneg();
     if (T_CASE(only, CASE_LONG_RUNS)) long_runs();
     if (T_CASE(only, CASE_GARBAGE)) garbage();
+    if (T_CASE(only, CASE_SPACED)) spaced_bursts();
     T_REPORT("test_v34_3429");
 }

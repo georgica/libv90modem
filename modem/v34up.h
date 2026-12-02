@@ -35,6 +35,10 @@
 #define V34UP_DEAD_MSE   (65536 / 8)    /* -9 dB: nothing is being received */
 #define V34UP_LOSS_SYMS  1600   /* about half a second without signal */
 #define V34UP_SURE_QBAD  64    /* QRX_SURE off after this many symbols in a row over the limit */
+#define V34UP_NO_HOLE    0x3fffffff     /* since_hole: none seen */
+#define V34UP_RUN_GOOD   16     /* symbols in a row under the limit that end a run (v34up_t.run):
+                                   a receiver out of step decides one right now and then, a line
+                                   whose burst has passed decides them all */
 
 /* what the receiver's error says of the line, in dB x 10 */
 static inline int32_t v34up_snr_db10(int32_t mse)
@@ -68,6 +72,13 @@ typedef struct {
                                    symbol under the limit, and a line a dB short of the rate,
                                    whose error swings by more, was never given up) */
     int32_t      q_dead, q_bad; /* symbols in a row above -9 dB; above mse_limit */
+    int32_t      run;           /* watch_slow: a run of symbols above mse_limit that
+                                   V34UP_RUN_GOOD in a row under it end (0.8.0 follow-up: a
+                                   slip's run goes on until a resync, a burst's ends by itself) */
+    int32_t      run_good;      /* ... the symbols in a row under it, while run */
+    int32_t      since_hole;    /* data mode: symbols since the signal was last gone (zpw 9 dB
+                                   under the reference: a bearer's fill, a late or lost packet
+                                   played as silence or comfort noise; 0.8.0 follow-up) */
     int32_t      mse_limit;     /* receiver error above which the rate is too high */
     int32_t      gain;          /* data mode: v34_gain_q14 of the constellation */
     v34_params_t par;
@@ -169,6 +180,20 @@ unsigned v34up_dec16(v34up_t *u, int gate_eq);
 /* gate_eq V34UP_GATE_LOCK: gated, and out of lock (a packet bearer's slip) the
  * carrier and timing loops pull in on the quadrants alone (v34up.c) */
 #define V34UP_GATE_LOCK 2
+/* A budget of `burst` events, one more back every `every` samples (0.8.0
+ * follow-up: the resyncs a slip may take where the error watch's rules
+ * would drop, and those a host's report brings). Takes one: 1, or 0 when
+ * none is left. used: taken and not back yet; at: the clock the next one
+ * comes back from. Zeroed, it is full */
+static inline int v34up_budget(uint32_t now, uint32_t *at, uint8_t *used, uint32_t every, unsigned burst)
+{
+    uint32_t back = (now - *at) / every;
+    if (back >= *used) { *used = 0; *at = now; }
+    else { *used = (uint8_t)(*used - back); *at += back * every; }
+    if (*used >= burst) return 0;
+    (*used)++;
+    return 1;
+}
 /* E has ended, B1 starts with the next symbol: data mode with c (and the
  * putbit given to v34_rx_init); mse_limit from c's rate. -1: c cannot be
  * done (v34_params_init) */

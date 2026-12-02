@@ -125,20 +125,22 @@ nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
   frame). `at_sample` is the first sample inserted, or the first given
   after the dropped ones, so the call may come before or after them.
   V.34's receiver (calling or answering) and the V.34 upstream of V.90
-  and V.92 answering take it as their error watch's alarm, sooner: if the
-  receiver goes out of lock (64 symbols in a row over the watch's limit,
-  its own mark of lock lost) within 250 ms of `at_sample` (or of the call,
-  when that is later), the same-rate renegotiation whose B1 puts the
-  decoder back in step begins then, where the watch takes about a second;
-  if it stays in lock, the report lapses. Measured (`test_line_events`,
-  +-1 to +-480 samples, 3429 and 3200 symbols a second, both roles): about
-  360 to 1410 bits wrong a slip reported, 6000 to 89000 (most about
-  29000) unreported, one
-  renegotiation either way. Nothing but the receiver's own state starts a
-  renegotiation, under the error watch's rules (the resyncs that relapse
-  are capped, and a report never drops the rate): a false report costs
-  nothing, and a host reporting a slip every 100 ms for a minute brought
-  none on a clean line and none beyond the real slips' on a slipping one.
+  and V.92 answering take it as their error watch's alarm, sooner: once a
+  run of bad symbols that follows `at_sample` (over the watch's limit,
+  sixteen good in a row ending it) has lasted 400 ms, the same-rate
+  renegotiation whose B1 puts the decoder back in step begins, where the
+  watch takes about a second. A run that ends sooner (a burst of noise up
+  to 250 ms with reports every 100 ms brought a resync each before the
+  wait) or none at all, and the report lapses. Measured (`test_line_events`,
+  +-1 to +-480 samples, 3429 and 3200 symbols a second, both roles): most
+  slips about 11000 to 13000 bits wrong reported, about 29000 unreported,
+  one renegotiation either way; over every row 53 % of unreported. Nothing but
+  the receiver's own runs starts a renegotiation, under the error watch's
+  rules: never after a relapse, never a drop, two at once and one more
+  every 5 s at most. A false report costs nothing, and a host reporting a
+  slip every 100 ms for a minute brought none on a clean line, and on
+  lines with slips or noise bursts the same renegotiations and rate as
+  unreported.
   The other receivers come back in step by their own watches, as without
   the call (V.32bis and V.22bis ride it out; x2's upstream and the PCM
   downstream retrain; K56flex ends the call on a whole-frame shift, and
