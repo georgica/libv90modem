@@ -713,6 +713,12 @@ in x2r3 the LAPM error count at the 22 s status line, 4 for 9); their
 decided bits and exit codes are unchanged. Every other run is identical.
 
 Added (tools):
+- `tools/burst-sweep.sh` (development only, not in check): the V.34
+  upstream receiver's bursts over SNR, echo, alignment and noise sequence,
+  at the rate V.34's rule gives and a step past it. Its finding (the burst
+  at 35 dB line B saw, 0.8.0 F13): none at the rule's rate in 4032 cells,
+  so the cap explains it; no change in behaviour. `test_p34`'s `burst_cap`
+  pins the worst cell.
 - `v90m-replay -V` (V.90 not offered) and recordings up to 3 hours (a
   linear one: 259 MB, read into memory of its own size; the buffer was a
   static 24 MiB), Will Sowerbutts, from his voip-fixes; here the buffer is

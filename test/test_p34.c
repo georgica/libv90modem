@@ -265,7 +265,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 47
+#define NCASES 48
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the
@@ -550,6 +550,33 @@ int main(int argc, char **argv)
         CHECK(o.d->rate_drops >= 1); CHECK(o.up_rate <= 24000);
         CHECK_EQ_I(o.up_rate, o.a->up_rate);
         s.snr_db = snr0; s.max_up = 0; s.snr2_ms = 0; s.seconds = 6;
+    }
+
+    /* burst_cap (0.8.0 F13): line B's burst at 35 dB (46 to 113 bits in
+     * 100 ms, 31200 up, a step over V.34's rule) measured on the receiver
+     * here (tools/burst-sweep.sh: SNR 33 to 39 dB, echo -20 to -32 dB, 6
+     * alignments, 16 noise sequences, V.90's upstream and V.34's): at the
+     * rate TRN's rule gives, no wrong bit in any of the 4032 cells; a step
+     * over it, bursts in 8 of 2016 V.90 cells, at 33 to 36 dB, alignments 1
+     * and 3. The cap explains it. Pinned at the worst of them, 35 dB and
+     * alignment 3, echo -20 dB: 16 noise sequences, each 4 s of data at the
+     * rule's rate with no wrong bit */
+    if (T_CASE(only, 48)) {
+        scen_t b;
+        int k, bad = 0, rmin = 99999, rmax = 0;
+        memset(&b, 0, sizeof b);
+        b.rate = 3200; b.cn = 3; b.cd = 5; b.gain = 2000; b.d_down = 20; b.d_up = 24 + 3;
+        b.snr_db = 35; b.echo = 0.1; b.seconds = 4; b.snr2_ms = 4000; b.snr2_db = 35;
+        for (k = 0; k < 16; k++) {
+            b.nseed = k;
+            run(&b, &o);
+            if (o.state != P34_DATA || o.up_bad2 != 0 || o.up_bits2 < 3L * o.up_rate) bad++;
+            if (o.up_rate < rmin) rmin = o.up_rate;
+            if (o.up_rate > rmax) rmax = o.up_rate;
+        }
+        printf("  burst_cap: 35 dB, alignment 3, echo -20 dB, 16 noise sequences: %d with a wrong bit or no data; up %d to %d bit/s\n",
+               bad, rmin, rmax);
+        CHECK_EQ_I(bad, 0); CHECK(rmin >= 26400);
     }
 
     /* frames_rd (line E review I1): a whole-symbol shift of the caller's

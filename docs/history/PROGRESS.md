@@ -9206,3 +9206,30 @@ V.90 and V.90 A-law). One multiply and an average a sample, int32.
   x2 +0.16 %, v90 +0.30 %, v34 +0.24 %, k56 +0.35 % over F20; k56 then
   stood +1.30 % over its stored count (F20 had it at +0.94 %) and is
   re-stored (31523576 -> 31932607), the rest within 1 %.
+
+## v080 F13: the V.34 receiver's burst at 35 dB, measured (2026-12-02)
+
+Line B saw upstream bursts of 46-113 bits at 35-38 dB, 31200 up, about
+2 s into data, and fixed them by k56d's rate from the line
+(v34up_rate_n). Does that cap explain them, or does it hide a receiver
+weakness (residual echo correlated with our downstream, the carrier
+loop)? tools/burst-sweep.sh (tools/burst_sweep.c, a development tool):
+V.90's upstream (p34d against sim/p34a, test_p34's line) and V.34
+answering (v34dx against v34dx, test/dxline.h), SNR 33-39 dB in 1 dB
+steps, echo -20/-26/-32 dB, 6 alignments of the far signal against ours,
+16 noise sequences, 4 s of data each, a burst being >= 32 wrong bits in
+100 ms; at the rate TRN's rule gives and one step past it (built with
+-DV34UP_RATE_PLUS=1, the test-only flag in p34d.c and v34dx.c).
+- At the cap: 0 bursts and 0 wrong bits in all 4032 cells (p34 225.9 M
+  bits, v34 221.8 M).
+- One step past it: p34 8 bursts in 8 of 2016 cells (532 wrong bits:
+  33 dB echo -32 alignment 1; 35 dB every echo, alignments 1 and 3; 36
+  dB echo -20 alignment 3), all noise sequence 0 but one; v34 none. No
+  dependence on the echo level in this range.
+- Decision (a): the cap explains it. No code change. test_p34 burst_cap
+  pins it at the worst cell (35 dB, alignment 3, echo -20 dB, 16 noise
+  sequences: no wrong bit; with the flag, sequence 0 fails).
+- Not swept: x2 and K56flex. K56flex takes the rule's rate since line B;
+  x2d still takes its client's ceiling (line E's E5 not done: bursts at
+  31200 at 33 dB there), and line B's own burst came with the echo 6 dB
+  louder than this sweep's loudest.

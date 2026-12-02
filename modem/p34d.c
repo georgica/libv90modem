@@ -721,6 +721,9 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             /* (0.8.0 F20: less the noise data mode adds, data_snr) */
             p->snr_data_db10 = data_snr(p, p->snr_db10);
             int drn = v34up_rate_n(p->snr_data_db10, p->cfg.sym_rate);
+#ifdef V34UP_RATE_PLUS
+            drn += V34UP_RATE_PLUS;         /* (tools/burst-sweep.sh only: past the rule's rate) */
+#endif
             if (drn > 14) drn = 14;
             if (drn < 2) drn = 2;
             if (p->cfg.max_up_rate && drn * 2400 > p->cfg.max_up_rate) drn = p->cfg.max_up_rate / 2400;

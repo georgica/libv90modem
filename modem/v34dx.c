@@ -168,6 +168,9 @@ static void set_mp_limits(v34dx_t *p, int measure)
     if (measure) {
         p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
         p->line_n = v34up_rate_n(p->snr_db10, p->cfg.sym_rate);
+#ifdef V34UP_RATE_PLUS
+        p->line_n += V34UP_RATE_PLUS;       /* (tools/burst-sweep.sh only: past the rule's rate) */
+#endif
     }
     nrx = p->line_n;
     if (p->cfg.max_rx_rate && nrx > p->cfg.max_rx_rate / 2400) nrx = p->cfg.max_rx_rate / 2400;

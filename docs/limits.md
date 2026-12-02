@@ -679,7 +679,13 @@ a Rockwell or Lucent modem.
   before a 6 dB pad), the 31200 bit/s upstream took bursts of errors at
   about 35 dB SNR: the V.34 receiver's margin with a strong hybrid echo,
   not a K56flex fault. V.42 recovers such bursts; a real line's echo
-  decides.
+  decides. 0.8.0 F13 swept the shared receiver (`tools/burst-sweep.sh`: V.90's
+  upstream and V.34 answering, 33-39 dB, echo -20 to -32 dB, 6 alignments,
+  16 noise sequences): at the rate V.34's rule gives, no wrong bit in any
+  of the 4032 cells; a step over it, bursts in 8 of 2016 V.90 cells. The
+  rule's cap (K56flex's since line B) explains the burst; x2 still takes
+  its client's ceiling (line E's E5), and a louder echo than -20 dB was
+  not swept.
 - **SM56's acceptance of our TRN2A depends on the harness's line model.**
   With some models of the analogue loop toward it, SM56 sends no MP after
   our TRN2A, and D-Modem's own server fails the same way under the same
