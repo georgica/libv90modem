@@ -33,8 +33,9 @@
  * (as V.34's since 0.7.5), with cfg.server_rt our upstream lost in data
  * mode, and a deaf upstream: in data mode the receiver's error over the
  * rate's limit (v34up's mse_limit) for X2D_DEAF_S seconds in a row (0.8.0,
- * owner's decision D-F2; before, such a call stayed up and deaf). At most X2D_RT_MAX retrains a call, either side's; one more
- * ends the call (X2D_ERR_RETRAINS), and so does an exchange that fails
+ * owner's decision D-F2; before, such a call stayed up and deaf). At most
+ * X2D_RT_MAX retrains a call, either side's; one more ends the call
+ * (X2D_ERR_RETRAINS), and so does an exchange that fails
  * (X2D_ERR_RETRAIN: no reversal or marker in time, a marker other than
  * 0x69). The U.S. Robotics 56K, left unanswered, sends Tone A for some 17 s
  * and hangs up ("Unable to Retrain").

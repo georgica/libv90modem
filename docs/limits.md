@@ -120,8 +120,10 @@ Each item names where it is recorded.
   the upstream bits wrong and no end code. Now the upstream receiver's
   error over the rate's limit for 5 s in a row of data mode is our retrain
   (cause `rx_errors`), and past the two retrains a call the end
-  (`V90M_END_RETRAIN_FAILED`): 15 s of deaf data mode in that test. The
-  retrain asks for the same upstream rate (the client's MP chooses it), so
+  (`V90M_END_RETRAIN_FAILED`): 15 s of deaf data mode in that test.
+  X2D_RT_MAX counts all of a call's x2 retrains, the far's, the frame's and
+  the deaf's alike, so a call that already had two slip retrains ends on the
+  next 5 s deaf period. The retrain asks for the same upstream rate (the client's MP chooses it), so
   it helps only a line whose noise has gone. A line between that and
   x2's cleanest point (27 dB, whose error is over the limit three quarters
   of the time but never for more than 0.26 s in a row) is not measured.
