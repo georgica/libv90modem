@@ -89,7 +89,14 @@ typedef struct {
     int caller_level;
     int caller_v92;                 /* it offers V.92 */
     uint32_t seed;
+    /* the caller behind an ATA (0.8.0 F20): the ATA's hybrid returns our
+       downstream, after its own decoder, into its encoder with the caller's
+       signal, so that the network codec quantises the two together. The
+       echo's loss at 1 kHz (0: no such echo) and its delay */
+    double ata_erl_db, ata_ms;
 } vl_cfg;
+
+#define VL_ATA_LEN 8192             /* the ATA echo's history of our octets (a power of two) */
 
 #define VL_FIFO 64
 #define VL_UPN  DSCH_LEN            /* the upstream line's taps */
@@ -118,6 +125,9 @@ typedef struct {
                                        a minute of data mode forgets one */
     int64_t d_rt_clock;             /* samples of data mode toward that minute */
     int64_t clips;                  /* our A/D samples at full scale (+-32767) */
+    /* ata_erl_db: the echo path (sim/dschan's pulse at that loss) and the
+       digital modem's octets, linear, as sent */
+    double ata_h[DSCH_LEN], ata_buf[VL_ATA_LEN]; int ata_pos, ata_d;
     /* a digital modem of the test's own (tools/rec_orig: the answerer through the
        public API): when set, it takes each network sample's codeword in place of
        the ones above and gives the codeword it sends */
@@ -222,6 +232,10 @@ static uint8_t vl_src(void *ctx)
         up = a;
     }
     up = up * l->up_gain + l->up_nrms * rng_gauss(&l->rng);
+    if (l->cfg.ata_erl_db > 0) {
+        int k;
+        for (k = 0; k < DSCH_LEN; k++) up += l->ata_h[k] * l->ata_buf[(l->ata_pos - 1 - l->ata_d - k) & (VL_ATA_LEN - 1)];
+    }
     in = pcm_encode(alaw, (int16_t)(up > 32767 ? 32767 : up < -32768 ? -32768 : floor(up + 0.5)));
     l->n++;
     if (l->dig) out = l->dig(l->dig_user, in);
@@ -276,6 +290,7 @@ static uint8_t vl_src(void *ctx)
     }
     if (l->dmute) out = v90_pcm_octet(alaw, 0, 1);
     if (l->dfill > 0) out = pcm_encode(alaw, (int16_t)floor(rng_gauss(&l->dfill_rng) * l->dfill + 0.5));
+    if (l->cfg.ata_erl_db > 0) l->ata_buf[l->ata_pos++ & (VL_ATA_LEN - 1)] = v90_octet_linear(alaw, out);
     return out;
 }
 
@@ -317,6 +332,20 @@ static void vl_init(vl_t *l, const vl_cfg *c)
     lresamp_init(&l->lrs, 1.0 / (1.0 + c->ppm * 1e-6));
     l->up_gain = pow(10, -c->up_loss_db / 20);
     l->up_nrms = 15770.0 * pow(10, c->up_noise_dbm0 / 20);
+    if (c->ata_erl_db > 0) {
+        /* the ATA's echo path: the loop and codec pulse, scaled to the loss at 1 kHz */
+        double re = 0, im = 0, g;
+        int k;
+        l->ata_d = (int)(c->ata_ms * 8);
+        if (l->ata_d > VL_ATA_LEN - DSCH_LEN - 1) l->ata_d = VL_ATA_LEN - DSCH_LEN - 1;
+        for (k = 0; k < DSCH_LEN; k++) {
+            l->ata_h[k] = dschan_pulse(&l->ch, k - DSCH_PRE + 0.37);
+            re += l->ata_h[k] * cos(2 * 3.14159265358979323846 * k / 8.0);
+            im -= l->ata_h[k] * sin(2 * 3.14159265358979323846 * k / 8.0);
+        }
+        g = pow(10, -c->ata_erl_db / 20) / sqrt(re * re + im * im);
+        for (k = 0; k < DSCH_LEN; k++) l->ata_h[k] *= g;
+    }
     if (c->full) {
         answer_cfg ac;
         p2d_cfg pc;

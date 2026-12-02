@@ -516,6 +516,29 @@ Changed (V.34, both roles; Will Sowerbutts, from his voip-fixes):
   answering modem's echo cancellers can be read by the library's own tests
   (`answer_v34_echo`, internal; not in the public API).
 
+Changed, answering V.90 and V.34 (the upstream rate; v90d's field report,
+WebTV behind an HT802: 26400 up, 1.6 to 3.8 % of the V.42 frames lost, no
+retrain):
+- V.90: the start-up's upstream rate is taken from the SNR data mode is
+  expected to give, not TRN2d's alone. The caller's encoder (an ATA's, a
+  line card's) quantises the echo of our downstream with the caller's
+  signal, and our downstream is louder in data mode (the caller's CP) than
+  in TRN2d (its CPt): its noise grows by up to 3 dB there. The growth is
+  reckoned from the echo canceller's taps, our TRN2d's power and the most
+  power INFO0d allows the caller to ask of us; none with `rx_linear`.
+  Behind an echo as loud as the caller (`test_v90_ata`, ATA echo 6 and 10
+  dB) the upstream starts a step or two lower (19200 -> 14400, 21600 ->
+  19200), where data mode's SNR grants it; lines with a weaker echo are
+  unchanged. Simulation and own caller only.
+- V.90 and V.34: the error watch that lowers the upstream rate counts up on
+  a symbol over the rate's limit and down on one under it; any one symbol
+  under the limit used to start its second again, and a line a dB short of
+  the rate (28.5 dB against 26400's 29.2) was never given up. The rate a
+  drop goes to is read from the error's mean over about 0.6 s (kept from
+  the data mode before a renegotiation whose B1 failed), not one 64-symbol
+  reading (+-1.5 dB): on `test_p34`'s line that drops to 28 dB, 19200 in 16
+  of 16 noise sequences (was 16800 in 3 of them).
+
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets
   worse) waits for the caller's answer. 0.7.5

@@ -37,6 +37,17 @@ static uint32_t jd_rates(const answer_t *a)
     return m;
 }
 
+/* INFO0d bits 33:37 bound the power of the caller's choice of downstream
+ * constellation, and with it our echo in data mode: -0.5 dBm0 less half a
+ * dB per step; 0 dBm0 is 15770 RMS on the 16-bit linear scale, and a step
+ * of 0.5 dB a factor of 967 / 1024 */
+static int down_rms(const answer_t *a)
+{
+    int k; uint32_t r = 15770;
+    for (k = 0; k <= a->p2cfg.max_tx_code; k++) r = r * 967 / 1024;
+    return (int)r;
+}
+
 /* V.8 selected V.90 (9.2.1.1.1), or short Phase 1 heard TONEq (9.2.4.3):
  * INFO0d after the 75 ms */
 void ans_start_p2(answer_t *a)
@@ -75,6 +86,8 @@ static void start_p34(answer_t *a)
     c.echo_delay = a->echo_delay;
     c.max_up_rate = a->max_up;
     c.down_rates = jd_rates(a);
+    c.down_rms = down_rms(a);           /* (0.8.0 F20: the start-up's rate from data mode's noise) */
+    c.rx_linear = a->cfg.rx_linear;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     /* V.34 Table 2: carrier as a ratio of the symbol rate */
     if (sr == 3) { c.sym_rate = 3000; c.car_num = hi ? 2 : 3; c.car_den = hi ? 3 : 5; }
@@ -102,15 +115,7 @@ static void start_v92(answer_t *a)
     c.echo_delay = a->echo_delay > V92D_MAX_ECHO_DELAY ? V92D_MAX_ECHO_DELAY : a->echo_delay;
     c.max_up_rate = a->max_up;
     c.down_rates = jd_rates(a);
-    /* INFO0d bits 33:37 bound the power of the caller's choice of downstream
-     * constellation, and with it our echo in data mode: -0.5 dBm0 less half
-     * a dB per step; 0 dBm0 is 15770 RMS on the 16-bit linear scale, and a
-     * step of 0.5 dB a factor of 967 / 1024 */
-    {
-        int k; uint32_t r = 15770;
-        for (k = 0; k <= a->p2cfg.max_tx_code; k++) r = r * 967 / 1024;
-        c.down_rms = (int)r;
-    }
+    c.down_rms = down_rms(a);
     c.dsn_pace = V92_DESIGN_PACE;
     c.rx_linear = a->cfg.rx_linear;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;

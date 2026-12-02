@@ -45,6 +45,12 @@
  * rule, the slack, the watches) */
 #define Q_MARGIN_DB10  30       /* wrong decisions hide noise: allow for it in the new rate */
 
+/* the start-up's rate from the noise data mode will have (data_snr) */
+#define DOWN_RMS       5600     /* downstream data power assumed when not given: -9 dBm0 (as v92d's) */
+#define Q_CODEC        13       /* a G.711 encoder's quantising noise, / 65536 of the power it encodes:
+                                   37 dB under it (simulated, mu-law, a caller's signal with our echo
+                                   at -12 to -32 dBm0: 36.8 to 37.2 dB) */
+
 #ifdef P34D_TRACE
 void p34d_trace(const p34d_t *p, int16_t rxs, int16_t x);
 void p34d_trace_bit(const p34d_t *p, int bit);
@@ -318,13 +324,47 @@ static void frames_reneg(p34d_t *p, int resync)
     start_rd(p);
 }
 
+/* The upstream's SNR in data mode, 0.1 dB, from TRN2d's (snr2) at the end of
+ * the start-up's TRN2d (0.8.0 F20). The caller's encoder (an ATA's, a line
+ * card's) quantises the caller's signal together with the echo of our
+ * downstream its hybrid returns, and its noise follows the sum of the two.
+ * The canceller takes the echo away, not that noise. TRN2d is sent with the
+ * caller's training constellation (CPt, V.90 8.6.5), data mode with the one
+ * it asks for in CP, which may be several dB louder (an HT802 behind a WebTV:
+ * -16.0 dBm0 in TRN2d, -12.5 in data mode, and data mode's SNR 2 to 3 dB under
+ * TRN2d's, 26400 taken and 1.6 to 3.8 % of the frames lost). CP comes after
+ * our MP has named the ceiling (9.4.1.3), so data mode's level is taken as
+ * the most INFO0d allowed the caller (cfg.down_rms, V.90 Table 15). The echo
+ * path's gain is the canceller's taps' (ec_norm, learnt on TRN1d with the
+ * caller silent); our TRN2d's power and the caller's are measured over
+ * TRN2d. The noise data mode adds: Q_CODEC of the echo's growth. snr2 when
+ * there is no quantiser (cfg.rx_linear) or nothing to add */
+static int32_t data_snr(const p34d_t *p, int32_t snr2)
+{
+    int64_t c, g, ed, e2, n;
+    int64_t drms = p->cfg.down_rms > 0 ? p->cfg.down_rms : DOWN_RMS;
+    int32_t s;
+    if (p->cfg.rx_linear || p->trn2_n <= 0) return snr2;
+    c = p->trn2_cpw / p->trn2_n;
+    if (c <= 0) return snr2;
+    g = ec_norm(&p->ec);                                /* Q42: the echo path's power gain */
+    if (g > ((int64_t)1 << 46)) g = (int64_t)1 << 46;   /* (+12 dB: no hybrid returns more) */
+    g >>= 14;                                           /* Q28: times a power under 2^30 it fits */
+    ed = (g * (drms * drms)) >> 28;
+    e2 = (g * (p->trn2_tpw / p->trn2_n)) >> 28;
+    if (ed <= e2) return snr2;
+    n = ((c * p->up.rx.mse) >> 16) + (((ed - e2) * Q_CODEC) >> 16);
+    s = probe_db10(c, n > 0 ? n : 1);
+    return s < snr2 ? s : snr2;
+}
+
 /* The receiver's error has been above what the rate needs for a second:
  * renegotiate with a lower ceiling in MP (9.6.1.1), or retrain when there
  * is nothing lower. */
 /* one_step: when the measure leaves nothing, a step down (as v34dx's) */
 static void rate_down(p34d_t *p, int one_step)
 {
-    int32_t snr = v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10;
+    int32_t snr = v34up_snr_db10(v34up_mse_mean(&p->up)) - Q_MARGIN_DB10;    /* (its mean: 0.8.0 F20) */
     int drn = v34up_rate_n(snr, p->cfg.sym_rate), now = p->up_rate / 2400;
 #ifdef P34D_XID_TRACE
     fprintf(stderr, "P34 rate_down: snr %d, now %d, wanted %d\n", (int)snr, now, drn);
@@ -526,7 +566,7 @@ static void rx_symbol(p34d_t *p)
 uint8_t p34d_tick(p34d_t *p, int16_t rxs)
 {
     uint8_t octet;
-    int16_t x;
+    int16_t x, tl;
     v90tx_sig_t sig;
 
     p->now++; p->t++;
@@ -539,13 +579,18 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
     octet = v90tx_tick(&p->tx);
     /* the echo of this octet begins cfg.echo_delay samples from now: the
      * canceller is given what we sent that long ago */
-    ecdly_put(&p->ecd, (int16_t)v90_octet_linear(p->cfg.alaw, octet));
+    tl = (int16_t)v90_octet_linear(p->cfg.alaw, octet);
+    ecdly_put(&p->ecd, tl);
     x = ec_tick(&p->ec, ecdly_ref(&p->ecd, 0), rxs, p->ec_mu);
     ecdly_next(&p->ecd);
 #ifdef P34D_TRACE
     p34d_trace(p, rxs, x);      /* live/replay.c: what the canceller left */
 #endif
     sig = v90tx_signal(&p->tx);
+    /* the start-up's TRN2d: the caller's power and ours (data_snr) */
+    if (p->state == P34_TRN2D && sig == V90TX_TRN2D) {
+        p->trn2_cpw += (int32_t)x * x; p->trn2_tpw += (int32_t)tl * tl; p->trn2_n++;
+    }
 
     /* 9.4.1: no B1 within 15 s plus 5 round trips of INFO1a. Counted from
      * INFO1a, not from the start of each state of Phase 4: a caller that
@@ -673,7 +718,9 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
             /* measured now, at the end of TRN2d, not when CPt arrived: the
              * loops have had 0.3 s more to settle after the re-acquisition */
             p->snr_db10 = v34up_snr_db10(p->up.rx.mse);
-            int drn = v34up_rate_n(p->snr_db10, p->cfg.sym_rate);
+            /* (0.8.0 F20: less the noise data mode adds, data_snr) */
+            p->snr_data_db10 = data_snr(p, p->snr_db10);
+            int drn = v34up_rate_n(p->snr_data_db10, p->cfg.sym_rate);
             if (drn > 14) drn = 14;
             if (drn < 2) drn = 2;
             if (p->cfg.max_up_rate && drn * 2400 > p->cfg.max_up_rate) drn = p->cfg.max_up_rate / 2400;

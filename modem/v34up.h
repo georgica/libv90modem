@@ -29,7 +29,9 @@
                                    hand, and in data mode the error is some dB above what
                                    TRN promised (our own louder signal's echo through the
                                    codec): a rate that works must not be given up. */
-#define V34UP_BAD_SYMS   3200   /* for about a second */
+#define V34UP_BAD_SYMS   3200   /* for about a second, net of the symbols under the limit (q_slow) */
+#define V34UP_MEAN_SYMS  1024   /* the error's mean for rate_down (mse_m): a first-order average
+                                   of this many symbols, about 0.6 s of them weighed (0.8.0 F20) */
 #define V34UP_DEAD_MSE   (65536 / 8)    /* -9 dB: nothing is being received */
 #define V34UP_LOSS_SYMS  1600   /* about half a second without signal */
 #define V34UP_SURE_QBAD  64    /* QRX_SURE off after this many symbols in a row over the limit */
@@ -57,6 +59,14 @@ typedef struct {
     v34trn_t     ref;           /* TRN reference (the owner picks its scrambler) */
     int32_t      quiet;         /* symbols without signal in data mode */
     int64_t      zpw;           /* smoothed |z|^2 */
+    int64_t      mse_m;         /* watch_slow: rx.mse's mean over V34UP_MEAN_SYMS, 8 more
+                                   fractional bits; 0: none yet. Kept from one data mode to the
+                                   next of the same start-up: a renegotiation's B1 that fails
+                                   is judged by the line before it */
+    int32_t      q_slow;        /* watch_slow: symbols above mse_limit less those under it, not
+                                   below 0 (0.8.0 F20: the watch once began again on any one
+                                   symbol under the limit, and a line a dB short of the rate,
+                                   whose error swings by more, was never given up) */
     int32_t      q_dead, q_bad; /* symbols in a row above -9 dB; above mse_limit */
     int32_t      mse_limit;     /* receiver error above which the rate is too high */
     int32_t      gain;          /* data mode: v34_gain_q14 of the constellation */
@@ -70,7 +80,8 @@ enum {
     V34UP_NONE,
     V34UP_B1_BAD,   /* B1 complete, more than one bit in 8 wrong */
     V34UP_DEAD,     /* nothing received for V34UP_BAD_SYMS (watch_dead) */
-    V34UP_SLOW,     /* the error above mse_limit for V34UP_BAD_SYMS (watch_slow) */
+    V34UP_SLOW,     /* the error above mse_limit for V34UP_BAD_SYMS more symbols than under
+                       it (watch_slow) */
     V34UP_LOST,     /* no signal for V34UP_LOSS_SYMS */
     V34UP_FRAMES    /* the decoder out of step with the far encoder's frames
                        (v34_rx_frames_lost: the stream moved by whole symbols);
@@ -96,6 +107,15 @@ static inline int v34up_tick(v34up_t *u, int16_t x, int data)
     if (!qamrx_tick(r, data ? qamrx_blank(r, x) : x)) return 0;
     u->zpw += (((int64_t)r->zr * r->zr + (int64_t)r->zi * r->zi) - u->zpw) / 16;
     return 1;
+}
+
+/* rate_down's measure of the line (0.8.0 F20): the error's mean over the
+ * last V34UP_MEAN_SYMS or so (mse_m), not one 64-symbol reading of it
+ * (rx.mse, +-1.5 dB, which made the rate after a drop a coin toss between
+ * two bands); rx.mse until data mode has a mean */
+static inline int32_t v34up_mse_mean(const v34up_t *u)
+{
+    return u->mse_m <= 0 ? u->rx.mse : (int32_t)(u->mse_m >> 8);
 }
 
 /* B1 is complete in the decoder and not yet decided */

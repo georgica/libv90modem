@@ -9140,3 +9140,35 @@ putbit and data mode from coming back on the old B1. New test_slips
 2.62-3.15 M bits, never below the start's rate) and test_p34 frames_rd's
 zero-delivery check. Soak (900 s): late 44.0 M, dup 42.3 M, audiocodes
 43.7 M (0.7.8 as now: 44.1, 42.3, 43.1).
+
+## v080 F20: V.90's upstream rate behind an ATA (2026-12-02)
+
+v90d's field report: WebTV behind an HT802, V.90 at 26400 up, 1.6-3.8 %
+of the V.42 frames lost, no retrain. The investigation (ATA hybrid echo,
+ERL 6-20 dB, in simulation) found the ATA's encoder quantising our echo
+with the caller's signal: our downstream is -16.0 dBm0 in TRN2d (CPt)
+and -12.5 in data mode (CP), so the codec's noise there is 2-3 dB above
+what TRN2d measured. Two fixes:
+- p34d's start-up rate from the SNR data mode is expected to give
+  (data_snr): the codec's noise (37 dB under what it encodes, measured
+  36.8-37.2) on the echo's growth, from the canceller's taps (ec_norm),
+  our TRN2d's power and INFO0d's most (cfg.down_rms, as v92d's), the
+  caller's power over TRN2d. None with rx_linear. New `test_v90_ata`
+  (test/v90link.h's ATA echo, 18 dB upstream loss): before, 19200 up at
+  6 dB (data mode 24.7 dB grants 16800) and 21600 at 10 dB (27.8 grants
+  19200); now 14400 (expected 23.9) and 19200 (27.3); 15 dB 21600 both.
+- v34up's error watch counts up over the limit and down under it (it
+  began again on any one symbol under it); rate_down reads the error's
+  1024-symbol mean (v34up_mse_mean), kept across a renegotiation so that
+  a failed B1 is judged by the line before it. test_p34 slow_line
+  (26400 on a 28.5 dB line, 1233 bits bad, never dropped; now 16800) and
+  drop_mean (case 28's drop over 16 noise sequences: 16800 in 3, now
+  19200 in 16).
+- Gates: check (the 3 known test_api pins only); golden: test_p34 (the two
+  cases), test_v90_ata (new), api/test_slips (re-recorded: the slip
+  scenarios run differently with the watch; checks all pass, 129.3 M ->
+  130.5 M bits checked, 39950 -> 41385 wrong, 23 retrains both; better in
+  the noise rows (14400 -> 16800 at the end), worse in some burst-slip
+  rows (V.90 slips every 5 s: 37.3 -> 102.9 s below 28800)); replay 848
+  identical; bench 19 identical; ubsan clean; cost-check pass (35
+  counts within +1 %; v90 +0.13 %, v34 +0.23 %, k56 +0.94 %).

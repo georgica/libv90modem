@@ -480,7 +480,8 @@ static void reneg_limits(v34dx_t *p)
  * undecodable: the receiver's error may be a slip's, not the line's) */
 static void rate_down(v34dx_t *p, int one_step)
 {
-    int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10, p->cfg.sym_rate), cur = p->rx_rate / 2400;
+    /* (the error's mean, v34up_mse_mean: 0.8.0 F20) */
+    int n = v34up_rate_n(v34up_snr_db10(v34up_mse_mean(&p->up)) - Q_MARGIN_DB10, p->cfg.sym_rate), cur = p->rx_rate / 2400;
     if (n >= cur) n = cur - 1;
     /* (one_step: the measure says nothing is left, the error a slip's, it
      * may be: a step under the B1 that failed, not a retrain) */
