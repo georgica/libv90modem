@@ -11,7 +11,12 @@
  * (p34d.c, data_snr), data mode's own (its mean over 5 s), and 5 s of data
  * both ways. The rate taken must be one TRN2d's own rule
  * (v34up_rate_n) grants data mode's SNR, within half a dB, and the data
- * must be clean. */
+ * must be clean. Those calls run at 3200 (V90M_OPT_V34_NO_3429 both ends,
+ * as F20 tuned them); then the same lines with the upstream at 3429 (0.9.0),
+ * where the rate is no lower than 3200's on the same line, none above what
+ * data mode's SNR grants and at most a step under it (at ERL 10 the start-up
+ * expects data mode 0.6 dB under what it has, a step at 3429), and the data
+ * clean. */
 #include <stdio.h>
 #include <inttypes.h>
 #include "test.h"
@@ -24,10 +29,12 @@ static vl_t L;
 int main(void)
 {
     static const double erl[] = { 6, 10, 15 };
-    int i;
+    enum { NE = sizeof erl / sizeof erl[0] };
+    int i, up3200[NE];
     printf("the caller behind an ATA (its echo of our downstream through the network codec), 18 dB upstream loss\n");
     printf("  %-8s %6s %6s %8s %8s %8s %9s %5s %9s %5s\n", "echo", "down", "up", "TRN2d", "expected", "data", "bits up", "fail", "bits down", "fail");
-    for (i = 0; i < (int)(sizeof erl / sizeof erl[0]); i++) {
+    for (i = 0; i < 2 * NE; i++) {
+        const int at3429 = i >= NE, j = i % NE;
         vl_cfg c;
         vl_t *l = &L;
         int64_t u0, uf0, d0, df0, e, nsnr = 0;
@@ -36,13 +43,14 @@ int main(void)
         memset(&c, 0, sizeof c);
         c.loop_km = 2; c.noise_dbm0 = -75; c.ppm = 20; c.phase = 0.4; c.echo_db = -16;
         c.up_loss_db = 18; c.up_noise_dbm0 = -70; c.full = 1; c.caller_orig = 1; c.seed = 7;
-        c.ata_erl_db = erl[i]; c.ata_ms = 40;
+        c.ata_erl_db = erl[j]; c.ata_ms = 40;
+        c.no3429 = at3429 ? 0 : 3;
         vl_init(l, &c);
         while (l->k < MS(40000) && !(orig_moving(&l->org) && answer_moving(&l->ans))
                && l->org.phase != ORIG_FAILED && l->ans.phase != ANS_FAILED) vl_tick(l);
         ok = orig_moving(&l->org) && answer_moving(&l->ans);
         CHECK(ok);
-        if (!ok) continue;
+        if (!ok) { up3200[j] = 0; continue; }
         e = l->k + MS(300); while (l->k < e) vl_tick(l);
         u0 = l->up.got; uf0 = l->up.fails; d0 = l->down.got; df0 = l->down.fails;
         e = l->k + MS(5000);
@@ -56,14 +64,22 @@ int main(void)
         snr = nsnr ? (int)floor(-100 * log10(sum / (double)nsnr) + 0.5) : 0;
         up = l->ans.rx_bitrate; sr = l->ans.p34.cfg.sym_rate;
         granted = v34up_rate_n(snr + 5, sr) * 2400;
+        if (i == NE) printf("  the same at 3429 (0.9.0)\n");
         printf("  %4.0f dB %6d %6d %5d.%d %5d.%d %5d.%d %9" PRId64 " %5" PRId64 " %9" PRId64 " %5" PRId64 "   (data mode's SNR grants %d)\n",
-               erl[i], l->ans.bitrate, up, l->ans.p34.snr_db10 / 10, l->ans.p34.snr_db10 % 10,
+               erl[j], l->ans.bitrate, up, l->ans.p34.snr_db10 / 10, l->ans.p34.snr_db10 % 10,
                l->ans.p34.snr_data_db10 / 10, l->ans.p34.snr_data_db10 % 10, snr / 10, snr % 10,
                l->up.got - u0, l->up.fails - uf0, l->down.got - d0, l->down.fails - df0, granted);
         CHECK(orig_moving(&l->org) && answer_moving(&l->ans));
         CHECK(up >= 9600);
         CHECK(up <= granted);
-        if (erl[i] >= 10) CHECK_EQ_I(up, granted);    /* no under-pick at ERL 10 and 15 (19200, 21600) */
+        CHECK_EQ_I(sr, at3429 ? 3429 : 3200);
+        if (!at3429) {
+            up3200[j] = up;
+            if (erl[j] >= 10) CHECK_EQ_I(up, granted);    /* no under-pick at ERL 10 and 15 (19200, 21600) */
+        } else {
+            CHECK(up >= up3200[j]);
+            CHECK(up >= granted - 2400);
+        }
         CHECK(l->up.got - u0 > (int64_t)up * 4);
         CHECK_EQ_I(l->up.fails - uf0, 0);
         CHECK_EQ_I(l->down.fails - df0, 0);

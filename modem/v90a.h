@@ -106,6 +106,9 @@ typedef struct {
                                        0 = 12 (V90A_Z_CP) */
     int table1;                     /* tests only: take Table 1's levels, not the DIL's */
     int v92;                        /* V.92: PCM upstream when the digital modem offers it (see top) */
+    int sr_mask;                    /* the V.34 upstream's symbol rates INFO1a may choose
+                                       (P2N_SR_*): 0 = 3000, 3200 and 3429 (0.9.0); 3000 and 3200
+                                       alone are the calls of before 0.9.0 */
     v90a_getbit_fn getbit;          /* data to send */
     v90a_putbit_fn putbit;          /* data received */
     void *user;

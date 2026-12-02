@@ -89,11 +89,16 @@ static void start_p34(answer_t *a)
     c.down_rms = down_rms(a);           /* (0.8.0 F20: the start-up's rate from data mode's noise) */
     c.rx_linear = a->cfg.rx_linear;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
-    /* V.34 Table 2: carrier as a ratio of the symbol rate */
-    if (sr == 3) { c.sym_rate = 3000; c.car_num = hi ? 2 : 3; c.car_den = hi ? 3 : 5; }
-    else { c.sym_rate = 3200; c.car_num = hi ? 3 : 4; c.car_den = hi ? 5 : 7; }
-    /* a symbol rate we did not offer cannot be served */
-    if ((sr != 3 && sr != 4) || p34d_init(&a->p34, &c) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
+    /* V.34 Table 2: carrier as a ratio of the symbol rate (3429: 4/7 on
+     * either carrier) */
+    if (sr < 3 || sr > 5) sr = 0;
+    c.sym_rate = v34_symbol_rate(sr);
+    v34_carrier(sr, hi, &c.car_num, &c.car_den);
+    /* a symbol rate we did not offer cannot be served: 3000 and 3200
+     * always (as before 0.9.0), 3429 when our INFO0d said so (up_sr_mask,
+     * not with V90M_OPT_V34_NO_3429) */
+    if (sr == 0 || (sr == 5 && !((a->p2cfg.up_sr_mask >> 5) & 1))
+        || p34d_init(&a->p34, &c) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
     if (a->rd_gone & ANS_RD_SPENT) a->p34.rd_unanswered = P34_RD_SPENT;
     qc_align(a, &a->p34.tx);
     ans_enter(a, ANS_P3); a->t = 0;
@@ -149,7 +154,9 @@ static void start_v34_call(answer_t *a)
     /* a retrain's Phase 2 has no INFO0: what the caller's INFO0a said holds */
     if (a->p2.n_info0d > 0) a->info0a = a->p2.info0a;
     ans_v34_cfg(a, &c);
-    if (!(a->cfg.modes & V8_MOD_V34) || sr > 5 || !((a->p2cfg.up_sr_mask >> sr) & 1)
+    /* (not 3429: our INFO0d's bits 14 and 19 do not offer it in V.34 mode,
+     * whatever its bit 40 says of V.90's upstream) */
+    if (!(a->cfg.modes & V8_MOD_V34) || sr > 4 || !((a->p2cfg.up_sr_mask >> sr) & 1)
         || v34ans_init_call(&a->v34, &c, &a->p2.info1a, (a->p2cfg.up_hi_carrier >> sr) & 1,
                             a->info0a.c1664, a->p2.rtd) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
     ans_enter(a, ANS_V34); a->t = 0;
@@ -164,6 +171,8 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         /* 9.5.1: silence for 70 +- 5 ms, then Tone B and Phase 2 from 9.2.1.1.3 */
         if (a->t >= MS(70)) {
             p2d_init_retrain(&a->p2, &a->p2cfg);
+            /* the first Phase 2's INFO0a holds (INFO1d's 3429 entry, 0.9.0) */
+            p2d_retrain_3429(&a->p2, a->peer3429);
             /* "any subsequent retrains shall use Phase 2 of ITU-T V.92" (9.3/V.92):
              * INFO1d of Table 17, its bit 70 saying whether PCM upstream is still on */
             if (a->v92_both) p2d_retrain_v92(&a->p2, a->pcm_up);
@@ -175,7 +184,10 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
     if (a->p2.state == P2D_DONE) a->rd_gone &= (uint8_t)~ANS_RD_PENDING;   /* the caller is there */
     if (a->p2.state == P2D_DONE) {
         /* a retrain's Phase 2 has no INFO0: what the first one found holds */
-        if (a->p2.n_info0d > 0) a->v92_both = (a->p2.v92 & P2D_V92_ON) && a->p2.info0a.v92;
+        if (a->p2.n_info0d > 0) {
+            a->v92_both = (a->p2.v92 & P2D_V92_ON) && a->p2.info0a.v92;
+            a->peer3429 = (uint8_t)(a->p2.info0a.sr3429 && a->p2.info0a.allow3429);
+        }
         /* the record of short Phase 2 (9.4.1): run, or begun and gone to the full one */
         if (a->p2.v92 & P2D_V92_SHORT_RAN) a->v8.qc.flags |= V8A_QC_SHORT;
         if (a->p2.v92 & P2D_V92_SHORT_FULL) a->v8.qc.flags |= V8A_QC_SHORT_FULL;

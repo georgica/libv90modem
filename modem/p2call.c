@@ -30,10 +30,9 @@ static void fail(p2call_t *p, int why)
 /* Table 14: what this modem can do, as p2ans says it: 3000 and 3200 on
  * either carrier, no 2743 / 2800, power reduction, one symbol rate for
  * both directions, up to 1664 points, internal transmit clock. 3429, and
- * that our transmitter may send it (bits 14 and 19), in V.34's INFO0c when
- * the mask has it (0.8.0 F19); never in V.90's INFO0a (its upstream stays
- * at 3000 and 3200, which V.90 5.2 makes the digital modem's mandatory
- * pair; 3429 is optional there) */
+ * that our transmitter may send it (bits 14 and 19), when the mask has it:
+ * in V.34's INFO0c (0.8.0 F19), and in V.90's INFO0a (0.9.0), where they
+ * let the digital modem's INFO1d project the upstream at 3429 (Table 9) */
 static void send_info0(p2call_t *p, int ack, int v92)
 {
     info0_t i;
@@ -41,7 +40,7 @@ static void send_info0(p2call_t *p, int ack, int v92)
     int n;
     memset(&i, 0, sizeof i);
     i.lo3000 = i.hi3000 = i.lo3200 = i.hi3200 = 1;
-    i.sr3429 = i.allow3429 = (uint8_t)(!p->v90 && (p->cfg.sr_mask & P2N_SR_3429) != 0);
+    i.sr3429 = i.allow3429 = (uint8_t)((p->cfg.sr_mask & P2N_SR_3429) != 0);
     i.pwr_reduce = 1;
     i.max_sr_diff = 0;
     i.c1664 = 1;
@@ -475,7 +474,8 @@ void p2call_init_v90(p2call_t *p, const p2call_cfg *cfg)
      * Tone A; the digital modem's INFO0d and Tone B are listened for */
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
-    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_3000 | P2N_SR_3200;
+    /* 0: 3000, 3200 and 3429 (0.9.0; 3000 and 3200 before it) */
+    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_3000 | P2N_SR_3200 | P2N_SR_3429;
     p->v90 = 1;
     p->state = P2L_A_INFO0; p->error = P2L_OK;
     dpsktx_init(&p->tx, DPSK_FC_A, cfg->level, 1);
@@ -508,9 +508,11 @@ void p2call_init_v90_retrain(p2call_t *p, const p2call_cfg *cfg, const info0_t *
     p->tone_since = 0;
 }
 
-/* INFO1d is in: the upstream symbol rate of INFO1a (3000 or 3200, the one
- * INFO1d projects the higher rate for; 3200 on a tie), and what INFO1d asks
- * of our transmitter at it. With V.92 on both sides and PCM upstream
+/* INFO1d is in: the upstream symbol rate of INFO1a (3000, 3200 or 3429, the
+ * one INFO1d projects the higher rate for; the higher symbol rate on a tie),
+ * and what INFO1d asks of our transmitter at it. 3429 (0.9.0) when our
+ * mask has it and the digital modem's INFO0d says it can (bit 40); it has
+ * one carrier (4/7, either column of Table 2). With V.92 on both sides and PCM upstream
  * allowed (INFO0d bit 27, INFO1d bit 70 of Table 17, which info1d_parse
  * puts where the 3429 carrier bit was), INFO1a of Table 18/V.92 instead:
  * our precoder and prefilter have all four sections and take the longest
@@ -522,8 +524,9 @@ static int take_info1d(p2call_t *p)
     const info1d_t *d = &p->info1d;
     int k, best = -1;
     p->pcm_up = p->cfg.v92 && p->info0d.v92 && d->sr[5].hi_carrier;
-    for (k = 3; k <= 4; k++) {
+    for (k = 3; k <= 5; k++) {
         if (!((p->cfg.sr_mask >> k) & 1) || d->sr[k].max_rate == 0) continue;
+        if (k == 5 && !p->info0d.up3429) continue;
         if (best < 0 || d->sr[k].max_rate >= d->sr[best].max_rate) best = k;
     }
     memset(&p->info1a_v90, 0, sizeof p->info1a_v90);
@@ -542,7 +545,8 @@ static int take_info1d(p2call_t *p)
     }
     if (best < 0) return -1;
     p->sym_idx = best; p->sym_rate = p2_sr[best];
-    p->tx_hi_carrier = d->sr[best].hi_carrier;
+    /* (3429's carrier bit is Table 17/V.92's bit 70 in a V.92 INFO1d) */
+    p->tx_hi_carrier = best == 5 ? 0 : d->sr[best].hi_carrier;
     p->tx_preemph = d->sr[best].preemph > 10 ? 0 : d->sr[best].preemph;
     p->tx_pwr_red = d->min_pwr_red;
     p->md_len = d->md_len;
