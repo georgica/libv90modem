@@ -518,7 +518,7 @@ int main(int argc, char **argv)
      * a second, which is the line's and the same for every sequence; one
      * 64-symbol reading of it was a coin toss between two bands (16800 in
      * 6 of 16, 19200 in the rest, against a mean of 30.4 dB) */
-    if (T_CASE(only, 46)) {
+    if (T_CASE(only, 29)) {
         int k, first = -1, same = 1;
         s.snr2_ms = 1000; s.snr2_db = 28; s.seconds = 4;
         printf("  drop_mean: the line drops to 28 dB 1 s into data mode, 16 noise sequences: the rate after the first drop\n   ");
@@ -540,7 +540,7 @@ int main(int argc, char **argv)
      * swing: the watch must still drop the rate. While any one symbol under
      * the limit started its second again, the rate was never dropped, and
      * the call lost a few per cent of its frames with no retrain */
-    if (T_CASE(only, 47)) {
+    if (T_CASE(only, 30)) {
         double snr0 = s.snr_db;
         s.snr_db = 45; s.max_up = 26400; s.snr2_ms = 100; s.snr2_db = 27.4; s.seconds = 12;
         run(&s, &o); report("slow_line: 26400 taken, then the line gives 28.5 dB", &s, &o);
@@ -561,7 +561,7 @@ int main(int argc, char **argv)
      * and 3. The cap explains it. Pinned at the worst of them, 35 dB and
      * alignment 3, echo -20 dB: 16 noise sequences, each 4 s of data at the
      * rule's rate with no wrong bit */
-    if (T_CASE(only, 48)) {
+    if (T_CASE(only, 31)) {
         scen_t b;
         int k, bad = 0, rmin = 99999, rmax = 0;
         memset(&b, 0, sizeof b);
@@ -586,7 +586,7 @@ int main(int argc, char **argv)
      * made, cause rx_frames, also when the call has already spent its
      * retrain for an unanswered Rd (P34_RD_SPENT): never the caller-gone
      * end, at the second slip or any */
-    if (T_CASE(only, 45)) {
+    if (T_CASE(only, 32)) {
         int v;
         s.shift_ms[0] = 2000; s.shift_n = 80; s.seconds = 22;
         for (v = 0; v < 3; v++) {
@@ -612,7 +612,7 @@ int main(int argc, char **argv)
      * recovery our Rd takes the upstream back up, to the rate of before or
      * one step under it (data mode's measure of the line can sit a dB under
      * TRN2d's) */
-    if (T_CASE(only, 44)) {
+    if (T_CASE(only, 33)) {
         double snr0 = s.snr_db;
         s.snr_db = 36; s.snr2_ms = 1000; s.snr2_db = 26; s.snr3_ms = 6000; s.snr3_db = 36; s.seconds = 30;
         run(&s, &o); report("up_after_drop: 36, 26, 36 dB", &s, &o);
@@ -630,7 +630,7 @@ int main(int argc, char **argv)
     /* 16. and when it becomes unusable altogether: the renegotiation cannot
      * complete either, and that is a retrain */
     s.snr2_ms = 1000; s.snr2_db = 3; s.seconds = 27;
-    if (T_CASE(only, 29)) {
+    if (T_CASE(only, 34)) {
         run(&s, &o); report("line drops to 3 dB in mid-call", &s, &o);
         printf("    retrain asked for %.1f s after the line went bad\n", (o.d_end_at - o.ev_at) / 8000.0);
         CHECK_EQ_I(o.state, P34_RETRAIN); CHECK(o.d->retrain_ours);
@@ -650,7 +650,7 @@ int main(int argc, char **argv)
         int g;
         for (g = 0; g < 3; g++) {
             s.a_tone_ms = 1; s.a_guard = g; s.seconds = 30;
-            if (!T_CASE(only, 30 + g)) continue;
+            if (!T_CASE(only, 35 + g)) continue;
             run(&s, &o); report(what[g], &s, &o);
             printf("    retrain taken up %.0f ms after the tone began\n", (o.d_end_at - o.tone_at) / 8.0);
             CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK(!o.d->retrain_ours);
@@ -662,7 +662,7 @@ int main(int argc, char **argv)
     /* 18. a caller that needs 0.8 s of TRN2d before the MP (a U.S. Robotics
      * 56K of 1998 gave up with 0.3 s and connected with 0.9 s) */
     s.a_trn2d_ms = 800;
-    if (T_CASE(only, 33)) {
+    if (T_CASE(only, 38)) {
         run(&s, &o); report("a caller that needs 0.8 s of TRN2d", &s, &o);
         CHECK_EQ_I(o.state, P34_DATA); CHECK_EQ_I(o.error, 0);
         CHECK(o.up_bits > 10000); CHECK_EQ_I(o.up_bad, 0); CHECK_EQ_I(o.down_bad, 0);
@@ -672,7 +672,7 @@ int main(int argc, char **argv)
     /* 13. a renegotiation that never gets anywhere (the caller sends S,
      * S-bar and then SCR for ever): 9.6.1 asks for a retrain */
     s.a_reneg_ms = 500; s.a_reneg_scr = 1000000; s.seconds = 7;
-    if (T_CASE(only, 34)) {
+    if (T_CASE(only, 39)) {
         run(&s, &o); report("renegotiation stalls", &s, &o);
         CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0);
         CHECK(o.d->retrain_ours);
@@ -680,7 +680,7 @@ int main(int argc, char **argv)
     s.a_reneg_ms = 0; s.a_reneg_scr = 0; s.seconds = 6;
 
     /* not in data mode: both requests are refused (with case 34) */
-    if (T_CASE(only, 34)) {
+    if (T_CASE(only, 39)) {
         static p34d_t d0; p34d_cfg c0;
         memset(&c0, 0, sizeof c0);
         c0.sym_rate = 3200; c0.car_num = 3; c0.car_den = 5; c0.uinfo = 91;
@@ -694,7 +694,7 @@ int main(int argc, char **argv)
      * 9.4.1 has us retrain if B1 has not come within 15 s plus 5 round
      * trips of INFO1a (where this engine starts), whatever the state */
     s.a_mute_ms = 1; s.seconds = 30;
-    if (T_CASE(only, 35)) {
+    if (T_CASE(only, 40)) {
         long lim = 15000L * 8 + 5L * (s.d_down + s.d_up);
         run(&s, &o); report("the caller silent in our MP", &s, &o);
         printf("    retrain of ours %.3f s after INFO1a (limit %.3f s)\n", o.d_end_at / 8000.0, lim / 8000.0);
@@ -706,7 +706,7 @@ int main(int argc, char **argv)
     /* 9.4.1's limit is from INFO1a, before Ri too: directly at the
      * engine, waiting for the first S with its clock past the limit.
      * Before audit 2 the watch began at Ri and this was no retrain */
-    if (T_CASE(only, 36)) {
+    if (T_CASE(only, 41)) {
         static p34d_t d0; p34d_cfg c0;
         memset(&c0, 0, sizeof c0);
         c0.sym_rate = 3200; c0.car_num = 3; c0.car_den = 5; c0.uinfo = 91;
@@ -734,7 +734,7 @@ int main(int argc, char **argv)
      * TRN2d's (a caller whose B1 came at a rate nothing could decode any
      * more lost the call, V.34 the same, 2026-11-28) */
     s.a_reneg_ms = 1000; s.snr2_ms = 1000; s.snr2_db = 28; s.seconds = 6;
-    if (T_CASE(only, 37)) {
+    if (T_CASE(only, 42)) {
         run(&s, &o); report("caller renegotiates as the line drops to 28 dB", &s, &o);
         printf("    back in data mode %.0f ms after the request; up after: %ld bits, %ld bad\n",
                (o.d_data2_at - o.ev_at) / 8.0, o.up_bits2, o.up_bad2);
@@ -752,7 +752,7 @@ int main(int argc, char **argv)
      * no sooner than the caller's answer can, and the caller's S, which
      * answers our Rd, is not taken for a renegotiation of its own */
     s.d_down = s.d_up = 1200; s.d_reneg_ms = 1000; s.seconds = 6;
-    if (T_CASE(only, 38)) {
+    if (T_CASE(only, 43)) {
         run(&s, &o); report("we renegotiate, 300 ms round trip", &s, &o);
         printf("    back in data mode %.0f ms after the request; the caller's own renegotiations seen %d\n",
                (o.d_data2_at - o.ev_at) / 8.0, o.far_renegs);
@@ -780,7 +780,7 @@ int main(int argc, char **argv)
                                              "the caller gone, noise RMS 8000", "the caller gone, a reorder tone" };
         int g;
         for (g = 0; g < 4; g++) {
-            if (!T_CASE(only, 39 + g)) continue;
+            if (!T_CASE(only, 44 + g)) continue;
             s.gone_ms = 1000; s.gone_rms = lv[g]; s.seconds = 20;
             run(&s, &o); report(what[g], &s, &o);
             printf("    retrain %.2f s after the caller went (why %d), rate lowered %d time(s)\n", (o.d_end_at - o.ev_at) / 8000.0,
@@ -789,7 +789,7 @@ int main(int argc, char **argv)
             CHECK_EQ_I(o.rd_unanswered, P34_RD_RETRAIN);
             CHECK(o.ev_at > 0 && o.d_end_at > o.ev_at && o.d_end_at < o.ev_at + 8 * 8000);
         }
-        if (T_CASE(only, 43)) {
+        if (T_CASE(only, 48)) {
             s.gone_ms = 1000; s.gone_rms = 2000; s.seconds = 20; s.rd_spent = 1;
             run(&s, &o); report("the caller gone, noise RMS 2000, the call's retrain for an unanswered Rd spent", &s, &o);
             printf("    call ended %.2f s after the caller went\n", (o.d_end_at - o.ev_at) / 8000.0);
