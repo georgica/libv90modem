@@ -23,6 +23,8 @@ Each item names where it is recorded.
   and a U.S. Robotics 56K of 1998 have called it (README, "Tried on real
   modems"). Bell 212A answering was tried only on a test build with the
   2225 Hz tone from the start, by a modem that would also have taken V.22.
+  V.23, either role, has not been tried against a real modem (below,
+  "V.23").
 - **The V.92 answering side's own cleardown has met no real modem.** It
   sends what V.92 9.11 / 9.8.1.1.2 / 9.6.1.1.2 give (TRN2d, SUVd, on the
   caller's SUVu one CPd with drn = 0, SUVd) and is over when the caller
@@ -53,6 +55,39 @@ Each item names where it is recorded.
 
 ## Measured in simulation only
 
+- **V.34 at 3429 symbols a second (0.8.0 F19, on by default): simulation
+  and our own pair only.** No real modem has trained with ours at 3429
+  yet; the D-Modem and BinModem runs at 3429 are a release gate.
+  `V90M_OPT_V34_NO_3429` returns a call to 2400 / 3000 / 3200 sample for
+  sample. Through G.711 at the default level the rate rule (TRN's 9 dB and
+  3 dB a bit per symbol, about 3 dB in hand) stops at 31200 at 3429 (28800
+  at 3200); 33600 is carried through mu-law and A-law without an error
+  when both MPs ask for it (`test_v34_3429`, which asks past the rule),
+  and taken by the rule itself on a line without a codec. The probing's
+  choice of 3429 rests on the L2 tones within half a symbol rate and 75 Hz
+  of its carrier, 170 to 3748 Hz (p2ans `band_snr`, p2common `band`): the
+  top witness is the 3600 Hz tone, while the signal reaches 3845 Hz (Table
+  2: 1959 Hz, 10 % excess band), so what lies between 3600 and 3845 Hz is
+  not measured; a line whose top falls off gives 3200 or less
+  (`test_orig_v34`'s long loop). The frame watch's window is 64 half data
+  frames, 1.12 s at 3429 (1.28 s at 3200; v34/v34_rx.c FA_WIN), and it needs two:
+  after a slip the error watch at 3429 can fire before it, so the
+  renegotiation's cause and the wrong bits in the seconds after a slip
+  differ from 3200's case by case, not by a constant (`test_v34align`:
+  the caller hearing 60 ms of noise late, 20.4 % wrong in the 12 s after
+  against 8.6 %, and a 5 ms jerk+, 30.1 % against 8.3 %; both recover,
+  as every case does). Not 3429: V.90's and V.92's V.34
+  upstream (`docs/api.md`, the option's row), answering with x2 offered,
+  K56flex's upstream.
+- **V.44 with a history over 4096 (0.8.0) is checked against our own codec
+  only.** A caller's offer is taken up to 8192, and a P3 left out with
+  P1 2048 is taken as 6144 (Table 10's default, 3 x P1). Our encoder and
+  decoder agree with each other at 8192 (1 MiB of text and of random data,
+  `v42/test/test_v44` history_8192), and LAPM's negotiation is tested
+  against XID frames written here; no other implementation has encoded or
+  decoded a stream at 6144 or 8192 with ours, and no recorded call offered
+  one (the replay proof did not move with F11).
+  A live V.44 call at P3 6144 or more with a hardware modem is an F17 item.
 - **The V.92 answering side's noise model is about 2 dB optimistic at the
   top upstream rates.** The design of the caller's upstream constellations
   assumes less error than the residual interference of the channel
@@ -80,46 +115,69 @@ Each item names where it is recorded.
   that cannot run away, or spectral shaping, V.90 Appendix I) is a design
   item after the audit. (`docs/history/audit-0.6.md`, T21.9.)
 
-- **The V.92 answering side's own rate drop in data mode comes late, and
-  may not hold.** Two watches ask for it. The modulus decoder's flagged
-  frames (4 or more in each of two seconds) seldom do: it flags few of the
-  frames noise spoils (11 to 33 in 10 s with a third of the bits wrong, on
-  the simulator). From 0.8.0 the decisions' watch also does: fewer than
-  9/16 of the decisions within a quarter of the spacing of their point, in
-  5 of 16 windows of 64 ms (a caller on the simulator: 98 %, the recorded
-  calls' data mode no window under 69 %; noise alone: half). A line that
-  spoils fewer decisions than that still gets no drop. When a drop comes,
-  the new design still takes the noise floor measured at the start-up, so
-  on a line that stays noisy the lower rate can fail B1u and the call
-  retrains without PCM upstream. A rate renegotiation the caller starts
-  is not affected. (`docs/history/audit-0.6.md`, T21.10; in part.)
+- **The V.92 answering side's own rate drop in data mode** (T21.10, done
+  in 0.8.0; simulation only). Three watches ask for it. The modulus
+  decoder's flagged frames (4 or more in each of two seconds) seldom do:
+  it flags few of the frames noise spoils (11 to 33 in 10 s with a third
+  of the bits wrong, on the simulator). The decisions' watch does: fewer
+  than 9/16 of the decisions within a quarter of the spacing of their
+  point in 5 of 16 windows of 64 ms (a caller on the simulator: 98 %;
+  noise alone: half), and, from 0.8.0's finish, fewer than 13/16 in 8 of
+  16 windows (the simulator's lines at the rates they train to: 14 or 15
+  of 16; noise 5 dB up: 11 to 13, a bit in 700 to 11000 wrong; 10 dB up:
+  7 to 13, 2 to 41 % wrong), a drop of 4000 bit/s; not at the lowest
+  rate, where a drop would be a retrain. None of the 848 replays of the
+  recorded calls asks for one. The drop's design takes the noise the
+  decisions showed over the last half second when that is more than the
+  start-up's, so the lower rate holds: noise up 10 dB from RMS 50 had a
+  drop 6.2 s late, then B1u failed and the call retrained to V.90 at
+  28800; now the drop comes 0.5 s after the rise and data moves again 3.0
+  s later at 26666 with PCM upstream, the upstream clean. A line that
+  stays just over 13/16 with a few errors still gets no drop, and our side
+  never asks for the rate back up once the line is good again (a
+  renegotiation the caller starts designs afresh, with no ceiling of ours).
+  A rate renegotiation the caller starts is otherwise not affected.
+  (`docs/history/audit-0.6.md`, T21.10; `test_answer_v92` case 12.)
 
 - **Clicks on the line in data mode** (the upstream QAM receiver: V.34,
   V.90 answering, x2, K56flex). The receiver's AGC gain is set once, when
   the far end's S is detected, and is not changed in data mode. A data-mode
-  sample is blanked when it exceeds about 8 times (18 dB) the input RMS
-  measured over S, so a click costs the bits around it and nothing more.
+  sample is blanked when it exceeds the lower of 8 times (18 dB) the input
+  RMS and 28672, so a click costs the bits around it and nothing more; on
+  a line whose data-mode level is above about -7.8 dBm0 (RMS 6411; about
+  -9.2 dBm0 at S on a typical line, whose data runs 1.3 to 1.4 dB over S),
+  whose own data peaks reach full scale, nothing is blanked (as before
+  0.8.0 F4). The RMS starts at what S measured
+  and follows data mode's own level (0.8.0 F4: an average over about a second of the samples not
+  blanked), so a full-scale click is blanked on a line at -9.7 dBm0 at S too
+  (`test_answer_v34`, `click_hot_line`), and a level 8 dB above S's has
+  no real peak blanked once 2 s have passed (`test_qamrx`, `level_rise`).
   Tested with a 0.75 ms full-scale click in simulation, and on a recorded
-  x2 call with the click added. Not covered: a click under that threshold.
-  A full-scale click (32124) is blanked only if the line's RMS at S was
-  below about 4015 (about -12 dBm0); a line hotter than that at S gets no
-  protection. If the level rises by 5 to 8 dB during data mode, real peaks
-  would start to be blanked (untested). The echo canceller still adapts on
-  the click. Post-audit item: make the threshold track the data-mode level.
+  x2 call with the click added. Not covered: a click under that threshold;
+  a click on a line whose data-mode level is above -7.8 dBm0; a line under that whose data
+  peaks pass 28672 has those peaks blanked; a level that rises by 18 dB
+  or more at once has many of its samples blanked until the average, which its
+  quieter samples still raise, has followed (untested). The echo
+  canceller still adapts on the click.
   Also not covered: an impulse during training (training is not blanked, since some of its own
   peaks are that loud); and bursts of clicks. There is no watch that ends
-  an x2 or K56flex call whose upstream stays deaf. Measured by mse alone, a
+  a K56flex call whose upstream stays deaf. Measured by mse alone, a
   line deafened by a click looks the same as a clean low-SNR line (Task 20,
-  `docs/history/audit-0.6.md`).
-- **x2 on a noisy line can stay up with most upstream bits wrong.** In the
-  noise test (RMS 92) an x2 call stays up for 60 s with about 46% of the
-  upstream bits wrong and no end code. There is no watchdog, by ruling.
-
-- **The calling V.34 modem behind a long round trip** gets less
-  downstream: in `test/test_v34dx.c`'s far-echo case (the answer side with
-  a far echo 20 dB down, the call side with its own near echo), 31200 bit/s
-  at a 100 ms round trip, 28800 at 300 ms, 12000 at 400 ms. The answer side
-  is clean at every one. Not investigated (0.6.0 audit, ISP-1 follow-up).
+  `docs/history/audit-0.6.md`); x2's deaf watchdog (below) asks for 5 s of
+  it in a row.
+- **x2 on a noisy line retrains, then ends** (0.8.0, owner's decision
+  D-F2; before, by the 0.6.0 ruling, there was no watchdog). In the noise
+  test (RMS 92, some 23 dB) the call stayed up for 60 s with about 46 % of
+  the upstream bits wrong and no end code. Now the upstream receiver's
+  error over the rate's limit for 5 s in a row of data mode is our retrain
+  (cause `rx_errors`), and past the two retrains a call the end
+  (`V90M_END_RETRAIN_FAILED`): 15 s of deaf data mode in that test.
+  X2D_RT_MAX counts all of a call's x2 retrains, the far's, the frame's and
+  the deaf's alike, so a call that already had two slip retrains ends on the
+  next 5 s deaf period. The retrain asks for the same upstream rate (the client's MP chooses it), so
+  it helps only a line whose noise has gone. A line between that and
+  x2's cleanest point (27 dB, whose error is over the limit three quarters
+  of the time but never for more than 0.26 s in a row) is not measured.
 
 - **V.34 transmit cap: opt-in, answering only.** `V90M_OPT_V34_TX_CAP`
   (0.6.2, off by default) caps our V.34 transmit at the caller's own
@@ -228,6 +286,127 @@ Each item names where it is recorded.
   HDLC framing and are not affected
   ([error-control.md](error-control.md), MNP).
 
+## A packet bearer's faults
+
+Measured in simulation only (0.8.0), between two of this library's modems
+through the public API, data both ways checked bit by bit: a packet
+bearer's faults (`sim/impair`) in `test/api/test_rideout.c` (one fault, 2 s
+into data mode), `test/api/test_bearer.c` (a profile through 60 s) and
+`make bearer-soak` (900 s). Only the late packet's V.34 case below is fixed
+(0.7.7's frame watch, merged into 0.8.0). Each failing case is listed in
+its test as expected (`XFAIL`, `XLOST`); a case that starts to pass fails the
+test, so that a fix updates the list. A continuous clock offset is not one
+of these faults: `make ber-long` (2 km, -65 dBm0 noise, -16 dB echo, the
+caller's clock +-25 ppm, mu-law and A-law) gives every modulation 10^6 bits
+each way with no error, no lock lost, no retrain.
+
+- **A lost packet, its timing kept** (10 to 60 ms of zero or comfort noise
+  at -50 dBm0, either end hearing it): V.32bis, V.22bis and V.34 hold the
+  carrier, never retrain, and lose only the gap's bits; so does V.90's
+  upstream. The report that started this (another softmodem's V.32bis
+  dropped its carrier on one 20 ms frame) does not apply here. V.90's
+  downstream (the calling modem) retrained on comfort noise before 0.8.0's
+  line E2 (10 ms of noise at -50 dBm0 brought a retrain, some 7.3 s without
+  data; a lost packet every 15 s ended the call at the retrain limit after
+  some 50 s). It now holds comfort noise as zero fill: every lost packet
+  of `test_rideout` held, `test_bearer` V.90 `loss` up (99.8 %). The fill
+  watch (modem/v90arx.h, `v90arx_fill`) takes a 16-sample window 18 dB
+  under the data's level for fill; no window of a live downstream came
+  closer than 7 dB to that (28000 to 56000, pads of 0, 3 and 6 dB, a
+  robbed bit). **Limit**: on a band-limited line (sim/dschan, a 0.5 to 4
+  km loop, pads, clock offsets; 144 cases of 10 to 60 ms) the receiver
+  still retrains after 36 of them (22 of 72 with comfort noise, 14 of 72
+  with zeros; before E2: 72 and 18): the decision feedback runs away from
+  the first symbols after the fill (finish F3's runaway), and 7 zero-fill
+  cases the earlier code held now retrain. Duplicated and late packets
+  shift the PCM stream: still a retrain each (E11).
+- **A late packet played late** (the fill inserted and the stream that much
+  later: a jitter buffer that ran dry and then plays the late packet; the
+  case of the report): V.32bis holds (at 60 ms a few re-locks of the data);
+  V.22bis holds, or at 60 ms retrains and recovers. **V.34, and V.90's V.34
+  upstream, went on decoding out of step with their data frames** before
+  0.7.7: in 14 of the 32 V.34 and V.90 cases the call stayed up and data
+  moved, but 5 to 40 % of the bits were wrong for as long as the call
+  lasted, and nothing noticed (GARBLED in `test_rideout`). A shift of 10 ms
+  is 32 symbols at 3200 baud: the equaliser and the trellis see nothing
+  wrong, only the count of mapping and data frames is off. Since 0.7.7's
+  frame watch (above; [v34/README.md](../v34/README.md),
+  "Resynchronisation") all 14 recover (cause `rx_frames`: a retrain in
+  0.7.7, a renegotiation at the same rates from 0.8.0), and
+  `test_rideout` lists none as expected to fail. x2 and K56flex share the
+  receiver and its watch: from 0.8.0 x2 retrains on it (E6); K56flex ends
+  the call, `V90M_END_LOST` (E7). A shift of less than a symbol (one
+  sample) the frame watch cannot see: V.34 renegotiates on its error
+  watch, x2 retrains on its deaf watch, and K56flex ends the call 5 s
+  after it on a deaf watch of its own (`K56D_ERR_DEAF`, 0.8.0 follow-up;
+  before, its upstream stayed garbled to the end).
+  V.90's PCM downstream retrains instead, and recovers. It has no slip
+  recovery of its own (0.8.0 follow-up, diagnosed): at 8000 symbols a
+  second a slip of any size, one sample included, moves it by whole
+  symbols, its error goes 12 dB over the design (collapsed) and its watch
+  retrains 250 ms later (some 12000 bits lost, then about 7.5 s without
+  data, V.90 and V.92 alike). A same-rate renegotiation does not bring it
+  back (tried: the renegotiation never completes, the receiver a symbol
+  off). Every such retrain counts toward `V90A_MAX_RETRAINS` (3 without a
+  minute of data mode between them), so slips 15 s apart end the call
+  with our cleardown at the fourth (`V90A_ERR_RETRAINS`, orderly, so
+  `v90m_diag.error` 0: `test_line_events`' -40 row, after +1, -1 and +40).
+  The repair is the receiver's slip hook (line E9 to E11), not in 0.8.0:
+  at the host's exact report, shift the receiver's symbol count and data
+  frame phase (6 symbols) by the slip, hold the equaliser's and the
+  feedback filter's adaptation over the shifted span, and let the
+  descrambler find its way; about one to two days with V.92's PCM
+  upstream (whose transmitter runs on this receiver's clock) and tests.
+- **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
+  size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
+  that follow (`make bearer-soak`: 80 % of the data right); the frame watch
+  now retrains it (`test_v34align`'s 40-sample jerk). Its packet lost at each
+  RTP sequence wrap is a lost packet above: held, but by V.90's caller with
+  comfort noise.
+- **One sample dropped or repeated**: V.32bis loses about 0.23 s of data and
+  holds; V.22bis about 2.9 s before its receiver is back in step, no
+  retrain; V.34 and V.90's upstream are not back within a second, and the
+  error watch renegotiates down by the error then (28800 to 14400 or 16800
+  after one slip). Before 0.8.0 V.34 never went back up (a duplicated
+  packet every 15 s left a 900 s call at 4800 bit/s); from 0.8.0's line E4
+  V.34 and V.90's upstream renegotiate back up once the line is good again
+  (Phase 4's rule for 5 s, a grace of 10 s doubling on a flap).
+- **A whole-packet shift** (a late or repeated packet; V.34 and V.90's
+  upstream): 0.7.7's frame watch retrained; from 0.8.0 a renegotiation at
+  the same rates. The error watch, quicker than the frame watch, is first
+  answered by one too (a slip, not a drop; review C1), so slips leave the
+  rate alone (`test_slips`, late packets 6 to 15 s apart, 120 s: never
+  below the start's rate; `test_bearer`, 60 s, bits checked: dup 1.73 M ->
+  2.72 M, late 1.81 M -> 3.14 M; `make bearer-soak`, 900 s: dup 25.8 M ->
+  45.5 M, late 25.7 M -> 46.3 M). The cost: a line that really got worse
+  drops some 2 s later than before, after one renegotiation; a sample
+  slip every 1.25 s (100 ppm as slips) now holds 503 s (0.7.7: 78 s).
+  Each shift still costs about half a second of data in both
+  directions; the decoder is not yet realigned in place (line E's E10, for
+  0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
+  retrains). V.90's PCM downstream retrains on a shift (E11, not done).
+- **A slip during x2 or K56flex's Phase 4.** One in the client's MP (its
+  first 2 s) is held (`V34UP_GATE_LOCK`: the carrier and timing loops
+  decide on the quadrant out of lock). One in the client's MP' or E, which
+  follow within tens of ms, ends x2's start-up `X2D_ERR_NO_E` (15 and
+  40 samples, `test_answer_x2`; K56flex's is not tested); the caller
+  dials again.
+- **+-100 ppm as slips** (a sample every 1.25 s): V.32bis 64 to 74 % of
+  the data right, some retrains, and with +100 ppm from the start of the
+  call lost after 31 s; V.22bis retrains every 4 s or so (about 35 % right);
+  V.34 retrains and renegotiates all the time (some 10 %), with +100 ppm
+  from the start no start-up; V.90 no start-up either way.
+- **An AudioCodes-style gateway** (lateness spikes re-timed over 35 ms, the
+  echo moving with them): V.32bis and V.22bis hold (V.22bis retrains); V.34
+  58.7 % right over 900 s; V.90 lost after 208 s.
+
+For a host: these say what the usual advice says, now with figures: a
+fixed jitter buffer, no packet loss concealment or comfort noise, no
+voice activity detection, no adaptive playout. Since 0.8.0 the V.90
+calling receiver holds through comfort noise as through silence (E2); what
+is left is the sample slip (line E9 to E11: not done in 0.8.0's line E so
+far) and the shift realigned in place.
+
 ## Data across a rate renegotiation or cleardown (no error control)
 
 With V.42 the frames below are sent again; without it they are lost. The
@@ -286,8 +465,14 @@ delivered).
 - **Offered only** with `V90M_MOD_X2` and `V90M_MOD_V34`, answering, to a
   caller whose V.8 CM offers V.34 and no PCM, on a mu-law line. Not in the
   defaults.
-- **A-law: not supported.** x2 is not offered when `alaw` is set; no
-  A-law x2 client is known.
+- **A-law: opt-in, simulation only.** x2 is offered on an A-law line only
+  with `V90M_OPT_X2_ALAW` (0.8.0, spec X4: INFO0a bit 21, Phase 2 in
+  A-law, the script's octets XOR 0x2A). No A-law x2 client is known and
+  none has been tried. A path that transcodes A to mu to A was simulated
+  with a conversion through linear, which leaves every octet x2 uses as it
+  is (0 of 293277 changed), so the failure the spec warns of for a real
+  gateway's tables was not reproduced; such a call would end
+  `V90M_END_X2_FAILED` (no records) or carry errors into V.42.
 - **Robbed bits: not handled.** No field of the client's MP for them is
   known; on a line with robbed-bit signalling the downstream would carry
   errors. The pad (none, 3 dB, 6 dB) the client reports is handled.
@@ -301,11 +486,39 @@ delivered).
 - **No way back to V.34.** Once the client's marker has come, a start-up
   or rate change that does not complete, or a request we cannot serve
   (rate index 0, a pad other than none / 3 / 6 dB, MD other than 5),
-  ends the call with `V90M_END_X2_FAILED`. A full retrain asked for by the
-  client during x2 (its Tone A, in data mode or in its rate change) is not
-  served either: the call ends at once, with `V90M_END_RETRAIN_FAILED`.
-  A live U.S. Robotics client did this some 150 s into a call and
-  reported "Unable to Retrain" (`docs/history/x2-facts.md`).
+  ends the call with `V90M_END_X2_FAILED`.
+- **Retrains (0.8.0): simulation and the emulated Courier's exchange
+  only.** The client's retrain (its Tone A, in data mode or in its rate
+  change) is answered with x2's own exchange and Phases 3 and 4 afresh
+  (spec X1), and a rate change whose B1 cannot be decoded gets our
+  retrain; two a call, either side's, then `V90M_END_RETRAIN_FAILED`. Our
+  retrain on a lost upstream is an option, off
+  (`V90M_OPT_X2_SERVER_RETRAIN`). The emulated Courier (403) retrains on
+  1 s of our silence and goes through the whole exchange with us (Tone B,
+  reversals, L1, its marker 0x69, its Phases 3 and 4, its MP). Whether its
+  B1 then passes depends on the emulator's scheduling step, which corrupts
+  its upstream in short bursts: at the harness's tick 5 it fails (131 of
+  960), at ticks 3 and 4 the retrain comes back to data 9.0 s after its
+  Tone A (`COURIER_TICK_MS=3 make test-x2-courier MODS=x2 RETRAIN=1`).
+  Not tried on a real Courier. A live U.S. Robotics client sent Tone A some 150 s into a call
+  (2026-11-21, then unanswered: "Unable to Retrain";
+  `docs/history/x2-facts.md` "Retrain").
+- **Symmetric x2: not built.** Our INFO0a advertises it (bit 23, in x2's
+  reading of INFO0 bits 21-24; kept, since the U.S. Robotics client needs
+  only bit 23 or 24 and changing it would change INFO0a for every V.34
+  caller of an x2 port); no behaviour spec of its data mode exists. A
+  digital caller choosing it sends a marker that is not taken for x2, and
+  the call goes on as V.34.
+- **No downstream cap for x2.** `max_down_bps` does not lower what an x2
+  client asks for: our record's word 1 is no cap for the emulated Courier,
+  with our retrain answering or not (x2-facts "Our record's word 1"), so a
+  request above it is served and counted (`v90m_x2.cap_ignored`).
+- **31200 upstream: opt-in, simulation only.** Our record lets the client
+  send 28800 (`F33C`), as 0.7.x; with `V90M_OPT_X2_UP31200` it lets it send
+  N 13, 31200 (`F37C`, spec X2; a hardware Courier did on 10 of 10 calls for
+  the spec's writer). In simulation 31200 needs some 34 dB of upstream SNR
+  for no error event; on the emulated Courier its rate change to 31200
+  fails at every scheduling step tried (its B1 a quarter wrong).
 - **The free sign differs from the I-modem's.** In data mode the sign of
   the one position left free is chosen from a running sum, as D-Modem's
   server does; the I-modem's choice differs in about 25 % of frames (219
@@ -318,6 +531,85 @@ delivered).
   `ed` for `f1`, as the Quad and the I-modem do; under the pad model they
   arrive one code off (below).
 
+## x2 (calling)
+
+- **Our own answerer only.** No x2 server can be called today; the client
+  (`modem/x2c`, 0.8.0) is tested against the library's own answerer in
+  simulation (test_orig_x2) and open loop on one real server recording
+  (Gough's `x2-42667`, information only: our client follows its Phase 2,
+  sends its marker and finds its script's preamble, but the recorded
+  octets are an analogue capture, so its J words do not decode and it
+  ends `X2C_ERR_NO_SCRIPT`). The emulated I-modem (courier-emu) has not
+  been called.
+- **A digital (4-wire) path only.** The client takes the server's octets
+  as the codec gives them, re-coded from the linear samples and sliced to
+  the frame's levels: no echo canceller, no equaliser, no timing recovery.
+  On a 2-wire analogue line its own echo and the loop would spoil the
+  downstream. It is the test peer of the plan's D-C2, not a modem for a
+  telephone line.
+- **Rates.** The start-up asks index 1 (32000), as the Courier's; 2 s into
+  data mode one rate change to the highest index under `max_up_bps` and
+  the server's record whose levels sit 4 sigma of the decision noise
+  apart. Upstream 28800, or 31200 with `V90M_OPT_X2_UP31200` when the
+  server's record (F37C) allows N 13 and our measure of the line (the
+  downstream TRN's spread) gives it.
+- **Retrains**: ours (`v90m_retrain`; a downstream that loses more than 1
+  frame in 8 over 250 ms, or goes quiet, under RMS 64, for 250 ms: at
+  indices 8 and 14 a silent line decodes as valid frames; or a rate
+  change's start more than 1 in 8 wrong) and the server's Tone B,
+  answered; two a call, the third ends it, as the answering side counts
+  them. Every wait is bounded also after the first data mode (a retrain's
+  exchange 15 s in all, our MP to our E 12 s).
+- **One reading on both sides of the test.** Parts of the client's
+  reading of the script were copied from our test peer `sim/x2call.c`:
+  the one-bit-per-octet descrambling (`dbit`), the record parser
+  (`rec_bit`), the rate change's marker test (`marker_frame`), the
+  script's offsets (`K_*`), and a comment word for word. So the client
+  and its test peer share any misreading of the facts there, and the
+  answerer-against-client tests cannot see it.
+- **A-law: opt-in (`V90M_OPT_X2_ALAW`), our own answerer only** (D-C1). An
+  A to mu to A transcoder simulated through linear leaves the call at
+  48000 with no frame lost, as on the answering side (above).
+
+## K56flex (calling)
+
+- **Our own answerer only.** No K56flex server can be called today; the
+  client (`modem/k56c`, 0.8.0) is tested against the library's own
+  answerer in simulation (test_orig_k56) and open loop on one real server
+  recording (Gough's `k56flex-48000`, information only: our V.8bis takes
+  its CRe, CL and ACK(1) and its INFO1a flags K56flex, A-law; on the
+  A-law file our receiver then finds its R1, its Js (`0x8990`) and its R2
+  where the recording's facts put them, but not TRN2A's end, and ends
+  `K56C_ERR_MARK`).
+- **A digital (4-wire) path only**, as x2's client (above): the octets
+  as the codec gives them, no echo canceller, equaliser or timing
+  recovery.
+- **Rates.** Our MP asks the highest rate code under `max_up_bps` whose
+  levels sit 8 sigma of TRN1C's spread apart, and an upstream no faster
+  than that measure of the line; the server's MP settles both.
+- **Not implemented**: our rate renegotiation (the facts' client side:
+  S 128, S-bar 16, TRN, MP until the server's MP) and our retrain (Tone B
+  after silence); a server's renegotiation or retrain is not answered, and
+  a downstream that loses more than 1 frame in 8 over 250 ms, or goes
+  quiet (under RMS 64) for 250 ms, ends the call (`V90M_END_LOST`). The
+  level test is needed: a silent line decodes as valid frames at 34000
+  at every pad, 36000 at 0 and 6 dB, 42000 at 3 dB, 52000 and 56000 at 0
+  dB, 58000 at every pad and 60000 at 0 and 6 dB. It covers every rate:
+  the quietest valid 10 ms block of data has an RMS of about 2466 (the
+  0.8.0 re-review's measure),
+  against the threshold of 64. The plan's `reneg_down` and
+  `client_retrain` are parked with them.
+- **Paths not run against a server**: a Type 1 MP is taken by the
+  client's MP receiver in a unit test only (`mp_type1`: built by
+  `v34_mp_build`, its MP, MP' and E); our 4-point Phase 4 upstream (after
+  a Js of `0x8990`) is **untested** (our answerer always sends `0x89b0`);
+  the watch of MARK on both sign parities (for an R2 found a symbol off)
+  is **unproven**: no test puts R2 a symbol off.
+- **A-law: opt-in (`V90M_OPT_K56_ALAW`), our own answerer only** (D-C1):
+  MICA's data sign (1 negative), as the answering side; a decoder with
+  the sign the other way fails B1 and never reports data
+  (`alaw_sign_wrong`).
+
 ## K56flex (answering)
 
 K56flex (answering, experimental, off by default) connects to Motorola's
@@ -329,10 +621,37 @@ a Rockwell or Lucent modem.
 - **Offered only** with `V90M_MOD_K56` and `V90M_MOD_V34`, answering, on a
   mu-law line. Not in the defaults; v90d does not offer it until the
   owner's line tests (`docs/history/k56-handover.md`).
-- **A-law: not offered.** With `alaw` set no CRe is sent and the call
-  starts as without K56flex. A real K56flex call recorded on an A-law line
-  exists (`docs/history/k56-facts.md`, "Recording"), but no A-law levels
-  or tables were checked.
+- **A-law: not offered by default; with `V90M_OPT_K56_ALAW`
+  (experimental, 0.8.0) at 0 dB only.** Without the option an A-law line
+  sends no CRe and the call starts as without K56flex. With it: V.8bis
+  (our CL's law octet A-law), Phase 2 (INFO1c 0x009, INFO1a 0x005), the
+  whole training on A-law codes (the indices a real A-law server sent,
+  measured from Gough Lui's k56flex-48000 recording: our mu-law tables'
+  at 0 dB; R its own), and data on the A-law tables ("Included tables
+  (K56flex)"): our mu-law indices as A-law codes, with a data sign bit of
+  1 sent as a **negative** level (MICA's sense; our mu-law keeps SM56's,
+  1 positive) and the shaping signs on the running sum of A-law values.
+  - **Validated at 48000 / 0 dB only**, on Gough's recording: our decoder
+    (k56enc, A-law, that sign sense) on its server channel gives B1 265
+    of 265 ones after the descrambler's 23-bit warm-up and 16 V.42 frames
+    with good FCS, 0 bad (our run, outside the repository: no recording
+    goes into it). The other rates rest on MICA's tables alone.
+  - **3 and 6 dB: refused.** MICA has no A-law training levels for them: a
+    client's J24 asking one ends the call there (`V90M_END_K56_FAILED`,
+    `K56D_ERR_LAW`).
+  - **Not replayed into data.** In replay of that recording
+    (`v90m-replay -a -k -L -s 4000`, the paired channels) our engine
+    reaches the client's S and J24 (octet 00) and ends `K56D_ERR_NO_MP` at
+    24.86 s, on the recording's open-loop effects (its server's echo, its
+    4-point Js), as before the data tables.
+  - **Our scrambler starts data at 0** (Ruling C4); Gough's server does
+    not reset it at data start. Harmless: the client's descrambler is
+    self-synchronising (23 bits).
+  - **50000 / 3 dB ring order** differs between SM56 (ours, `5 4 3 6 2 1 0
+    7 8 9 10`) and MICA (`5 4 3 2 6 1 0 7 8 9 10`), in both of MICA's laws.
+    Ours is kept for both laws: no vector or recording settles it, and
+    MICA's mu-law record differs from SM56 the same way, so it is not a
+    law difference. Moot on A-law (3 dB refused).
 - **The client's MP of type 1 (with precoding coefficients) is taken since
   0.7.6; the coefficients are not used.** They ask for precoding of a V.34
   downstream that K56flex has none of. Before 0.7.6 a type-1 MP was never
@@ -342,6 +661,22 @@ a Rockwell or Lucent modem.
   never reaches Phase 4, because the call is A-law (above); with the
   recording's open-loop effects taken out offline, the fix takes its MP
   and the call reaches data at 48000/28800 (simulation and replay only).
+- **The false Tone B reversal check (0.8.0, spec K5) needs a window of
+  one 40-sample block** between 12 ms after the caller's reversal and our
+  own reversal: 191 - io_delay samples. With an `echo_delay` (our
+  io_delay) above about 151 samples (19 ms) it is off, and a reversal is
+  taken at once, as before 0.8.0. That holds for every V.34-family Phase
+  2, a K56flex retrain's included.
+- **Training lengths: SM56's by default; a real server's, experimental
+  (0.8.0, `V90M_OPT_K56_REAL`).** Real servers (MICA, a Lucent ISI56128,
+  Gough Lui's) send TRN1C about 16400, Js until the client speaks, TRN2A
+  about 8300; ours are SM56's unused transmitter's (8448, 4 J words,
+  16336). The option sends Gough's server's measured lengths (16416, Js
+  until the client's S and 0.3 s more, 8320, TRN2B at least 4080). Both
+  pass SM56 (`make test-k56-sm56`, RBS 0, 08, 24); no hardware client has
+  been tried with either. The default stays SM56's until a live A/B (a
+  Zoom 2948) says otherwise. Not implemented (spec K3.5): silence 2 as a
+  constant non-zero level; Gough's server sent the zero code, as we do.
 - **The included tables** (below, "Included tables (K56flex)") are SM56's
   as D-Modem published them. **Lucent clients are assumed to use the same
   tables;** that is unverified.
@@ -411,7 +746,13 @@ a Rockwell or Lucent modem.
   before a 6 dB pad), the 31200 bit/s upstream took bursts of errors at
   about 35 dB SNR: the V.34 receiver's margin with a strong hybrid echo,
   not a K56flex fault. V.42 recovers such bursts; a real line's echo
-  decides.
+  decides. 0.8.0 F13 swept the shared receiver (`tools/burst-sweep.sh`: V.90's
+  upstream and V.34 answering, 33-39 dB, echo -20 to -32 dB, 6 alignments,
+  16 noise sequences): at the rate V.34's rule gives, no wrong bit in any
+  of the 4032 cells; a step over it, bursts in 8 of 2016 V.90 cells. The
+  rule's cap (K56flex's since line B) explains the burst; x2 still takes
+  its client's ceiling (line E's E5), and a louder echo than -20 dB was
+  not swept.
 - **SM56's acceptance of our TRN2A depends on the harness's line model.**
   With some models of the analogue loop toward it, SM56 sends no MP after
   our TRN2A, and D-Modem's own server fails the same way under the same
@@ -476,11 +817,22 @@ From 0.7.4.
   within 9.2.4.3, which asks for TONEq during the 2 s and leaves the
   rest to ANSam and V.8.
 - **TONEq under a strong echo of our ANSpcm.** The echo is at 2100 Hz and
-  can only hide the caller's 980 Hz, never imitate it. In the simulator,
-  with the hybrid's echo at a linear gain of 0.1, 0.3 and 0.5 (6 dB down)
-  TONEq is taken; at 0.7 (3 dB down) and 1.0 it is missed, and the call
-  falls back cleanly to V.8 and still reaches V.92 data, about 2 s later.
-  How loud a real line's echo of our ANSpcm is has not been measured.
+  can only hide the caller's 980 Hz, never imitate it. Since 0.8.0 the
+  TONEq watch hears through a notch at 2100 Hz, and the block in which
+  the echo's sign turns (every 451.5 ms at the line's delay) neither
+  counts nor breaks TONEq's run (`modem/tonedet.h`, `tonedet_tick_less`).
+  In the simulator (`test_qcsig` toneq_under_echo) TONEq at -9 to -30
+  dBm0 under the echo at -6, -12 and -20 dB of ANSpcm (LM 0 and 3),
+  delays 5, 60 and 300 ms, begun at six places against the turns, is
+  taken within 114 ms of its start (432 runs; before, 144 of them were
+  missed); in the whole call (`test_answer_qc`) the hybrid's echo at a
+  linear gain of 0.7 and 1.0, which hid TONEq before, no longer does.
+  The bound left: a TONEq under an echo louder than 0 dB of our ANSpcm,
+  or one that begins before the echo of ANSpcm's first sample reaches us
+  (no caller answering ANSpcm can), is not tested. Nothing but 980 Hz
+  makes a block count: no false TONEq on the echo alone, nor on a V.8 CM
+  at -9 to -43 dBm0 under it (-3 to -20 dB, every LM; 240 runs). How
+  loud a real line's echo of our ANSpcm is has not been measured.
 - **Short Phase 2's recovery takes 2500 ms** from our Tone B reversal,
   with no Tone A reversal or no INFO1a we can serve, before the full
   Phase 2 begins (9.4.1.2.2, 9.4.1.2.3). Our reversal comes 50 ms after we
@@ -579,6 +931,27 @@ has called it yet.
   Hz, so none waits past W; a caller with dial tone or hum on its line
   might, up to 2000 ms. Callers that send CM or AA are answered sample for
   sample as without HST.
+- **HST through the V.42 XID** (`V90M_OPT_HST_XID`, 0.8.0), each value
+  tagged as in docs/history/hst-facts.md: our V.22bis transmitter on at
+  most `HST_XID_CUT_MS` (100 ms, [REC]: the real answerer's ~90) after
+  the commit, until the endpoint is between frames; `HST_XID_GAP_MS`
+  (935 ms, [REC]) of silence from its stop to our first AB symbol; the
+  Courier's training `HST_CR_AB` 72, `HST_CR_CD` 8, `HST_CR_MARK` 4 (A C C
+  B), `HST_CR_TRN` 189 symbols at `HST_XID_OPEN_CODE` 4 (9600) ([REC]);
+  no back-channel lock `HST_XID_BACK_MS` (3000 ms, [OURS]) after our
+  first AB: `V90M_END_HST_FAILED`; the caller's V.22bis carrier off
+  `HST_XID_CD_MS` (60 ms, [OURS]) while our set is offered: the commit
+  (its DM lost); `V42EC_XID_COMMIT_MS` (3000 ms, [OURS]) from our
+  set-bearing response to the DM or that carrier loss, past it declined.
+  The carrier trigger comes some 280 ms after a lost DM on the test line
+  (the caller's 113 ms, the line, our V.22bis carrier detect's ~85 ms,
+  then 60); the gap is then counted from where the DM would have ended
+  (shorter by `cd_run`, `HST_XID_CD_REL_MS` 85 ms [OURS, measured] and
+  `HST_XID_DM_OFF_MS` 113 ms [REC]): our AB 848 ms after the caller's
+  carrier off, as after a DM (849). Our back lane locked 280 to 450 ms after the caller's back
+  channel began in simulation (0.7's receiver; the recording's 450 lane
+  locked 295 ms after its start in replay). Measured against
+  `sim/hstxid` and the public recording only.
 - **The forward channel sends 48 symbols of scrambled ones after each of
   our trainings before the first data bit** (`HST_ONES_N`, [OURS], V.17's
   segment 4 length): `sim/hstcall`'s receiver enters data only on random
@@ -994,6 +1367,98 @@ has called it yet.
   points, the tolerance taking in neighbours; the Task 22b review's Monte
   Carlo): 16 in a row, 4e-15 or less.
 
+## V.23 (either role)
+
+Added in 0.8.0, off by default (`V90M_MOD_V23`). From Matthew Harrold's
+`add_v23` branch remain the V.8 path (V.8's V.23 selection in both roles),
+the receive band-passes (`tools/gen_v21_bpf.py`, `modem/v23_bpf.h`,
+`modem/v23h_bpf.h`), `test/test_v23.c` and test_orig's V.8-then-V.23 case;
+his start and data path were replaced by `modem/v23`. Its start, its
+half-duplex turnaround (the waits' roles, the preamble, the hang, the
+fade) and its calling side's ear for a V.23 answer after ANS follow
+BinModem (by ArcLamp, taken with the author's permission):
+`crates/datapump/src/bell202.rs` (in the local checkout; its turnaround
+constants and comments) and `crates/datapump/src/v23.rs` and
+`crates/modem/src/automode.rs` (on BinModem's GitHub main, not in the
+local checkout). The clamp, the waits' lengths, the carrier detector's
+line level and drop, and the time limits are this library's.
+
+- **No real modem or terminal.** Every V.23 call so far is this library
+  against itself or against raw V.23 ends in `test/test_v23call.c`, over
+  the simulated line. No Minitel, Prestel terminal or V.23 modem has called
+  or been called. In particular a Minitel's reaction to ANSam (V.8's answer
+  tone, with its 15 Hz amplitude modulation and phase reversals) in place
+  of plain ANS is not known; the answering side sends ANSam for every call.
+- **V.8 says only "V.23" and "V.23 half duplex".** It cannot say which end
+  sends the forward channel, nor mode 1: `V90M_OPT_V23_CALLER_FWD` and the
+  mode-1 ceilings must be set alike at both ends. Turned round wrongly,
+  the call does not start (each end waits for a carrier at a mark the
+  other does not send). Mode 1 against mode 2 is not seen: the marks are
+  the same 1300 Hz, the call connects, and the forward channel's
+  characters come out wrong.
+- **A V.23 caller without V.8 waits: V.23 without V.8 is practical only on
+  a port where it is the only legacy modulation offered.**
+  With V.22 or V.21 also on offer, V.23 comes only where their waits end and the call would end: after
+  V.21's 20 s (some 28 s after the answer tone) when V.21 is offered, after
+  V.22's 30 s when it is not, so that V.23 never shortens them (tested: a
+  V.22bis caller, a V.21 caller 12 s late and a Bell 103 caller connect at
+  the same moment with V.23 on, asymmetric or half duplex, as without it).
+  A terminal must wait that long for our forward carrier; with V.23 the
+  only one of the three it comes right after the answer tone.
+- **Half duplex needs a host that drives circuit 105.** The turn is the
+  host's (`v90m_v23_rts`): there is no automatic turnaround on an empty
+  transmit queue. Without V.8 a half-duplex call is not `CONNECTED` until
+  one carrier of the far end's has brought two characters (30 s of
+  speech-like noise on the line connected nothing, tested); as a fallback
+  (V.21's or V.22's wait over, or the caller's 10 s after ANS) it starts no
+  turn before that, and it ends (`V90M_END_FAILED`) 60 s after it began
+  if the far end was never heard (a V.25 calling tone repeated for 180 s,
+  tested: ended at 61 s).
+  Once heard, a quiet line never ends a call (70 s tested): the host hangs
+  up.
+- **Half duplex and the round trip.** The receive clamp after our turn is
+  8.5 i)'s 150 ms, or `echo_delay` and 40 ms when `echo_delay` (taken as
+  the round trip) is longer; the answering end's quiet wait is the clamp,
+  `echo_delay` and 50 ms. Measured with echo 6 dB down: round trips of 40
+  to 200 ms gave every turn whole and none of our own echo read back,
+  `echo_delay` given or not. Two ends asking at once: the calling end goes
+  first and both texts arrive up to a one-way delay of 30 ms without
+  `echo_delay`; at 50 and 100 ms they collide unless `echo_delay` gives the
+  round trip. Netstalgia's V.23 lines should set `echo_delay`.
+- **Hiss and level steps.** The detector is on above about -46 dBm0 and,
+  in half duplex, 6 dB over the line's own level learnt while no carrier
+  is there; a carrier that has brought no character for 500 ms is dropped
+  6 dB under its own loudest. In hiss at -42 dBm0 (over V.23 8.4's -43 dBm
+  on threshold) the carrier was on for none of 5 s of a quiet line, no
+  character came out of it, and four turns were whole with each read 3 s
+  on. A forward level stepping 8 dB down 2 s into 600 octets of continuous
+  text lost none of them, asymmetric or half duplex. A turn that waits 10 s
+  for a quiet line while no far carrier is believed ends the call
+  `V90M_END_LOST` (tested with a 2100 Hz pulse, 5 ms in 50); the far end's
+  own long turn is waited out (an 1800-octet page, tested). Asymmetric,
+  the far carrier is lost when the energy stays under the off threshold or
+  12 dB under the carrier's last level for 400 ms: a far end going silent
+  on a line with noise at -55 to -45 dBm0 ended the call in 0.42 s.
+- **Levels and noise (simulation, `test_v23call`, 3 line seeds each, each
+  half-duplex turn read 3 s on).** Our ends send -14.5 dBm0. Received at
+  -40.5 dBm0 or more, every call carried its text; at -44.5 dBm0 (between
+  V.23 8.4's on and off thresholds) mode 1 and half duplex did and mode 2's
+  start did not; at -50.5 none (by design). Noise at each receiver, the far
+  end at -24.5 dBm0: mode 2 (1200 bit/s) carried it whole down to -40 dBm0
+  of noise, 1 of 3 at -35, none at -30; mode 1 (600 bit/s) 3 of 3 at -30;
+  half duplex 3 of 3 to -40, 2 of 3 at -35, none at -30. Our own forward
+  channel's echo as loud as what we send does not trouble the 75 bit/s
+  receiver (its band-pass is 68 dB down at 1300 Hz).
+- **A V.25 calling tone** (1300 Hz, 0.5 to 0.7 s on) is V.23's forward
+  mark: an answering end that receives the forward channel waits for 750 ms
+  of it, and 25 s of the tone did not start one (tested).
+- **No error control, no cleardown.** V.42 is not run over V.23 in any test
+  (half duplex cannot carry it); a call ends when the host stops, on the
+  far carrier's loss (asymmetric), or on the half-duplex limits above.
+- **Not in the default answering offer**, nor in the CPU and memory
+  measurements below: V.23's engine lives in the answering and calling
+  unions (no growth of `v90m_mem_size`), and it has no cost-* bench.
+
 ## Included tables (x2)
 
 x2 has no published specification. Where no rule reproduces a table, it is
@@ -1043,11 +1508,28 @@ per rate (32000 to 56000 bit/s) and the pad the client reports (none,
   a permutation, each constellation M << (u - 1) magnitudes without
   repeats).
 
+**A-law (0.8.0, `V90M_OPT_K56_ALAW`): no tables of its own.** The A-law
+data mode uses the same ring lists and constellation indices, read as
+A-law codes (`(0x80 if positive | m) ^ 0x55`). The basis is the A-law
+tables' facts (`docs/history/k56-facts.md`, "A-law"):
+MICA-firmware-derived data from cryan209/v90modem, used by owner ruling
+(2026-12-01: "use cryan's tables"); its A-law records are index for index
+our 39 tables (50000 / 3 dB's ring list aside, above). Only the facts file
+was used; no code of that repository was read or used, and none of its
+values is copied into the library: they equal ours. 58000 and 60000 (in
+MICA's tables at 0 dB only) are inconsistent there and not adopted.
+
 Tried as a rule first, without success: the rings in order of their
 group's energy matches none of the 39 lists; the magnitudes as a
 minimum-distance ladder in linear terms behind the pad reproduces 25 of
 the 39 constellations, and only when each table's first point and
 spacing are given, and none of the 3 dB tables but 32000's.
+
+Rate codes 14 and 15 (58000, 60000; `V90M_OPT_K56_58_60`, experimental,
+0.8.0) are of our own construction (`modem/k56tab_ours.c`,
+`tools/gen_k56_tables.py --ours`; k56-facts.md "Tables"): a ladder rule,
+not a vendor's tables, for our own pair only; mu-law; 60000 has no
+constellation behind a 3 dB pad.
 
 ## Included tables (HST)
 
@@ -1074,17 +1556,23 @@ channel"):
 ## Memory
 
 - **The answering side's state sets the memory of a modem.** One modem,
-  either role, is `v90m_mem_size()` octets: 106320 on x86-64, 106016 on
-  ARMv5, within `V90M_MEM_SIZE` (108 KiB) on every port target. The
+  either role, is `v90m_mem_size()` octets: 106568 on x86-64 (0.7.7: 106320), 106092 on i386
+  and 106256 on 32-bit ARM (0.7.7: 106016), within `V90M_MEM_SIZE` (108 KiB) on every port target. The
   calling side's state, whose modulations after V.8 share memory, is some
   52 KiB: shrinking the calling side further (such as a union inside the
   V.90 / V.92 analogue modem's state, some 6 KB) no longer lowers
   `v90m_mem_size()`; only a smaller answering state (its union of engines,
   or the V.34 and Phase 2 state outside it) would.
   (`docs/history/audit-0.6.md`, Task 29.)
+- **The V.42 endpoint** (`v90m_ec_mem_size()`) is 54640 octets on x86-64
+  and 54396 on i386 and 32-bit ARM in 0.8.0 (0.7.7: 50448, 50196 and
+  50200): LAPM keeps both ends' USR HST sets between the XID and the DM,
+  the endpoint its commit window and what was agreed
+  (`v90m_ec_get_hst_info`), and V.44's history goes up to 8192 octets
+  (+4096 for its two directions); within `V90M_EC_MEM_SIZE` (56 KiB).
 - **HST's engine** (`hst_t`, in the answering side's union of engines) is
-  9840 octets on x86-64 and 9808 on ARMv5, against the union's 45096 /
-  45008 (V.92's engine); `v90m_mem_size()` is unchanged.
+  11408 octets on x86-64 and 11288 on i386 (0.7.7: 11344 and 11236; 0.8.0: the
+  XID mailbox fields and the switch's state; ARMv5 11368), against the union's 45096 / 45008 (V.92's engine).
 
 ## Bounds and clocks
 
@@ -1093,7 +1581,11 @@ Every wait of a call is bounded, and every end of a call has an end code
 
 - **Phase 2, answering** (V.90, V.92, V.34, x2, K56flex): the INFO
   exchange ends 20 s after its start (or a restart V.34 counts), and V.90's
-  recovery (9.2.1.2.3) is tried at most 4 times, and a caller's INFO0a
+  recoveries (9.2.1.2.3; since 0.8.0 also our retrain within Phase 2 when
+  no Tone A follows our L2, 9.2.1.2.5, and when no INFO1a comes and the
+  caller sends Tone A or INFOMARKSa, 9.2.1.2.6) are tried at most 4 times
+  together, and with neither Tone A nor INFOMARKSa within 2 s and a round
+  trip of INFO1a's time-out Phase 2 ends; a caller's INFO0a
   after the INFO0 exchange (9.2.1.2.1: it lost our INFO1d, or started over)
   takes Phase 2 back to INFO0 at most twice (0.6.1). Behind those, a backstop
   ends the call when V.90's or V.92's Phase 2 (a retrain's included) or
@@ -1122,10 +1614,10 @@ Every wait of a call is bounded, and every end of a call has an end code
   to 0.5.0 the V.34 receiver stopped after 58 to 62 hours of data mode and
   the V.90 calling receiver after 74.6 hours. A host that keeps calling
   `v90m_process_*` after `V90M_EV_ENDED` meets no overflow either.
-- **What is not bounded, by ruling:** an x2 call whose upstream decodes
-  badly but holds its carrier stays up (no watchdog on x2's error rate,
-  above); V.42 with T403 off (the default) does not notice a silent peer
-  while nothing is unacknowledged: the modem's loss of carrier does. MNP
+- **What is not bounded, by ruling:** V.42 with T403 off (the default)
+  does not notice a silent peer while nothing is unacknowledged: the
+  modem's loss of carrier does (an x2 call whose upstream decodes badly
+  but holds its carrier is bounded since 0.8.0: its deaf watchdog, above). MNP
   has no inactivity timer at all: with nothing outstanding it sends an LA
   every 3 s (T404) to a silent far end for ever, and with LTs outstanding
   a far end that answers each T401 with N(k) 0 holds them for ever; the
@@ -1333,9 +1825,11 @@ The history of these counts:
 - Modem-on-hold, either role. V.92 Quick Connect and its short Phase 2 only
   as the answering digital modem (above, "V.92 Quick Connect"): not QC2a,
   not QC1d, not the calling side.
-- The calling (client) side of x2 and of K56flex. Their answering (server)
-  sides are there since 0.4.0 and 0.5.0 (above).
-- Fax (V.17, V.29, V.27ter), V.23, half-duplex V.34.
+- The K56flex client's own rate renegotiation and retrain, and its answer
+  to a server's (above, "K56flex (calling)").
+- Fax (V.17, V.29, V.27ter), half-duplex V.34; V.23's mode 1 forward
+  channel at 600 bit/s only by the ceilings (no V.8 way to agree it), and
+  V.23 with error control.
 - A public call for a rate renegotiation of the calling side's own: the
   analogue V.90 / V.92 modem does one by itself when its receiver needs it.
 - V.8 never falls back to Bell: a caller that has heard ANSam with a V.8
@@ -1363,8 +1857,18 @@ The history of these counts:
     a CJ. A 44 ms window and 4 ms of continuous quiet were tried against it
     by the 0.7.6 review and did not work.
   - One real caller of 47 heard did this (Gough Lui's conexant-hsfi-31200).
-- The calling V.90 / V.92 modem does not measure the echo delay: it uses
-  `v90m_cfg.echo_delay` as a fixed value, -1 taken as 0 (`modem/orig.c`).
+- The calling V.90 / V.92 modem (0.8.0) measures the echo delay with
+  `v90m_cfg.echo_delay` -1, as the answering modems do, and has the same
+  reach (about 3510 samples, 439 ms) with one canceller: a near echo and a
+  far one together, it cancels the stronger only
+  ([line-interface.md](line-interface.md), "Echo delay").
+- An own sample path (`echo_delay`) over 202 samples (the 40 ms turn-round
+  less the reversal detector's and the transmitter's delays is 203, and the
+  sending state starts one sample after the far end's is heard), makes the
+  reversals we owe in Phase 2 late at the line by the difference, and the
+  far end's round-trip measure as long (0.7.8, PR #21, in 0.8.0 too; before it, Phase 2 failed;
+  `test/test_p2call.c`, `test/test_p2v90.c`). Seen on a real line with
+  v90d's answerer only (an HT813's FXO, 295 samples).
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay
   -1) reaches about 3510 samples (439 ms) after the sample is sent; a far
   echo later than that is not cancelled. With a round trip over 128 ms it

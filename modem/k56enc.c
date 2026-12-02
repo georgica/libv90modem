@@ -18,15 +18,16 @@ void k56enc_init(k56enc_t *e, int rate, int pad, uint8_t rbs)
     int j, n6 = 0;
 
     memset(e, 0, sizeof *e);
-    if (rate < 1 || rate > K56_NRATES || pad < 0 || pad > 2)
+    /* 1..13 the facts' tables; 14 and 15 ours, where they exist (0.8.0, C7) */
+    if (rate < 1 || rate > K56_NRATES_OURS || pad < 0 || pad > 2 || !k56_bios_any(rate, pad))
         return;
-    t = &k56_rates[rate - 1];
+    t = k56_rate(rate);
     e->rate = (uint8_t)rate;
     e->K = t->K;
     e->q = (uint8_t)(t->u - 1);
     e->r = t->r;
-    e->ring = k56_ring(rate, pad);
-    e->bios = k56_bios(rate, pad);
+    e->ring = k56_ring_any(rate, pad);
+    e->bios = k56_bios_any(rate, pad);
     v34_shell_tables(&e->shell, t->M[pad]);
 
     rbs &= 0x3f;
@@ -42,6 +43,20 @@ void k56enc_init(k56enc_t *e, int rate, int pad, uint8_t rbs)
     for (j = 0; j < 24; j++)
         if ((rbs >> (j % 6)) & 1)
             e->rob |= (uint32_t)1 << j;
+}
+
+void k56enc_set_line(k56enc_t *e, int alaw, int sign_neg)
+{
+    e->alaw = (uint8_t)(alaw != 0);
+    e->sneg = (uint8_t)(sign_neg != 0);
+}
+
+/* the octet of magnitude index m and sign in the encoder's law */
+static uint8_t octet(const k56enc_t *e, int m, int positive)
+{
+    if (e->alaw)
+        return (uint8_t)(((positive ? 0x80 : 0) | m) ^ 0x55);
+    return (uint8_t)(positive ? 0xff - m : 0x7f - m);
 }
 
 /* robbed symbols in frame f of the cycle */
@@ -108,13 +123,13 @@ void k56enc_frame(k56enc_t *e, const uint8_t *bits, uint8_t out[K56ENC_N])
         if (shaping(e))
             pos_sign = e->sum <= 0;
         else
-            pos_sign = bits[pos++] & 1;
+            pos_sign = (bits[pos++] & 1) ^ e->sneg;
         p = e->ring[ring[i]] << e->q;
         for (b = rb; b < e->q; b++)
             p |= (bits[pos++] & 1) << b;
         m = e->bios[p];
-        out[i] = (uint8_t)(pos_sign ? 0xff - m : 0x7f - m);
-        e->sum += v90_octet_linear(0, out[i]);
+        out[i] = octet(e, m, pos_sign);
+        e->sum += v90_octet_linear(e->alaw, out[i]);
         next_symbol(e);
     }
     next_frame(e);
@@ -134,7 +149,7 @@ int k56enc_unframe(k56enc_t *d, const uint8_t in[K56ENC_N], uint8_t *bits)
     kp = d->K - sh;
     for (i = 0; i < K56ENC_N; i++) {
         int rb = (int)((d->rob >> (8 * d->frame + i)) & 1u);
-        int m = 0x7f - (in[i] & 0x7f), p, g, k;
+        int m = d->alaw ? (in[i] ^ 0x55) & 0x7f : 0x7f - (in[i] & 0x7f), p, g, k;
         for (p = 0; p < np; p++)
             if (rb ? !(p & 1) && (d->bios[p] | 1) == (m | 1) : d->bios[p] == m)
                 break;
@@ -147,7 +162,7 @@ int k56enc_unframe(k56enc_t *d, const uint8_t in[K56ENC_N], uint8_t *bits)
             ;
         ring[i] = (uint8_t)k;
         pt[i] = (uint8_t)(p & ((1 << d->q) - 1));
-        sign[i] = (uint8_t)(in[i] >> 7);
+        sign[i] = (uint8_t)((d->alaw ? (in[i] ^ 0x55) >> 7 : in[i] >> 7) ^ d->sneg);
         rbv[i] = (uint8_t)rb;
         shp[i] = (uint8_t)shaping(d);
         next_symbol(d);

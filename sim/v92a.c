@@ -131,7 +131,10 @@ static double up_symbol(v92a_t *p)
         break;
     case VA_SU2:
         a = (double)v92_su_level((unsigned)n, 0, 1 << 20) / (double)(1 << 20);
-        if (p->jp_ok && p->un % 6 == 0) unext(p, VA_SUBAR2);
+        /* 9.5.2.1.8 and Figures 10 and 11: the Su-bar after Jp on a 12-symbol
+         * boundary from the first Su's start (144 + 24 of them before this
+         * Su; 0.6.0 queue 9, a 6-symbol one before 0.8.0) */
+        if (p->jp_ok && p->un % 12 == 0) unext(p, VA_SUBAR2);
         break;
     case VA_SUBAR2:
         a = (double)v92_su_level((unsigned)n, 1, 1 << 20) / (double)(1 << 20);

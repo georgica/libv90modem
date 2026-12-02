@@ -266,12 +266,51 @@ static struct { int ms; long at; double amp, df, guard; } TA;
  * from2 samples later. The noise at our side (rms, 2.0 unless set), for the
  * next x2_call too */
 static struct { long at, from2, bad, n; } CK;
+/* a late packet on the client's upstream (0.8.0, line E6), for the next
+ * x2_call (which clears it): ms into data mode, len samples of hole, the
+ * stream that much later from then on; t0 where it came, d0 data mode */
+static struct { int ms, len; long t0, d0, bad2, n2, wu2, back; } LT;  /* bad2, n2, wu2: UP.bad, UP.n, WU.words 2 s before
+                                                                       the end; back: data again after our retrain */
+/* a slip on the client's upstream in its Phase 4 (0.8.0, the controller's K56flex
+ * finding): n samples dropped at once, ms after the moment st names (X2D_MP:
+ * the client's first MP heard; X2D_REC: x2d's record, its MP' and E), for the next x2_call (which
+ * clears it); t0 where it came, -1 not yet */
+static struct { int n, st, ms; long st_at, t0; } SL;
 static double NZ;
+static int SEEDX;           /* another noise sequence for the next x2_call (which keeps it) */
 /* the client behind a packet network (an ATA's jitter buffers), for the
  * next x2_call (which clears it): d samples each way, and our echo off its
  * line's hybrid a round trip late, 20 dB down; 0: the line above */
 static struct { int d; } FAR;
 static long up_taken;
+/* x2's deaf watchdog (F12, owner's decision D-F2), per x2_call: samples in
+ * X2D_DATA once B1 has passed (n; d0 the first of them, -1 none), those with
+ * the upstream receiver's error over the rate's mse_limit (over), the
+ * longest run of them in samples (maxrun); the watchdog's retrains (fires:
+ * ours, from X2D_DATA, cause rx_errors) and the first's sample (fire0, -1
+ * none); and over every call so far (fires_all) */
+static struct { long n, d0, over, run, maxrun, fire0; int fires, ours, st; } DF;
+static int fires_all;
+/* retrains (spec X1), for the next x2_call (which clears it): the client's
+ * own (ms into each data mode, n of them; in_reneg: once its rate change's
+ * MP is out), its marker body, no reversal, its rate changes' B1 as HDLC
+ * flags (and counted afresh after a retrain: again), its upstream muted
+ * (mute_ms from mute_at into data), the server's option; words: counter
+ * words both ways (WD down, WU up) */
+static struct { int ms, n, in_reneg, marker, no_rev, b1_flags, again, mute_at, mute_ms, server_rt, words; } RT;
+/* the host's ceilings (answer_v90_line's max_down, max_up), for the next
+ * x2_call (which clears them) */
+static struct { int down, up, u31; } CAP;     /* u31: answer_x2_up31200 (V90M_OPT_X2_UP31200) */
+/* the line's law for the next x2_call (which clears it): alaw (A-law, the
+ * client in A-law), opt (V90M_OPT_X2_ALAW: ANS_MODE_X2_ALAW), transcode
+ * (our downstream A to mu to A on its way, Review Focus 4); trn/trn_ok:
+ * our octets sent in x2tx's TRN, and those 9b or 1b */
+static struct { int alaw, opt, transcode; long trn, trn_ok, sent, changed; } XL;
+static wctr_t WD;
+/* what came of them in the last x2_call: per retrain begun (the client's
+ * seen.retrains), the sample it began and the sample x2d was in data again */
+#define RTN 4
+static struct { int n, inrt; long at[RTN], back[RTN]; long wd0[RTN], wu0[RTN]; } RO;
 /* downstream: our getbit to the client's putbit; upstream the other way */
 /* our data bits taken from the point x2tx left data mode for its answer to
  * the client's rate change, until data moves again (x2d back in X2D_DATA):
@@ -279,11 +318,18 @@ static long up_taken;
  * v90m_ec_line_restored) before any of the new data goes, so that V.42 can
  * open it with flags */
 static long dn_taken, dn_mark = -1, dn_early;
-static int s_get(void *u) { (void)u; dn_taken++; return rnext(&DN.tx); }
+/* X3: upstream bits put while our start segment is still going down (the
+ * start-up's, and a rate change's: x2tx in X2TX_START), per data mode */
+static struct { long start_bits[3]; int seg; long first_at[3]; } SS;
+static int s_get(void *u) { (void)u; dn_taken++; return RT.words ? wctr_get(&WD) : rnext(&DN.tx); }
 static void s_put(void *u, int bit)
 {
     (void)u;
-    if (RN.words) {
+    if (A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_START && SS.seg < 3) {
+        if (!SS.start_bits[SS.seg]) SS.first_at[SS.seg] = A.u.x2.tx.n;
+        SS.start_bits[SS.seg]++;
+    }
+    if (RN.words || RT.words) {
         if (UG.armed && x2call_state(&X) != X2C_RENEG) { UG.armed = 0; UG.done = 1; }
         wctr_put(&WU, bit); UP.n++;
         return;
@@ -299,8 +345,8 @@ static void s_put(void *u, int bit)
     }
     r_check(&UP, bit);
 }
-static int c_get(void *u) { (void)u; up_taken++; return RN.words ? wctr_get(&WU) : rnext(&UP.tx); }
-static void c_put(void *u, int bit) { (void)u; r_check(&DN, bit); }
+static int c_get(void *u) { (void)u; up_taken++; return RN.words || RT.words ? wctr_get(&WU) : rnext(&UP.tx); }
+static void c_put(void *u, int bit) { (void)u; if (RT.words) { wctr_put(&WD, bit); DN.n++; } else r_check(&DN, bit); }
 typedef struct {
     int ok;                     /* both in data mode */
     int down, up, mod;
@@ -329,20 +375,26 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     uint8_t arx = 0xff;
     long n, ta_n = 0;
     int nr = 0;
-    TA.at = -1;
+    TA.at = -1; LT.t0 = LT.d0 = LT.back = -1; SL.st_at = SL.t0 = -1;
     memset(o, 0, sizeof *o);
     o->x2_at = o->quiet_at = o->end_at = -1;
     o->rn_at = o->rn_seen = o->rn_back = o->dn0 = o->up0 = -1; o->cd_ret = 1;
+    memset(&DF, 0, sizeof DF); DF.d0 = DF.fire0 = -1;
     memset(&UG, 0, sizeof UG); up_taken = 0; dn_taken = 0; dn_mark = -1; dn_early = 0;
     memset(down, 0x7f, sizeof down); memset(up, 0, sizeof up); memset(dl, 0, sizeof dl);
     memset(&DN, 0, sizeof DN); memset(&UP, 0, sizeof UP);
     DN.tx = DN.rx = 0x2468ace1u; UP.tx = UP.rx = 0x13579bdfu;
-    rng_seed(&rng, 4242);
+    rng_seed(&rng, 4242u + (uint32_t)SEEDX);
     memset(&ac, 0, sizeof ac);
     ac.level = 3000; ac.modes = ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21 | ANS_MODE_X2;
+    if (RT.server_rt) ac.modes |= ANS_MODE_X2_SERVER_RT;
+    if (XL.opt) ac.modes |= ANS_MODE_X2_ALAW;
     ac.getbit = s_get; ac.putbit = s_put; ac.user = NULL;
     answer_init(&A, &ac);
-    answer_v90_line(&A, echo_delay, 0, 0);
+    if (XL.alaw) { p2d_cfg p = A.p2cfg; p.alaw = 1; answer_v90_cfg(&A, &p); }
+    answer_v90_line(&A, echo_delay, CAP.down, CAP.up);
+    if (CAP.u31) answer_x2_up31200(&A, 1);
+    XL.trn = XL.trn_ok = XL.sent = XL.changed = 0;
     memset(&xc, 0, sizeof xc);
     xc.level = 3000; xc.pad_mode = pad; xc.max_index = index; xc.up_mask = up_mask; xc.silent = silent;
     xc.getbit = c_get; xc.putbit = c_put; xc.user = NULL;
@@ -350,7 +402,13 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     xc.reneg_ms = RN.ms; xc.reneg_index = RN.index; xc.reneg_mask = RN.mask; xc.reneg_md = RN.md;
     xc.reneg_index2 = RN.index2;
     xc.reneg_whole = RN.whole; xc.reneg_up = RN.up;
+    xc.retrain_ms = RT.ms; xc.retrains = RT.n; xc.rt_in_reneg = RT.in_reneg; xc.rt_marker = RT.marker;
+    xc.rt_no_rev = RT.no_rev; xc.reneg_b1_flags = RT.b1_flags; xc.reneg_again = RT.again;
+    xc.mute_at_ms = RT.mute_at; xc.mute_ms = RT.mute_ms;
+    xc.alaw = XL.alaw;
+    memset(&RO, 0, sizeof RO); memset(&SS, 0, sizeof SS);
     memset(&WU, 0, sizeof WU); WU.gen = 0x2c00;
+    memset(&WD, 0, sizeof WD); WD.gen = 0x9100;
     x2call_init(&X, &xc);
     for (n = 0; n < 8000L * secs; n++) {
         int i = (int)(n & (XD - 1));
@@ -358,9 +416,15 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
         uint8_t atx;
         if (CK.at && n >= CK.at && n < CK.at + 6) arx = (n - CK.at) & 1 ? 0x00 : 0x80;
         if (CK.at && n == CK.at + CK.from2) { CK.bad = UP.bad; CK.n = UP.n; }
-        atx = answer_tick_pcm(&A, arx);
-        down[i] = atx;
-        dl[i] = (double)ulaw_to_linear(atx);
+        {
+            /* (x2tx's segment as this octet is made: the one before the tick) */
+            int in_trn = XL.alaw && A.phase == ANS_X2 && A.u.x2.state == X2D_TRAIN && A.u.x2.tx.seg == X2TX_TRN;
+            atx = answer_tick_pcm(&A, arx);
+            if (in_trn) { XL.trn++; if (atx == 0x9b || atx == 0x1b) XL.trn_ok++; }
+        }
+        down[i] = XL.transcode ? linear_to_alaw(ulaw_to_linear(linear_to_ulaw(alaw_to_linear(atx)))) : atx;
+        if (XL.transcode && A.phase == ANS_X2) { XL.sent++; XL.changed += down[i] != atx; }
+        dl[i] = (double)(XL.alaw ? alaw_to_linear(atx) : ulaw_to_linear(atx));
         up[i] = x2call_tick(&X, down[(n - d_ac) & (XD - 1)]);
         if (TA.ms && o->connected_once && ++ta_n > (long)TA.ms * 8) {
             long k = ta_n - (long)TA.ms * 8 - 560;          /* 70 ms of silence first */
@@ -374,16 +438,44 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
             }
         }
         /* what reaches us: the client, our own echo off the line's hybrid, noise */
-        v = 0.5 * up[(n - d_ca) & (XD - 1)]
+        /* (a late packet, LT: the client's upstream len samples later from then on, zero in the hole) */
+        if (n == 8000L * secs - 16000) { LT.bad2 = UP.bad; LT.n2 = UP.n; LT.wu2 = (long)WU.words; }
+        if (LT.t0 >= 0 && LT.back < 0 && A.phase == ANS_X2 && A.u.x2.rt_ours && !A.u.x2.in_rt && A.u.x2.state == X2D_DATA) LT.back = n;
+        if (LT.len && LT.t0 < 0 && LT.d0 >= 0 && n >= LT.d0 + 8L * LT.ms) LT.t0 = n;
+        if (SL.n && SL.st_at < 0 && A.phase == ANS_X2 && (SL.st == X2D_MP ? A.u.x2.cand_ok != 0 : (int)A.u.x2.state == SL.st)) SL.st_at = n;
+        if (SL.n && SL.t0 < 0 && SL.st_at >= 0 && n >= SL.st_at + 8L * SL.ms) SL.t0 = n;
+        v = (LT.t0 >= 0 && n >= LT.t0 && n < LT.t0 + LT.len ? 0.0 : 0.5 * up[(n - d_ca - (LT.t0 >= 0 && n >= LT.t0 ? LT.len : 0) + (SL.t0 >= 0 ? SL.n : 0)) & (XD - 1)])
             + g * 0.12 * dl[(n - e - 2) & (XD - 1)] + g * 0.08 * dl[(n - e - 4) & (XD - 1)] - g * 0.05 * dl[(n - e - 9) & (XD - 1)]
             + (NZ > 0 ? NZ : 2.0) * rng_gauss(&rng);
-        arx = linear_to_ulaw((int32_t)lround(v));
+        arx = XL.alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
         if (A.phase == ANS_X2 && o->x2_at < 0) o->x2_at = n;
+        if (A.phase == ANS_X2) {
+            const x2d_t *d = &A.u.x2;
+            if (d->state == X2D_DATA && d->up.rx_ready) {
+                if (DF.d0 < 0) DF.d0 = n;
+                DF.n++;
+                if (d->up.rx.mse > d->up.mse_limit) { DF.over++; if (++DF.run > DF.maxrun) DF.maxrun = DF.run; }
+                else DF.run = 0;
+            } else DF.run = 0;
+            /* ours, begun from data mode, for the receiver's errors: only the watchdog */
+            if (d->rt_ours > DF.ours && DF.st == X2D_DATA && A.ev.last == CEV_OF(WHY_RX_ERRORS)) {
+                if (DF.fire0 < 0) DF.fire0 = n;
+                DF.fires++; fires_all++;
+            }
+            DF.ours = d->rt_ours; DF.st = (int)d->state;
+        }
         if (X.quiet && o->quiet_at < 0) o->quiet_at = n;
-        if (A.connected && A.modulation == ANS_MOD_X2) o->connected_once = 1;
-        if (X.renegs > nr) {
+        if (A.connected && A.modulation == ANS_MOD_X2) { o->connected_once = 1; if (LT.d0 < 0) LT.d0 = n; }
+        if (X.seen.retrains > RO.n && RO.n < RTN) {
+            RO.at[RO.n] = n; RO.back[RO.n] = -1; RO.wd0[RO.n] = (long)WD.words; RO.wu0[RO.n] = (long)WU.words; RO.n++;
+        }
+        if (RO.n && RO.back[RO.n - 1] < 0 && A.phase == ANS_X2) {
+            if (A.u.x2.in_rt) RO.inrt = 1;
+            else if (RO.inrt && A.u.x2.state == X2D_DATA) { RO.back[RO.n - 1] = n; RO.inrt = 0; }
+        }
+        if (X.rn_total > nr) {
             /* the client's S: it has taken its last upstream bit */
-            nr = X.renegs;
+            nr = X.rn_total;
             o->rn_at = n; o->dn0 = DN.n; o->up0 = UP.n; o->rn_seen = o->rn_back = -1;
             UG.armed = 1; UG.done = 0; UG.st = UP.tx; UG.at = up_taken;
         }
@@ -394,6 +486,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
         if (o->rn_seen >= 0 && o->rn_back < 0 && A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_MARK) o->marked = 1;
         if (o->rn_seen >= 0 && o->rn_back < 0 && dn_mark < 0 && A.phase == ANS_X2 && A.u.x2.tx.seg != X2TX_DATA)
             dn_mark = dn_taken;
+        if (SS.start_bits[SS.seg] && A.phase == ANS_X2 && A.u.x2.tx.seg == X2TX_DATA && SS.seg < 2) SS.seg++;
         if (o->rn_seen >= 0 && o->rn_back < 0 && A.phase == ANS_X2 && A.u.x2.state == X2D_DATA) {
             if (dn_mark >= 0) dn_early += dn_taken - dn_mark;
             dn_mark = -1;
@@ -407,7 +500,9 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
             if (o->renegs == (RN.index2 ? 2 : 1) && UG.done && DN.n - o->dn0 >= data_bits && UP.n - o->up0 >= data_bits) break;
         }
     }
-    memset(&RN, 0, sizeof RN); TA.ms = 0; TA.amp = TA.df = TA.guard = 0; CK.at = 0; NZ = 0; FAR.d = 0;
+    memset(&RN, 0, sizeof RN); memset(&RT, 0, sizeof RT); memset(&CAP, 0, sizeof CAP);
+    XL.alaw = XL.opt = XL.transcode = 0; TA.ms = 0; TA.amp = TA.df = TA.guard = 0; CK.at = 0; NZ = 0; FAR.d = 0;
+    LT.ms = LT.len = 0; SL.n = 0;
     o->ok = A.connected && A.phase == ANS_X2 && x2call_state(&X) == X2C_DATA;
     o->down = A.bitrate; o->up = A.rx_bitrate; o->mod = A.modulation;
     o->error = A.u.x2.error; o->x2_failed = x2_failed_of(&A);
@@ -438,6 +533,217 @@ static void x2_seen_clean(void)
     CHECK(s->rec_good >= 1); CHECK_EQ_I(s->rec_bad, 0);
     CHECK_EQ_I(s->start_ones, 680); CHECK_EQ_I(s->start_bad, 0);
     CHECK_EQ_I(s->data_lost, 0);
+}
+
+/* a retrain test's report line and the checks every retrain that came back shares */
+static void rt_report(const char *what, const x2_outcome *o)
+{
+    int k;
+    printf("  x2 %s: %s, end %d (error %d); retrains %d (client %d, ours %d; counted %d, far %d), last cause %d\n", what,
+           o->ok ? "data" : "NO DATA", answer_end(&A), o->error, X.seen.retrains, A.u.x2.rt_far, A.u.x2.rt_ours,
+           A.retrains, A.ev.rt_far, A.ev.last);
+    for (k = 0; k < RO.n; k++)
+        printf("     retrain %d at %.2f s: data again %.2f s later\n", k + 1, RO.at[k] / 8000.0,
+               RO.back[k] < 0 ? -1.0 : (RO.back[k] - RO.at[k]) / 8000.0);
+    printf("     words down %ld (lost %ld, breaks %ld), up %ld (lost %ld, breaks %ld); down %d / up %d bit/s\n",
+           (long)WD.words, (long)WD.lost, (long)WD.breaks, (long)WU.words, (long)WU.lost, (long)WU.breaks, o->down, o->up);
+}
+
+/* every retrain began came back to data within 12 s of its start, and the
+ * counter words ran on after each, both ways, nothing repeated */
+static void rt_back_clean(int n)
+{
+    int k;
+    CHECK_EQ_I(RO.n, n);
+    for (k = 0; k < RO.n; k++) {
+        CHECK(RO.back[k] > RO.at[k]); CHECK(RO.back[k] - RO.at[k] <= 8000L * 12);
+    }
+    CHECK_EQ_I(WD.again, 0); CHECK_EQ_I(WU.again, 0);
+    CHECK_EQ_I(WD.locked, 1); CHECK_EQ_I(WU.locked, 1);
+    CHECK(RO.n > 0 && (long)WD.words - RO.wd0[RO.n - 1] > 2000 && (long)WU.words - RO.wu0[RO.n - 1] > 2000);
+}
+
+/* Task 7 (spec X1): the client's retrain answered, twice a call; ours on a
+ * rate change's bad B1 (the owner's addition) and, with the option, on our
+ * upstream lost */
+static void rt_tests(void)
+{
+    x2_outcome o;
+    /* retrain_far: its retrain 6 s into data mode, twice (each 6 s into
+     * data again): both back to data, the start-up's rates, the script
+     * clean after the second; a third would end it (below) */
+    RT.ms = 6000; RT.n = 2; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 50, 0, &o);
+    rt_report("retrain_far (its Tone A twice)", &o);
+    CHECK(o.ok); CHECK_EQ_I(o.down, 32000); CHECK_EQ_I(o.up, 24000);
+    CHECK_EQ_I(X.seen.retrains, 2); CHECK_EQ_I(X.seen.rt_answered, 0);
+    CHECK_EQ_I(A.u.x2.rt_far, 2); CHECK_EQ_I(A.u.x2.rt_ours, 0);
+    CHECK_EQ_I(A.retrains, 2); CHECK_EQ_I(A.ev.rt_far, 2); CHECK_EQ_I(A.ev.last, CEV_FAR);
+    rt_back_clean(2);
+    x2_seen_clean();
+    /* retrain_third: a third Tone A, past X2D_RT_MAX: the call ends at once,
+     * V90M_END_RETRAIN_FAILED, the stage it was due in (data mode) */
+    RT.ms = 6000; RT.n = 3; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 60, 0, &o);
+    rt_report("retrain_third", &o);
+    CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(answer_end(&A), ANS_END_RETRAIN_FAILED);
+    CHECK_EQ_I(o.error, X2D_ERR_RETRAINS); CHECK_EQ_I(A.u.x2.stop_stage, X2D_STAGE_DATA);
+    CHECK_EQ_I(A.u.x2.rt_far, 2); CHECK_EQ_I(A.retrains, 2);
+    CHECK_EQ_I(RO.n, 3); CHECK(o.end_at > RO.at[2] && o.end_at - RO.at[2] <= 8000L / 2);
+    /* retrain_reneg: its Tone A in its rate change (its MP out, before
+     * our records end): answered, back to data at the start-up's index */
+    RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    RT.ms = 1; RT.in_reneg = 1; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    rt_report("retrain_reneg (its Tone A in its rate change)", &o);
+    CHECK(o.ok); CHECK_EQ_I(o.down, 32000); CHECK_EQ_I(A.u.x2.rt_far, 1);
+    rt_back_clean(1);
+    /* retrain_rt250 (Review Focus 2): a 250 ms round trip */
+    FAR.d = 1000; RT.ms = 6000; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 40, 0, &o);
+    rt_report("retrain_rt250 (250 ms round trip)", &o);
+    CHECK(o.ok); CHECK_EQ_I(A.u.x2.rt_far, 1);
+    rt_back_clean(1);
+    /* retrain_4d: its retrain marker is the start-up's 0x4d: refused, the
+     * call ends (X2D_ERR_RETRAIN), said as a retrain that failed */
+    RT.ms = 6000; RT.marker = 0x4d; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    rt_report("retrain_4d (its marker 0x4d)", &o);
+    CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(answer_end(&A), ANS_END_RETRAIN_FAILED);
+    CHECK_EQ_I(o.error, X2D_ERR_RETRAIN); CHECK_EQ_I(A.u.x2.rt.error, X2RT_ERR_BODY);
+    CHECK_EQ_I(A.u.x2.rt.marker, 0x4d); CHECK_EQ_I(A.u.x2.stop_stage, X2D_STAGE_RT);
+    /* its rate change's B1 as HDLC flags (the owner's addition, D-Modem's
+     * client before its PR #249): our retrain (WHY_RX_ERRORS), not the end
+     * (0.7.x: V90M_END_X2_FAILED, X2D_ERR_B1); data again at the start-up's
+     * index, its rate changes not repeated */
+    RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    RT.b1_flags = 1; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    rt_report("reneg_b1_flags (its rate change's B1 as flags)", &o);
+    printf("     its B1: %d of %d bits wrong\n", (int)A.u.x2.up.vrx.b1_errors, (int)A.u.x2.up.vrx.b1_bits);
+    CHECK(o.ok); CHECK_EQ_I(o.down, 32000);
+    CHECK_EQ_I(X.rn_total, 1); CHECK_EQ_I(X.seen.rt_answered, 1);
+    CHECK_EQ_I(A.u.x2.rt_ours, 1); CHECK_EQ_I(A.u.x2.rt_far, 0);
+    CHECK_EQ_I(A.retrains, 1); CHECK_EQ_I(A.ev.rt_far, 0); CHECK_EQ_I(A.ev.last, CEV_OF(WHY_RX_ERRORS));
+    CHECK_EQ_I(A.u.x2.rt_stage, X2D_STAGE_RENEG_B1);
+    rt_back_clean(1);
+    /* ... and every rate change so (reneg_again): the third bad B1 is past
+     * the limit: V90M_END_RETRAIN_FAILED, X2D_ERR_RETRAINS, stage reneg_b1 */
+    RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    RT.b1_flags = 1; RT.again = 1; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 60, 0, &o);
+    rt_report("reneg_b1_flags, every rate change", &o);
+    CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(answer_end(&A), ANS_END_RETRAIN_FAILED);
+    CHECK_EQ_I(o.error, X2D_ERR_RETRAINS); CHECK_EQ_I(A.u.x2.stop_stage, X2D_STAGE_RENEG_B1);
+    CHECK_EQ_I(X.rn_total, 3); CHECK_EQ_I(A.u.x2.rt_ours, 2); CHECK_EQ_I(A.retrains, 2);
+    /* server_rt_off: its upstream muted 6 s, 3 s into data mode: lost, as
+     * before (X2D_ERR_CARRIER, V90M_END_LOST) */
+    RT.mute_at = 3000; RT.mute_ms = 6000; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    rt_report("server_rt_off (its upstream muted)", &o);
+    CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(answer_end(&A), ANS_END_LOST);
+    CHECK_EQ_I(o.error, X2D_ERR_CARRIER); CHECK_EQ_I(A.retrains, 0);
+    /* server_rt_on: the same with the option: our retrain (WHY_RX_LOST),
+     * it answers our Tone B, data again */
+    RT.mute_at = 3000; RT.mute_ms = 6000; RT.server_rt = 1; RT.words = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    rt_report("server_rt_on (its upstream muted, the option)", &o);
+    CHECK(o.ok); CHECK_EQ_I(A.u.x2.rt_ours, 1); CHECK_EQ_I(X.seen.rt_answered, 1);
+    CHECK_EQ_I(A.ev.last, CEV_OF(WHY_RX_LOST));
+    rt_back_clean(1);
+}
+
+/* Task 9 (spec X2): our record from its fields; the host's ceilings */
+static void cap_tests(void)
+{
+    x2_outcome o;
+    /* up31200 (V90M_OPT_X2_UP31200): our record F37C lets its mask 1FFE
+     * send N 13 */
+    CAP.u31 = 1; RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 up31200 (the option): %s %d / %d bit/s, record word 0 %04X, the client's N %d; up %ld bits %ld bad after\n",
+           o.ok ? "data" : "NO DATA", o.down, o.up, A.u.x2.tx.rec_w0, X.seen.srv_up_n, UP.n - o.up0, UP.bad);
+    CHECK(o.ok); CHECK_EQ_I(o.up, 31200); CHECK_EQ_I(A.u.x2.tx.rec_w0, 0xF37C); CHECK_EQ_I(X.seen.srv_up_n, 13);
+    CHECK(UP.n - o.up0 > 100000); CHECK_EQ_I(UP.bad, 0); CHECK_EQ_I(DN.bad, 0);
+    /* up_cap: the option and the host's max_up_bps 28800: F33C (N 12),
+     * the client's mask 1FFE then gives 28800 */
+    CAP.u31 = 1; CAP.up = 28800; RN.ms = 2000; RN.index = 8; RN.mask = 0x1FFE;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 up_cap (max_up 28800): %s %d / %d bit/s, record word 0 %04X, the client's N %d; up %ld bits %ld bad after\n",
+           o.ok ? "data" : "NO DATA", o.down, o.up, A.u.x2.tx.rec_w0, X.seen.srv_up_n, UP.n - o.up0, UP.bad);
+    CHECK(o.ok); CHECK_EQ_I(o.up, 28800); CHECK_EQ_I(A.u.x2.tx.rec_w0, 0xF33C); CHECK_EQ_I(X.seen.srv_up_n, 12);
+    CHECK(UP.n - o.up0 > 100000); CHECK_EQ_I(DN.bad, 0);
+    /* cap_ignored (Review Focus 5): the host's max_down_bps 44000 (index
+     * 6); the client asks 14: served at 54666, counted, the data intact */
+    CAP.down = 44000; RN.ms = 2000; RN.index = 14; RN.mask = 0x1FFE;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 cap_ignored (max_down 44000, it asks 14): %s %d / %d bit/s, cap_ignored %d, record word 1 %04X;"
+           " down %ld bits %ld bad\n", o.ok ? "data" : "NO DATA", o.down, o.up, A.u.x2.cap_ignored, A.u.x2.tx.rec_w1, DN.n, DN.bad);
+    CHECK(o.ok); CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 28800);
+    CHECK_EQ_I(A.u.x2.cap_ignored, 1); CHECK_EQ_I(A.u.x2.asked_index, 14); CHECK_EQ_I(A.u.x2.tx.rec_w1, 0x7FFF);
+    CHECK(DN.n - o.dn0 > 100000); CHECK_EQ_I(DN.bad, 0); CHECK_EQ_I(X.seen.data_lost, 0);
+}
+
+/* Task 10 (spec X3): the client's upstream from its B1 on, while our
+ * start segment (681 frames) is still going down, at the start-up and
+ * after a rate change; counter words, every one in order */
+static void start_segment_tests(void)
+{
+    x2_outcome o;
+    RN.ms = 8000; RN.index = 8; RN.mask = 0x1FFE; RN.words = 1; RN.whole = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 start_segment_up: upstream bits during our start segment %ld (first at octet %ld of %d),"
+           " after the rate change %ld (first at octet %ld); words %ld, lost %ld, again %ld, breaks %ld, lead %ld\n",
+           SS.start_bits[0], SS.first_at[0], (X2TX_START_FRAMES) * 6, SS.start_bits[1], SS.first_at[1],
+           (long)WU.words, (long)WU.lost, (long)WU.again, (long)WU.breaks, (long)WU.lead);
+    CHECK(o.ok); CHECK_EQ_I(X.renegs, 1);
+    CHECK(SS.start_bits[0] > 0); CHECK(SS.first_at[0] < X2TX_START_FRAMES * 6);
+    CHECK(SS.start_bits[1] > 0); CHECK(SS.first_at[1] < (X2TX_START_FRAMES + 1) * 6);
+    CHECK_EQ_I(WU.again, 0); CHECK_EQ_I(WU.lead, 0); CHECK_EQ_I(WU.locked, 1);
+    CHECK(WU.breaks <= 1);         /* (its S: the margin frame, case 4b) */
+}
+
+/* Task 16 (spec X4): A-law x2, opt-in */
+static void alaw_tests(void)
+{
+    x2_outcome o;
+    /* alaw: an A-law client, the option: data at index 1, then 14 after
+     * its rate change; INFO0a bit 21; our TRN all 9b / 1b; the bits clean */
+    XL.alaw = 1; XL.opt = 1; RN.ms = 2000; RN.index = 14; RN.mask = 0x1FFE;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 30, 0, &o);
+    printf("  x2 A-law (the option): %s %d / %d bit/s; INFO0a max_sr_diff %d cme %d; TRN %ld octets, %ld 9b/1b;"
+           " down %ld bits %ld bad, up %ld bits %ld bad\n", o.ok ? "data" : "NO DATA", o.down, o.up,
+           X.p2.info0a.max_sr_diff, X.p2.info0a.cme, XL.trn, XL.trn_ok, DN.n, DN.bad, UP.n, UP.bad);
+    CHECK(o.ok); CHECK_EQ_I(o.renegs, 1); CHECK_EQ_I(o.downs[0], 54666); CHECK_EQ_I(o.down, 54666);
+    CHECK_EQ_I(X.p2.info0a.max_sr_diff, 5); CHECK_EQ_I(X.p2.info0a.cme, 1);     /* bit 21 with 23, 24 */
+    CHECK_EQ_I(A.u.x2.cfg.alaw, 1);
+    CHECK_EQ_I(XL.trn, X2TX_TRN_N); CHECK_EQ_I(XL.trn_ok, XL.trn);
+    x2_seen_clean();
+    CHECK_EQ_I(DN.bad, 0); CHECK(DN.n - o.dn0 > 50000); CHECK(o.up0 > 0);
+    /* alaw_off: the same line without the option: x2 not offered; the
+     * client sees no x2 server */
+    XL.alaw = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 15, 0, &o);
+    printf("  x2 A-law without the option: x2 offered %d, the client saw an x2 server %d\n", A.x2_offered, !X.seen.not_x2);
+    CHECK_EQ_I(A.x2_offered, 0); CHECK_EQ_I(X.seen.not_x2, 1); CHECK_EQ_I(o.x2_at, -1);
+    /* alaw_transcoded (Review Focus 4): our downstream A to mu to A on its
+     * way: never data with an undecodable downstream past the bounds; the
+     * call ends as x2's or lost, or (as this simulated G.711 pair does) the
+     * octets x2 uses come through, and the data is clean */
+    XL.alaw = 1; XL.opt = 1; XL.transcode = 1;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, 0, 40, 0, &o);
+    printf("  x2 A-law through a transcoder: %s, end %d (error %d) %.2f s after the marker; %ld of %ld octets changed on"
+           " the way; the client saw TRN %ld bad, records %d good %d bad, data frames %ld lost of %ld; down %ld bits %ld bad\n",
+           o.ok ? "data" : "no data", answer_end(&A), o.error, o.end_at < 0 ? -1.0 : (o.end_at - o.x2_at) / 8000.0,
+           XL.changed, XL.sent, X.seen.trn_bad, X.seen.rec_good, X.seen.rec_bad, X.seen.data_lost, X.seen.data_frames, DN.n, DN.bad);
+    CHECK(o.x2_at > 0);
+    if (o.ok) {
+        CHECK_EQ_I(X.seen.data_lost, 0); CHECK_EQ_I(DN.bad, 0); CHECK(DN.n > 100000);
+    } else {
+        CHECK_EQ_I(A.phase, ANS_FAILED);
+        CHECK(answer_end(&A) == ANS_END_X2_FAILED || answer_end(&A) == ANS_END_LOST);
+        CHECK(o.end_at > o.x2_at && o.end_at - o.x2_at <= 8000L * 25);
+    }
 }
 
 static void x2_tests(void)
@@ -527,16 +833,17 @@ static void x2_tests(void)
         printf("  x2 rate changes to 8 and 14, %s: %s %d then %d / %d bit/s; x2d saw the client's last S %.3f s after it began, data again %.2f s after it\n",
                pad_name[pad], o.ok ? "data" : "NO DATA", o.downs[0], o.down, o.up,
                o.rn_seen < 0 ? -1.0 : (o.rn_seen - o.rn_at) / 8000.0, o.rn_back < 0 ? -1.0 : (o.rn_back - o.rn_at) / 8000.0);
-        printf("     client saw: markers %ld + %d (%ld bad, %ld before its MP), records %d 733C then %d F33C (%d bad),"
+        printf("     client saw: markers %ld + %d (%ld bad, %ld before its MP), records %d without the acknowledge then %d with (%d bad),"
                " ones %d + %ld (%ld bad), data frames %ld (%ld lost)\n",
                s->mark_frames, s->mark_last, s->mark_bad, s->mark_early, s->rr_nak, s->rr_ack, s->rr_bad,
                s->rr_ones, s->rstart_ones, s->rstart_bad, s->data_frames, s->data_lost);
         printf("     down %ld bits %ld bad (%ld after the last change); up %ld bits %ld bad (%ld after),"
-               " the client's S: %ld bits lost, %ld extra\n",
-               DN.n, DN.bad, DN.n - o.dn0, UP.n, UP.bad, UP.n - o.up0, UG.lost, UG.extra);
+               " the client's S: %ld bits lost, %ld extra; upstream SNR %.1f dB\n",
+               DN.n, DN.bad, DN.n - o.dn0, UP.n, UP.bad, UP.n - o.up0, UG.lost, UG.extra, answer_snr_db10(&A) / 10.0);
         CHECK(o.ok); CHECK_EQ_I(X.renegs, 2); CHECK_EQ_I(o.renegs, 2);
         CHECK_EQ_I(o.downs[0], 46666); CHECK_EQ_I(o.downs[1], 54666);
-        CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 28800);
+        /* our record F33C (the default): its mask 1FFE sends N 12 */
+        CHECK_EQ_I(o.down, 54666); CHECK_EQ_I(o.up, 28800); CHECK_EQ_I(s->srv_up_n, 12);
         CHECK_EQ_I(o.x2_failed, 0); CHECK_EQ_I(A.u.x2.state, X2D_DATA);
         CHECK(o.rn_seen > o.rn_at); CHECK(o.rn_back > o.rn_seen);
         x2_seen_clean();
@@ -645,11 +952,13 @@ static void x2_tests(void)
             }
         }
     }
-    /* 6. the client's retrain in data mode (its Tone A with the guard tone):
-     *    x2 has no way to serve it (docs/history/x2-facts.md "Unsettled"):
-     *    the call ends within a fraction of a second of the tone, said as a
-     *    retrain that failed (V90M_END_RETRAIN_FAILED), not left in data
-     *    mode while the client gives up */
+    /* 6. the client's Tone A in data mode (with the guard tone) that never
+     *    reverses (the U.S. Robotics 56K of 2026-11-21, unanswered, sent it
+     *    for 17 s): from 0.8.0 it is answered (spec X1: Tone B), and with no
+     *    reversal within X2RT_T_REV1 (2 s plus the round trip) of our Tone
+     *    B the retrain fails: V90M_END_RETRAIN_FAILED, X2D_ERR_RETRAIN, some
+     *    2.1 s after the tone began (0.7.x: the end within 0.2 s, x2 had no
+     *    retrain); counted as the client's retrain */
     {
         /* at the client's level, 12 dB under it, and some Hz off */
         static const struct { double amp, df; } tv[] = { { 1.0, 0 }, { 0.25, 0 }, { 1.0, -8 }, { 0.25, 8 } };
@@ -661,9 +970,9 @@ static void x2_tests(void)
                    tv[j].amp, tv[j].df, TA.at < 0 || o.end_at < 0 ? -1.0 : (o.end_at - TA.at) / 8000.0, o.error, o.x2_failed);
             CHECK_EQ_I(o.connected_once, 1); CHECK(TA.at > 0);
             CHECK_EQ_I(A.phase, ANS_FAILED);
-            CHECK_EQ_I(o.error, X2D_ERR_RETRAIN);
+            CHECK_EQ_I(o.error, X2D_ERR_RETRAIN); CHECK_EQ_I(A.u.x2.rt.error, X2RT_ERR_REV1);
             CHECK_EQ_I(o.x2_failed, 2);
-            CHECK(o.end_at > TA.at && o.end_at - TA.at <= 8000L / 5);
+            CHECK(o.end_at - TA.at >= 8000L * 2 && o.end_at - TA.at <= 8000L * 5 / 2);
             /* counted as the client's (v90m_get_restarts, v90m_stats.retrains) */
             CHECK_EQ_I(A.retrains, 1); CHECK_EQ_I(A.ev.rt_far, 1); CHECK_EQ_I(A.ev.last, CEV_FAR);
         }
@@ -677,8 +986,12 @@ static void x2_tests(void)
         CHECK_EQ_I(A.phase, ANS_FAILED);
         CHECK_EQ_I(o.error, X2D_ERR_RETRAIN);
         CHECK_EQ_I(o.x2_failed, 2);
-        CHECK(o.end_at > TA.at && o.end_at - TA.at <= 8000L / 5);
+        CHECK(o.end_at - TA.at >= 8000L * 2 && o.end_at - TA.at <= 8000L * 5 / 2);
     }
+    rt_tests();
+    cap_tests();
+    start_segment_tests();
+    alaw_tests();
     /* 7. a click in data mode (Task 20): 0.75 ms of full scale on the line
      *    to us, 15.000 s into the call of tools/rec_x2 (40 s, no pad, the
      *    echo delay measured). From 2 s after it the upstream is clean
@@ -698,21 +1011,46 @@ static void x2_tests(void)
               || (o.end_at >= 0 && end == ANS_END_LOST && o.end_at <= 8000L * 15 + 8000L * 3));
     }
 #ifndef TEST_SHORT     /* on ARM under qemu: 144 s of line */
-    /* 8. noisy lines, 60 s of data mode each: the lowest SNR at which x2
-     *    connects today (noise rms 92 at our side, some 23 dB; the
-     *    upstream then has errors) is not ended, and the lowest at which
-     *    its upstream is clean (rms 68, some 27 dB) stays clean */
+    /* 8. noisy lines, up to 60 s of data mode each (F12, owner's decision
+     *    D-F2):
+     *    - deaf_rms92: the lowest SNR at which x2 connects (noise rms 92 at
+     *      our side, some 23 dB). Its upstream had 46 % of its bits wrong
+     *      for the whole minute and the call stayed up (0.6.0's ruling: no
+     *      watchdog). Now the receiver's error over the rate's limit for
+     *      5 s is a deaf upstream: our retrain within 6 s of data mode, and
+     *      on a line that stays so the end at the retrain limit
+     *      (X2D_ERR_RETRAINS) or a lower upstream; never more than 5 s deaf
+     *      in a row, nor 16 s in all;
+     *    - not_deaf: the lowest SNR at which the upstream is clean (rms 68,
+     *      some 27 dB) stays up and clean, no watchdog (its error is over
+     *      the limit three quarters of the time, never for long) */
     {
         static const double nz[2] = { 92, 68 };
         int j;
         for (j = 0; j < 2; j++) {
             NZ = nz[j];
             x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 72, 0, &o);
-            printf("  x2 with noise rms %.0f: %s %d / %d bit/s, upstream SNR %.1f dB, up %ld bits %ld bad; end %d\n",
-                   nz[j], o.ok ? "data" : "NO DATA", o.down, o.up, answer_snr_db10(&A) / 10.0, UP.n, UP.bad, answer_end(&A));
-            CHECK(o.ok); CHECK(UP.n >= 60L * 24000);
-            CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
-            if (j == 1) CHECK_EQ_I(UP.bad, 0);
+            printf("  x2 %s, noise rms %.0f: %s %d / %d bit/s, upstream SNR %.1f dB, up %ld bits %ld bad; end %d (x2d error %d)\n",
+                   j ? "not_deaf" : "deaf_rms92", nz[j], o.ok ? "data" : "NO DATA", o.down, o.up, answer_snr_db10(&A) / 10.0,
+                   UP.n, UP.bad, answer_end(&A), o.error);
+            printf("     data mode %.1f s, the error over the rate's limit (%d) %.1f s of it, %.2f s the longest run;"
+                   " watchdog retrains %d, the first %.2f s into data mode; retrains ours %d\n",
+                   DF.n / 8000.0, (int)A.u.x2.up.mse_limit, DF.over / 8000.0, DF.maxrun / 8000.0, DF.fires,
+                   DF.fire0 < 0 ? -1.0 : (DF.fire0 - DF.d0) / 8000.0, A.u.x2.rt_ours);
+            CHECK(o.connected_once);
+            if (j == 0) {
+                CHECK(DF.fires >= 1);
+                CHECK(DF.fire0 >= 0 && DF.d0 >= 0 && DF.fire0 - DF.d0 <= 8000L * 6);
+                CHECK(DF.maxrun <= 8000L * 51 / 10);
+                CHECK(DF.over <= 8000L * 16);
+                CHECK((A.phase == ANS_FAILED && o.error == X2D_ERR_RETRAINS) || (o.ok && o.up < 24000));
+                fires_all -= DF.fires;
+            } else {
+                CHECK(o.ok); CHECK(UP.n >= 60L * 24000);
+                CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
+                CHECK_EQ_I(UP.bad, 0);
+                CHECK_EQ_I(DF.fires, 0); CHECK_EQ_I(A.u.x2.rt_ours, 0);
+            }
         }
     }
 #endif
@@ -744,6 +1082,71 @@ static void x2_far_echo_tests(void)
         CHECK(UP.n >= 100000); CHECK_EQ_I(UP.bad, 0);
     }
 }
+
+#ifndef TEST_SHORT     /* as their only callers: off ARM under qemu (test.h) */
+/* x2 and 0.7.7's frame watch (0.8.0, line E6; owner's decision D-E1):
+ *  - x2_frames_late: a 20 ms late packet on the client's upstream (a whole
+ *    symbol shift) 5 s into data: our retrain (cause rx_frames, without
+ *    the server-retrain option), data again within 12 s, the last 2 s of
+ *    the upstream error free. Before: garbled to the end;
+ *  - x2_frames_clean (Review Focus 5): 30 s of data, clean and at the
+ *    upstream's 27 dB (noise RMS 68: x2's clean-upstream point, case 8),
+ *    3 noise sequences each: no retrain of ours */
+static void x2_frames_tests(void)
+{
+    x2_outcome o;
+    int j, s;
+    {
+        /* 20 ms, and (0.8.0 re-review, with PR #22's QRX_SURE) 10 ms and 5 ms
+         * (40 samples, a jerk's size), and 20 ms with noise at our side:
+         * each must come back clean */
+        static const int LEN[4] = { 160, 80, 40, 160 };
+        int li;
+        for (li = 0; li < 4; li++) {
+            LT.ms = 5000; LT.len = LEN[li]; RT.words = 1;   /* (counter words: they relock across the retrain) */
+            NZ = li == 3 ? 20 : 0;      /* (the last at noise RMS 20: with QRX_SURE the carrier never came back, no retrain) */
+            x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 30, 0, &o);
+            printf("  x2_frames_late %d samples, noise %.0f: retrains ours %d (last cause %d), the client's %d; data again %.1f s after the"
+                   " late packet; state %d; up words %ld in the last 2 s, locked %d, again %ld\n", LEN[li], li == 3 ? 20.0 : 0.0, A.u.x2.rt_ours,
+                   A.ev.last, A.u.x2.rt_far, LT.back < 0 ? -1.0 : (LT.back - LT.t0) / 8000.0, (int)A.u.x2.state,
+                   (long)WU.words - LT.wu2, WU.locked, (long)WU.again);
+            CHECK(o.ok); CHECK_EQ_I(A.u.x2.state, X2D_DATA); CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
+            if (li == 0) {
+                CHECK_EQ_I(A.u.x2.rt_ours, 1); CHECK_EQ_I(A.ev.last, CEV_FRAMES);
+                CHECK(LT.back > LT.t0 && LT.back - LT.t0 <= 8000L * 12);
+            }
+            CHECK_EQ_I(A.u.x2.rt_ours, 1);
+            CHECK_EQ_I(WU.locked, 1); CHECK_EQ_I(WU.again, 0); CHECK((long)WU.words - LT.wu2 > 2000);
+        }
+    }
+    NZ = 0;
+    for (j = 0; j < 2; j++)
+        for (s = 0; s < 3; s++) {
+            NZ = j ? 68 : 0; SEEDX = 10 + s;
+            x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 30, 0, &o);
+            printf("  x2_frames_clean, %s, noise %d: %s, retrains ours %d, up %ld bits %ld bad\n", j ? "27 dB" : "clean", s,
+                   o.ok ? "data" : "NO DATA", A.u.x2.rt_ours, UP.n, UP.bad);
+            CHECK(o.ok); CHECK_EQ_I(A.u.x2.rt_ours, 0); CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
+        }
+    NZ = 0; SEEDX = 0;
+}
+
+/* a slip in the client's Phase 4 (0.8.0, the controller's K56flex
+ * finding: one 2-20 ms slip during MP / E ran K56flex's 16-point
+ * decision-directed loop away, K56D_ERR_NO_E): 15 and 40 samples dropped
+ * 20 ms after the client's first MP was heard, and 20 ms into x2d's record (its MP' and
+ * E): in its MP, data mode and the upstream clean (k56d's V34UP_GATE_LOCK;
+ * without it the 40 sample slip ended X2D_ERR_NO_E); in MP' / E still lost */
+static int x2_slip_p4(int n, int st, x2_outcome *o)
+{
+    SL.n = n; SL.st = st; SL.ms = 20;
+    x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 30, 0, o);
+    printf("  x2 Phase 4 slip of %d samples in %s (at %.3f s): %s, end %d (x2d error %d), up %ld bits %ld bad\n", n,
+           st == X2D_MP ? "the client's MP" : "its MP' and E", SL.t0 / 8000.0, o->ok ? "data" : "NO DATA",
+           answer_end(&A), o->error, UP.n, UP.bad);
+    return o->ok;
+}
+#endif   /* !TEST_SHORT */
 
 int main(void)
 {
@@ -831,7 +1234,55 @@ int main(void)
         mk_at = 0;
     }
 
+    /* 4b. Task 20 (spec 3.2, X6): a marker whose bits 1-3 are not 6 (PCM
+     *     on our side: symmetric or another choice; bit 0 and bits 4-6 as
+     *     the Courier's) is no x2 client: V.34's Phase 2 goes on, no
+     *     ANS_X2, x2_marker -1 */
+    {
+        int v, bad = 0;
+        for (v = 0; v < 8; v++) {
+            long t, x2_at = -1;
+            if (v == 6) continue;
+            slot = 0; mk_at = 170;
+            dpsktx_init(&MK, DPSK_FC_B, 3000, 0);
+            nmk = p2ans_x2_info_frame((uint8_t)(1 | v << 1 | 4 << 4), mkbits);
+            start(base | ANS_MODE_X2, 1, 1);
+            for (t = 0; t < 8000L * 4 && A.phase != ANS_FAILED; t++) {
+                run(1);
+                if (A.phase == ANS_X2 && x2_at < 0) x2_at = L.n;
+            }
+            if (x2_at >= 0 || A.v34.p2.x2_marker != -1 || A.phase == ANS_X2) bad++;
+            mk_at = 0;
+        }
+        printf("  x2 markers with bits 1-3 other than 6 (7 of them): %d taken for x2\n", bad);
+        CHECK_EQ_I(bad, 0);
+    }
+
     x2_tests();
     x2_far_echo_tests();
+#ifndef TEST_SHORT
+    x2_frames_tests();
+    {
+        static const int N[2] = { 15, 40 }, ST[2] = { X2D_MP, X2D_REC };
+        x2_outcome o; int i, j;
+        for (i = 0; i < 2; i++)
+            for (j = 0; j < 2; j++) {
+                int ok = x2_slip_p4(N[i], ST[j], &o);
+                if (ST[j] == X2D_MP) {
+                    /* in the client's MP: back in lock by k56d's gate (without it the 40
+                     * sample slip ended X2D_ERR_NO_E) */
+                    CHECK(ok); CHECK_EQ_I(answer_end(&A), ANS_END_NONE); CHECK_EQ_I(UP.bad, 0);
+                } else {
+                    /* in its MP' and E (our record under way): its E comes within some
+                     * tens of ms, before any loop is back in lock: still lost today
+                     * (docs/limits.md), pinned so that a fix shows */
+                    CHECK(!ok); CHECK_EQ_I(o.error, X2D_ERR_NO_E);
+                }
+            }
+    }
+#endif
+    /* not_deaf (F12): the deaf watchdog in no call of this file but deaf_rms92 */
+    printf("  the deaf watchdog's retrains in the other calls: %d\n", fires_all);
+    CHECK_EQ_I(fires_all, 0);
     T_REPORT("answer_x2");
 }

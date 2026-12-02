@@ -3,6 +3,7 @@
  * and M per pad of every rate, the frame identity, M^8 >= 2^K; each ring
  * list a permutation of the groups, each constellation M << (u - 1) mu-law
  * magnitude indices without repeats; the values the facts quote. */
+#include <stdio.h>
 #include <string.h>
 #include "test.h"
 #include "k56tab.h"
@@ -67,6 +68,42 @@ int main(void)
     CHECK(k56_bios(13, 0)[0] == 3 && k56_bios(13, 0)[1] == 8);   /* 56000, no pad: 3, 8, 12, 16, 18 ... 101 */
     CHECK(k56_bios(13, 0)[2] == 12 && k56_bios(13, 0)[3] == 16 && k56_bios(13, 0)[4] == 18);
     CHECK(k56_bios(13, 0)[71] == 101);
+
+    /* 0.8.0 (C7): codes 14 and 15, our own (k56tab_ours.c): K 27 / 29, u 4,
+     * r 8, M 11 / 13 at every pad; the identity and M^8; each constellation
+     * strictly increasing, at most 127, behind each pad where it exists;
+     * the rings a permutation. 60000 has none behind 3 dB */
+    {
+        static const uint8_t oK[2] = { 27, 29 }, oM[2] = { 11, 13 };
+        int missing = 0;
+        for (r = 14; r <= 15; r++) {
+            const k56_rate_t *t = k56_rate(r);
+            CHECK(t != NULL);
+            if (!t) continue;
+            CHECK_EQ_I(t->K, oK[r - 14]); CHECK_EQ_I(t->u, 4); CHECK_EQ_I(t->r, 8);
+            CHECK(t->K + 8 * (t->u - 1) + 8 - 8 / t->r == 30 + 2 * r);
+            for (pad = 0; pad < 3; pad++) {
+                int M = t->M[pad], n = M << (t->u - 1);
+                const uint8_t *ring = k56_ring_any(r, pad), *bios = k56_bios_any(r, pad);
+                uint8_t seen[16];
+                double m8 = 1.0;
+                CHECK_EQ_I(M, oM[r - 14]);
+                for (k = 0; k < 8; k++) m8 *= M;
+                CHECK(m8 >= (double)(1UL << t->K));
+                if (!bios) { missing++; printf("  %d bit/s behind pad %d: no constellation\n", 30000 + 2000 * r, pad); continue; }
+                memset(seen, 0, sizeof seen);
+                for (k = 0; k < M; k++) { CHECK(ring[k] < M); if (ring[k] < M) CHECK(!seen[ring[k]]++); }
+                for (k = 0; k < n; k++) {
+                    CHECK(bios[k] <= 127);
+                    if (k) CHECK(bios[k] > bios[k - 1]);
+                }
+                printf("  %d bit/s behind pad %d: %d points, %d .. %d\n", 30000 + 2000 * r, pad, n, bios[0], bios[n - 1]);
+            }
+        }
+        CHECK_EQ_I(missing, 1);
+        CHECK(k56_bios_any(15, 1) == NULL);
+        CHECK(k56_rate(16) == NULL && k56_rate(0) == NULL);
+    }
 
     T_REPORT("test_k56tab");
 }

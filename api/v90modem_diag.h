@@ -19,7 +19,7 @@
 enum {
     DG_NONE,
     DG_V8,      /* V.8, either role (below) */
-    DG_V21,     /* V.21 and Bell 103, either role (below) */
+    DG_V21,     /* V.21, Bell 103 and V.23, either role (below) */
     DG_V22,     /* V.22bis, V.22 and Bell 212A, either role (below) */
     DG_V32,     /* V32_ERR_* (v32/v32.h), either role */
     DG_P2D,     /* P2D_ERR_*: answering V.90 / V.92 Phase 2 (modem/p2d.h) */
@@ -35,6 +35,8 @@ enum {
     DG_V90A,    /* V90A_ERR_*: calling V.90 / V.92 (modem/v90a.h) */
     DG_ANS,     /* the answering modem's own (below) */
     DG_ORIG,    /* the calling modem's own (below) */
+    DG_X2C,     /* X2C_ERR_*: calling x2 (modem/x2c.h; 0.8.0, after the families of 0.7) */
+    DG_K56C,    /* K56C_ERR_*: calling K56flex (modem/k56c.h; 0.8.0) */
     DG_NFAM
 };
 #define V90M_DIAG_CODE(fam, n) ((fam) * 100 + (n))
@@ -72,7 +74,7 @@ enum {
  * v90m_phase or v90m_conn needs its name in api/v90modem_diag.c and this
  * changed (tools/check-diag-names.sh checks that it is the enum's last) */
 #define DG_LAST_PHASE V90M_PHASE_DATA
-#define DG_LAST_CONN  V90M_CONN_HST
+#define DG_LAST_CONN  V90M_CONN_V23
 #define DG_LAST_STOP  V90M_STOP_OTHER
 #define DG_LAST_STAGE V90M_STAGE_RETRAIN
 #define DG_LAST_CAUSE V90M_CAUSE_RX_FRAMES
@@ -88,19 +90,21 @@ enum {
 #define DG_COUNT_P2N  P2N_ERR_TIME
 #define DG_COUNT_DX   DX_ERR_HANGUP
 #define DG_COUNT_V34A V34A_ERR_HANGUP
-#define DG_COUNT_X2D  X2D_ERR_RETRAIN
-#define DG_COUNT_K56D K56D_ERR_HANGUP
+#define DG_COUNT_X2D  X2D_ERR_RETRAINS
+#define DG_COUNT_K56D K56D_ERR_DEAF
 #define DG_COUNT_P2L  P2L_ERR_NO_RATE
 #define DG_COUNT_V34O V34O_ERR_HANGUP
 #define DG_COUNT_V90A V90A_ERR_RETRAINS
 #define DG_COUNT_ANS  ANS_ERR_HST_CARRIER
 #define DG_COUNT_ORIG ORIG_ERR_TIMEOUT
+#define DG_COUNT_X2C  X2C_ERR_RETRAINS
+#define DG_COUNT_K56C K56C_ERR_CARRIER
 static inline int dg_count(int fam)
 {
     static const uint8_t n[DG_NFAM] = {
         0, DG_COUNT_V8, DG_COUNT_V21, DG_COUNT_V22, DG_COUNT_V32, DG_COUNT_P2D, DG_COUNT_P34, DG_COUNT_V92D,
         DG_COUNT_P2N, DG_COUNT_DX, DG_COUNT_V34A, DG_COUNT_X2D, DG_COUNT_K56D, DG_COUNT_P2L, DG_COUNT_V34O,
-        DG_COUNT_V90A, DG_COUNT_ANS, DG_COUNT_ORIG
+        DG_COUNT_V90A, DG_COUNT_ANS, DG_COUNT_ORIG, DG_COUNT_X2C, DG_COUNT_K56C
     };
     return fam >= 0 && fam < DG_NFAM ? n[fam] : 0;
 }

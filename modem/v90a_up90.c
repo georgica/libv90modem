@@ -111,6 +111,7 @@ void v90a__up_symbol(v90a_t *a, int32_t *re, int32_t *im)
                 a->md_on = 1; a->md_samples = 0;
                 a->md_total = a->n_md * 8000 / a->p2.sym_rate;
                 a->erle_rx = a->erle_res = 0;
+                (void)v90a__ec_begin(a, a->md_total);       /* (echo_delay not 0: v90a.c) */
             } else ugo(a, U_PP);
         } else if (a->us == U_SB2) ugo(a, U_PP);
         else if (a->us == U_SBJ) ugo(a, U_DILQ);
@@ -138,8 +139,10 @@ void v90a__up_symbol(v90a_t *a, int32_t *re, int32_t *im)
     case U_MD:
         if (++a->un >= a->n_md) {
             a->md_on = 0;
-            v90arx_ec(&a->rx, -1);
-            a->erle_db10 = probe_db10(a->erle_rx + 1, a->erle_res + 1);
+            if (!a->ecm) {              /* (else it learns on past MD: v90a.c) */
+                v90arx_ec(&a->rx, -1);
+                a->erle_db10 = probe_db10(a->erle_rx + 1, a->erle_res + 1);
+            }
             ugo(a, U_S2);
         }
         return;

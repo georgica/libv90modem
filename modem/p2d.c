@@ -11,7 +11,12 @@ int p2_level(int dbm0)
 }
 
 static void go(p2d_t *p, p2d_state s) { p->state = s; p->t = 0; }
-static void fail(p2d_t *p, int why) { p->error = why; dpsktx_off(&p->tx); p->probing = 0; go(p, P2D_FAILED); }
+/* after our retrain within Phase 2, a time-out reports what began it */
+static void fail(p2d_t *p, int why)
+{
+    if (p->rt_cause && (why == P2D_ERR_REV || why == P2D_ERR_TIME)) why = p->rt_cause;
+    p->error = why; dpsktx_off(&p->tx); p->probing = 0; go(p, P2D_FAILED);
+}
 
 static void send_info0d(p2d_t *p, int ack)
 {
@@ -52,7 +57,7 @@ void p2d_init(p2d_t *p, const p2d_cfg *cfg)
     p->probing = 0;
     p->got0a = 0; p->resend = 0; p->n_info0d = 0;
     p->act_at = p->b_rev_line = p->rev2_at = p->probe_from = p->l2_from = 0;
-    p->rtd = 0; p->tone_blocks = 0;
+    p->rtd = 0; p->tone_blocks = 0; p->rt_cause = 0;
     p->v92 = 0; p->pcm_up = 0; p->peer_v92 = 0; p->mode = P2D_MODE_V90;
     for (k = 0; k <= PROBE_NBIN; k++) p->snr[k] = p->rx_level[k] = 0;
     for (k = 0; k < (int)sizeof p->info0a; k++) ((uint8_t *)&p->info0a)[k] = 0;
@@ -160,6 +165,23 @@ static void short_full(p2d_t *p, int silent)
     else { dpsktx_on(&p->tx); go(p, P2D_WAIT_REV1); }
 }
 
+/* 9.2.1.2.5 (no Tone A after our L2: we initiate a retrain, 9.5.1.1) and
+ * 9.2.1.2.6 (no INFO1a, then the caller's Tone A, 9.5.1.2, or its
+ * INFOMARKSa, for which we take 9.5.1.1 too): 70 ms of silence, then
+ * Tone B and 9.2.1.1.3 on (P2D_RT_SIL, then P2D_WAIT_REV1). The INFO0
+ * exchange stands. Counted with P2D_RECOVER's entries; past
+ * P2D_MAX_RECOVER, the error. */
+static void retrain_p2(p2d_t *p, int err)
+{
+    if (p->n_recover >= P2D_MAX_RECOVER) { fail(p, err); return; }
+    p->n_recover++;
+    p->rt_cause = err;
+    p->probing = 0;
+    dpsktx_init(&p->tx, DPSK_FC_B, p->level, 0);   /* silent at once */
+    dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO0A_BITS));
+    go(p, P2D_RT_SIL);
+}
+
 /* turn the probing measurements into INFO1d */
 static void probe_result(p2d_t *p)
 {
@@ -239,12 +261,18 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
             info0a_back(p);
         } else if (ev & DPSK_EV_REVERSAL) {
             p->act_at = p->now - DPSK_RX_REV_DELAY + TURN - DPSK_TX_DELAY - p->cfg.io_delay;
+            p->rt_cause = 0;                /* our retrain answered: what follows is its own */
             go(p, P2D_REPLY1);
-        } else if (p->t > MS(10000)) fail(p, P2D_ERR_REV);
+        } else if (p->t > MS(10000)
+                   || (p->rt_cause && p->t > MS(P2D_RT_REV1_MS) + 2 * p->rtd + MS(300))) {
+            /* after our retrain (P2D_RT_SIL): the caller's 9.2.2.2.4 window,
+             * 2000 ms + two round trips from its Tone B, and a margin */
+            fail(p, P2D_ERR_REV);
+        }
         break;
 
     case P2D_REPLY1:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
             p->b_rev_line = p->now + DPSK_TX_DELAY;
@@ -299,7 +327,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
         break;
 
     case P2D_REPLY3:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
         }
@@ -327,7 +355,7 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
             send_info1d(p);
             go(p, P2D_INFO1D);
         } else if (p->t > MS(650) + p->rtd + MS(100)) {
-            fail(p, P2D_ERR_TONE_A);        /* 9.2.1.2.5 asks for a retrain; not implemented */
+            retrain_p2(p, P2D_ERR_TONE_A);  /* 9.2.1.2.5: we initiate a retrain (9.5.1.1) */
         }
         break;
 
@@ -351,8 +379,17 @@ int16_t p2d_tick(p2d_t *p, int16_t x)
             default:         p->mode = P2D_MODE_V34; go(p, P2D_DONE); break;
             }
         } else if (p->t > MS(700) + p->rtd + MS(300)) {
-            fail(p, P2D_ERR_INFO1A);        /* 9.2.1.2.6 (Tone A, INFOMARKSa) not implemented */
+            /* 9.2.1.2.6: no INFO1a; Tone A (more than 50 ms, 9.5.1.2) or
+             * INFOMARKSa (binary ones, 8.2.3.3: a frame hunter's last 60 bits,
+             * 100 ms, all ones) is a retrain, INFO1a is still taken; neither
+             * within 2 s more, the error */
+            if (p->rx.steady > MS(50) || dpskrx_ones(&p->rx, 60)) retrain_p2(p, P2D_ERR_INFO1A);
+            else if (p->t > MS(700) + p->rtd + MS(300) + MS(P2D_INFO1A_LISTEN_MS) + p->rtd) fail(p, P2D_ERR_INFO1A);
         }
+        break;
+
+    case P2D_RT_SIL:                        /* 9.5.1.1, 9.5.1.2: 70 ms of silence, then Tone B */
+        if (p->t >= MS(70)) { dpsktx_on(&p->tx); go(p, P2D_WAIT_REV1); }
         break;
 
     case P2D_SHORT_REV:

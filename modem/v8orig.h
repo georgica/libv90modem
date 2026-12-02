@@ -4,7 +4,8 @@
  *   listening for the answer tone (modem/anstone):
  *     ANS (V.25)   -> V8O_RES_ANS: no CM may be sent (7.2); the owner goes the
  *                     pre-V.8 way (V.32bis Annex A, V.22bis)
- *     ANSam (V.8)  -> silent for Te (8.1.1) -> CM on V.21(L), repeated, while
+ *     ANSam (V.8)  -> silent for Te (8.1.1) -> CM on V.21(L), repeated (an x2
+ *                     client's: cfg.x2_cm), while
  *                     listening for JM on V.21(H) (8.1.2) -> after 2 identical
  *                     JM: the current octet completed, CJ, 75 ms of silence
  *                     -> V8O_RES_OK, see jm and selected
@@ -39,6 +40,10 @@ typedef struct {
     int       te_ms;          /* Te, 500 or more (8.1.1); 0 = 1000 (V.25 echo control) */
     int       tone_ms;        /* how long to wait for the answer tone; 0 = 10000 */
     int       jm_ms;          /* how long to send CM without JM; 0 = 5000 */
+    int       x2_cm;          /* an x2 client's CM (spec X6 [FW]): ten marks of carrier before
+                                 the first CM, and the V.21 carrier inverted (a 180 degree
+                                 step) after each complete CM, ten marks again after each
+                                 step [OURS]; CJ keeps the sign it finds */
 } v8orig_cfg;
 
 typedef struct {
@@ -67,6 +72,8 @@ typedef struct {
     int        result, selected;    /* V8O_RES_*, v8_selected_caller(jm) */
     anst_result answer_tone;
     long       at_tone, at_cm, at_cj, at_post;  /* sample numbers, for the tests */
+    int        x2_lead;             /* cfg.x2_cm: mark bits still to send before the first CM */
+    int        x2_neg;              /* cfg.x2_cm: the carrier goes out inverted */
 } v8orig_t;
 
 void      v8orig_init(v8orig_t *v, const v8orig_cfg *cfg);

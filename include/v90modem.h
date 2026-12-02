@@ -27,7 +27,7 @@
  * What a callback may do to the modem that calls it: v90m_retrain,
  * v90m_cleardown, v90m_get_state, v90m_get_stats, v90m_get_diag,
  * v90m_get_v34_cap, v90m_get_restarts, v90m_get_k56, v90m_get_qc,
- * v90m_get_data_end, v90m_get_negotiation (and anything on another object: every v90m_ec_* and
+ * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_status, v90m_get_mp_snr (and anything on another object: every v90m_ec_* and
  * v90m_async_* function).
  * v90m_reset returns V90M_ESTATE and changes nothing. v90m_destroy takes effect at the end of
  * the sample under way: no event after it, the rest of the block is
@@ -42,7 +42,7 @@
  * NULL: every function checks the object it is given (and the struct that
  * v90m_get_state, v90m_get_stats, v90m_get_diag, v90m_get_v34_cap,
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
- * v90m_get_negotiation and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
+ * v90m_get_negotiation, v90m_get_x2, v90m_get_status and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
  * returning size_t or unsigned long 0, a void one does nothing; the three that
  * read as yes or no give the answer that ends a wait on them: v90m_ec_tx_idle
  * 1 (nothing is owed), v90m_ec_tx_busy and v90m_ec_get_break 0. A NULL buffer with a length above 0 is refused the same way:
@@ -62,9 +62,9 @@ extern "C" {
 #endif
 
 #define V90M_VERSION_MAJOR 0
-#define V90M_VERSION_MINOR 7
-#define V90M_VERSION_PATCH 7
-/* "0.7.7": the version of the library linked in (may differ from the header) */
+#define V90M_VERSION_MINOR 8
+#define V90M_VERSION_PATCH 0
+/* "0.8.0": the version of the library linked in (may differ from the header) */
 const char *v90m_version(void);
 
 /* error codes (negative returns) */
@@ -158,7 +158,13 @@ typedef enum {
  * downstream payload rate (32000 to 56000: what the client asks for, at
  * the start-up and in each rate change) and rx_bps the client's V.34
  * upstream (it may change in the client's rate change); USR's CONNECT
- * figure is one step of 1333 above it. */
+ * figure is one step of 1333 above it. From 0.8.0 the client's retrain
+ * (its Tone A in data mode or in its rate change) is answered: a Phase 2
+ * of x2's own (Tone B, reversals, our L1, its marker) and Phases 3 and 4
+ * as at the start-up, data again some 8 s later; so is a rate change whose
+ * B1 cannot be decoded, with a retrain of ours. Two retrains a call; one
+ * more, or one that fails, ends it with V90M_END_RETRAIN_FAILED
+ * (v90m_get_x2, v90m_get_restarts). */
 #define V90M_MOD_X2       0x0100u
 /* Answering only (calling: V90M_ENOTSUP), with V90M_MOD_V34 (without:
  * V90M_ENOTSUP), not in the defaults; experimental: K56flex (Rockwell and
@@ -203,8 +209,38 @@ typedef enum {
  * V90M_END_CLEARDOWN_FAR once its carrier goes (2 s at most); ours is
  * v90m_ec_release, v90m_ec_tx_busy 0 (at most 1 s), then v90m_cleardown. */
 #define V90M_MOD_HST      0x0400u
+/* Either role, not in the defaults: V.23 (ITU-T V.23, 1988), FSK with a
+ * 1200 bit/s forward channel (1300 Hz mark, 2100 Hz space; 600 bit/s in
+ * mode 1, 1300 / 1700 Hz) and a 75 bit/s backward channel (390 / 450 Hz),
+ * start-stop characters as in V.21, no error control. By default the
+ * videotex way (Prestel, Minitel): the answering end sends the forward
+ * channel and receives the backward one, the calling end the other way
+ * round; tx_bps and rx_bps say which. The options below turn it round,
+ * make it half duplex, and choose mode 1. Chosen by V.8 (CM / JM offer
+ * V.23); answering a caller without V.8: at once after the answer tone
+ * when it is the only one of V.22, V.21 and V.23 offered, else only where
+ * the others' waits have run out and the call would end (V.21 offered:
+ * after its 20 s, some 28 s after the answer tone; V.22 alone: after its
+ * 30 s): V.23 never shortens them. Calling, after ANS: the answerer's
+ * forward mark (1300 Hz) for 300 ms. The calling end answers the
+ * answering end's carrier once it has held mark 450 ms (circuit 109's 300
+ * to 700 ms, Table 3/V.23), data 200 ms later (an answering end that
+ * receives the forward channel needs 750 ms of it, over a V.25 calling
+ * tone's burst); an answerer gives a caller 30 s (V90M_END_FAILED), a
+ * caller an answerer 20 s; in data mode the far carrier gone 400 ms is
+ * V90M_END_LOST. Half duplex: V90M_OPT_V23_HALF. Tried in simulation and
+ * against this library only.
+ * (0x0800 is also V90M_V8_V23HD below, by chance: that one is a bit of
+ * V.8's menu in v90m_negotiation, V.23 half duplex, not a modulation flag;
+ * V.23 duplex is V90M_V8_V23 there. The two words are never mixed.) */
+#define V90M_MOD_V23      0x0800u
 /* Bits 0-15 of .modulations are modulations (V90M_MOD_*); bits 16 and up
- * are options (V90M_OPT_*), never modulations. */
+ * are options (V90M_OPT_*), never modulations. Since 0.8.0 the options
+ * have a field of their own, v90m_cfg.options, where they are meant to go
+ * (bits 16 and up of .modulations are nearly all taken); in 0.8 they are
+ * still taken from .modulations too, for source compatibility, and the
+ * two are joined (an option in either is on). An option added after 0.8
+ * may be valid in .options only. */
 /* Not a modulation (added in 0.6.2): an option bit in .modulations, off by
  * default. Answering, V.34 (and V.34 selected by a V.90 caller's INFO1a):
  * cap our V.34 transmit at the caller's own INFO1 projection. Our MP's
@@ -237,6 +273,18 @@ typedef enum {
  * the call goes on as without K56flex, V.8 then V.34 or V.90
  * (v90m_get_k56). Meant for a test number only. Calling: ignored. */
 #define V90M_OPT_K56_V1 0x40000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default.
+ * Answering, with V90M_MOD_HST and an endpoint linked (v90m_ec_link_hst):
+ * HST started through the V.42 XID, as a USR Courier calling a Courier
+ * does it (docs/answering.md): on a V.22bis call at 2400 bit/s our LAPM
+ * answers a caller's USR "HST" set in its XID with ours (and then offers
+ * no compression), and the caller's DM switches the call to HST: our
+ * V.22bis carrier off, 935 ms of silence, our HST forward channel at
+ * 9600, the caller's back channel, MNP with no LR. A caller whose XID has
+ * no such set, or that answers ours with SABME, gets LAPM as without it.
+ * Without V90M_MOD_HST or a linked endpoint it changes nothing (like
+ * V90M_OPT_K56_V1 without V90M_MOD_K56). Calling: ignored. */
+#define V90M_OPT_HST_XID 0x80000u
 /* Not a modulation (added in 0.7.4): an option bit, off by default.
  * Answering, with V90M_MOD_V92: a caller's V.92 Quick Connect request
  * (QC1a, V.92 8.2.1) is not taken; the call starts with V.8 as in 0.7.3,
@@ -246,11 +294,110 @@ typedef enum {
  * V.8, and a caller that does not complete it within 2 s gets our answer
  * tone again and V.8 (V.92 9.2.4). A safety valve per port, and what a
  * replay of a call answered by 0.7.3 or earlier needs (v90m-replay -Q).
- * 0x80000 is kept free. Calling: ignored. */
+ * Calling: ignored. */
 #define V90M_OPT_NO_QC 0x100000u
 /* An option: report V90M_EV_NEGOTIATION (v90m_get_negotiation). Off, the
  * event never comes; the report is kept either way. Both roles. */
 #define V90M_OPT_NEG_EVENTS 0x200000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default.
+ * Answering, with V90M_MOD_X2: our upstream lost in x2 data mode (the
+ * check that would end the call V90M_END_LOST) starts a retrain of ours
+ * (70 ms of silence, then Tone B; the client answers with its Tone A), as
+ * the I-modem's server can. Off, the call ends as before: a retrain on our
+ * account costs a working downstream, and the client retrains when its
+ * own receiver fails. Counted in the same two a call as the client's.
+ * Calling: ignored. */
+#define V90M_OPT_X2_SERVER_RETRAIN 0x400000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default, and
+ * EXPERIMENTAL. Answering, with V90M_MOD_X2 on an A-law line (alaw): x2 is
+ * offered there too (spec X4, from the I-modem's firmware): our INFO0a
+ * carries bit 21 as well, Phase 2 (and a retrain's exchange) is true
+ * A-law, and every other octet we send is the mu-law-domain octet XOR
+ * 0x2A (silence 0x55, our 0x7F XOR 0x2A; TRN 0x9B / 0x1B); the client decodes them back. No
+ * real A-law x2 client is known; an A-law path with a mu-law gateway in it
+ * cannot carry it (the call then ends V90M_END_X2_FAILED or
+ * V90M_END_LOST). Without it x2 is not offered on an A-law line, as
+ * before. Calling and mu-law: ignored. */
+#define V90M_OPT_X2_ALAW 0x2000000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default.
+ * Answering, with V90M_MOD_X2: our record lets the client send 31200
+ * upstream (word 0 F37C, N 13, the I-modem's; spec X2) instead of 28800
+ * (F33C, N 12, the default and 0.7.x's). A hardware Courier ran 31200 on
+ * 10 of 10 calls for the spec's writer; the emulated Courier's rate change
+ * fails at 31200 on every setting tried (docs/limits.md). max_up_bps below
+ * 31200 lowers it again. Calling: ignored. */
+#define V90M_OPT_X2_UP31200 0x8000000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_MOD_K56: K56flex's training
+ * as real servers send it (spec K3; Gough Lui's server measured from its
+ * recording): TRN1C 16416, Js repeated until the client's S is heard and
+ * 0.3 s more, TRN2A 8320, TRN2B at least 4080, instead of SM56's TRN1C
+ * 8448, Js 4 words, TRN2A 16336, TRN2B 2048. No S within 11 s of Js:
+ * V90M_END_K56_FAILED. v90m_k56.profile says which ran. Off by default
+ * until a hardware client has connected with it (docs/limits.md).
+ * Calling: ignored. */
+#define V90M_OPT_K56_REAL 0x800000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_OPT_K56_V1: a client whose MS
+ * selected K56flex version 1 gets the training without TRN1B (R1, TRN1A,
+ * TRN1C, Js; spec K6: a Lucent server left TRN1B out for a client that
+ * asked by INFO1c alone). The data's grid of 24 then counts from TRN1C's
+ * first symbol, our choice: no source says where such a client counts
+ * from. For a live WebTV test only. Alone it changes nothing. Calling:
+ * ignored. */
+#define V90M_OPT_K56_V1_NO_TRN1B 0x1000000u
+/* EXPERIMENTAL (0.8.0). Answering, with V90M_MOD_K56 on an A-law line
+ * (alaw): K56flex is offered there too (V.8bis first, our CL's law octet
+ * saying A-law), its Phase 2 in A-law (INFO1c 0x009, INFO1a 0x005) and its
+ * training on A-law codes (spec K7; the levels a real A-law server sent,
+ * measured from Gough Lui's recording: our mu-law indices, R its own), and
+ * its data on A-law tables (MICA-firmware-derived data, owner's ruling:
+ * our mu-law tables' indices as A-law codes, a data sign bit of 1 sent
+ * negative), validated on that recording at 48000 / 0 dB. A pad of 3 or
+ * 6 dB (no A-law training levels) ends it at the client's J24
+ * (V90M_END_K56_FAILED, the engine's error K56D_ERR_LAW). For a test
+ * number only. Without it an A-law line offers no K56flex. Calling:
+ * ignored. */
+#define V90M_OPT_K56_ALAW 0x4000000u
+/* EXPERIMENTAL (0.8.0), with V90M_MOD_K56, either role: K56flex at 58000
+ * and 60000 bit/s (rate codes 14 and 15) between two modems of this
+ * library only. No client or server we know of has them; their tables
+ * are of our own construction (docs/limits.md "Included tables
+ * (K56flex)"), mu-law only, 60000 not behind a 3 dB pad. Answering: a
+ * client's MP that asks code 14 or 15 is served it (without the option,
+ * 56000, as before). Calling: our MP asks up to 60000 where the line and
+ * our measure allow. NEVER set it on a line real clients call: it serves
+ * private tables that no other modem has. */
+#define V90M_OPT_K56_58_60 0x10000000u
+/* Options (added in 0.8.0) for V90M_MOD_V23, off by default; without it
+ * they change nothing. Either role.
+ * V90M_OPT_V23_HALF: V.23 half duplex (V.250's "switched carrier"): the
+ * forward channel both ways, one end at a time, turned round with
+ * v90m_v23_rts and watched with v90m_v23_turn; offered in V.8 as V.23
+ * half duplex (bit 11 of its modulation octets) in place of V.23 duplex.
+ * V90M_OPT_V23_CALLER_FWD: the asymmetric call the other way round: the
+ * calling end sends the 1200 bit/s forward channel and the answering end
+ * the 75 bit/s backward one. V.8 has no way to say which end sends forward:
+ * both ends must be set the same.
+ * Mode 1 (the forward channel at 600 bit/s, 1300 / 1700 Hz) is chosen by
+ * the rate ceiling of the forward channel's direction (max_down_bps when we
+ * send it, max_up_bps when we receive it; half duplex the lower of the two)
+ * at 1..1199; both ends must agree, as V.23 has nothing to agree it with. */
+#define V90M_OPT_V23_HALF       0x20000000u
+#define V90M_OPT_V23_CALLER_FWD 0x40000000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default. Either
+ * role, V.34: no 3429 symbols a second, as before 0.8.0. From 0.8.0 V.34
+ * offers 3429 (33600 bit/s) besides 2400, 3000 and 3200: our INFO0 says the
+ * symbol rate is supported and that we may send it (V.34 Table 14 bits 14
+ * and 19), and Phase 2 takes it wherever the far modem does the same and
+ * the line probing favours it. With this bit our INFO0 says neither, and
+ * the call goes as 0.7.x's did, sample for sample: for a host whose line
+ * or far modem turns out to misbehave at 3429. Not part of V.90's or
+ * V.92's start-up (their upstream stays at 3000 and 3200), nor of x2's or
+ * K56flex's (their upstream is 3200). Answering with x2 offered, and
+ * calling after a K56flex agreement, our INFO0 stays without 3429 whatever
+ * this bit says. Answering with K56flex agreed, our INFO0a does offer 3429
+ * (without this bit), and a client whose INFO1c takes K56flex up gets 3200
+ * and the flagged INFO1a as before; one that declines it may get 3429. */
+#define V90M_OPT_V34_NO_3429    0x80000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {
@@ -260,8 +407,10 @@ typedef enum {
     V90M_CONN_BELL212A,         /* V.22 at 1200 bit/s begun on the 2225 Hz Bell answer tone */
     V90M_CONN_X2,               /* (appended) x2: PCM downstream, V.34 upstream */
     V90M_CONN_K56FLEX,          /* (appended) K56flex: PCM downstream, V.34 upstream */
-    V90M_CONN_HST               /* (appended) HST: tx_bps the channel we send on, rx_bps the
+    V90M_CONN_HST,              /* (appended) HST: tx_bps the channel we send on, rx_bps the
                                    one we receive (they swap at a channel reversal) */
+    V90M_CONN_V23               /* (appended) V.23: by default tx_bps 1200 answering, rx_bps 1200
+                                   calling, 75 bit/s the other way (the modulation flag above) */
 } v90m_conn;
 
 typedef int  (*v90m_getbit_fn)(void *user);             /* next bit to send, 0 or 1 */
@@ -286,7 +435,7 @@ typedef void (*v90m_event_fn)(void *user, v90m_event ev);
 
 typedef struct {
     v90m_role      role;
-    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex and HST. Either role:
+    unsigned       modulations;     /* V90M_MOD_*; default all but V.92, Bell, x2, K56flex, HST and V.23. Either role:
                                        at least one (0 gives V90M_EINVAL), and V.92 only with
                                        V.90 (else V90M_ENOTSUP) */
     int            alaw;            /* the codec's law: 0 mu-law, 1 A-law */
@@ -329,7 +478,16 @@ typedef struct {
     v90m_putbit_fn putbit;
     v90m_event_fn  on_event;        /* may be NULL: poll v90m_get_state() instead */
     int            send_ci;         /* calling: send CI before the answer tone (V.8 7.1) */
+    int            k56_shift;       /* EXPERIMENTAL (0.8.0). Answering K56flex: our first data symbol
+                                       this many symbols past the grid of 24 the client counts
+                                       (from TRN1B's first symbol), 0..23 (else V90M_EINVAL);
+                                       default 0, the grid itself. For a live A/B with a client
+                                       whose grid is found off ours (spec K2). Calling: unused */
     void          *user;            /* passed to getbit, putbit and on_event */
+    uint32_t       options;         /* (appended in 0.8.0) V90M_OPT_*, the options' own field:
+                                       joined with any in .modulations (still taken there
+                                       in 0.8); a bit that is no V90M_OPT_* is V90M_EINVAL.
+                                       Default 0 */
 } v90m_cfg;
 
 /* Memory for v90m_init() / v90m_ec_init() / v90m_async_init() as part of a
@@ -337,7 +495,7 @@ typedef struct {
  * v90m_mem_size() and the others for this version, on every platform. They
  * change with the version; the init functions check the length given. */
 #define V90M_MEM_SIZE        (108u * 1024u)
-#define V90M_EC_MEM_SIZE     (50u * 1024u)
+#define V90M_EC_MEM_SIZE     (56u * 1024u)
 #define V90M_ASYNC_MEM_SIZE  2048u
 /* alignment for that memory:  union { v90m_align a; uint8_t b[V90M_MEM_SIZE]; } mem; */
 typedef union { long double ld; double d; int64_t i; void *p; void (*f)(void); } v90m_align;
@@ -408,6 +566,35 @@ int      v90m_retrain(v90m_t *m);
  * in data mode or a rate change): V90M_OK, and the call ends at once with
  * nothing sent. */
 int      v90m_cleardown(v90m_t *m);
+/* V.23 half duplex (V90M_OPT_V23_HALF), once in data mode: request to send
+ * (V.24's circuit 105), on 1 / off 0. On: once the line has been quiet
+ * (nothing over the carrier detector's threshold) for the quiet wait, our
+ * carrier comes up with 30 ms of mark, then getbit is called for each bit
+ * until it goes off; drop it after the last stop bit has been taken
+ * (getbit), as what is asked for after that is not sent. Off: 20 ms more
+ * of mark (on again in them: the turn goes on), the carrier fades out over
+ * 20 ms, and our receiver is held at mark for the clamp: 150 ms (V.23
+ * 8.5 i), or echo_delay and 40 ms when echo_delay (taken as the round trip
+ * to the far end) is longer. The quiet wait is the clamp calling, the
+ * clamp, echo_delay and 50 ms answering (it defers). A call without V.8
+ * that took half duplex as a fallback starts no turn of ours before the
+ * far end has been heard. A turn that waits 10 s for a quiet line while
+ * no far carrier is believed ends the call V90M_END_LOST (the far end's
+ * own turn, however long, is waited out). Before the far end has been
+ * heard (V.8 says so at once, else two characters in one carrier) the
+ * call is not CONNECTED, and 60 s from the start of half duplex with the
+ * far end never heard (whatever came and went) ends it (V90M_END_FAILED);
+ * once heard, a quiet line never ends it.
+ * V90M_OK; V90M_ESTATE when the
+ * call is not (yet, or any more) a half-duplex V.23 one in data mode;
+ * V90M_EINVAL for a NULL m. */
+int      v90m_v23_rts(v90m_t *m, int on);
+/* ... and where the turn is: V90M_V23_QUIET, V90M_V23_SENDING (our carrier
+ * is up: its mark before or after the data, or the data), or
+ * V90M_V23_RECEIVING (the far carrier is heard); V90M_ESTATE as for
+ * v90m_v23_rts, V90M_EINVAL for a NULL m (both negative). */
+enum { V90M_V23_QUIET = 0, V90M_V23_SENDING = 1, V90M_V23_RECEIVING = 2 };
+int      v90m_v23_turn(const v90m_t *m);
 
 typedef enum {
     V90M_END_NONE = 0,
@@ -425,9 +612,10 @@ typedef enum {
                                    (see v90m_retrain; answering V.90 / V.92
                                    / V.34: after data mode only, a start-up
                                    that never reached it ends
-                                   V90M_END_FAILED); answering x2: the client asked for
-                                   a retrain in data mode or in its rate change (its
-                                   Tone A), which x2 cannot serve; answering HST,
+                                   V90M_END_FAILED); answering x2 (0.8.0): a retrain,
+                                   the client's or ours, failed, or a third was due
+                                   (before 0.8.0: the client's Tone A, which x2 did
+                                   not serve); answering HST,
                                    holding the back channel at the lowest agreed rate:
                                    3 failed retrains within 10 s, or the 4th lost data
                                    mode within 30 s */
@@ -462,13 +650,19 @@ typedef struct {
     v90m_conn  modulation;
     int        tx_bps, rx_bps;
     int        snr_db10;        /* receiver signal to error, 0.1 dB, 0..600; -1 = none.
+                                   What the receiver measures now (data mode's decisions):
+                                   not the figure the rate was chosen from, which is
+                                   v90m_get_mp_snr's (0.8.0); a line gone bad, or a
+                                   receiver out of step, reads low here.
                                    While connected, the engine's figure, in a retrain too;
                                    where it has none, the last measured while data moved.
                                    After the end of the call, that last value; -1 only if
                                    none was measured this call. Until v90m_reset */
     int        rtd;             /* round-trip delay measured in the handshake, samples; -1 = none
                                    (answering: V.34, V.90, V.92, x2, K56flex; calling: V.32bis,
-                                   V.34, V.90, V.92); live or kept as snr_db10 is */
+                                   V.34, V.90, V.92); live or kept as snr_db10 is. From 0.8.0
+                                   a retrain's Phase 2 that has not measured it leaves the
+                                   last measured (it read 0) */
     int        echo_delay;      /* answering V.90 / V.92 / x2 / K56flex: in use (configured
                                    or measured) by the engine running now, during a retrain
                                    or after the end the call's; samples; -1 = none, and
@@ -482,6 +676,16 @@ typedef struct {
     unsigned   reversals;       /* (appended) HST: channel reversals, this call; 0 otherwise */
 } v90m_stats;
 void     v90m_get_stats(const v90m_t *m, v90m_stats *st);
+/* (0.8.0) Our receiver's signal to error as the start-up made our MP, the
+ * figure our receive rate was first chosen from: 0.1 dB, 0..600; -1 = none.
+ * Answering V.34 and V.90 (V.90: the upstream, measured at the end of the
+ * start-up's TRN2d), calling V.34; -1 for the other modulations. Start-up
+ * only: a rate renegotiation does not change it (its own measure only
+ * lowers its ceiling). Through a retrain's Phase 2 it is the last
+ * start-up's; from the retrain's Phase 3 -1 until that start-up's MP. Kept
+ * after the end until v90m_reset. Cheap.
+ * (v90m_stats keeps its size: a function of its own) */
+int      v90m_get_mp_snr(const v90m_t *m);
 
 /* Start-up diagnostics (added in 0.6.1): how far the call got, what it
  * chose, and why it ended, in either role, in one place; for a log line
@@ -542,6 +746,17 @@ typedef struct {
     int        data_reached;    /* 1 once data mode was reached this call (user
                                    data moved both ways: v90m_state.moving), kept
                                    after the end */
+    int        sd_phase48;      /* (0.8.0) answering V.90: where our first Sd left
+                                   our port against the start of the caller's Ja
+                                   at our port, modulo 48 samples (the lcm of an
+                                   Agere's 16-sample transmit grid and the 6-symbol
+                                   frame: its verdict on our TRN1d is a function
+                                   of it). Ja's start as our receiver times the
+                                   first Ja frame it decodes: Ja's own, or a whole
+                                   DIL descriptor after it. 0..47 from Phase 3's
+                                   Sd on (the last Phase 3's after a retrain), -1
+                                   before and otherwise. For the host's log of
+                                   the next FRITZ!Box / Agere call */
 } v90m_diag;
 void     v90m_get_diag(const v90m_t *m, v90m_diag *d);
 /* The name of an error of v90m_diag ("P2D_ERR_INFO1A"), "none" for 0, "?"
@@ -594,7 +809,7 @@ void     v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c);
  * its Rd or Ru; x2's and K56flex's clients, a V.32bis answerer's preamble:
  * always), else ours. A retrain is the far end's when its signal began it
  * (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's
- * tone B, an x2 client's Tone A, which ends the call, HST: the far end's 0x2R or 0x3R carried out with training, ours
+ * tone B, an x2 client's Tone A, HST: the far end's 0x2R or 0x3R carried out with training, ours
  * granted or its own), else ours. V.22bis: calling only (answering, its
  * retrains are in neither count). The far end's and the host's counts stop
  * at 65535 (where the far end's would, the ours read too high). A
@@ -624,7 +839,9 @@ typedef enum {
                                out of step with the far end's data frames (V.34's
                                and V.90's upstream: the stream moved by whole
                                symbols, a late packet played late or a clock jerk
-                               on a packet bearer), as a retrain. (Its name
+                               on a packet bearer): 0.7.7 retrained; from 0.8.0 a
+                               renegotiation at the same rates (its B1 puts the
+                               frames back), x2 retrains, K56flex ends. (Its name
                                "rx_frames" has nothing to do with V.42's frame
                                counter v90m_ec_status.rx_frames.) */
 } v90m_cause;
@@ -653,8 +870,11 @@ const char *v90m_cause_name(v90m_cause c);
 /* K56flex's V.8bis exchange (added in 0.7.2): what our CL offered and what
  * the client's MS chose, answering with V90M_MOD_K56; settled when V.8bis
  * ends (some 2 to 4 s into the call), kept after the end until v90m_reset.
- * All 0 when calling, without V90M_MOD_K56, on an A-law line (no V.8bis)
- * and before V.8bis ended. A struct and a function of their own, as
+ * All 0 without V90M_MOD_K56, on an A-law line without V90M_OPT_K56_ALAW
+ * (no V.8bis) and before V.8bis ended. Calling (0.8.0): the same fields
+ * from our side: offered our versions, chosen the version our MS
+ * selected, declined a NAK to it, agreed its ACK(1); profile, law, trn1b
+ * and js_words the training as we received it (docs/api.md). A struct and a function of their own, as
  * v90m_restarts: v90m_stats keeps its size within 0.7, and so does
  * v90m_k56 from 0.7.2 on. Cheap; fine to read after every sample. For the
  * host's log: a client declined is one that would have run K56flex
@@ -677,8 +897,52 @@ typedef struct {
     int        agreed;      /* 1: we acknowledged it (ACK(1)): K56flex's
                                Phase 2 follows (V90M_CONN_K56FLEX once the
                                client's INFO1c and our INFO1a agree) */
+    /* (0.8.0, for the host's log of a live A/B; all 0 until K56flex's
+     * start-up, after our flagged INFO1a, has run in this call) */
+    int        profile;     /* its training: 0 SM56's, 1 a real server's
+                               (V90M_OPT_K56_REAL) */
+    int        law;         /* its downstream: 0 mu-law, 1 A-law */
+    int        trn1b;       /* 1: TRN1B was sent */
+    int        js_words;    /* J words (32 symbols) our Js carried: 4 with
+                               SM56's profile; with the real one, until the
+                               client's S was heard and 0.3 s more */
 } v90m_k56;
 void     v90m_get_k56(const v90m_t *m, v90m_k56 *k);
+
+/* x2 (added in 0.8.0): answering, what the client took up and what came of
+ * it; calling (our x2 client), the same fields from our side: marker the one
+ * we sent, retrains_far the server's (its Tone B), rec_w0 / rec_w1 the
+ * server's record as we received it, asked_index our latest MP's, up_bps
+ * what we send, cap_ignored 0 (docs/api.md). Settled field by field as the
+ * call goes, kept after the end until v90m_reset. All 0 without
+ * V90M_MOD_X2, marker -1; with x2 offered and before the marker, offered 1
+ * and the rest so. A struct and a function of their own, as v90m_k56; its
+ * fields are those of 0.8.x, some filled by later steps of it (0 until
+ * then). Cheap; fine to read after every sample. */
+typedef struct {
+    int        offered;     /* 1: x2 offered in this call (V90M_MOD_X2 with
+                               V90M_MOD_V34, on a mu-law line, or on an A-law
+                               line with V90M_OPT_X2_ALAW) */
+    int        law;         /* 1: A-law x2 (V90M_OPT_X2_ALAW on an A-law line), once
+                               the marker came; 0 otherwise */
+    int        marker;      /* the client's start-up marker, its 7 bits (0x4d
+                               from a Courier); -1 none */
+    int        retrains_far;    /* retrains begun by the client's Tone A */
+    int        retrains_ours;   /* ... by us: a rate change's B1 that could not
+                                   be decoded, or V90M_OPT_X2_SERVER_RETRAIN */
+    unsigned   rec_w0, rec_w1;  /* our record's words 0 and 1 (x2-facts.md
+                                   "Records": F33C or, with V90M_OPT_X2_UP31200,
+                                   F37C; 7FFF), once the marker came; else 0 */
+    int        asked_index;     /* the rate index of the client's latest MP
+                                   taken (1..15); 0 none */
+    int        cap_ignored;     /* MPs taken that asked for more than max_down_bps:
+                                   served all the same (our record's word 1 is no
+                                   cap for a U.S. Robotics client) */
+    int        up_bps;          /* the client's upstream, bit/s, as its latest MP
+                                   taken set it (in data mode, the rate in use;
+                                   in a retrain, the last one); 0 none */
+} v90m_x2;
+void     v90m_get_x2(const v90m_t *m, v90m_x2 *x);
 
 /* V.92 Quick Connect, answering (added in 0.7.4): the caller's QC1a heard
  * during our answer tone (V.92 8.2.1, Table 2) and what came of it: short
@@ -724,11 +988,14 @@ void     v90m_get_qc(const v90m_t *m, v90m_qc *q);
  * checks ended it, and where, in data mode, in a rate renegotiation or in
  * a retrain, for the host's log ("lost: b1 in reneg_b1, the far end's
  * renegotiation, 2380 ms in, SNR 26.5 dB"). Answering V.34 (also when a
- * V.90 caller's INFO1a selected it) and V.90; calling V.34. Settled when
+ * V.90 caller's INFO1a selected it), V.90 and, from 0.8.0, x2 (its rate
+ * change is always the far end's, reneg_ms -1 past reneg_s: nothing of ours
+ * goes before the client's MP; our_rx_bps 0; a retrain's exchange is its
+ * Phase 2); calling V.34. Settled when
  * the call ends (v90m_state.end), kept until v90m_reset. All 0 (check
  * V90M_STOP_NONE, stage V90M_STAGE_NONE, the -1 fields -1) while the call
  * goes on, after a start-up that failed (v90m_diag says why), and for every
- * other modulation (V.92, x2, K56flex, HST, the calling V.90 modem and the
+ * other modulation (V.92, K56flex, HST, the calling V.90 modem and the
  * rest). A struct and a function of their own, as v90m_qc: v90m_stats keeps
  * its size within 0.7, and so does v90m_data_end from 0.7.5 on. Cheap; fine
  * to read after every sample. */
@@ -737,7 +1004,8 @@ typedef enum {
     V90M_STOP_SIGNAL,           /* our receiver's signal watch: the far signal out of its
                                    equaliser 12 dB or more under its nominal for half a
                                    second (P34_ERR_CARRIER, DX_ERR_CARRIER); answering V.90
-                                   from 0.8.0 also: our renegotiation's Rd answered by no S
+                                   from 0.8.0 also: our renegotiation's Rd answered by no S,
+                                   and the one retrain that follows failing in its Phase 2
                                    (stage V90M_STAGE_RENEG_MP: the caller gone, noise or a
                                    tone in its place) */
     V90M_STOP_B1,               /* the far end's B1 more than one bit in eight wrong, in a
@@ -849,6 +1117,106 @@ void     v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n);
 /* "none", "trying", "heard", "v8", "qc"; never NULL, "?" outside the enum */
 const char *v90m_basis_name(v90m_basis b);
 
+/* ------------------------------------------------- the host's line events
+ * (0.8.0; the jitter gap/slip API, its shape agreed with nsdiald's owner,
+ * D-F5.) A host with a jitter buffer knows what the modem can only infer:
+ * where it played fill, and where it inserted or dropped a frame. These
+ * tell the modem. A position is a sample of the modem's own count of
+ * received samples: every sample given to v90m_process_* since
+ * v90m_create, v90m_init or v90m_reset counts one, the first is 0 (32
+ * bits: it wraps after 6.2 days, and positions are taken modulo 2^32).
+ * Each call is a report, not an order: what the receiver sees decides,
+ * and a report that is wrong (an event that did not happen, or not where
+ * it says) costs no more than the event would have (docs/line-interface.md,
+ * "The host's line events"). Each returns V90M_OK (taken, and counted in
+ * v90m_status.line); V90M_EINVAL (m NULL, or a value out of the ranges
+ * below; checked first); or V90M_ESTATE (no user data moving: before data
+ * mode, in a training, retrain or rate renegotiation, after the end;
+ * nothing done, nothing counted). Safe from a callback: they only record. */
+#define V90M_LINE_GAP_MAX  8000     /* samples a gap: 1 s */
+#define V90M_LINE_SLIP_MAX 480      /* samples a slip: a 60 ms frame */
+/* Samples first_sample .. first_sample + n - 1 are the host's fill (a lost
+ * or late frame played as zeros or comfort noise in its own slot: the
+ * count does not move). n 1..V90M_LINE_GAP_MAX; first_sample within 8000
+ * samples of the count now, either way. Call it before giving the fill:
+ * the samples already given are past. The V.90 and V.92 calling receiver
+ * (the PCM downstream) takes the span as fill where its signal is 15 dB or
+ * more under the data's level (alone it needs 18 dB) and holds its
+ * adaptation and its error watches across it, as for a hole it finds
+ * itself; a span where the signal is the data's level is not held. The
+ * other receivers ride a fill out by themselves (docs/limits.md): the
+ * report is counted. */
+int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
+/* The host's own whole slip of delta samples: delta > 0 inserted (the
+ * stream later by delta from there), < 0 dropped (earlier by -delta: those
+ * samples never reach the modem). at_sample: for an insertion the first
+ * sample inserted, for a drop the first sample given after the dropped
+ * ones; the call may come before or after those samples are given.
+ * 1 <= |delta| <= V90M_LINE_SLIP_MAX; at_sample within 8000 samples of the
+ * count now, either way. 0.8.0: V.34's receiver (either role) and V.90's
+ * and V.92's V.34 upstream renegotiate at the same rates (their error
+ * watch's resync) as soon as a run of bad symbols that follows at_sample
+ * has lasted 400 ms, where the watch takes about a second; a run that
+ * ends sooner (a burst of noise) or none brings nothing, so a report of a
+ * slip that did not happen costs nothing, and reports never bring more
+ * renegotiations than the line itself does (the error watch's rules and a
+ * budget bound them). The other receivers come back in step by their own
+ * watches, as without the call (docs/limits.md: V.32bis and V.22bis ride
+ * it out, x2's upstream and the PCM downstream retrain; K56flex: see
+ * docs/line-interface.md). Re-alignment in place at the host's figure
+ * needs the receivers' slip hooks (line E9 to E11), not in this release. */
+int      v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample);
+/* Advice from a host that cannot tell exactly (an ATA's report of a step,
+ * seconds late): a step of about approx_delta samples, signed as
+ * v90m_line_slip's delta, near at_sample; approx_delta 0: the alignment
+ * was lost there by an unknown amount (a jitter buffer's resync).
+ * |approx_delta| <= V90M_LINE_SLIP_MAX; at_sample from 40000 samples (5 s)
+ * before the count now to 8000 after it. 0.8.0: approx_delta 0 is taken
+ * as v90m_line_slip is (from at_sample, or from now when that is past);
+ * any other is counted only (by the time an ATA reports it, the error
+ * watch or the frame watch has acted). */
+int      v90m_line_hint(v90m_t *m, int32_t approx_delta, uint32_t at_sample);
+/* the reports taken (V90M_OK) since v90m_create, v90m_init or v90m_reset */
+typedef struct {
+    unsigned   gaps_host;       /* v90m_line_gap */
+    unsigned   slips_host;      /* v90m_line_slip */
+    unsigned   hints;           /* v90m_line_hint */
+} v90m_line_events;
+
+/* Every status above in one call (0.8.0, API-I1; owner D-F3). The members
+ * are the structs the separate getters fill, field for field the same
+ * values at the same moment; those getters stay (thin parts of this one:
+ * source compatible with 0.7), and new programs should prefer this.
+ * Versioned by size: give sizeof(v90m_status) as the program knows it; the
+ * library fills min(size, its own sizeof) octets (the prefix a program
+ * built against an older, smaller v90m_status knows; a larger size, from a
+ * program built against a later release, gets the rest zeroed: members
+ * this library does not know read 0), sets s->size to the octets filled
+ * from the library's own struct, and returns its own
+ * sizeof(v90m_status): a later release appends members at the end only
+ * (and a member struct that grows later is appended again whole, never
+ * grown in place), so a program built against 0.8 keeps working against a
+ * later library. NULL m or s, or a size under sizeof(size_t): V90M_EINVAL,
+ * nothing written. Safe from a callback, as each getter is; it costs the
+ * ten getters together, so a host reads it once a block rather than once a
+ * sample. */
+typedef struct {
+    size_t           size;          /* octets filled (set by v90m_get_status) */
+    v90m_state       state;
+    v90m_stats       stats;
+    v90m_diag        diag;
+    v90m_v34_cap     v34_cap;
+    v90m_restarts    restarts;
+    v90m_k56         k56;
+    v90m_x2          x2;
+    v90m_qc          qc;
+    v90m_data_end    data_end;
+    v90m_negotiation negotiation;
+    v90m_line_events line;          /* the host's line events (v90m_line_gap ...) */
+    /* appended only, from here on */
+} v90m_status;
+int      v90m_get_status(const v90m_t *m, v90m_status *s, size_t size);
+
 /* ------------------------------------- start-stop characters (V.14 basic)
  * Characters (1 start, 8 data LSB first, 1 stop, mark idle) on the bit pump
  * of a connected modem, without error control: pass v90m_async_getbit and
@@ -897,7 +1265,10 @@ typedef struct {
         int v44_tx, v44_rx;         /* V.44 wanted (preferred over V.42bis), 0..1 */
         int v44_p1_tx, v44_p1_rx;   /* codewords 256..2048 */
         int v44_p2_tx, v44_p2_rx;   /* string length 32..255 */
-        int v44_p3_tx, v44_p3_rx;   /* history, octets 512..4096 */
+        int v44_p3_tx, v44_p3_rx;   /* history, octets 512..8192 (4096 before 0.8.0):
+                                       what we offer, 4096 by default; a caller's
+                                       offer is taken up to 8192 unless this is
+                                       set below 4096 */
         int t401_ms, t403_ms, n400; /* t401_ms >= 1; t403_ms >= 0, 0 = off; n400 >= 1 */
     } lapm;
     /* MNP (V.42 Annex A), answering: a caller's LR, in start-stop or HDLC,
@@ -1004,6 +1375,29 @@ int         v90m_ec_set_rates(v90m_ec_t *e, int tx_bps, int rx_bps);
  * V90M_EINVAL for e or m NULL, e with mnp.enable 0 or an originator, or m
  * calling; V90M_ESTATE once m has decided. */
 int         v90m_ec_link_hst(v90m_ec_t *e, v90m_t *m);
+/* How this call's HST was agreed (0.8.0; v90m_ec_get_hst_info): via the
+ * caller's LR (its 0xC0) or the V.42 XID (V90M_OPT_HST_XID: the USR "HST"
+ * set), the caller's 0xC0 flags and rates and 0xF1 (their_), ours (our_),
+ * and on the XID path what committed the call: the caller's DM, or its
+ * carrier lost (the DM lost). An absent value is -1; on the LR path the
+ * 0xF1 values are -1 and trigger V90M_HST_BY_NONE. Flags: bit 0 HST, bit 3
+ * the back channel at 300; rates: bit n is 2400n bit/s. */
+#define V90M_HST_VIA_NONE   0
+#define V90M_HST_VIA_LR     1
+#define V90M_HST_VIA_XID    2
+#define V90M_HST_BY_NONE    0
+#define V90M_HST_BY_DM      1
+#define V90M_HST_BY_CARRIER 2
+typedef struct {
+    int via;                          /* V90M_HST_VIA_* */
+    int their_flags, their_rates, their_f1;
+    int our_flags, our_rates, our_f1;
+    int trigger;                      /* V90M_HST_BY_* */
+} v90m_hst_info;
+/* At any time: a fresh endpoint, or a call not (yet) HST, gives via
+ * V90M_HST_VIA_NONE with every value -1 and trigger V90M_HST_BY_NONE.
+ * V90M_OK, or V90M_EINVAL for e or info NULL */
+int         v90m_ec_get_hst_info(const v90m_ec_t *e, v90m_hst_info *info);
 
 size_t      v90m_ec_write(v90m_ec_t *e, const uint8_t *data, size_t len);
 size_t      v90m_ec_write_space(const v90m_ec_t *e);

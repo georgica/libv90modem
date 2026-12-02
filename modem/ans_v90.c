@@ -8,6 +8,7 @@
 #include "../v90/v90_pcm.h"
 
 #define MS(ms) ((int32_t)(ms) * 8)
+#define T_RD_FORGIVE_MS 60000   /* data this long: ANS_RD_SPENT is forgotten (review M5) */
 /* The CPd design of a V.92 start-up takes one step every so many samples:
  * at one per sample the unit's ARM926 fell behind the line by 0.3 s in the
  * first calls with a real V.92 modem (v92/README.md, reading 56). At four
@@ -34,6 +35,17 @@ static uint32_t jd_rates(const answer_t *a)
         if (!m) m = 1;                  /* the lowest rate at least */
     }
     return m;
+}
+
+/* INFO0d bits 33:37 bound the power of the caller's choice of downstream
+ * constellation, and with it our echo in data mode: -0.5 dBm0 less half a
+ * dB per step; 0 dBm0 is 15770 RMS on the 16-bit linear scale, and a step
+ * of 0.5 dB a factor of 967 / 1024 */
+static int down_rms(const answer_t *a)
+{
+    int k; uint32_t r = 15770;
+    for (k = 0; k <= a->p2cfg.max_tx_code; k++) r = r * 967 / 1024;
+    return (int)r;
 }
 
 /* V.8 selected V.90 (9.2.1.1.1), or short Phase 1 heard TONEq (9.2.4.3):
@@ -74,12 +86,15 @@ static void start_p34(answer_t *a)
     c.echo_delay = a->echo_delay;
     c.max_up_rate = a->max_up;
     c.down_rates = jd_rates(a);
+    c.down_rms = down_rms(a);           /* (0.8.0 F20: the start-up's rate from data mode's noise) */
+    c.rx_linear = a->cfg.rx_linear;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     /* V.34 Table 2: carrier as a ratio of the symbol rate */
     if (sr == 3) { c.sym_rate = 3000; c.car_num = hi ? 2 : 3; c.car_den = hi ? 3 : 5; }
     else { c.sym_rate = 3200; c.car_num = hi ? 3 : 4; c.car_den = hi ? 5 : 7; }
     /* a symbol rate we did not offer cannot be served */
     if ((sr != 3 && sr != 4) || p34d_init(&a->p34, &c) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
+    if (a->rd_gone & ANS_RD_SPENT) a->p34.rd_unanswered = P34_RD_SPENT;
     qc_align(a, &a->p34.tx);
     ans_enter(a, ANS_P3); a->t = 0;
 }
@@ -100,20 +115,13 @@ static void start_v92(answer_t *a)
     c.echo_delay = a->echo_delay > V92D_MAX_ECHO_DELAY ? V92D_MAX_ECHO_DELAY : a->echo_delay;
     c.max_up_rate = a->max_up;
     c.down_rates = jd_rates(a);
-    /* INFO0d bits 33:37 bound the power of the caller's choice of downstream
-     * constellation, and with it our echo in data mode: -0.5 dBm0 less half
-     * a dB per step; 0 dBm0 is 15770 RMS on the 16-bit linear scale, and a
-     * step of 0.5 dB a factor of 967 / 1024 */
-    {
-        int k; uint32_t r = 15770;
-        for (k = 0; k <= a->p2cfg.max_tx_code; k++) r = r * 967 / 1024;
-        c.down_rms = (int)r;
-    }
+    c.down_rms = down_rms(a);
     c.dsn_pace = V92_DESIGN_PACE;
     c.rx_linear = a->cfg.rx_linear;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     a->v92_data = 0;
     if (v92d_init(&a->u.v92, &c) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
+    if (a->rd_gone & ANS_RD_SPENT) a->u.v92.rd_unanswered = V92D_RD_SPENT;
     qc_align(a, &a->u.v92.tx);
     ans_enter(a, ANS_P3X); a->t = 0;
 }
@@ -164,6 +172,7 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         return 0;
     }
     tx = p2d_tick(&a->p2, rx);
+    if (a->p2.state == P2D_DONE) a->rd_gone &= (uint8_t)~ANS_RD_PENDING;   /* the caller is there */
     if (a->p2.state == P2D_DONE) {
         /* a retrain's Phase 2 has no INFO0: what the first one found holds */
         if (a->p2.n_info0d > 0) a->v92_both = (a->p2.v92 & P2D_V92_ON) && a->p2.info0a.v92;
@@ -174,7 +183,10 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         else if (a->p2.info1a.v90) start_p34(a);
         else start_v34_call(a);
     }
-    else if (a->p2.state == P2D_FAILED) ans_fail(a, ans_retrain_or(a, ANS_END_FAILED));
+    /* the retrain an unanswered Rd of ours began: nobody answers its
+     * Phase 2 either, the caller has gone (modem/p34d.h P34_RD_*) */
+    else if (a->p2.state == P2D_FAILED)
+        ans_fail(a, a->connected && (a->rd_gone & ANS_RD_PENDING) ? ANS_END_LOST : ans_retrain_or(a, ANS_END_FAILED));
     return tx;
 }
 
@@ -189,6 +201,7 @@ static int16_t tick_v90(answer_t *a, int16_t rx)
     a->pcm = p34d_tick(&a->p34, rx);
     tx = (int16_t)v90_octet_linear(a->p2cfg.alaw, a->pcm);
     if (a->p34.state == P34_RETRAIN) {
+        if (a->p34.rd_unanswered == P34_RD_RETRAIN) a->rd_gone |= ANS_RD_PENDING | ANS_RD_SPENT;
         ans_v90_retrain(a, a->p34.retrain_ours); tx = 0;
     } else if (a->p34.state == P34_FAILED) {
         ans_fail(a, a->p34.error == P34_ERR_CLEARDOWN ? ANS_END_CLEARDOWN_FAR
@@ -199,6 +212,12 @@ static int16_t tick_v90(answer_t *a, int16_t rx)
         a->connected = 1; a->modulation = ANS_MOD_V90;
         a->bitrate = a->p34.down_rate; a->rx_bitrate = a->p34.up_rate;
         a->phase = ANS_V90; a->retraining = 0;
+        /* a minute of data since the last start-up or renegotiation: the
+         * caller is plainly there, and the next unanswered Rd gets its
+         * retrain again (review M5) */
+        if ((a->rd_gone & ANS_RD_SPENT) && a->p34.t > (uint32_t)MS(T_RD_FORGIVE_MS)) {
+            a->rd_gone &= (uint8_t)~ANS_RD_SPENT; a->p34.rd_unanswered = 0;
+        }
         ans_rt_data_tick(a, &ans_rt_v90);
     }
     return tx;
@@ -259,12 +278,16 @@ static int16_t tick_v92(answer_t *a, int16_t rx)
             && a->retrains == 0 && !a->v92_data)
             a->v8.qc.aux |= V8A_QCX_SPENT;
         else if (m->state == V92D_FAILED || !a->v92_data || m->up_floor) a->pcm_up = 0;
+        if (m->state == V92D_RETRAIN && m->rd_unanswered == V92D_RD_RETRAIN) a->rd_gone |= ANS_RD_PENDING | ANS_RD_SPENT;
         ans_v90_retrain(a, m->state == V92D_FAILED ? WHY_OURS : m->retrain_ours); tx = 0;
     } else if (m->state == V92D_DATA) {
         /* also after a rate renegotiation */
         a->connected = 1; a->modulation = ANS_MOD_V92;
         a->bitrate = m->down_rate; a->rx_bitrate = m->up_rate;
         a->phase = ANS_V92; a->retraining = 0; a->v92_data = 1;
+        if ((a->rd_gone & ANS_RD_SPENT) && m->t > (uint32_t)MS(T_RD_FORGIVE_MS)) {   /* (as V.90, review M5) */
+            a->rd_gone &= (uint8_t)~ANS_RD_SPENT; m->rd_unanswered = 0;
+        }
         ans_rt_data_tick(a, &ans_rt_v90);
     }
     return tx;

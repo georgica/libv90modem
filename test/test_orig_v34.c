@@ -139,13 +139,13 @@ int main(void)
     /* ---- the best the line gives ---- */
     if (call_up("good line, no codec", &good, 0, 0, 28800)) {
         good_tx = O.bitrate; good_rx = O.rx_bitrate;
-        CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3200);
-        /* 31200 is the most the V.34 engine (v34dx) takes from any line in
-         * the library's tests; what we receive from modem/answer stops at
-         * 28800, because its V.34 sends G.711 codec values always (as
-         * behind a codec: v34_cfg in answer.c), and a mu-law quantiser is
-         * about 38 dB */
-        CHECK(good_tx >= 31200); CHECK(good_rx >= 28800);
+        /* 3429 at both ends (0.8.0 F19): 33600 up, the most V.34 has; what
+         * we receive from modem/answer stops at 31200 (28800 at 3200),
+         * because its V.34 sends G.711 codec values always (as behind a
+         * codec: v34_cfg in answer.c), and a mu-law quantiser is about
+         * 38 dB */
+        CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+        CHECK(good_tx >= 33600); CHECK(good_rx >= 31200);
         CHECK(orig_snr_db10(&O) > 360);
         /* RTDEc: the line's 40 ms and what the 30 ppm resampler of the model
          * adds; the answerer measures the same loop */
@@ -308,6 +308,27 @@ int main(void)
     CHECK(O.e.v34.dx.ecd.delay >= 0 && O.e.v34.dx.ecd.delay <= 4);
     data_ok(3);
     report("own echo delay found");
+    /* echo_voip (0.8.0 F8): the caller on a packet network (the Cisco IOS FXS
+     * case of 2026-11-23): its echo from the line's hybrid a 302 ms round
+     * trip away (its main tap 19.6 dB down: 0.6 x 0.7 x the path both
+     * ways), nothing near; its delay not given. v34dx measured it before F8
+     * (the search near us, then its far canceller placed by the search near
+     * Phase 2's round trip): the far canceller's main tap within 2 samples
+     * of the echo's, data, every bit right */
+    lc = good; lc.echo_c = 0; lc.far_c = 0.6; lc.ppm = 0; lc.d_ca = lc.d_ac = 1208;
+    start(&lc, 0, 0, -1);
+    CHECK_EQ_I(to_data(30000), 1);
+    {
+        v34dx_echo_t e;
+        int echo_at = lc.d_ca + lc.d_ac + 1;        /* line34's far echo of ours, its larger tap */
+        v34dx_echo(&O.e.v34.dx, &e);
+        printf("  our echo 302 ms late, nothing near: far canceller at %d+%d for an echo at %d\n", e.far_delay, e.far_peak, echo_at);
+        CHECK(O.e.v34.dx.far_on);
+        CHECK_NEAR(e.far_delay + e.far_peak, echo_at, 2);
+        CHECK(O.bitrate >= 28800 && O.rx_bitrate >= 28800);
+    }
+    data_ok(3);
+    report("our echo 302 ms late, measured");
 
     /* ---- poorer lines, lower rates ---- */
     {
@@ -326,6 +347,31 @@ int main(void)
          * takes less from us (sim/v34peer as the caller gets the same) */
         lc = good; lc.far_a = 0.03;
         if (call_up("far echo 3 %, 40 ms late", &lc, 0, 0, 9600)) CHECK(O.rx_bitrate >= 24000);
+        /* the path towards the caller grows by one 20 ms packet between
+         * Phase 2, which measures the round trip, and Phase 3, which trains
+         * the cancellers (a jitter buffer that took one more, as a real ATA's
+         * did): Phase 3 searches for the far echo near that round trip and
+         * finds where it is now; in the start-up, and in a retrain. The echo
+         * about where an ATA puts it (far_lag) */
+        lc = good; lc.far_a = 0.06; lc.d_ac = 1160; lc.d_ca = 1160; lc.far_lag = 56;
+        for (k = 0; k < 2; k++) {
+            int echo_at;
+            v34dx_echo_t e;
+            if (k == 0) start(&lc, 0, 0, 0);
+            else CHECK_EQ_I(answer_retrain(&A), 0);
+            for (t = 0; t < 8000L * 20 && (A.phase != ANS_V34 || A.v34.state != V34A_TRAINING); t += 8) run(8);
+            CHECK_EQ_I(A.v34.state, V34A_TRAINING);
+            L.c.d_ac += 160;
+            CHECK_EQ_I(to_data(30000), 1);
+            CHECK_EQ_I(A.retrains, k); CHECK_EQ_I(answer_v34_echo(&A, &e), 0);
+            echo_at = L.c.d_ac + L.c.d_ca + L.c.far_lag + 1;        /* line34's far echo, its larger tap */
+            printf("  path 20 ms longer after Phase 2 of the %s: far canceller at %d+%d for an echo at %d\n",
+                   k ? "retrain" : "start-up", e.far_delay, e.far_peak, echo_at);
+            CHECK_NEAR(e.far_delay + e.far_peak, echo_at, 4);
+            CHECK(A.rx_bitrate >= 28800);
+            data_ok(3);
+            report("far echo, 290 ms round trip, moved");
+        }
         lc = good; lc.loop = LOOP_LONG; lc.nloop = 3;
         if (call_up("long loop (13 dB down at 3 kHz)", &lc, 0, 0, 9600)) {
             CHECK(O.bitrate < good_tx); CHECK(O.rx_bitrate < good_rx);

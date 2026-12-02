@@ -55,8 +55,9 @@ octets     v90m_ec_write / v90m_ec_read
 (`v42/v42.c`): detection on, start-stop fallback on, `t400_ms` 750,
 `establish_ms` 30000, `V90M_COMP_AUTO`, V.42bis and V.44 wanted both ways
 (V.42bis 2048 codewords, strings of 32; V.44 2048 codewords, strings of
-255, history 4096). `v90m_ec_create`, `v90m_ec_init` and `v90m_ec_reset`
-check every value against its range ([api.md](api.md), `v90m_ec_cfg`) and
+255, history 4096 offered, a caller's up to 8192 taken). `v90m_ec_create`,
+`v90m_ec_init` and `v90m_ec_reset` check every value against its range
+([api.md](api.md), `v90m_ec_cfg`) and
 give `V90M_EINVAL` outside it; `v90m_ec_reset` restarts the endpoint with
 a new configuration.
 
@@ -92,6 +93,25 @@ for any retrain (`v90m_ec_line_stopped`, `v90m_ec_line_restored`,
 with `V90M_EC_R_NO_EC` at our training's end plus 5 s: clear the call down
 then (`v90m_cleardown`, `V90M_END_CLEARDOWN_OURS`); a host that does not
 has the modem end it 15 s after HST began, with `V90M_END_HST_FAILED`.
+
+*HST through the V.42 XID* (`V90M_OPT_HST_XID` too) needs nothing more
+of the host: the same link, the reset at `CONNECTED` (a V.22bis call),
+the rates at each `RATES`, `v90m_ec_line_stopped` and
+`v90m_ec_line_restored` on the data's stops and starts. On such a call
+the endpoint is the unlinked one (T400, ODP, LAPM) while LAPM answers
+the caller's USR "HST" set in its XID with ours, and gives no
+compression set in that response. The caller's DM within
+`V42EC_XID_COMMIT_MS` (3 s) of that response, or its V.22bis carrier
+lost then (the DM lost), commits the call: MNP-HST takes LAPM's place in
+the endpoint with no LR (framing mode 3, FCS-16, the streamlined
+layouts, the XID's rates, k 8 as recorded whatever `mnp.link.k` says; we send LTs of at most `mnp.n401` octets and
+take up to 256), and the data written before is kept. The modem's
+switch is `DATA_STOPPED` (`connected` stays), then `RATES` and
+`DATA_MOVING` once our training is out and the back channel heard. The
+caller's first frame (its LA, N(R) 0) confirms the link; none by our
+training's end plus 5 s ends the endpoint with `V90M_EC_R_NO_EC`, as on
+the LR path. `v90m_ec_get_hst_info` reports which path agreed HST, both
+ends' 0xC0 values and the trigger.
 
 The link is two-way, and either side ends it: `v90m_destroy` and
 `v90m_reset` of the modem; `v90m_ec_destroy` of the endpoint, a
@@ -156,7 +176,11 @@ direction is taken at its word. Compression values answered above ours
 (V.42bis P1, P2; V.44 P1, P2, P3) are not an error: "the lower value
 shall be selected" by both ends (V.42bis 5.1, V.44 7.4), so ours are
 taken, and a far end that then encodes above them is a compression error
-(`V90M_EC_R_COMPRESSION`).
+(`V90M_EC_R_COMPRESSION`). V.44's history (P3) is offered as configured,
+4096 by default, and since 0.8.0 a caller's XID that offers more is
+taken up to 8192 in either direction (MNP-C4, owner D-F4) unless
+`lapm.v44_p3_*` is set below 4096; `v90m_ec_status` has the values in
+force (`v44_n8_tx`, `v44_n8_rx`).
 
 **An SABME after data.** In the connected state an SABME ends the link
 (`V90M_EC_R_PROTOCOL`), as V.42 8.4.9.1 has it ("the receipt, while in the
@@ -285,8 +309,8 @@ moving until `v90m_ec_tx_busy` is 0.
   (T404; 7 s below 2400 bit/s) for ever, and the modem's loss of carrier is
   what ends the call.
 
-**Memory.** At most `V90M_EC_MEM_SIZE` (50 KiB; `v90m_ec_mem_size()` gives
-the exact size, 50448 octets on x86-64, 50200 on 32-bit ARM).
+**Memory.** At most `V90M_EC_MEM_SIZE` (56 KiB; `v90m_ec_mem_size()` gives
+the exact size, 54640 octets on x86-64, 54396 on i386 and 32-bit ARM).
 
 More on the V.42 code, the compression and the readings taken where the
 Recommendations leave a choice: `v42/README.md`.

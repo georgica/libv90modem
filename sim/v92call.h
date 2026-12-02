@@ -61,10 +61,17 @@ typedef struct {
     /* faults: qc_deaf, QCA1d is not heard (CM goes on); qc_no_toneq, no TONEq;
      * short_no_rev and short_no_info1a as sim/p2a's */
     int qc_deaf, qc_no_toneq, toneq_delay_ms, short_no_rev, short_no_info1a;
+    /* (0.8.0 F9) no TONEq in a short Phase 1 begun with QCA2d only; after
+     * its fall-back, QC1a then CM again when qc is set (9.2.1.1) */
+    int qc2a_no_toneq;
     /* V.8 bis (sim/v8bisc, alongside V.8 until JM): CRd to a CRe, the MS of
      * these octets after our CL, ACK(1) or NAK listened for; NULL = CRe
      * ignored */
     const uint8_t *v8bis_ms; int v8bis_ms_len;
+    /* V.92 9.2.1.2 (0.8.0 F9; needs v8bis_ms): QC2a of these octets after the
+     * initial 50 ms of our CRe, in place of CRd; on QCA2d, short Phase 1 as
+     * after QCA1d (VCL_QC). NULL = none */
+    const uint8_t *v8bis_qc2a; int v8bis_qc2a_len;
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
@@ -114,6 +121,8 @@ typedef struct {
     int       sd_seen;          /* this Phase 3's Sd is in sd_at */
     long      p3_n0;            /* n when this Phase 3 began */
     uint8_t   qca1d;            /* the QCA1d octet read, 0 none */
+    uint8_t   qca2d[2];         /* the QCA2d octets read (V.8bis), 0 0 none */
+    int       qc_via2;          /* this short Phase 1 began with QCA2d */
     int       qts_ok, anspcm_ok;    /* every codeword the sim's own */
     long      anspcm_n;         /* ANSpcm codewords that matched */
     long      toneq_on, toneq_off;  /* first sample of TONEq on our line and the first after it, -1 none */

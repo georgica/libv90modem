@@ -78,6 +78,95 @@ sample by sample, whatever the block length.
 - **Time-outs** are counted in samples, so line time is what counts, not
   wall time.
 
+## The host's line events
+
+A host behind a jitter buffer (nsdiald on RTP, an ATA) knows what the
+modem can only infer: where it played fill in place of a lost or late
+frame, and where it inserted or dropped a whole frame. Since 0.8.0 it can
+say so: `v90m_line_gap`, `v90m_line_slip` and `v90m_line_hint`
+([api.md](api.md#the-hosts-line-events) has the ranges and returns).
+Positions are in the modem's own count of samples received, so the host
+counts what it gives `v90m_process_*` and reports in that count; nothing
+depends on the size of its blocks.
+
+**A report is never an order.** The library weighs each one against what
+its receiver sees, and a wrong one (an event that did not happen, or not
+where it says) costs no more than the event itself would have; usually
+nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
+
+- **`v90m_line_gap(m, first_sample, n)`**: the fill a jitter buffer plays
+  in a lost or late frame's own slot (zeros, or comfort noise), the count
+  not moving. Report it before giving those samples. The V.90 and V.92
+  calling receiver (the PCM downstream, the one a fill throws off: a fill's
+  symbols decided as data start its feedback line running away) holds its
+  adaptation and its error watches across the span, as for a hole it finds
+  itself (0.8.0 line E2), wherever the signal there is 15 dB or more under
+  the data's level; alone its fill watch takes a window as fill at 18 dB.
+  No window of a live downstream fell more than 11 dB under the data's
+  level (`test/test_v90arx_robust.c`, fill_never_on_data: 4 dB short of
+  15), so a gap named on live data holds nothing and costs nothing, and
+  one named at the wrong sample holds only what lies in it and is fill.
+  Measured
+  (`test_line_events`, 20 ms of comfort noise at -50 dBm0, with the
+  receiver's own watch forced off): unreported, a retrain; reported, held,
+  1114 of 281231 bits wrong in the 6 s after and no retrain (V.90; V.92
+  likewise), the very call the watch makes of it alone, sample for sample.
+  The span is taken 32 samples early and 128 late (a host's count a little
+  off; the receiver sees the fill's end late), which costs nothing over
+  live data. With the watch at work the report changes nothing for such a
+  fill: the watch finds it alone. The other receivers (V.34 either way,
+  V.90's V.34 upstream, x2's and K56flex's, V.32bis, V.22bis) ride a fill
+  out by themselves and lose only its bits
+  ([limits.md](limits.md), "A packet bearer's faults"): there the report is
+  counted, nothing more.
+- **`v90m_line_slip(m, delta, at_sample)`**: a whole frame inserted
+  (`delta > 0`: the stream later by that much) or dropped (`delta < 0`:
+  those samples never reach the modem), up to 480 samples (a 60 ms
+  frame). `at_sample` is the first sample inserted, or the first given
+  after the dropped ones, so the call may come before or after them.
+  V.34's receiver (calling or answering) and the V.34 upstream of V.90
+  and V.92 answering take it as their error watch's alarm, sooner: once a
+  run of bad symbols that follows `at_sample` (over the watch's limit,
+  sixteen good in a row ending it) has lasted 400 ms, the same-rate
+  renegotiation whose B1 puts the decoder back in step begins, where the
+  watch takes about a second. A run that ends sooner (a burst of noise up
+  to 250 ms with reports every 100 ms brought a resync each before the
+  wait) or none at all, and the report lapses. Measured (`test_line_events`,
+  +-1 to +-480 samples, 3429 and 3200 symbols a second, both roles): most
+  slips about 11000 to 13000 bits wrong reported, about 29000 unreported,
+  one renegotiation either way; over every row 53 % of unreported. Nothing but
+  the receiver's own runs starts a renegotiation, under the error watch's
+  rules: never after a relapse, never a drop, two at once and one more
+  every 5 s at most. A false report costs nothing, and a host reporting a
+  slip every 100 ms for a minute brought none on a clean line, and on
+  lines with slips or noise bursts the same renegotiations and rate as
+  unreported.
+  The other receivers come back in step by their own watches, as without
+  the call (V.32bis and V.22bis ride it out; x2's upstream and the PCM
+  downstream retrain; K56flex ends the call on a whole-frame shift, and
+  since the 0.8.0 follow-up 5 s after a one-sample slip too, on a deaf
+  watch of its own, `K56D_ERR_DEAF`: its upstream receiver, out of lock
+  and unseen by the frame watch, had stayed garbled for the rest of
+  `test_line_events`' 120 s; we neither retrain nor renegotiate there).
+  Re-aligning in place at the host's exact figure needs each receiver's
+  slip hook (line E9 to E11), which 0.8.0 does not have.
+- **`v90m_line_hint(m, approx_delta, at_sample)`**: for a host that cannot
+  tell exactly (an ATA's report of a step of more than 4 ms, two to four
+  seconds late: `at_sample` may be up to 5 s back). `approx_delta` 0 says
+  the alignment was lost there by an unknown amount (a jitter buffer's
+  resync): taken as a slip report is, its window from now when
+  `at_sample` is past. Any other size is counted only: two to four
+  seconds on, the error watch (a second) or the frame watch has acted.
+
+All three return `V90M_ESTATE` and do nothing when no user data moves
+(before data mode, in a retrain or rate renegotiation, after the end): a
+slip reported after the fact may find the receiver already retraining for
+it. `v90m_status.line` counts the reports taken.
+
+The best a host can do is still not to need them: a fixed jitter buffer,
+no packet loss concealment (a repeated packet is a real shift, not fill),
+no adaptive playout.
+
 ## Echo delay
 
 `v90m_cfg.echo_delay` is the number of samples from a sample leaving the
@@ -105,13 +194,32 @@ modem to its echo starting back: the driver's buffering, both ways. It is
   give `echo_delay` explicitly only if the near echo is the stronger.
 - Answering V.34: the search finds our own path's delay (0 to 160 ms) and
   a second canceller is placed a round trip later for the far echo
-  (`modem/v34dx.c`), so both are cancelled; its reach is about 500 ms.
+  (`modem/v34dx.c`; with a round trip over 160 ms, where a second search
+  near it finds that echo), so both are cancelled; its reach is about
+  500 ms.
 - Calling V.34: -1 has it found in training (`modem/orig.h`).
-- Calling V.90 / V.92: in this version the value is used as a fixed delay
-  of the canceller's reference (a delay line of 512 samples, so 0 to 511);
-  -1 is taken as 0 (`modem/orig.c`, `modem/v90a.c`). Set it to the
-  driver's delay when it is known. `v90m_stats.echo_delay` is always -1
-  when calling.
+- Calling V.90 / V.92 (0.8.0): with -1 the distance is measured in every
+  start-up's Phase 3, on MD (V.92's PCM upstream: TRN1u), as answering
+  measures its own (`modem/v90a.h`). The canceller learns on 0 at once
+  while the search covers 0 to 160 ms; with Phase 2's round trip over 128
+  ms a second search covers the round trip less 128 ms to the round trip
+  plus 32 ms, where the line's hybrid is when the caller is on a packet
+  network (a 302 ms round trip through a Cisco IOS FXS port: test_orig_v90,
+  test_orig_v92). There is one canceller: it takes the stronger of the two
+  peaks if it clears the noise (a correlation coefficient of 5/16, five
+  times its spread with no echo: a line with no echo keeps 0), and moves
+  (learning afresh) only when that is not where it already is, so a near
+  echo on a long round trip stays cancelled. The reach is about 3510
+  samples (439 ms), as answering's. A given value is used as it is, up to
+  1919 (over 202 samples see Phase 2, below). `v90m_stats.echo_delay` is still
+  -1 when calling.
+- Phase 2 (either end, when given a delay) takes it off its round-trip
+  measure and sends its reversals that much early. Over 202 samples (the
+  40 ms turn-round less the reversal detector's and the transmitter's
+  delays is 203, and the state that sends it starts one sample after the far
+  end's is heard) a reversal is due before the far end's is heard: it goes out at
+  once, late at the line by the difference, and the far end's round trip
+  is that much long. Before 0.7.8 such a delay stopped Phase 2.
 
 ## Levels and ceilings
 

@@ -14,6 +14,7 @@
  * (as in v8ans) */
 #define SQUELCH_AMP 110
 #define PREAMBLE    10      /* the ten ONEs before the sync character */
+#define X2_LEAD     10      /* an x2 client's marks of carrier before its first CM (spec X6) */
 
 static void go(v8orig_t *v, v8o_state s) { v->state = s; v->t = 0; }
 
@@ -85,6 +86,7 @@ static void start_cm(v8orig_t *v)
     v->nbits = v8_frame(V8_SYNC_CM_JM, oct, n, v->bits, V8O_MAXBITS);
     v->pos = 0;
     v->at_cm = v->n + 1;            /* the first sample of CM is the next one */
+    if (v->cfg.x2_cm) { v->x2_lead = X2_LEAD; v->x2_neg = 0; }
     go(v, V8O_CM);
 }
 
@@ -141,17 +143,35 @@ v8o_state v8orig_tick(v8orig_t *v, int16_t rx, int16_t *tx)
         if (v->dem.energy < v->squelch || held) level = 1;
         ev = v8rx_tick(&v->rx, level);
         if ((ev & V8RX_MENU) && !v->jm_seen && v8_decode(v->rx.msg, v->rx.nmsg, &v->jm) == 0) v->jm_seen = 1;
-        *tx = v21mod_tick(&v->mod, v->bits[v->pos], &done);
-        v->t++;
-        if (done) {
-            if (++v->pos >= v->nbits) v->pos = 0;
-            if (v->jm_seen && at_octet_boundary(v)) { v->n++; start_cj(v); return v->state; }
+        if (v->x2_lead > 0) {
+            /* x2: ten marks before each CM (the first from silence) */
+            *tx = v21mod_tick(&v->mod, 1, &done);
+            if (v->x2_neg) *tx = (int16_t)-*tx;
+            v->t++;
+            if (done && --v->x2_lead >= 0 && v->jm_seen) { v->n++; start_cj(v); return v->state; }
+        } else {
+            *tx = v21mod_tick(&v->mod, v->bits[v->pos], &done);
+            if (v->x2_neg) *tx = (int16_t)-*tx;
+            v->t++;
+            if (done) {
+                if (++v->pos >= v->nbits) {
+                    v->pos = 0;
+                    /* x2: each complete CM turns the carrier over from the
+                     * next sample, and ten marks follow before the next CM:
+                     * a receiver that takes the step for a start bit
+                     * (modem/v8rx.h, jm_flip) spends it on them, not on the
+                     * CM's own ten ONEs */
+                    if (v->cfg.x2_cm) { v->x2_neg ^= 1; v->x2_lead = X2_LEAD; }
+                }
+                if (v->jm_seen && at_octet_boundary(v)) { v->n++; start_cj(v); return v->state; }
+            }
         }
         if (v->t >= MS(v->cfg.jm_ms)) { v->result = V8O_RES_NO_JM; go(v, V8O_DONE); }
         break;
     }
     case V8O_CJ:
         *tx = v21mod_tick(&v->mod, v->bits[v->pos], &done);
+        if (v->x2_neg) *tx = (int16_t)-*tx;
         if (done && ++v->pos >= v->nbits) {
             v->selected = v8_selected_caller(&v->jm);
             v->result = v->selected ? V8O_RES_OK : V8O_RES_NO_COMMON;

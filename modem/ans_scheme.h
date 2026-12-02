@@ -4,7 +4,7 @@
  * set with it wherever a phase is entered (ans_enter, by the phase table in
  * modem/answer.c; a scheme going from one of its phases to another may set
  * answer_t.phase alone):
- *   ans_legacy  ANS_V22, ANS_V21, ANS_V32_SIL, ANS_V32 (modem/ans_legacy.c)
+ *   ans_legacy  ANS_V22, ANS_V21, ANS_V32_SIL, ANS_V32, ANS_V23 (modem/ans_legacy.c)
  *   ans_p2      ANS_P2, ANS_RETRAIN: V.90 and V.92 Phase 2 (modem/ans_v90.c)
  *   ans_v90     ANS_P3, ANS_V90 (modem/ans_v90.c)
  *   ans_v92     ANS_P3X, ANS_V92 (modem/ans_v90.c)
@@ -36,6 +36,10 @@ typedef struct ans_scheme {
 } ans_scheme_t;
 extern const ans_scheme_t ans_legacy, ans_v90, ans_v92, ans_v34, ans_x2, ans_k56;
 extern const ans_scheme_t ans_v8, ans_v8bis, ans_p2, ans_k56rt, ans_hst, ans_qc;
+/* ANS_HST's scheme while the XID switch runs (modem/ans_hst.c): set by
+ * ans_start_hst_xid in place of the phase's own, which takes over again once
+ * the back lane is locked */
+extern const ans_scheme_t ans_hst_switch;
 /* enter phase p: answer_t.phase and the scheme of it (answer_t.t is the caller's) */
 void ans_enter(answer_t *a, ans_phase p);
 
@@ -80,6 +84,9 @@ void ans_start_no_cm(answer_t *a);      /* modem/answer.c: a caller without V.8,
                                            answers it: V.22bis, else V.21, else the end */
 void ans_start_v22(answer_t *a);        /* modem/ans_legacy.c */
 void ans_start_v21(answer_t *a);
+void ans_start_v23(answer_t *a, int half, int listen_first);   /* half duplex, or as ANS_V23_OPT_REV says;
+                                                   listen_first: a fallback, no turn before the
+                                                   caller is heard */
 void ans_start_v32(answer_t *a);
 void ans_start_p2(answer_t *a);         /* modem/ans_v90.c */
 void ans_v90_retrain(answer_t *a, int why);  /* a V.90 retrain is due (why: WHY_*): ANS_RETRAIN, or the end */
@@ -90,5 +97,16 @@ void ans_start_k56(answer_t *a);        /* modem/ans_k56.c */
 void ans_start_hst_wait(answer_t *a);   /* modem/ans_hst.c: ANSam over, no CM, no AA */
 void ans_start_hst(answer_t *a, int det); /* the detector fired (HST_DET_450 / HST_DET_300) */
 void ans_start_qc(answer_t *a);         /* modem/ans_qc.c: V.8 took a QC1a (V8A_RES_QC) */
+void ans_start_qc2(answer_t *a, int wxyz, int lapm);  /* modem/ans_qc.c: V.8bis heard a QC2a (V8B_RES_QC2A) */
+/* HST through the V.42 XID (modem/ans_hst.c): the mailbox opened at V.22bis
+ * CONNECTED (zeroed, the pump's fields filled); the switch at the commit */
+void ans_hst_xid_open(answer_t *a);
+void ans_start_hst_xid(answer_t *a);
+/* this call may become HST through the XID: the three mode bits, V.22bis at 2400 */
+static inline int ans_hst_xid(const answer_t *a)
+{
+    const unsigned m = ANS_MODE_HST | ANS_MODE_HST_LINKED | ANS_MODE_HST_XID;
+    return (a->cfg.modes & m) == m && a->modulation == ANS_MOD_V22BIS;
+}
 
 #endif

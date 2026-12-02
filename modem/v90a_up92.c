@@ -266,7 +266,9 @@ int16_t v90a__up92_symbol(v90a_t *a)
             if (a->us == P_RRUB) start_trn2u(a, 1);
             else {
                 v92_sgn_init(&a->sgn, 0);
-                a->ec_n = 0; a->ec_len = TRN1U_SYMS;         /* the canceller learns (v90a_tick) */
+                /* the canceller learns (v90a_tick); echo_delay not 0: as
+                 * v90a.c schedules it (-1: the delay measured on it) */
+                if (!v90a__ec_begin(a, TRN1U_SYMS)) { a->ec_n = 0; a->ec_len = TRN1U_SYMS; }
                 a->erle_rx = a->erle_res = 0;
                 ugo(a, P_TRN1);
             }

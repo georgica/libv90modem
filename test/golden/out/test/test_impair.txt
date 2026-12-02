@@ -1,0 +1,16 @@
+impair: a bearer's faults; bert
+  clean: delay 160 samples (two packets)
+  loss: 2 packets, 160 samples of fill, delay after 160
+  late: 20 ms of fill, delay after 320 (was 160)
+  dup: a packet again, delay after 240
+  slips: 5 dropped -> delay 155, 1 repeated -> 161; packets again: re-centred; 100 ppm fast 250 s: 1 underrun(s)
+  jerk: 40 samples; audiocodes: 2 absorbed, the 40 ms one re-timed, delay 320 -> 640
+  drift+100 60 s: 47 slips (48.0 expected)
+  drift-100 60 s: 47 slips (48.0 expected)
+  drift+60  60 s: 28 slips (28.8 expected)
+  drift-60  60 s: 28 slips (28.8 expected)
+  drift+20  60 s: 9 slips (9.6 expected)
+  ht802v2-step: the stream moved by exactly N at its time, once (N = +-1, 8, 40, 160)
+  bearer: echo 341 samples late, 661 after a 40 ms re-time
+  bert: period 32767; locked after 77 bits; 10 errors counted 10; a slip then a dead line: 2 lock losses, 48 errors in their bursts
+impair: 108 checks, 0 failures

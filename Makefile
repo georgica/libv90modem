@@ -45,6 +45,13 @@
 #                        rate lower (test_hst_fwd upshift), for docs/limits.md
 #   make hst-drift       HST's forward receiver in long calls: 300 s at codes 3..6, 1 and
 #                        3 dB over BER 1e-5 (test_hst_fwd long_drift, -DTEST_FULL)
+#   make bearer-soak     a packet bearer's faults (sim/impair's profiles) through 900 s
+#                        of data mode of V.32bis, V.22bis, V.34 and V.90 (test_bearer
+#                        -DBEARER_SOAK); a report, for docs/limits.md
+#   make ber-long        10^6 bits each way of each modulation over noise, echo and a
+#                        +-25 ppm clock: never losing lock, the wrong bits counted
+#   make build/bearer-trial  one call over one fault profile and seed, for A/B runs
+#                        between two builds (tools/ab-run.sh)
 #   make cost-hst-fwd    ARM instructions a second of HST's forward receiver in 14400
 #                        data mode, and its peak over 20 ms of a switch by marks
 #                        (rig/bench_hst.c)
@@ -74,7 +81,8 @@
 #                        (tools/cost-check.sh: per phase; COUNTER=qemu|qprof, A5=)
 #   make test-interop    against spandsp (SPANDSP=its install prefix), host only
 #   make test-x2-courier an emulated USR Courier calls our answerer (COURIER_EMU=courier-emu
-#                        checkout, PAD=0|3|6, MODS=x2, STRICT_RENEG=1; tools/x2-peer/README.md),
+#                        checkout, PAD=0|3|6, MODS=x2, STRICT_RENEG=1, RETRAIN=1, X2_W1=<hex>;
+#                        tools/x2-peer/README.md),
 #                        host only
 #   make test-k56-sm56   Motorola's SM56 calls our answerer (DMODEM=D-Modem checkout, built;
 #                        MODS=k56|none, RBS=<hex>, DOWN=<bps>, STRICT_RENEG=1;
@@ -88,7 +96,7 @@
 # test peer and may use double; it is never installed.
 
 NAME     := libv90modem
-VERSION  := 0.7.7
+VERSION  := 0.8.0
 # the SONAME's version: MAJOR.MINOR while MAJOR is 0 (every 0.x changes the
 # ABI), MAJOR from 1.0
 SOVER    := $(shell echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }')
@@ -152,8 +160,8 @@ DEV      := $(BUILD)/$(NAME)-dev.a
 
 # ---- the simulator and the test suite ----
 SIM_SRC  := sim/g711.c sim/noise.c sim/filt.c sim/resamp.c sim/channel.c sim/v8call.c sim/callpeer.c sim/p2a.c sim/qammod.c \
-            sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c \
-            sim/bert.c sim/impair.c
+            sim/p34a.c v90/test/v90_dec.c sim/p2c.c sim/v34peer.c sim/v32call.c sim/v32line.c sim/v92chan.c sim/v92a.c sim/v92call.c sim/qca.c sim/v8bisc.c sim/dschan.c sim/x2call.c sim/k56call.c sim/mnppeer.c sim/hstcall.c sim/x2rtc.c \
+            sim/v42xid.c sim/hstxid.c sim/bert.c sim/impair.c
 SIM_OBJ  := $(patsubst %.c,$(BUILD)/obj/%.o,$(SIM_SRC))
 # every modem source, and the modulations' directories
 MODEM_SRC := $(wildcard modem/*.c) \
@@ -163,20 +171,23 @@ HDRS     := $(wildcard modem/*.h sim/*.h test/*.h v90/*.h v34/*.h v92/*.h v90/te
 # where the tests read their data files (test/test.h), unless EXTRA_CPPFLAGS names it
 TEST_DATA := $(if $(findstring TEST_DATA_DIR,$(EXTRA_CPPFLAGS)),,-DTEST_DATA_DIR="\"$(CURDIR)/test/data\"")
 T_CFLAGS := $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(EXTRA_CPPFLAGS) $(TEST_DATA) -Iv90 -Imodem -Isim -Iv92 -Iv34
-TESTS    := test_g711 test_noise test_filt test_resamp test_channel test_v21 test_ansam test_v8msg test_v8rx test_v8ans \
+TESTS    := test_g711 test_noise test_filt test_resamp test_channel test_v21 test_v23 test_v23call test_ansam test_v8msg test_v8rx test_v8ans \
             test_v22tx test_v22rx test_v22bis test_v14 test_answer test_info test_dpsk test_probe test_p2 test_qamrx test_ec test_ecdly test_v34train test_sres test_answer_v90 test_p34 test_pcmenc \
             test_v34mp test_p2ans test_v34mod test_v34dx test_v34call test_answer_v34 test_answer_v32 test_answer_v90_v34 \
             test_p2_v92 test_v92call test_answer_v92 test_v92real test_answer_lin \
-            test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb
+            test_anstone test_v8orig test_orig test_orig_v32 test_p2call test_orig_v34 test_v90arx test_v90arx_robust test_v90adec test_v90dil test_p2v90 test_v90a test_orig_v90 test_v90_ata test_orig_v90_te test_orig_seeds test_orig_retrain test_pcmtx test_v92aseq test_p2v92a test_v92a test_orig_v92 test_belltone test_orig_bell test_realcheck test_x2_pad test_answer_x2 test_x2rec test_x2map test_x2tx test_x2rt test_k56tab test_k56enc test_k56tx test_v8bismsg test_v8bis test_answer_k56 test_clock test_shared test_fixmath test_v34up test_ans_table test_exact test_interp_bound test_v90arx_paths test_small_exact test_v92_hostile test_hst_back test_hst_det test_hst_fwd test_hstcall test_qca test_qcsig test_qc1a test_answer_qc test_p2_qc test_dsp_exact test_dsp_exact_nb \
+            test_hstxid test_ans_hstxid test_impair test_orig_x2 test_x2demap test_orig_k56 test_k56dec test_v34_3429
 # the slowest programs, split by case: `prog --cases` prints the count, `prog N`
 # runs case N alone, no argument all of them (tools/split-check.sh); the ARM
 # runner (check-arm) runs each case as its own job
-SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcall
+SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcall test_ans_hstxid test_v34_3429
 # the public API, against the library as it is installed
 # test_answer_hst runs as six programs from one source (-DHST_PART=k: its
 # cases shared out, none much over 30 s on x86-64; the final review's m7)
 HST_PARTS := 1 2 3 4 5 6
-API_TESTS := test_api test_ec_fields test_reneg test_restarts test_data_end test_v34align test_diag test_neg test_qc test_mnp_call test_ec_hstlink $(addprefix test_answer_hst_,$(HST_PARTS))
+# test_answer_hst_xid likewise, three parts (-DHSTX_PART=k)
+HSTX_PARTS := 1 2 3
+API_TESTS := test_api test_ec_fields test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 test_v23_api test_call_pcm $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
 SUBS     := v34 v90 v92 v42 v32
 
 .PHONY: test-x2-courier test-k56-sm56 test-fixtures test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
@@ -219,7 +230,7 @@ check-symbols: $(STATIC)
 # (each 0.x has its own ABI), .so.MAJOR from 1.0 (DESIGN: spec D10)
 .PHONY: check-soname
 check-soname: $(SHARED)
-	@want=$$(echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }'); \
+	@want='$(SOVER)'; \
 	 got=$$($(READELF) -d $(SHARED) | sed -n 's/.*(SONAME).*\[\(.*\)\].*/\1/p'); \
 	 if [ "$$got" != "$(NAME).so.$$want" ]; then echo "soname: SONAME [$$got], want $(NAME).so.$$want"; exit 1; fi; \
 	 echo "soname: $$got"
@@ -239,7 +250,8 @@ check-version:
 	 r=$$(sed -n 's/.*This is \([0-9][0-9.]*[0-9]\);.*/\1/p' README.md); \
 	 if [ "$$r" != "$(VERSION)" ]; then echo "version: Makefile $(VERSION), README.md \"This is $$r\""; exit 1; fi; \
 	 g=$$(sed -n 's/.*`$(NAME)\.so\.\([0-9][0-9.]*[0-9]\)`.*/\1/p' docs/getting-started.md | sort -u | paste -sd ' ' -); \
-	 if [ "$$g" != "$(SOVER) $(VERSION)" ]; then echo "version: Makefile $(VERSION) (.so.$(SOVER)), docs/getting-started.md .so.$$g"; exit 1; fi; \
+	 w=$$(printf '%s\n%s\n' '$(SOVER)' '$(VERSION)' | sort -u | paste -sd ' ' -); \
+	 if [ "$$g" != "$$w" ]; then echo "version: Makefile $(VERSION) (.so.$(SOVER)), docs/getting-started.md .so.$$g"; exit 1; fi; \
 	 a=$$(sed -n "s/.*the header's version: \([0-9]*\), \([0-9]*\), \([0-9]*\).*/\1.\2.\3/p" docs/api.md); \
 	 if [ "$$a" != "$(VERSION)" ]; then echo "version: Makefile $(VERSION), docs/api.md header tuple $$a"; exit 1; fi; \
 	 echo "version: $(VERSION) everywhere"
@@ -323,6 +335,13 @@ $(BUILD)/test_%: test/test_%.c $(BUILD)/libtest.a $(HDRS)
 	$(CC) $(T_CFLAGS) -o $@ $< $(BUILD)/libtest.a $(LDLIBS)
 $(BUILD)/arm_test_%: test/test_%.c $(BUILD)/arm/libtest.a $(HDRS)
 	$(ARM_CC) $(T_CFLAGS) -static -o $@ $< $(BUILD)/arm/libtest.a $(LDLIBS)
+# the tests that also use v42/ (HST via the XID: the endpoint, or its HDLC
+# receiver to check the simulated Courier's bits)
+V42_TESTS := test_hstxid test_ans_hstxid
+$(addprefix $(BUILD)/test_,$(V42_TESTS:test_%=%)): $(BUILD)/test_%: test/test_%.c $(BUILD)/libtest.a $(V42_SRC) $(HDRS) $(wildcard v42/*.h)
+	$(CC) $(T_CFLAGS) -Iv42 -o $@ $< $(V42_SRC) $(BUILD)/libtest.a $(LDLIBS)
+$(addprefix $(BUILD)/arm_test_,$(V42_TESTS:test_%=%)): $(BUILD)/arm_test_%: test/test_%.c $(BUILD)/arm/libtest.a $(V42_SRC) $(HDRS) $(wildcard v42/*.h)
+	$(ARM_CC) $(T_CFLAGS) -Iv42 -static -o $@ $< $(V42_SRC) $(BUILD)/arm/libtest.a $(LDLIBS)
 # x2's pad octets: a host tool (tools/x2_pad.c), not in the library; its
 # test links the tool and the G.711 codec alone
 X2PAD_SRC := tools/x2_pad.c sim/g711.c
@@ -358,8 +377,10 @@ API_INC := -Iinclude -Itest -Isim -Imodem -Iv90 -Iv92 -Iv34
 # calls against sim/v32call, sim/callpeer and sim/mnppeer; test_ec_hstlink:
 # the HST link against the simulator's callers; test_v34align: the
 # receivers' frame alignment over a packet bearer's faults (sim/impair,
-# sim/bert, test/callpair.h)
-API_DEV_TESTS := test_reneg test_restarts test_data_end test_v34align test_qc test_mnp_call test_ec_hstlink
+# sim/bert, test/callpair.h); test_slips: repeated slips and the rate
+# after them (the same harness); test_line_events: the host's gaps, slips and
+# hints (v90m_line_*; the same harness, and the fill watch's test switch)
+API_DEV_TESTS := test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_qc test_mnp_call test_ec_hstlink test_rideout test_bearer test_call_pcm
 $(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the HST answering branch against sim/hstcall and the legacy callers,
@@ -367,6 +388,9 @@ $(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV)
 # alone; part k of its cases (HST_PARTS)
 $(BUILD)/api_test_answer_hst_%: test/api/test_answer_hst.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHST_PART=$* $(EXTRA_CPPFLAGS) $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+# HST through the V.42 XID end to end (0.8.0), part k (HSTX_PARTS)
+$(addprefix $(BUILD)/api_test_answer_hst_xid_,$(HSTX_PARTS)): $(BUILD)/api_test_answer_hst_xid_%: test/api/test_answer_hst_xid.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHSTX_PART=$* $(EXTRA_CPPFLAGS) $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the build's own dependencies: a changed header rebuilds the tools check
 # runs, the development archive's simulator objects and the API tests
 # (tools/check-deps.sh, make -n -W on them once built)
@@ -390,6 +414,8 @@ $(addprefix $(BUILD)/arm/api_,$(API_DEV_TESTS)): $(BUILD)/arm/api_%: test/api/%.
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
 $(BUILD)/arm/api_test_answer_hst_%: test/api/test_answer_hst.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
 	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHST_PART=$* $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
+$(addprefix $(BUILD)/arm/api_test_answer_hst_xid_,$(HSTX_PARTS)): $(BUILD)/arm/api_test_answer_hst_xid_%: test/api/test_answer_hst_xid.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
+	$(ARM_CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DHSTX_PART=$* $(API_INC) -Iapi -static -o $@ $< $(BUILD)/arm/$(NAME)-dev.a $(LDLIBS)
 $(BUILD)/api_test_%: test/api/test_%.c $(STATIC) $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -o $@ $< $(STATIC) $(DEV) $(LDLIBS)
 $(BUILD)/arm/api_test_%: test/api/test_%.c $(LIB_HDR) $(HDRS) $(ARM_API_LIBS)
@@ -468,6 +494,23 @@ check-hst-bm:
 	@echo "== the BinModem profile (HST_PROFILE_BM) =="; mkdir -p $(BUILD)/log/bm; fail=0; for t in $(HST_BM_TESTS); do \
 	   $(abspath $(BUILD))/bm/$$t > $(BUILD)/log/bm/$$t.log 2>&1 || fail=1; cat $(BUILD)/log/bm/$$t.log; \
 	 done; [ $$fail -eq 0 ]
+# A packet bearer's faults (sim/impair, test/callpair.h), the long runs, not
+# in make check: bearer-soak, every profile through 900 s of data mode of
+# each modulation (test/api/test_bearer.c -DBEARER_SOAK, the HT802v2 events
+# at their own times); ber-long, a million bits each way of each modulation
+# over an impaired line that must never lose lock (test/api/ber_long.c);
+# build/bearer-trial, one seed of one profile for tools/ab-run.sh
+.PHONY: bearer-soak ber-long
+$(BUILD)/bearer_soak: test/api/test_bearer.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -DBEARER_SOAK $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+$(BUILD)/ber_long: test/api/ber_long.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+$(BUILD)/bearer-trial: tools/bearer_trial.c $(DEV) $(LIB_HDR) $(HDRS)
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
+bearer-soak: $(BUILD)/bearer_soak
+	@$(abspath $(BUILD))/bearer_soak
+ber-long: $(BUILD)/ber_long
+	@$(abspath $(BUILD))/ber_long
 # Golden outputs (tools/golden.sh): every program of make check, its output
 # (less host timing) against test/golden/out/<dir>/<prog>.txt. golden runs
 # make check (PAR defaults to every CPU here) and compares; golden-record
@@ -504,6 +547,8 @@ test-fixtures: $(BUILD)/v90m-replay $(BUILD)/rec_orig $(BUILD)/rec_hst $(BUILD)/
 	   $(abspath $(BUILD))/rec_hst $(abspath $(BUILD))/hst-scan $(abspath $(BUILD))/bench_hst
 	@echo "== tools/rtp2rec.py --self-test =="; if command -v python3 >/dev/null 2>&1; then python3 tools/rtp2rec.py --self-test; \
 	 else echo "  python3 not found: rtp2rec's self-test skipped"; fi
+	@echo "== tools/g711_path.py --self-test =="; if command -v python3 >/dev/null 2>&1; then python3 tools/g711_path.py --self-test; \
+	 else echo "  python3 not found: g711_path's self-test skipped"; fi
 # every ARM program of every directory in one pool (logs in $(BUILD)/arm_log);
 # each case of a SPLIT_TESTS program a run of its own (arm_test_p34:N);
 # ARM_SKIP=FILE leaves out the programs it lists (tools/ports-slow.txt)
@@ -548,7 +593,13 @@ EXAMPLES := answer_file call_loop
 examples: $(addprefix $(BUILD)/,$(EXAMPLES))
 $(addprefix $(BUILD)/,$(EXAMPLES)): $(BUILD)/%: examples/%.c $(STATIC) include/v90modem.h
 	$(CC) $(CFLAGS) -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
-test-examples: $(BUILD)/call_loop
+# 0.7.7's examples as they were released (test/fixtures/examples-0.7.7, from
+# the v0.7.7 tag): they still compile and link against this header and
+# library unchanged (0.8.0, API-I1: the 0.7 getters kept)
+EX077 := $(addprefix $(BUILD)/ex077_,$(EXAMPLES))
+$(EX077): $(BUILD)/ex077_%: test/fixtures/examples-0.7.7/%.c $(STATIC) include/v90modem.h
+	$(CC) $(CFLAGS) -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
+test-examples: $(BUILD)/call_loop $(EX077)
 	@echo "== examples/call_loop =="; mkdir -p $(BUILD)/log/examples; \
 	 $(abspath $(BUILD))/call_loop > $(BUILD)/log/examples/call_loop.log 2>&1; rc=$$?; \
 	 cat $(BUILD)/log/examples/call_loop.log; exit $$rc
@@ -622,6 +673,16 @@ qc-scan: $(BUILD)/qc-scan
 	   grep 'QC1a heard' $(BUILD)/qc-scan.out | sed "s|^[^:]*:|$$f:|"; \
 	   if grep -q 'QC1a heard' $(BUILD)/qc-scan.out; then d=$$((d + 1)); fi; n=$$((n + 1)); done; \
 	echo "qc-scan: $$n recordings, $$d with a QC1a"
+# x2d's Tone A detector (a client's retrain, 0.8.0 Task 7) over recordings:
+# tools/tonea_scan.c, run only by tools/replay-proof.sh scan tonea-scan. Host only.
+$(BUILD)/tonea-scan: tools/tonea_scan.c modem/tonedet.c modem/sintab.c v90/v90_pcm_tab.c $(HDRS) tools/rec.h
+	@mkdir -p $(BUILD)
+	$(CC) $(T_CFLAGS) -o $@ tools/tonea_scan.c modem/tonedet.c modem/sintab.c v90/v90_pcm_tab.c $(LDLIBS)
+# our calling side open loop on a server's channel (0.8.0 C1, tools/call_replay.c),
+# run only by tools/replay-proof.sh gough-call. Host only.
+$(BUILD)/call-replay: tools/call_replay.c $(MODEM_SRC) $(HDRS) tools/rec.h
+	@mkdir -p $(BUILD)
+	$(CC) $(T_CFLAGS) -o $@ tools/call_replay.c $(MODEM_SRC) $(LDLIBS)
 # V.8bis messages (modem/v8bismsg) in what the answerer heard in recorded
 # calls (tools/v8bis_scan.c): RECS=<dir> of v90m-replay recordings (*.raw,
 # and *.raw.xz unpacked to $(BUILD)/tmp one at a time); a recording with an
@@ -847,10 +908,19 @@ MODS ?=
 STRICT_RENEG ?= 0
 $(BUILD)/x2-bridge: tools/x2-peer/bridge.c $(STATIC) include/v90modem.h
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -Iinclude -o $@ $< $(STATIC) $(LDLIBS)
+# X2_W1=<hex>: our record's word 1 set to it, in a build of its own
+# (build/x2w1-<hex>), x2d serving every index (0.8.0 Task 8, spec 3.1)
+X2_W1 ?=
+# X2_INFO0A=24: our INFO0a with bit 24 alone (max_sr_diff 0), in a build of
+# its own (build/x2i24; 0.8.0 Task 20, spec 3.2)
+X2_INFO0A ?=
+X2B := $(if $(X2_W1),$(BUILD)/x2w1-$(X2_W1),$(if $(filter 24,$(X2_INFO0A)),$(BUILD)/x2i24,$(BUILD)))
+X2F := $(if $(X2_W1),-DX2TX_REC_W1=0x$(X2_W1) -DX2D_RATE_MASK=0x7FFF) $(if $(filter 24,$(X2_INFO0A)),-DP2N_X2_SR_DIFF=0)
 test-x2-courier:
 	@if [ -z "$(COURIER_EMU)" ]; then echo "COURIER_EMU not set"; exit 0; fi; \
-	$(MAKE) -s $(BUILD)/x2-bridge && \
-	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" sh tools/x2-peer/run.sh $(abspath $(BUILD))/x2-bridge $(abspath $(BUILD))/x2-peer
+	$(MAKE) -s $(X2B)/x2-bridge BUILD=$(X2B) $(if $(strip $(X2F)),EXTRA_CPPFLAGS="$(strip $(X2F))") && \
+	COURIER_EMU="$(COURIER_EMU)" PAD="$(PAD)" MODS="$(MODS)" STRICT_RENEG="$(STRICT_RENEG)" RETRAIN="$(RETRAIN)" QUIET="$(QUIET)" KB="$(KB)" COURIER_TICK_MS="$(COURIER_TICK_MS)" \
+	  sh tools/x2-peer/run.sh $(abspath $(X2B))/x2-bridge $(abspath $(X2B))/x2-peer
 
 # ---- K56flex against Motorola's SM56 (tools/k56-peer/README.md): D-Modem's
 # half_sm56 and sm56.ko live outside the repository; not part of check

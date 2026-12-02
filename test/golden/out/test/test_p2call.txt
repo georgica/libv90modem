@@ -1,11 +1,16 @@
   falling line: pre-emphasis 2 / 2 / 3 at 2400 / 3000 / 3200, rates 7 8 8
   distortion 22 dB down: power reduction 5 (+ 0), rate at 3200 9
+  p2call clean, 3429 on (0.8.0 F19): INFO1c 9 11 12 13 (3429 SNR 36.7 dB), answerer chose 3429
   p2call clean: done at 1.84 s (answerer 1.85 s), rtd 46 / 46, INFO1c 9 11 12 (3200 SNR 37.0 dB), answerer chose 3200
   p2call clean: Tone B 289 ms after the start of the answerer's L2
   p2call 2.9 kHz line: INFO1c 9 1 1, carriers 0 0 0; answerer chose 2400
   p2call 3.3 kHz line: INFO1c 9 11 11, carriers 0 0 0; answerer chose 3000
   p2call long noisy line: rtd 843 / 842, INFO1c 8 9 10 (3200 SNR 32.4 dB)
   p2call noise 32 dB down: INFO1c 8 9 10, answerer chose 3200
+  p2call own path 295 samples: caller 13 (err 0), answerer 12 (err 0), rtd 46 / 139
+  p2ans own path 295 samples: caller 13 (err 0), answerer 12 (err 0), rtd 139 / 46
+  p2call own path 203 samples: caller 13 (err 0), answerer 12 (err 0), rtd 46 / 47
+  p2ans own path 203 samples: caller 13 (err 0), answerer 12 (err 0), rtd 47 / 46
   p2call sloping loop: pre-emphasis 9 / 10 / 4, INFO1c 9 10 10; answerer chose 3200, sends with filter 4
   p2call hot line: distortion 31.2 dB down, power reduction 7 (+ 7); INFO1c 9 11 12
   p2call second reversal lost: done at 3.88 s, our restarts 1, answerer's 1
@@ -18,4 +23,4 @@
   clock from a tone at 1050 Hz, ci/cr -1/476: 4076/256 ppm
   clock at the limit (ci/cr 140): -256000/256 ppm
   clock at the limit, one past (ci/cr 140 + 1/x): -256000/256 ppm
-p2call: 261 checks, 0 failures
+p2call: 304 checks, 0 failures

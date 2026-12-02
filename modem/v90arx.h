@@ -203,7 +203,68 @@ typedef struct {
     int dsn_ran;                /* 1: a step of it ran in the last v90arx_tick() */
     /* the decisions of the last tick */
     v90arx_dec_t out[2]; int nout;
+    /* the fill watch (v90arx_fill_watch; 0.8.0): a packet bearer's fill in
+     * a hole, zero or comfort noise, held as nothing to learn from */
+    int64_t dlev;               /* the data's level: input power per sample, Q8 (as pq), a slow
+                                   average over what was not fill */
+    int64_t fpow;               /* the input's power over its last V90ARX_FILL_WIN samples */
+    int16_t fill_on;            /* 1: the watch runs (data mode) */
+    int16_t fill_left;          /* samples of hold left: the fill is in the equaliser's span or
+                                   its decisions in the feedback line */
+    int16_t fill_len;           /* samples the fill has lasted (saturates at V90ARX_FILL_MAX + 1) */
+    int16_t fill_seen;          /* a symbol held for fill since v90arx_fill_take */
+    int16_t fill_k;             /* a window is low under the data's level / fill_k: V90ARX_FILL_K,
+                                   V90ARX_FILL_K_HOST in a host's gap, 0 none */
+    int16_t fill_k_auto;        /* fill_k outside a host's gap (v90arx_fill_auto) */
+    uint64_t fill_hist;         /* the low flag of the last 64 samples, newest in bit 0 */
 } v90arx_t;
+
+/* The fill watch (0.8.0). In data mode the downstream is never silent: the
+ * lowest V.90 data level is some -20 dBm0 at the codec, and no sample run
+ * of V90ARX_FILL_WIN of a live downstream (small Ucodes, shaping, a robbed
+ * bit, a 6 dB pad) comes 18 dB under its average (test_v90arx_robust,
+ * fill_never_on_data). What does is a packet bearer's fill in a hole: zero,
+ * or comfort noise at about -50 dBm0. That is held as a hole of zeros
+ * always was: no adaptation of the equaliser, the estimate or the timing
+ * loop, no error counted, until the fill has left the equaliser's span and
+ * its decisions the feedback line (V90ARX_FILL_TAIL). A fill longer than
+ * V90ARX_FILL_MAX is no hole but a lost line: the watch lets go, and the
+ * owner's watches act as before. A packet loss concealment that repeats
+ * the last packet is not fill by its power: a real shift of the signal,
+ * for the owner's watches and retrain. */
+#define V90ARX_FILL_WIN  16     /* samples of the window (newest first: the cursor is V90ARX_DFF behind) */
+#define V90ARX_FILL_TAIL (V90ARX_DFF + V90ARX_NB)  /* samples held after the last low one */
+#define V90ARX_FILL_MAX  4000   /* 500 ms */
+/* the decided symbol is fill when a window that ended V90ARX_FILL_LAG to
+ * V90ARX_FILL_LAG + 16 samples before the newest was all low (measured:
+ * the window of lags 15..31 holds a fill on the 2 km line in every case,
+ * one sample later or earlier at the fill's start does not: a data
+ * symbol taken for fill, or a fill symbol for data, starts the feedback
+ * line running away, test_v90arx_robust fill_short) */
+#define V90ARX_FILL_LAG  15
+#define V90ARX_FILL_MASK 0x1FFFFu
+/* a window is low when its power per sample is under the data's level by
+ * the factor fill_k: 64, 18 dB, alone; 32, 15 dB, where the host
+ * says it played fill (v90m_line_gap). No window of a live downstream fell
+ * more than 11 dB under the data's level (fill_never_on_data), so a host
+ * that names live data as fill moves nothing; the window's timing (the
+ * fill's start, V90ARX_FILL_LAG) stays the power's alone */
+#define V90ARX_FILL_K      64
+#define V90ARX_FILL_K_HOST 32
+void v90arx_fill_watch(v90arx_t *r, int on);
+/* the host's fill (1) from this sample on, or no more (0): the windows
+ * taken as low from V90ARX_FILL_K_HOST's level */
+void v90arx_fill_host(v90arx_t *r, int on);
+/* tests: the watch's own finding on (1, the default) or off (0: only a
+ * host's fill is held) */
+void v90arx_fill_auto(v90arx_t *r, int on);
+/* 1 while the symbols decided now are held for fill */
+static inline int v90arx_fill(const v90arx_t *r)
+{
+    return r->fill_on && r->fill_left > 0 && r->fill_len <= V90ARX_FILL_MAX;
+}
+/* 1 if a symbol was held for fill since the last call; clears it */
+static inline int v90arx_fill_take(v90arx_t *r) { int s = r->fill_seen; r->fill_seen = 0; return s; }
 
 void v90arx_init(v90arx_t *r, const v90arx_cfg_t *cfg);
 

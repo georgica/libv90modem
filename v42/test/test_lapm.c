@@ -612,6 +612,28 @@ static void test_v44_negotiation(void)
         CHECK_EQ_I(B.xid_resp_len, 24);
     }
 
+    /* MNP-C4, owner D-F4: a caller's P3 of 8192 (or more) is taken up to
+     * V42LAPM_V44_P3_TAKE (8192; the codec's maximum in a build that sets
+     * it lower) both ways whatever we offer (4096 by default, unchanged) */
+    {
+        static const uint8_t big8[] = { XID_HEAD, V44_SET(3, 2048, 2048, 255, 255, 8192, 8192) };
+        static const uint8_t over[] = { XID_HEAD, V44_SET(3, 2048, 2048, 255, 255, 16384, 9000) };
+        static const uint8_t want[] = { V44_SET(3, 2048, 2048, 255, 255, 8192, 8192) };
+        int r8, t8;
+        printf("v44_history_8192\n");
+        v44cmd(big8, sizeof big8);
+        CHECK_EQ_I(B.state, V42LAPM_IDLE);
+        CHECK_EQ_I(cb.v44_p3_tx, 4096); CHECK_EQ_I(cb.v44_p3_rx, 4096);
+        CHECK_EQ_I(B.v44_n8_rx, V42LAPM_V44_P3_TAKE); CHECK_EQ_I(B.v44_n8_tx, V42LAPM_V44_P3_TAKE);
+        CHECK_EQ_I(B.xid_resp_len, 24 + (int)sizeof want);
+        if (V42LAPM_V44_P3_TAKE == 8192) CHECK(memcmp(B.xid_resp + 24, want, sizeof want) == 0);
+        r8 = B.v44_n8_rx; t8 = B.v44_n8_tx;
+        v44cmd(over, sizeof over);
+        CHECK_EQ_I(B.v44_n8_rx, V42LAPM_V44_P3_TAKE); CHECK_EQ_I(B.v44_n8_tx, V42LAPM_V44_P3_TAKE);
+        printf("  offered 8192 / 8192: taken %d / %d; offered 16384 / 9000: taken %d / %d\n",
+               r8, t8, B.v44_n8_rx, B.v44_n8_tx);
+    }
+
     /* parameters left out take the defaults of Table 10: both directions,
      * 1024 codewords, strings of 255, history three times the codewords;
      * "*44" is the set identifier as V.42 Table 11c NOTE 2 spells it */
@@ -640,7 +662,8 @@ static void test_v44_negotiation(void)
                                       0x42, 0x01, 0x03, 0x43, 0x02, 0x08, 0x00, 0x44, 0x02, 0x08, 0x00 };
         v44cmd(pm, sizeof pm);
         CHECK_EQ_I(B.v44_tx, 1); CHECK_EQ_I(B.v44_rx, 1);
-        CHECK_EQ_I(B.v44_n2_tx, 2048); CHECK_EQ_I(B.v44_n8_rx, 4096);
+        /* P3 left out: three times P1, 6144, taken whole since 0.8.0 (D-F4) */
+        CHECK_EQ_I(B.v44_n2_tx, 2048); CHECK_EQ_I(B.v44_n8_rx, V42LAPM_V44_P3_TAKE < 6144 ? V42LAPM_V44_P3_TAKE : 6144);
         CHECK_EQ_I(B.xid_resp[24 + 8], 0x00);
     }
     /* V.44 parameters without the set identifier, or under another one,
@@ -749,7 +772,9 @@ static void test_v44_negotiation(void)
     v44neg(b, a, 1, 300, 33, 600, 1, 1000, 100, 2500);
     /* values outside the ranges of Table 10 are brought inside them */
     a = all; a.p1t = 10; a.p2t = 1000; a.p3t = 0; a.p1r = 100000; a.p2r = 5; a.p3r = 100000;
-    v44neg(a, all, 1, 256, 255, 512, 1, 2048, 32, 4096);
+    /* (A offers a history of 65535 for its receive direction: B, offering
+     * 4096, takes 8192 of it since 0.8.0, D-F4) */
+    v44neg(a, all, 1, 256, 255, 512, 1, 2048, 32, V42LAPM_V44_P3_TAKE);
 
     /* V.44 is chosen over V.42 bis when both ends can do both; V.42 bis
      * where one end has no V.44 */
@@ -1570,11 +1595,47 @@ static void test_stress(void)
     }
 }
 
+/* 0.8.0 (spec X6): an unanswered XID command comes again with its
+ * optional functions in the other form (3 octets first, then 4, by turns);
+ * one answered at once is the 3-octet one, as before; responses take the
+ * command's form. The optional-functions parameter is the 4th octet of
+ * the information field (FI, GI, GL GL, then PI 3, PL 3 or 4) */
+static int opt_len(const uint8_t *f, int len) { return len > 7 && f[1] == 0xAF ? f[7] : -1; }
+static int ignore3(int from_a, const uint8_t *f, int len) { return !(from_a && opt_len(f, len) == 3); }
+static int ignore4(int from_a, const uint8_t *f, int len) { return !(from_a && opt_len(f, len) == 4); }
+static void test_xid_alternate(void)
+{
+    int i, k, forms[8], nf;
+    /* an answerer that ignores the 3-octet form: 3, then 4, answered */
+    setup(); filt = ignore3; init_pair(); v42lapm_start(&A); run(4000);
+    for (i = 0, nf = 0; i < nlog && nf < 8; i++) if (flog[i].from_a && opt_len(flog[i].f, flog[i].len) > 0) forms[nf++] = opt_len(flog[i].f, flog[i].len);
+    CHECK_EQ_I(nf, 2);
+    CHECK_EQ_I(forms[0], 3); CHECK_EQ_I(forms[1], 4);
+    CHECK_EQ_I(A.state, V42LAPM_CONNECTED); CHECK_EQ_I(B.state, V42LAPM_CONNECTED);
+    /* B's response took the 4-octet command's form */
+    for (i = 0, k = -1; i < nlog; i++) if (!flog[i].from_a && flog[i].f[1] == 0xAF) k = opt_len(flog[i].f, flog[i].len);
+    CHECK_EQ_I(k, 4);
+    /* an answerer that answers at once: one XID, the 3-octet one */
+    setup(); filt = ignore4; init_pair(); v42lapm_start(&A); run(2000);
+    for (i = 0, nf = 0; i < nlog && nf < 8; i++) if (flog[i].from_a && opt_len(flog[i].f, flog[i].len) > 0) forms[nf++] = opt_len(flog[i].f, flog[i].len);
+    CHECK_EQ_I(nf, 1); CHECK_EQ_I(forms[0], 3);
+    CHECK_EQ_I(A.state, V42LAPM_CONNECTED);
+    /* an answerer that never answers: 3, 4, 3, 4 ... and the answering
+     * endpoint itself never alternates (it sends no command) */
+    setup(); filt = drop_all; init_pair(); v42lapm_start(&A); run(20000);
+    for (i = 0, nf = 0; i < nlog && nf < 8; i++) if (flog[i].from_a && opt_len(flog[i].f, flog[i].len) > 0) forms[nf++] = opt_len(flog[i].f, flog[i].len);
+    CHECK(nf >= 4);
+    for (k = 0; k < nf; k++) CHECK_EQ_I(forms[k], k & 1 ? 4 : 3);
+    CHECK_EQ_I(count_ctrl(0, 0xAF), 0);
+    printf("xid alternate: 3 then 4 to a peer that ignores 3; one 3-octet XID when answered; %d unanswered by turns\n", nf);
+}
+
 int main(void)
 {
     test_establish_encodings();
     test_negotiation();
     test_xid_command_form();
+    test_xid_alternate();
     test_xid_response_smaller();
     test_xid_response_comp_larger();
     test_xid_long_values();

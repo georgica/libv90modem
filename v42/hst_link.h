@@ -4,8 +4,8 @@
  *
  * The mailbox lives in the pump's engine. The endpoint reaches it through
  * a get function and a context given to v42ec_set_link(): get returns the
- * modem's decision in *state and, only while it is HST_LINK_ON, the
- * mailbox (NULL otherwise). The endpoint calls it from v42ec_tx_bit,
+ * modem's decision in *state and, only while it is HST_LINK_ON or
+ * HST_LINK_XID, the mailbox (NULL otherwise). The endpoint calls it from v42ec_tx_bit,
  * v42ec_rx_bit, v42ec_tick and v42ec_reset only, on the host's thread: no
  * concurrency. get has no side effects: it only reports.
  *
@@ -17,6 +17,23 @@
  *                       the call: the endpoint is the unlinked one, T400
  *                       counted from here, and get is not asked again
  *                       until the endpoint's next init or reset;
+ *   HST_LINK_XID        a V.22bis call that may become HST through the V.42
+ *                       XID (the HST-XID spec; V90M_OPT_HST_XID), reported
+ *                       from the V.22bis CONNECTED sample with a zeroed
+ *                       mailbox (the start of the call for the mailbox's
+ *                       rule below). The endpoint behaves as an unlinked
+ *                       one (T400, ODP, LAPM), keeps polling, and calls
+ *                       v42lapm_hst_allow(&l.lapm, offer_rates) at each
+ *                       poll: our USR set may answer the caller's. It
+ *                       writes xid_offered when that response has gone,
+ *                       then xid_commit (the point of no return: the
+ *                       caller's DM, or the pump's xid_cd, within
+ *                       V42EC_XID_COMMIT_MS), with agreed, agreed_rates,
+ *                       back300 and xid_by; or xid_declined (final: no
+ *                       HST on this call). XID ends in ON (the switch,
+ *                       after xid_commit; the same call: ep_seen is
+ *                       already 1 and the ring untouched) or NONE (after
+ *                       xid_declined, final). get returns the mailbox;
  *   HST_LINK_ON         an HST call (ANS_HST): no T400, no start-stop; the
  *                       endpoint hunts for an LR from the first bit of the
  *                       pre-connect ring until our training ends plus
@@ -79,7 +96,9 @@
 #define V90D_HST_LINK_H
 #include <stdint.h>
 
-enum { HST_LINK_UNDECIDED = 0, HST_LINK_NONE, HST_LINK_ON };
+enum { HST_LINK_UNDECIDED = 0, HST_LINK_NONE, HST_LINK_ON, HST_LINK_XID };
+/* what committed an XID call to HST (xid_by) */
+enum { HST_XID_BY_NONE = 0, HST_XID_BY_DM, HST_XID_BY_CARRIER };
 enum { HST_ROLE_FWD = 0, HST_ROLE_BACK };      /* we hold the forward / the back channel */
 #define HST_PRE_BITS 1024
 
@@ -95,6 +114,7 @@ typedef struct {
                                  it at every LN it sends (mnp.h, the supersede) */
     unsigned epoch;           /* bumped when a reversal or rate change has completed */
     uint8_t  pre[HST_PRE_BITS / 8]; unsigned pre_w, pre_r; unsigned long pre_lost;
+    int      xid_cd;          /* HST_LINK_XID: the caller's V.22bis carrier lost while xid_offered */
     /* the endpoint writes */
     int      agreed;          /* the LR exchange is done; agreed_rates, back300 valid */
     uint8_t  agreed_rates;    /* 0: plain MNP, the pump stays at the opening rate */
@@ -114,8 +134,13 @@ typedef struct {
     int      recover;         /* holding forward: LTs out, credit given, and nothing acknowledged
                                  for 2 x T401 (the line not stopped); once per 2 x T401. The pump
                                  clears it (recovery, spec "Rate changes") */
-    int      ep_seen;         /* the endpoint has polled this mailbox ON: 0 in a new call's
-                                 zeroed mailbox, which is how the endpoint knows it */
+    int      ep_seen;         /* the endpoint has polled this mailbox ON (or XID): 0 in a new
+                                 call's zeroed mailbox, which is how the endpoint knows it */
+    /* HST_LINK_XID (the endpoint writes) */
+    int      xid_offered;     /* our response carrying our USR set has gone */
+    int      xid_commit;      /* the point of no return: the pump switches to HST */
+    int      xid_declined;    /* no HST on this call, final */
+    int      xid_by;          /* HST_XID_BY_*: what committed it */
 } hst_link_t;
 
 typedef hst_link_t *(*hst_link_get_fn)(void *ctx, int *state);   /* state: HST_LINK_* */

@@ -1,0 +1,4 @@
+data levels, 15 indices x 3 pads x 2 laws: 90000 frames, 0 wrong
+levels A, 3 pads x 2 laws: 1000 frames each, through
+dmin: index 1 768, 8 160, 14 56, 15 24 (linear)
+test_x2demap: 106 checks, 0 failures

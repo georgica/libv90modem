@@ -96,6 +96,15 @@ static const char *const ec_name[] = { "detecting", "establishing", "LAPM", "sta
 
 static double line_s(void) { return frames * (double)FRAME / RATE; }
 
+/* -q AT_MS,LEN_MS[,N]: our downstream silenced LEN_MS, AT_MS into data mode,
+ * up to N times (default 1), each AT_MS after data moved again (or after the
+ * last silence, if it never stopped): the Courier's retrain, on demand (spec
+ * X1's recipe) */
+static long q_at, q_len;
+static int q_n, q_done;
+static double q_from = -1, q_until = -1;   /* line s: data moving since; silent until */
+static int x2_shown_index, x2_shown_far, x2_shown_ours;
+
 /* the bursts after rate changes (-k) */
 static long burst_len;              /* octets in a burst, 0: none */
 static int changes, burst_want, bursts, bursts_ok, bursts_bad, control_ok, strict;
@@ -221,6 +230,7 @@ static void on_event(void *u, v90m_event ev)
         }
         was_connected = 1;
         moving = 1;
+        q_from = line_s();
         break;
     case V90M_EV_RATES:
         printf("[%7.2f] ours: rates now %d/%d %s\n", line_s(), st.tx_bps, st.rx_bps, NAME(conn_name, st.modulation));
@@ -238,12 +248,17 @@ static void on_event(void *u, v90m_event ev)
     case V90M_EV_DATA_MOVING:
         printf("[%7.2f] ours: data moving\n", line_s());
         moving = 1;
+        q_from = line_s();
         if (ec_on)
             v90m_ec_line_restored(ec);
         break;
-    case V90M_EV_ENDED:
-        printf("[%7.2f] ours: ended: %s\n", line_s(), NAME(end_name, st.end));
+    case V90M_EV_ENDED: {
+        v90m_diag d; v90m_data_end e;
+        v90m_get_diag(modem, &d); v90m_get_data_end(modem, &e);
+        printf("[%7.2f] ours: ended: %s (%s; %s in %s)\n", line_s(), NAME(end_name, st.end), v90m_err_name(d.error),
+               v90m_stop_name(e.check), v90m_stage_name(e.stage));
         break;
+    }
     case V90M_EV_NEGOTIATION:                           /* not asked for here */
         break;
     }
@@ -323,11 +338,14 @@ int main(int argc, char **argv)
             seconds = atoi(argv[i + 1]);
         else if (!strcmp(argv[i], "-k"))
             burst_len = atol(argv[i + 1]) * 1024;
-        else
+        else if (!strcmp(argv[i], "-q")) {
+            q_n = 1;
+            if (sscanf(argv[i + 1], "%ld,%ld,%d", &q_at, &q_len, &q_n) < 2 || q_at < 0 || q_len <= 0 || q_n < 1) break;
+        } else
             break;
     }
     if (argc < 2 || i != argc || (pad != 0 && pad != 3 && pad != 6) || seconds <= 0 || burst_len < 0) {
-        fprintf(stderr, "usage: x2-bridge SOCKET [-p 0|3|6] [-m MODS] [-s SECONDS] [-k KB] [-r]\n");
+        fprintf(stderr, "usage: x2-bridge SOCKET [-p 0|3|6] [-m MODS] [-s SECONDS] [-k KB] [-r] [-q AT_MS,LEN_MS[,N]]\n");
         return 2;
     }
     if (*mods && strcmp(mods, "none") && strcmp(mods, "x2")) {
@@ -409,6 +427,29 @@ int main(int argc, char **argv)
             }
         } else
             memset(tx_lin, 0, sizeof tx_lin);
+        /* -q: our downstream silenced, the Courier's retrain on demand */
+        if (q_n && q_done < q_n && q_until < 0 && moving && q_from >= 0 && line_s() - q_from >= q_at / 1000.0) {
+            q_until = line_s() + q_len / 1000.0;
+            q_done++;
+            printf("[%7.2f] bridge: our downstream silent for %ld ms (%d of %d)\n", line_s(), q_len, q_done, q_n);
+        }
+        if (q_until >= 0) {
+            if (line_s() < q_until) memset(tx_lin, 0, sizeof tx_lin);
+            else { q_until = -1; q_from = line_s(); }
+        }
+        {
+            /* the client's MP index taken, the retrains (v90m_get_x2) */
+            v90m_x2 x;
+            v90m_get_x2(modem, &x);
+            if (x.asked_index != x2_shown_index) {
+                printf("[%7.2f] ours: the client's MP asks for index %d (up %d)\n", line_s(), x.asked_index, x.up_bps);
+                x2_shown_index = x.asked_index;
+            }
+            if (x.retrains_far != x2_shown_far || x.retrains_ours != x2_shown_ours) {
+                printf("[%7.2f] ours: retrain begun (the Courier's %d, ours %d)\n", line_s(), x.retrains_far, x.retrains_ours);
+                x2_shown_far = x.retrains_far; x2_shown_ours = x.retrains_ours;
+            }
+        }
         v90m_get_state(modem, &st);
         if (ec_on) {
             size_t k, r;

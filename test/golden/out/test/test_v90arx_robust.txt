@@ -21,4 +21,34 @@
    1370.00 Hz: state 3, clock -54.41 ppm
 3. a downstream 1500 ppm fast, 4 s
   clock followed to -1000.00 ppm, always within 1000 ppm: 1
-v90arx_robust: 21 checks, 0 failures
+4. fill_never_on_data: 30 s of data, rates, pads, robbed bits
+  28000 bit/s (at 28000), pad 0 dB, robbed bit 0: lowest window 9 dB under the data's level; held for fill 0 samples
+  28000 bit/s (at 28000), pad 0 dB, robbed bit 1: lowest window 7 dB under the data's level; held for fill 0 samples
+  28000 bit/s (at 28000), pad 3 dB, robbed bit 0: lowest window 8 dB under the data's level; held for fill 0 samples
+  28000 bit/s (at 28000), pad 3 dB, robbed bit 1: lowest window 8 dB under the data's level; held for fill 0 samples
+  28000 bit/s (at 28000), pad 6 dB, robbed bit 0: lowest window 9 dB under the data's level; held for fill 0 samples
+  28000 bit/s (at 28000), pad 6 dB, robbed bit 1: lowest window 9 dB under the data's level; held for fill 0 samples
+  40000 bit/s (at 40000), pad 0 dB, robbed bit 0: lowest window 7 dB under the data's level; held for fill 0 samples
+  40000 bit/s (at 40000), pad 0 dB, robbed bit 1: lowest window 8 dB under the data's level; held for fill 0 samples
+  40000 bit/s (at 40000), pad 3 dB, robbed bit 0: lowest window 9 dB under the data's level; held for fill 0 samples
+  40000 bit/s (at 40000), pad 3 dB, robbed bit 1: lowest window 9 dB under the data's level; held for fill 0 samples
+  40000 bit/s (at 40000), pad 6 dB, robbed bit 0: lowest window 7 dB under the data's level; held for fill 0 samples
+  40000 bit/s (at 40000), pad 6 dB, robbed bit 1: lowest window 8 dB under the data's level; held for fill 0 samples
+  56000 bit/s (at 48000), pad 0 dB, robbed bit 0: lowest window 7 dB under the data's level; held for fill 0 samples
+  56000 bit/s (at 48000), pad 0 dB, robbed bit 1: lowest window 11 dB under the data's level; held for fill 0 samples
+  56000 bit/s (at 46666), pad 3 dB, robbed bit 0: lowest window 10 dB under the data's level; held for fill 0 samples
+  56000 bit/s (at 46666), pad 3 dB, robbed bit 1: lowest window 9 dB under the data's level; held for fill 0 samples
+  56000 bit/s (at 45333), pad 6 dB, robbed bit 0: lowest window 9 dB under the data's level; held for fill 0 samples
+  56000 bit/s (at 40000), pad 6 dB, robbed bit 1: lowest window 9 dB under the data's level; held for fill 0 samples
+5. fill_short: 10 to 60 ms of fill on the line
+  10 ms of noise: held 27 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  10 ms of zero: held 27 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  20 ms of noise: held 37 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  20 ms of zero: held 37 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  40 ms of noise: held 57 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  40 ms of zero: held 57 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  60 ms of noise: held 77 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+  60 ms of zero: held 77 ms; state 3, retrains 0, renegotiations 0; then 2 s, 0 check failures
+6. fill_long: 600 ms of comfort noise
+  acted 601 ms after the fill began: state 5 (error 13), retrains 0
+v90arx_robust: 116 checks, 0 failures

@@ -24,10 +24,13 @@
   pre-emphasis 7, 3 dB less power    3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   pre-emphasis 3, all of the above   3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   all asked of the caller too        3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
+  E14: low carrier, filter 1, min. constellation, non-linear, 16-pt 2400 sym/s  A->C 21600 bit/s   86400 bits 0 errors   C->A 21600 bit/s   86400 bits 0 errors
+  E14: low carrier, filter 1, min. constellation, non-linear, 16-pt 3000 sym/s  A->C 28800 bit/s  115200 bits 0 errors   C->A 28800 bit/s  115200 bits 0 errors
+  E14: low carrier, filter 1, min. constellation, non-linear, 16-pt 3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   echo delay found: 154 samples (true 160);                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   far echo 80 ms late, 16 dB down: echo down 59 dB;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
-  far echo 300 ms, 20 dB down, nothing near: canceller from 2379 (the echo at 2402), echo down 49 dB, upstream error -138.2 dB;                                     3200 sym/s  A->C 28800 bit/s  115200 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
-  far echo 400 ms, 20 dB down, nothing near: canceller from 3179 (the echo at 3202), echo down 49 dB, upstream error -138.2 dB;                                     3200 sym/s  A->C 12000 bit/s   48000 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
+  far echo 300 ms, 20 dB down, nothing near: canceller from 2387 (the echo at 2402), echo down 50 dB, upstream error -138.2 dB;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
+  far echo 400 ms, 20 dB down, nothing near: canceller from 3187 (the echo at 3202), echo down 50 dB, upstream error -138.2 dB;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   far echo 100 ms, 20 dB down, nothing near: canceller from 795 (the echo at 802), echo down 50 dB, upstream error -138.2 dB;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 31200 bit/s  124800 bits 0 errors
   asymmetric: ceilings 19200 / 26400 3200 sym/s  A->C 19200 bit/s   38400 bits 0 errors   C->A 26400 bit/s   52800 bits 0 errors
   renegotiation took 372 ms;  begun by the answer modem          3200 sym/s  A->C 31200 bit/s   93600 bits 0 errors   C->A 31200 bit/s   93600 bits 0 errors
@@ -40,7 +43,11 @@
     A->C words before 1979, after 4069, lost 6, again 0; breaks 1 (78 bits missing, the mapping frame 78)
     C->A words before 1950, after 3986, lost 6, again 0; breaks 1 (78 bits missing, the mapping frame 78)
   renegotiation with a Type 0 MP: precoder kept 3200 sym/s  A->C 31200 bit/s   93600 bits 0 errors   C->A 31200 bit/s   93600 bits 0 errors
-  noise rises to -27 dB in data mode: 1 renegotiation(s) of our own;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 16800 bit/s   67200 bits 0 errors
+  noise rises to -27 dB in data mode: 1 renegotiation(s) of our own;                                     3200 sym/s  A->C 31200 bit/s  124800 bits 0 errors   C->A 19200 bit/s   76800 bits 0 errors
+  up_after_drop, the answerer hearing: 26400 bit/s, at 26 dB 14400 (drops 1), back at 26400 bit/s 13.4 s after the line recovered; renegotiations 3
+  up_after_drop, the caller hearing: 28800 bit/s, at 26 dB 16800 (drops 1), back at 28800 bit/s 16.7 s after the line recovered; renegotiations 3
+  edge_no_flap: the up-step to 31200 at 38.25 dB; 300 s at 38.75 +- 1 dB: 1 up-step(s), 1 drops, grace 10 s, 31200 bit/s
+  burst_flap: 300 s, a 3 s burst at 20 dB every 12 s (25): 6 drops, 5 up-steps, grace 60 s (most 60), our renegotiations 11 (all 11), state 8
   caller's renegotiation, line at 28 dB 3200 sym/s  A->C 26400 bit/s   79200 bits 0 errors   C->A 19200 bit/s   57600 bits 0 errors
   the line at 20 dB once the renegotiation's MPs are agreed: state 10, error 0, retrain_ours 2
   answerer's cleardown, the far tone during it: state 11, error 7 after 228 ms
@@ -49,4 +56,4 @@
   Tone A 1 dB under its guard tone in data mode: retrain after 70 ms
   caller's signal lost in data mode: carrier lost after 522 ms
   as call modem after V.90 Phase 2   3200 sym/s  A->C 31200 bit/s   93600 bits 0 errors   C->A 28800 bit/s   86400 bits 0 errors
-v34dx: 830 checks, 0 failures
+v34dx: 904 checks, 0 failures

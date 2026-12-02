@@ -29,6 +29,8 @@ typedef struct {
     int Kt, Mt;             /* CPt: K and points per constellation */
     int Kd, Md, sr_d, ld_d; /* CP */
     uint16_t up_rates;      /* CP bits 36:48 */
+    int ignore_rd;          /* a caller that never answers the digital modem's Rd in data mode
+                               (tests: our renegotiation goes unanswered; 0.8.0) */
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
@@ -76,6 +78,9 @@ typedef struct {
     int mp_n, b1d_bad, b1d_frames, dec_bad;
     int tx_ready, rx_ready, up_rate, odd_frames;
     long sd_at, tick;
+    long usym;                  /* upstream symbols pulled so far */
+    long ja_sym;                /* the index of Ja's first symbol, -1 not yet (spec 4.3's test) */
+    int ja_bits;                /* Ja's frame (the DIL descriptor), bits */
     long sd_first;              /* the first octet of that Sd, as delivered (tick), 0 none */
     long sd_run0, sd_run_last;  /* the run of Sd units being read */
     /* rate renegotiation (9.6.2) and cleardown (9.7) */

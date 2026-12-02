@@ -7,8 +7,11 @@
 #include <math.h>
 #include "test.h"
 #include "../modem/p2ans.h"
+#include "../modem/p2common.h"
 #include "../sim/p2c.h"
 #include "../sim/noise.h"
+/* 2400, 3000 and 3200: what sr_mask 0 meant before 0.8.0 F19 (3429 now too) */
+#define SR_OLD (P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200)
 
 #define MAXD 2048
 #define NLP 41
@@ -33,6 +36,7 @@ typedef struct {
      * no marker. mk_bad: one CRC bit inverted. */
     int mk_at, mk_body, mk_bad, mk_nofill;
     double foff;            /* Hz: the caller -> answer path shifts every frequency by this */
+    int echo_ad;            /* our echo_a comes back this many samples late (0: at once) */
 } scen_t;
 
 /* our transmit from the start of our first L1 on, per run slot */
@@ -51,6 +55,11 @@ typedef struct {
     int x2_quiet;           /* nothing sent from 10 ms after P2N_X2 on */
     int k56_at;             /* sample of P2N_K56, -1 = none */
     int k56_quiet;          /* nothing sent from P2N_K56 on */
+    /* spec K5: the sample our Tone B reversal check began (or REPLY was
+     * entered at once) last; that of the first REPLY; how often REPLY was
+     * entered; a repeated INFO0c taking WAIT_BREV1 / REV_CHECK back to
+     * INFO0; our Tone A reversal after it (back to WAIT_BREV1) */
+    int ev_at, reply_ev_at, reply_at, n_reply, frame_at, rev_again_at;
 } run_t;
 
 static double lp[NLP];
@@ -107,6 +116,7 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2c_cfg *c
     r->a_done_at = r->c_done_at = -1;
     r->l1_at = r->x2_at = -1; r->x2_quiet = 1;
     r->k56_at = -1; r->k56_quiet = 1;
+    r->ev_at = r->reply_ev_at = r->reply_at = r->frame_at = r->rev_again_at = -1;
     if (s->mk_at) {
         dpsktx_init(&mk, DPSK_FC_B, cc->level, 0);
         nmk = p2ans_x2_info_frame((uint8_t)s->mk_body, mkbits);
@@ -138,10 +148,22 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2c_cfg *c
         xa += s->echo_a * line_a + s->noise * rng_gauss(&rng);
         xc += s->echo_c * ctx + s->noise * rng_gauss(&rng);
         /* and what the line terminals receive reaches us io_rx samples late */
+        if (s->echo_ad) xa += s->echo_a * ltx[(i - s->io_tx - s->echo_ad + 2 * MAXD) % MAXD] - s->echo_a * line_a;
         lrx[i % MAXD] = xa;
         if (r->a.state == P2N_L1) { r->l1_samples++; r->l1_pw += (double)atx * atx; }
         if (r->a.state == P2N_L2) { r->l2_samples++; r->l2_pw += (double)atx * atx; }
-        atx = p2ans_tick(&r->a, (int16_t)lrx[(i - s->io_rx + MAXD) % MAXD]);
+        {
+            p2ans_state was = r->a.state;
+            atx = p2ans_tick(&r->a, (int16_t)lrx[(i - s->io_rx + MAXD) % MAXD]);
+            if (was == P2N_WAIT_BREV1 && (r->a.state == P2N_REV_CHECK || r->a.state == P2N_REPLY)) r->ev_at = i;
+            if (was != P2N_REPLY && r->a.state == P2N_REPLY) {
+                if (r->reply_at < 0) { r->reply_at = i; r->reply_ev_at = r->ev_at; }
+                r->n_reply++;
+            }
+            if ((was == P2N_WAIT_BREV1 || was == P2N_REV_CHECK) && r->a.state == P2N_INFO0) r->frame_at = i;
+            if (was == P2N_INFO0 && r->a.state == P2N_WAIT_BREV1 && r->frame_at >= 0 && r->rev_again_at < 0)
+                r->rev_again_at = i;
+        }
         if (r->a.state == P2N_L1 && r->l1_at < 0) { r->l1_at = i; if (s->mk_at) r->c.mute = 1; }
         if (r->a.state == P2N_X2 && r->x2_at < 0) r->x2_at = i;
         if (r->x2_at >= 0 && i > r->x2_at + 80 && atx != 0) r->x2_quiet = 0;
@@ -220,6 +242,33 @@ int main(void)
     memset(&ac, 0, sizeof ac);
     ac.level = 3000;
     caller_cfg(&cc);
+
+    /* ---- 3429 (0.8.0 F19, on by default): this caller offers it (INFO0c
+     * bits 14 and 19) and projects for it; so do we, and on a clean line
+     * it is taken, both ways, on its one carrier ---- */
+    memset(&s, 0, sizeof s);
+    s.d_ca = 20; s.d_ac = 24; s.g_ca = 0.5; s.g_ac = 0.5; s.noise = 2.0;
+    run(&s, &r, &ac, &cc);
+    printf("  p2ans clean, 3429 on (0.8.0 F19): %d symbols/s, SNR %.1f dB, projected %d, caller's %d\n",
+           r.a.sym_rate, r.a.rx_snr_db10 / 10.0, r.a.info1a.max_rate * 2400, r.a.info1c.sr[5].max_rate * 2400);
+    CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.c.state, P2C_DONE);
+    CHECK_EQ_I(r.c.info0a.sr3429, 1); CHECK_EQ_I(r.c.info0a.allow3429, 1);
+    CHECK_EQ_I(r.c.info0a.sr2743, 0); CHECK_EQ_I(r.c.info0a.sr2800, 0); CHECK_EQ_I(r.c.info0a.max_sr_diff, 0);
+    CHECK_EQ_I(r.a.sym_idx, 5); CHECK_EQ_I(r.a.sym_rate, 3429);
+    CHECK_EQ_I(r.c.info1a.up_sr, 5); CHECK_EQ_I(r.c.info1a.down_sr, 5);
+    CHECK_EQ_I(r.a.rx_hi_carrier, 0); CHECK_EQ_I(r.c.info1a.hi_carrier, 0);    /* Table 2: 4/7, one carrier */
+    CHECK_EQ_I(r.a.tx_hi_carrier, 0); CHECK_EQ_I(r.a.tx_preemph, 6); CHECK_EQ_I(r.a.tx_pwr_red, 2);
+    CHECK(r.c.info1a.max_rate >= 13 && r.c.info1a.max_rate <= 14);  /* 3429 symbols/s: 33600 at most */
+    /* ... not when the caller may not send it (bit 19), nor when we leave
+     * it out (the opt-out's mask): 3200, as before */
+    cc.info0c.allow3429 = 0;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.sym_rate, 3200); CHECK_EQ_I(r.c.info0a.sr3429, 1);
+    caller_cfg(&cc);
+    ac.sr_mask = SR_OLD;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.sym_rate, 3200); CHECK_EQ_I(r.c.info0a.sr3429, 0);
+    /* what follows is about 2400, 3000 and 3200: 3429 left out */
 
     /* ---- clean short line ---- */
     memset(&s, 0, sizeof s);
@@ -300,7 +349,7 @@ int main(void)
     ac.sr_mask = P2N_SR_3000;
     run(&s, &r, &ac, &cc);
     CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.sym_rate, 3000);
-    ac.sr_mask = 0;
+    ac.sr_mask = SR_OLD;
     /* a ceiling on the projected rate */
     ac.max_rate = 19200;
     run(&s, &r, &ac, &cc);
@@ -617,7 +666,7 @@ int main(void)
                        FO[j], meas, r.c.info1a.freq_off, same_txlog(&r, &r0) ? "the same samples" : "samples differ");
                 CHECK_EQ_I(r0.a.state, P2N_DONE); CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.k56, 0);
                 CHECK_EQ_I(r.a.info1c.freq_off, -512);
-                CHECK_EQ_I(meas, proberx_freq_off(&r0.a.prx));
+                CHECK_EQ_I(meas, proberx_freq_off(&r0.a.pr.prx));
                 CHECK(same_info1a(&r.c.info1a, &r0.c.info1a));
                 CHECK_EQ_I(r.c.info1a.freq_off, p2ans_k56_nudge(meas));
                 if (((unsigned)meas & 3) == 1) {
@@ -651,7 +700,7 @@ int main(void)
             CHECK(same_info1a(&r.c.info1a, &r0.c.info1a));
             CHECK_EQ_I(r0.c.info1a.freq_off, 1); CHECK_EQ_I(r.c.info1a.freq_off, 0);
         }
-        ac.sr_mask = 0; s.foff = 0;
+        ac.sr_mask = SR_OLD; s.foff = 0;
         caller_cfg(&cc);
 
         /* without cfg.k56 an INFO1c of 0x001 is nothing: every sample as
@@ -661,7 +710,7 @@ int main(void)
         cc.k56 = 0;              g_slot = 1; run(&s, &r0, &ac, &cc);
         CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.k56, 0);
         CHECK_EQ_I(r.a.info1c.freq_off, 1);
-        CHECK_EQ_I(r.c.info1a.freq_off, proberx_freq_off(&r.a.prx));
+        CHECK_EQ_I(r.c.info1a.freq_off, proberx_freq_off(&r.a.pr.prx));
         CHECK(same_txlog(&r, &r0));
         CHECK_EQ_I(r.a_done_at, r0.a_done_at);
         g_slot = 0;
@@ -694,6 +743,66 @@ int main(void)
     CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.c.state, P2C_DONE);
     CHECK_EQ_I(r.c.n_info0c, 4);
     caller_cfg(&cc);
+
+    /* ---- spec K5: a Tone B reversal must be followed by silence ----
+     * rev_false_info0c: the caller sends INFO0c again 100 ms into its Tone B
+     * (deaf to our reversal till then; the burst led by one reversal): not
+     * taken for its reversal; the frame taken, Tone B heard afresh, then
+     * our reversal and Phase 2 to the end, REPLY once.
+     * rev_real / rev_echo: an ordinary caller, and our own Tone A echoed
+     * at -6 and -12 dB, 5 and 60 ms late: our reversal at the sample
+     * act_at's formula gives from the reversal the receiver reported.
+     * rev_ratio: after its reversal and 10 ms, Tone B on at 1/16 of its
+     * power: taken; at 1/4: not (no REPLY within 1 s of it). */
+    {
+        static const double eg[2] = { 0.5, 0.25 };
+        static const int ed[2] = { 40, 480 };
+        int a, b;
+        memset(&s, 0, sizeof s);
+        s.d_ca = 20; s.d_ac = 24; s.g_ca = 0.5; s.g_ac = 0.5; s.noise = 2.0;
+        caller_cfg(&cc);
+        cc.info0c_again_ms = 100;
+        run(&s, &r, &ac, &cc);
+        printf("  K5 rev_false_info0c: state %d / %d, INFO0c %d, REPLY %d times; the frame at %.3f s,"
+               " our reversal again %.1f ms after it, REPLY's reversal heard at %.3f s\n",
+               (int)r.a.state, (int)r.c.state, r.c.n_info0c, r.n_reply, r.frame_at / 8000.0,
+               (r.rev_again_at - r.frame_at) / 8.0, r.reply_ev_at / 8000.0);
+        CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.c.state, P2C_DONE);
+        CHECK_EQ_I(r.n_reply, 1);
+        CHECK(r.frame_at > 0); CHECK(r.reply_ev_at > r.frame_at);
+        CHECK(r.rev_again_at - r.frame_at >= TONE_SEEN);
+        CHECK_EQ_I(r.c.n_info0c, 2);
+        caller_cfg(&cc);
+
+        run(&s, &r, &ac, &cc);
+        printf("  K5 rev_real: our reversal at %d, from the heard one %d (+ %d)\n", (int)r.a.act_at,
+               r.reply_ev_at, (int)(r.a.act_at - r.reply_ev_at));
+        CHECK_EQ_I(r.a.state, P2N_DONE);
+        CHECK_EQ_I(r.a.act_at, r.reply_ev_at - DPSK_RX_REV_DELAY + TURN - DPSK_TX_DELAY - ac.io_delay);
+        for (a = 0; a < 2; a++)
+            for (b = 0; b < 2; b++) {
+                s.echo_a = eg[a]; s.echo_ad = ed[b];
+                run(&s, &r, &ac, &cc);
+                printf("  K5 rev_echo %.0f dB %d ms: state %d, REPLY %d, our reversal at %d (heard one + %d)\n",
+                       20 * log10(eg[a]), ed[b] / 8, (int)r.a.state, r.n_reply, (int)r.a.act_at,
+                       (int)(r.a.act_at - r.reply_ev_at));
+                CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.n_reply, 1);
+                CHECK_EQ_I(r.a.act_at, r.reply_ev_at - DPSK_RX_REV_DELAY + TURN - DPSK_TX_DELAY - ac.io_delay);
+            }
+        s.echo_a = 0; s.echo_ad = 0;
+
+        s.seconds = 3;
+        for (a = 2; a <= 3; a++) {
+            cc.after_rev_div = a;
+            run(&s, &r, &ac, &cc);
+            printf("  K5 rev_ratio: Tone B on at 1/%d of its power: REPLY %s (%.1f ms after its reversal at our input); states %d / %d at %.3f s\n",
+                   a * a, r.reply_at >= 0 ? "entered" : "not entered",
+                   r.reply_at >= 0 ? (r.reply_at - (r.c.b_rev_line + s.d_ca)) / 8.0 : 0.0, (int)r.a.state, (int)r.c.state, r.n / 8000.0);
+            if (a == 3) { CHECK(r.reply_at > 0); CHECK(r.reply_at - (r.c.b_rev_line + s.d_ca) < 8000); }
+            else CHECK(r.reply_at < 0 || r.reply_at - (r.c.b_rev_line + s.d_ca) > 8000);
+        }
+        caller_cfg(&cc);
+    }
 
     T_REPORT("p2ans");
 }

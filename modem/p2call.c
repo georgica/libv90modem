@@ -28,8 +28,12 @@ static void fail(p2call_t *p, int why)
 }
 
 /* Table 14: what this modem can do, as p2ans says it: 3000 and 3200 on
- * either carrier, no 2743 / 2800 / 3429, power reduction, one symbol rate
- * for both directions, up to 1664 points, internal transmit clock */
+ * either carrier, no 2743 / 2800, power reduction, one symbol rate for
+ * both directions, up to 1664 points, internal transmit clock. 3429, and
+ * that our transmitter may send it (bits 14 and 19), in V.34's INFO0c when
+ * the mask has it (0.8.0 F19); never in V.90's INFO0a (its upstream stays
+ * at 3000 and 3200, which V.90 5.2 makes the digital modem's mandatory
+ * pair; 3429 is optional there) */
 static void send_info0(p2call_t *p, int ack, int v92)
 {
     info0_t i;
@@ -37,7 +41,7 @@ static void send_info0(p2call_t *p, int ack, int v92)
     int n;
     memset(&i, 0, sizeof i);
     i.lo3000 = i.hi3000 = i.lo3200 = i.hi3200 = 1;
-    i.allow3429 = 0;
+    i.sr3429 = i.allow3429 = (uint8_t)(!p->v90 && (p->cfg.sr_mask & P2N_SR_3429) != 0);
     i.pwr_reduce = 1;
     i.max_sr_diff = 0;
     i.c1664 = 1;
@@ -54,7 +58,12 @@ static void common_init(p2call_t *p, const p2call_cfg *cfg)
 {
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
-    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200;
+    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_DEFAULT;
+    /* K56flex agreed (k56_off): no 3429 (0.8.0 F19). Its upstream is 3200
+     * baud and nothing else (k56-facts.md "Phase 2"), and a server that
+     * flags INFO1a for it chooses 3200 from the INFO0c it was seen with:
+     * that INFO0c stays as it was, bits 14 and 19 0 */
+    if (cfg->k56_off) p->cfg.sr_mask &= ~P2N_SR_3429;
     p->state = P2L_INFO0; p->error = P2L_OK;
     dpsktx_init(&p->tx, DPSK_FC_B, cfg->level, 0);
     dpskrx_init(&p->rx, DPSK_FC_A);
@@ -124,14 +133,15 @@ static void shares(const p2call_t *p, int *share)
  * with filters != 0, its pre-emphasis filter; returns the SNR so projected,
  * or -1 when k "cannot be used": a rate we do not implement or do not
  * allow, or one the answerer cannot send at all (INFO0a bits 15:18; both
- * carriers at 2400). */
+ * carriers at 2400; 3429 when it supports it and may send it, bits 14 and
+ * 19, on its one carrier). */
 static int choose(const p2call_t *p, int k, int r, const int *share, int filters, int *hi, int *pre)
 {
     int c, idx, ok[2], cs[2] = { -1, -1 }, cp[2] = { 0, 0 }, f = floor_db10(p, r);
-    int mask = p->cfg.sr_mask ? p->cfg.sr_mask : P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200;
-    if ((k != 0 && k != 3 && k != 4) || !((mask >> k) & 1)) return -1;
-    ok[0] = k == 3 ? p->info0a.lo3000 : k == 4 ? p->info0a.lo3200 : 1;
-    ok[1] = k == 3 ? p->info0a.hi3000 : k == 4 ? p->info0a.hi3200 : 1;
+    int mask = p->cfg.sr_mask ? p->cfg.sr_mask : P2N_SR_DEFAULT;
+    if ((k != 0 && k != 3 && k != 4 && k != 5) || !((mask >> k) & 1)) return -1;
+    ok[0] = k == 3 ? p->info0a.lo3000 : k == 4 ? p->info0a.lo3200 : k == 5 ? p->info0a.sr3429 && p->info0a.allow3429 : 1;
+    ok[1] = k == 3 ? p->info0a.hi3000 : k == 4 ? p->info0a.hi3200 : k == 5 ? 0 : 1;
     if (!ok[0] && !ok[1]) return -1;
     for (c = 0; c < 2; c++) {
         int none;
@@ -234,6 +244,7 @@ static void analyse(p2call_t *p)
     if (p->sdr_db10 > 600) p->sdr_db10 = 600;
     if (p->sdr_db10 < 0) p->sdr_db10 = 0;
     p->info1c.freq_off = (int16_t)proberx_freq_off(&p->prx);
+    if (p->cfg.k56_off) p->info1c.freq_off = (int16_t)p->cfg.k56_off;     /* K56flex agreed */
 }
 
 /* INFO1a is in (Table 16): what our transmitter does. 0, or -1 when it asks
@@ -242,7 +253,7 @@ static int take_info1a(p2call_t *p)
 {
     const info1a_t *i = &p->info1a;
     int k = i->down_sr;                     /* bits 37:39: call -> answer */
-    if (i->v90 || i->up_sr != i->down_sr || (k != 0 && k != 3 && k != 4)
+    if (i->v90 || i->up_sr != i->down_sr || (k != 0 && k != 3 && k != 4 && k != 5)
         || !((p->cfg.sr_mask >> k) & 1) || p->info1c.sr[k].max_rate == 0) return -1;
     p->sym_idx = k; p->sym_rate = p2_sr[k];
     p->tx_hi_carrier = i->hi_carrier;
@@ -310,7 +321,7 @@ int16_t p2call_tick(p2call_t *p, int16_t x)
 
     case P2L_REPLY1:
         /* 11.2.1.1.3: our reversal, 10 ms more of Tone B, silence */
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
             p->b_rev_line = p->now + DPSK_TX_DELAY;
@@ -370,7 +381,7 @@ int16_t p2call_tick(p2call_t *p, int16_t x)
         break;
 
     case P2L_REPLY3:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
+        if (REV_DUE(p)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
         if (p->t > 0 && p->now == p->act_at + TAIL) dpsktx_off(&p->tx);
         if (p->t > 0 && p->now == p->act_at + TAIL + DPSK_TX_DELAY) {
             probetx_init(&p->ptx, p->cfg.level);
@@ -625,7 +636,7 @@ static int16_t p2call_tick_v90(p2call_t *p, int16_t x)
         break;
 
     case P2L_A_REPLY:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
+        if (REV_DUE(p)) { dpsktx_reverse(&p->tx); p->act_at = p->now; }
         if (p->t > 0 && p->now == p->act_at + TAIL) dpsktx_off(&p->tx);
         if (p->t > 0 && p->now == p->act_at + TAIL + DPSK_TX_DELAY) {
             probetx_init(&p->ptx, p->cfg.level);

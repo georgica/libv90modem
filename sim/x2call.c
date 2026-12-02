@@ -80,12 +80,13 @@ static void build_mp(x2call_t *c, int ack)
     c->mp_ack = ack;
 }
 
-/* the upstream rate: the highest of mask, at most 28800 */
+/* the upstream rate: the highest of mask, at most N 13 (31200) and what
+ * the server's record allows (spec X2) once one has come */
 static void pick_up(x2call_t *c, uint16_t mask)
 {
-    int n;
+    int n, top = c->seen.srv_up_n ? c->seen.srv_up_n : 13;
     c->up_rate = 0;
-    for (n = 12; n >= 1; n--) {
+    for (n = top > 13 ? 13 : top; n >= 1; n--) {
         v34_cfg_t vc;
         if (!((mask >> (n - 1)) & 1)) continue;
         memset(&vc, 0, sizeof vc);
@@ -124,6 +125,53 @@ void x2call_init(x2call_t *c, const x2call_cfg *cfg)
     v90_scr_init(&c->dscr);
     pick_up(c, cfg->up_mask);
     c->g16 = (int32_t)v34_gain_q14(V34_ENERGY_16PT_Q8);
+    tonedet_init(&c->tone_b, TONEDET_1200);
+    c->rt_end = -1;
+}
+
+/* its data bits, or HDLC flags in place of a rate change's B1 */
+static int up_bit(void *u)
+{
+    x2call_t *c = (x2call_t *)u;
+    if (c->flags_n > 0) { int b = (0x7E >> (c->flag_pos & 7)) & 1; c->flag_pos++; return b; }
+    return c->cfg.getbit(c->cfg.user);
+}
+
+/* ---- retrains ---- */
+
+static void go_sig(x2call_t *c, int sig);
+
+/* its retrain begins (answering: the server's Tone B began it) */
+static void rt_start(x2call_t *c, int answering)
+{
+    x2rtc_cfg rc;
+    memset(&rc, 0, sizeof rc);
+    rc.level = c->cfg.level; rc.marker = c->cfg.rt_marker; rc.answering = answering; rc.no_rev = c->cfg.rt_no_rev;
+    x2rtc_init(&c->rtc, &rc);
+    c->seen.retrains++;
+    if (answering) c->seen.rt_answered++; else c->rts++;
+    c->state = X2C_RT; c->rt_end = -1; c->muted = 0;
+    c->in_data = c->in_start = 0; c->rr = 0; c->reneg_due = 0; c->flags_n = 0;
+}
+
+/* 70 ms after its marker: Phase 3 and 4 afresh, the script checked again */
+static void rt_phase3(x2call_t *c)
+{
+    x2call_seen k = c->seen;
+    memset(&c->seen, 0, sizeof c->seen);
+    c->seen.data_frames = k.data_frames; c->seen.data_lost = k.data_lost; c->seen.data_up = k.data_up;
+    c->seen.retrains = k.retrains; c->seen.rt_answered = k.rt_answered; c->seen.rt_done = k.rt_done;
+    c->seen.srv_up_n = k.srv_up_n;
+    c->k = -1; c->j_from = -1; v90_scr_init(&c->dscr); c->jw = 0; c->fpos = 0; c->rn = c->rones = 0;
+    c->e_sent = 0; c->in_start = c->in_data = 0; c->rr = 0;
+    c->mp_count = 0; c->mp_ack = 0; c->mpn = 0;
+    c->data_at = -1; c->up_at = -1;
+    c->renegs = 0; c->reneg_mp = 0; c->rr_base = 0; c->rr_acked = 0;
+    if (!c->cfg.reneg_again) c->rn_off = 1;
+    pick_up(c, c->cfg.up_mask);
+    (void)v34mod_init(&c->mod, 3200, 3, 5, 0, c->cfg.level, 0);    /* 1920 Hz */
+    go_sig(c, SIG_S);
+    c->state = X2C_P3;
 }
 
 x2c_state x2call_state(const x2call_t *c) { return c->state; }
@@ -140,7 +188,7 @@ static void tx_symbol(x2call_t *c, int32_t *re, int32_t *im)
     *re = *im = 0;
     if (c->reneg_due && c->sig == SIG_DATA && (!c->cfg.reneg_whole || c->vtx.pos >= 8)) {
         /* the rate change: S in data mode, then as Phase 4 with a short TRN */
-        c->reneg_due = 0; c->renegs++; c->reneg_mp = 0; c->rr_acked = 0;
+        c->reneg_due = 0; c->renegs++; c->rn_total++; c->reneg_mp = 0; c->rr_acked = 0;
         c->rr_base = c->seen.rr_nak + c->seen.rr_ack;
         pick_up(c, c->cfg.reneg_mask);
         go_sig(c, SIG_S); c->state = X2C_RENEG;
@@ -207,11 +255,19 @@ static void tx_symbol(x2call_t *c, int32_t *re, int32_t *im)
     case SIG_E:
         pt = v34_tmod_put(&c->tmod, c->renegs ? 3 : 15);
         if (!c->renegs) g = c->g16;
-        if (++c->sn * (c->renegs ? 2 : 4) >= 20) { v34_tx_init(&c->vtx, &c->tpar, c->cfg.getbit, c->cfg.user); go_sig(c, SIG_DATA); c->up_at = c->now; }
+        if (++c->sn * (c->renegs ? 2 : 4) >= 20) {
+            /* its rate, now that the server's record is in */
+            pick_up(c, c->renegs ? c->cfg.reneg_mask : c->cfg.up_mask);
+            v34_tx_init(&c->vtx, &c->tpar, up_bit, c);
+            /* a rate change's B1 as HDLC flags (its first data frame) */
+            if (c->cfg.reneg_b1_flags && c->renegs) { c->vtx.b1 = 0; c->flags_n = 8 * (int32_t)c->tpar.map.P; }
+            go_sig(c, SIG_DATA); c->up_at = c->now;
+        }
         break;
     default:    /* SIG_DATA: B1, then data */
         if (!v34_tx_in_b1(&c->vtx)) c->seen.data_up = 1;
         v34_tx_symbol(&c->vtx, &pt, NULL); g = c->tx_dg;
+        if (c->flags_n > 0) c->flags_n--;
         break;
     }
     *re = (pt.re * g) >> 9; *im = (pt.im * g) >> 9;
@@ -231,16 +287,23 @@ static int16_t tx_sample(x2call_t *c)
 
 static int dbit(x2call_t *c, uint8_t o) { return v90_descramble_gpc(&c->dscr, (o & 0x80) ? 0 : 1); }
 
-/* our record, F33C (733C) 7FFF 0000 (word 1: all 15 indices, x2-facts.md
- * "Records"): in the start-up, F33C alone; in a rate change 733C, then
- * F33C */
+/* our record: word 0 from its fields (spec X2: ceiling 15, 64 states,
+ * non-linear, expanded shaping, N 12 or 13; x2rec_w0), 7FFF 0000 (word 1:
+ * all 15 indices, x2-facts.md "Records"): in the start-up acknowledged
+ * alone; in a rate change without, then with */
+static int rec_ok(const uint16_t *w)
+{
+    int n = x2rec_w0_up_n(w[0]);
+    return (n == 12 || n == 13) && (w[0] & 0x7fff) == (x2rec_w0(15, n, 1, 1, 1, 0) & 0x7fff) && w[1] == 0x7FFF && w[2] == 0;
+}
 static void rec_bit(x2call_t *c, int bit)
 {
     if (c->rn > 0) {
         c->rb[c->rn++] = (uint8_t)bit;
         if (c->rn == X2REC_BITS(3)) {
             uint16_t w[3];
-            int ok = x2rec_parse(c->rb, c->rn, w, 3) == 3 && (w[0] & 0x7fff) == 0x733C && w[1] == 0x7FFF && w[2] == 0;
+            int ok = x2rec_parse(c->rb, c->rn, w, 3) == 3 && rec_ok(w);
+            if (ok) c->seen.srv_up_n = x2rec_w0_up_n(w[0]);
             if (!c->rr) {
                 if (ok && (w[0] >> 15)) c->seen.rec_good++; else c->seen.rec_bad++;
             } else if (!ok) {
@@ -402,8 +465,11 @@ static void octet_in(x2call_t *c, uint8_t o, int32_t lin)
 
 int16_t x2call_tick(x2call_t *c, uint8_t octet)
 {
-    uint8_t o = x2call_pad(octet, pad_of(c));
-    int32_t lin = ulaw_to_linear(o);
+    /* A-law: true A-law in V.8, Phase 2 and a retrain's exchange; the
+     * x2 part XOR 0x2A, then as on a mu-law line (spec X4) */
+    int a_true = c->cfg.alaw && (c->state == X2C_V8 || c->state == X2C_P2 || c->state == X2C_RT);
+    uint8_t o = x2call_pad(c->cfg.alaw && !a_true ? (uint8_t)(octet ^ 0x2A) : octet, pad_of(c));
+    int32_t lin = a_true ? alaw_to_linear(octet) : ulaw_to_linear(o);
     int16_t out = 0;
     c->now++; c->t++;
     switch (c->state) {
@@ -449,6 +515,13 @@ int16_t x2call_tick(x2call_t *c, uint8_t octet)
         break;
     case X2C_ENDED:
         break;
+    case X2C_RT:
+        out = x2rtc_tick(&c->rtc, (int16_t)lin);
+        if (c->rtc.state == X2RTC_DONE) {
+            if (c->rt_end < 0) { c->rt_end = c->now; c->seen.rt_done++; }
+            else if (c->now - c->rt_end >= MS(70)) rt_phase3(c);
+        }
+        break;
     default:
         if (c->sig == SIG_J && c->j_from < 0) c->j_from = c->now;
         octet_in(c, o, lin);
@@ -456,14 +529,36 @@ int16_t x2call_tick(x2call_t *c, uint8_t octet)
             c->state = X2C_DATA;
             c->data_at = c->now;        /* (and again after each rate change) */
         }
-        if (c->cfg.reneg_ms && c->renegs < (c->cfg.reneg_index2 ? 2 : 1) && !c->reneg_due && c->state == X2C_DATA
+        /* the server's Tone B: its retrain, answered (in data mode, in a
+         * rate change from its MP on, muted) */
+        if ((c->state == X2C_DATA || c->muted || (c->renegs && ((c->state == X2C_RENEG && c->reneg_mp) || c->state == X2C_E)))
+            && tonedet_tick(&c->tone_b, (int16_t)lin)) {
+            rt_start(c, 1);
+            out = x2rtc_tick(&c->rtc, (int16_t)lin);
+            break;
+        }
+        /* its own retrain */
+        if (c->cfg.retrain_ms && c->rts < (c->cfg.retrains ? c->cfg.retrains : 1)
+            && ((!c->cfg.rt_in_reneg && c->state == X2C_DATA && c->now - c->data_at >= MS(c->cfg.retrain_ms))
+                || (c->cfg.rt_in_reneg && c->state == X2C_RENEG && c->reneg_mp))) {
+            rt_start(c, 0);
+            out = x2rtc_tick(&c->rtc, (int16_t)lin);
+            break;
+        }
+        /* its upstream muted a while */
+        if (c->cfg.mute_ms && !c->mute_done && c->state == X2C_DATA && c->now - c->data_at >= MS(c->cfg.mute_at_ms)) {
+            c->muted = 1; c->mute_done = 1; c->mute_until = c->now + MS(c->cfg.mute_ms);
+        }
+        if (c->muted && c->now >= c->mute_until) c->muted = 0;
+        if (c->cfg.reneg_ms && !c->rn_off && c->renegs < (c->cfg.reneg_index2 ? 2 : 1) && !c->reneg_due && c->state == X2C_DATA
             && !c->cfg.reneg_up && c->now - c->data_at >= MS(c->cfg.reneg_ms))
             c->reneg_due = 1;
-        if (c->cfg.reneg_ms && c->cfg.reneg_up && !c->renegs && !c->reneg_due && c->up_at >= 0
+        if (c->cfg.reneg_ms && c->cfg.reneg_up && !c->rn_off && !c->renegs && !c->reneg_due && c->up_at >= 0
             && c->now - c->up_at >= MS(c->cfg.reneg_ms))
             c->reneg_due = 1;
         if (c->cfg.silent == X2C_SIL_DATA && c->state == X2C_DATA && c->seen.data_frames >= 1334) c->quiet = 1;
         out = tx_sample(c);
+        if (c->muted) out = 0;
         break;
     }
     return c->quiet ? 0 : out;

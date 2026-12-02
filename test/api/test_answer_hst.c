@@ -193,6 +193,7 @@
 #include "test.h"
 #include "hst.h"
 #include "pcmenc.h"
+#include "statuscheck.h"
 #include "v90_pcm.h"
 #include "v21.h"
 #include "v14.h"
@@ -419,6 +420,7 @@ static void our_ms(our_t *o)
     if (o->hst_ms < 0 && a->phase == ANS_HST) o->hst_ms = now_ms;
     if (o->v22_ms < 0 && a->phase == ANS_V22) o->v22_ms = now_ms;
     if (o->trained_ms < 0 && a->phase == ANS_HST && a->u.hst.link.trained) o->trained_ms = now_ms;
+    if (now_ms % 1000 == 0) getters_same(O.m, "HST, once a second");       /* API-I1 (plan F14) */
     if (o->raw) return;
     if (!o->bittime) {
         v90m_ec_tick(o->ec, 1);
@@ -1039,13 +1041,14 @@ static int cal_connected(void)
     }
 }
 
-static void legacy_run(int kind, int v34, int hst, leg_t *r)
+static void legacy_run(int kind, int v34, int hst, int xid, leg_t *r)
 {
     our_cfg oc;
     long both = -1;
     memset(&oc, 0, sizeof oc);
     oc.mods = V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_V32BIS | V90M_MOD_V34 | V90M_MOD_V90 | V90M_MOD_BELL103;
     if (hst) oc.mods |= V90M_MOD_HST;
+    if (xid) oc.mods |= V90M_OPT_HST_XID;
     oc.link = hst; oc.raw = 1;
     our_init(&O, &oc);
     line_init(0, 440u + (uint32_t)kind);
@@ -1086,12 +1089,14 @@ static void legacy_unchanged(void)
         { K_ORIG, 0, "V.90 (V.8)", 1 }, { K_ORIG, 1, "V.34 (V.8)", 1 }, { K_AA, 0, "V.32bis (AA)", 1 },
         { K_V22, 0, "V.22bis (no V.8)", 0 }, { K_V21, 0, "V.21 (no V.8)", 0 }, { K_B103, 0, "Bell 103", 0 }
     };
-    unsigned i;
+    unsigned i, xid;
+    /* and again with HST through the XID offered too (0.8.0): the same lines */
+    for (xid = 0; xid < 2; xid++)
     for (i = 0; i < sizeof cl / sizeof cl[0]; i++) {
         leg_t off, on;
         char what[96];
-        legacy_run(cl[i].kind, cl[i].v34, 0, &off);
-        legacy_run(cl[i].kind, cl[i].v34, 1, &on);
+        legacy_run(cl[i].kind, cl[i].v34, 0, 0, &off);
+        legacy_run(cl[i].kind, cl[i].v34, 1, (int)xid, &on);
         printf("legacy_unchanged: %s: modulation %d, %d / %d bit/s; with HST offered modulation %d, %d / %d bit/s; data %s; connected %s\n",
                cl[i].name, off.mod, off.tx, off.rx, on.mod, on.tx, on.rx,
                off.oh == on.oh && off.ch == on.ch && off.on == on.on && off.cn == on.cn ? "the same" : "different",
@@ -2677,6 +2682,8 @@ int main(int argc, char **argv)
     if (only) run_case(only);
     else for (i = 0; i < sizeof order / sizeof order[0]; i++) if (in_part(order[i])) run_case(order[i]);
     CHECK_EQ_I(proc_err, 0);
+    printf("v90m_get_status against the getters: %ld moments, %ld off\n", sc_points, sc_bad);
+    CHECK(sc_points > 0); CHECK_EQ_I(sc_bad, 0);
     if (O.m) v90m_destroy(O.m);
     if (O.ec) v90m_ec_destroy(O.ec);
     T_REPORT("test_answer_hst");

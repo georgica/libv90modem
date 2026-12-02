@@ -43,7 +43,8 @@ typedef struct {
     int level;          /* nominal transmit power: RMS in 16-bit sample units */
     int io_delay;       /* round-trip delay of our own sample path to the line terminals
                            and back, samples (a driver's buffering) */
-    int sr_mask;        /* symbol rates INFO1c may offer (P2N_SR_*); 0 = 2400, 3000 and 3200 */
+    int sr_mask;        /* symbol rates INFO1c may offer (P2N_SR_*); 0 = V.34 P2N_SR_DEFAULT (3429
+                           too, 0.8.0 F19, and INFO0c then says so), V.90 3000 and 3200 */
     int max_rate;       /* ceiling for the projected answer -> call rate, bit/s; 0 = none */
     /* V.90 (p2call_init_v90) only */
     int uinfo;          /* INFO1a bits 25:31 */
@@ -51,6 +52,9 @@ typedef struct {
                            (with PCM upstream: units of 276 symbols, Table 18/V.92) */
     int v92;            /* V.92 (9.3/V.92): INFO0a bit 26; INFO1a of Table 18 (PCM upstream)
                            when INFO0d bit 27 and INFO1d bit 70 allow it */
+    /* V.34 (p2call_init) only */
+    int k56_off;        /* non-zero: INFO1c's frequency offset is this, not our measure
+                           (a K56flex client's flag, modem/k56c.h); 0.8.0 */
 } p2call_cfg;
 
 typedef enum {
@@ -117,8 +121,8 @@ typedef struct {
                                        four empty bins, spread over 4 kHz: distortion, 0.1 dB */
     int          band_snr[6];       /* projected SNR per symbol rate index, as INFO1c asks, 0.1 dB */
     /* ---- the outcome, valid in P2L_DONE ---- */
-    int          sym_idx;           /* symbol rate index for both directions: 0, 3 or 4 */
-    int          sym_rate;          /* 2400, 3000 or 3200 */
+    int          sym_idx;           /* symbol rate index for both directions: 0, 3, 4 or 5 */
+    int          sym_rate;          /* 2400, 3000, 3200 or 3429 */
     int          tx_hi_carrier;     /* call -> answer: INFO1a bit 25 */
     int          tx_preemph;        /* INFO1a bits 26:29, 0..10 */
     int          tx_pwr_red;        /* INFO1a bits 12:14, dB */

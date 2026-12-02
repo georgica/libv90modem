@@ -15,7 +15,8 @@ for f in V8_ERR_:api/v90modem_diag.h V21_ERR_:api/v90modem_diag.h V22_ERR_:api/v
          V32_ERR_:v32/v32.h P2D_ERR_:modem/p2d.h P34_ERR_:modem/p34d.h V92D_ERR_:v92/v92_p34d.h \
          P2N_ERR_:modem/p2ans.h DX_ERR_:modem/v34dx.h V34A_ERR_:modem/v34ans.h X2D_ERR_:modem/x2d.h \
          K56D_ERR_:modem/k56d.h P2L_ERR_:modem/p2call.h V34O_ERR_:modem/v34orig.h V90A_ERR_:modem/v90a.h \
-         ANS_ERR_:api/v90modem_diag.h ORIG_ERR_:api/v90modem_diag.h; do
+         ANS_ERR_:api/v90modem_diag.h ORIG_ERR_:api/v90modem_diag.h X2C_ERR_:modem/x2c.h \
+         K56C_ERR_:modem/k56c.h; do
     pre=${f%%:*}; h=$ROOT/${f#*:}
     want=$(grep -oE "(^|[^A-Za-z0-9_])${pre}[A-Z0-9_]+" "$h" | sed "s/^[^A-Z]*//" | grep -vx "${pre}NONE" | sort -u)
     have=$(printf '%s\n' "$got" | grep -E "^${pre}" | sort -u)

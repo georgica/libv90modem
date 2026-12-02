@@ -88,3 +88,9 @@ uint8_t qc_anspcm_octet(int alaw, int lm, int32_t n)
     if ((n / QC_ANSPCM_REV) & 1) o ^= 0x80;
     return o;
 }
+
+uint8_t qc1a_octet(int wxyz, int lapm)
+{
+    return (uint8_t)((lapm ? QC_OCT_LAPM : 0) | ((wxyz >> 3) & 1) << 3 | ((wxyz >> 2) & 1) << 5
+                     | ((wxyz >> 1) & 1) << 6 | (wxyz & 1) << 7);
+}

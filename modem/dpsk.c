@@ -273,3 +273,14 @@ int dpskrx_tick(dpskrx_t *r, int16_t x)
     if (r->clk >= UNITS_SYM) r->clk -= UNITS_SYM;
     return ev;
 }
+
+int dpskrx_ones(const dpskrx_t *r, int n)
+{
+    int h, k;
+    if (!r->carrier || n <= 0 || n > 120) return 0;
+    for (h = 0; h < 3; h++) {
+        for (k = 1; k <= n; k++) if (!r->hunt[h].hist[(r->hunt[h].pos - k) & 127]) break;
+        if (k > n) return 1;
+    }
+    return 0;
+}

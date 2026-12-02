@@ -223,6 +223,9 @@ typedef struct {
      * sender's transmit and receive directions */
     int v44, v44_c0, v44_p0;
     int v44_p1t, v44_p1r, v44_p2t, v44_p2r, v44_p3t, v44_p3r;
+    /* the USR HST set (v42lapm_hst_t); hst_f1 -1 when absent */
+    int hst, hst_c0, hst_f1;
+    uint8_t hst_flags, hst_rates;
 } xid_t;
 
 static uint32_t be_value(const uint8_t *p, int n)
@@ -257,12 +260,14 @@ static int pv_int(uint32_t v)
 }
 
 /* The user data subfield (12.2.1.3) as V.44 Annex A lays it out:
- * parameters in the PI, PL, PV form of the other subfields, the V.44 set
- * led by its set identifier. Parameters of other sets (the manufacturer ID
- * of Table 11c among them) are passed over. */
+ * parameters in the PI, PL, PV form of the other subfields, each set led
+ * by its set identifier: 0x40 "V44" opens V.44's, 0xFF (Table 11c's
+ * manufacturer ID) with exactly "HST" opens USR's HST set (0xC0 of PL 2,
+ * 0xF1 of PL 1 or more read in it only), any other 0xFF closes both.
+ * Parameters of other sets are passed over. */
 static void parse_user(const uint8_t *p, int len, xid_t *x)
 {
-    int pos = 0;
+    int pos = 0, in_hst = 0, in_v44 = 0;
 
     while (pos + 2 <= len) {
         int pi = p[pos], pl = p[pos + 1];
@@ -274,7 +279,17 @@ static void parse_user(const uint8_t *p, int len, xid_t *x)
             /* "V44" in V.44 Table A.1; V.42 Table 11c NOTE 2 has 0x2A for
              * the first octet */
             x->v44 = pl == 3 && (pv[0] == 'V' || pv[0] == 0x2A) && pv[1] == '4' && pv[2] == '4';
-        } else if (x->v44 && pl >= 1) {
+            in_v44 = x->v44;
+            in_hst = 0;
+        } else if (pi == 0xFF) {
+            /* a manufacturer's set: USR's "HST", or another (passed over) */
+            in_hst = pl == 3 && pv[0] == 'H' && pv[1] == 'S' && pv[2] == 'T';
+            if (in_hst) x->hst = 1;
+            in_v44 = 0;
+        } else if (in_hst) {
+            if (pi == 0xC0 && pl == 2) { x->hst_c0 = 1; x->hst_flags = pv[0]; x->hst_rates = pv[1]; }
+            else if (pi == 0xF1 && pl >= 1) x->hst_f1 = pv[0];
+        } else if (in_v44 && pl >= 1) {
             switch (pi) {
             case 0x41: x->v44_c0 = v; break;
             case 0x42: x->v44_p0 = v & 3; break;
@@ -300,6 +315,7 @@ static int parse_xid(const uint8_t *info, int len, xid_t *x)
     x->p0 = x->p1 = x->p2 = -1;
     x->v44_c0 = x->v44_p0 = -1;
     x->v44_p1t = x->v44_p1r = x->v44_p2t = x->v44_p2r = x->v44_p3t = x->v44_p3r = -1;
+    x->hst_f1 = -1;
     if (len < 1 || info[0] != FI_GENERAL) return -1;
     while (pos < len) {
         int gi = info[pos], gl, end;
@@ -355,11 +371,12 @@ static int build_xid(uint8_t *p, int response, int fcs32, int n401_tx, int n401_
     p[n++] = GI_PARAM; p[n++] = 0; p[n++] = (uint8_t)(opt3 ? 19 : 20);
     /* optional functions: bits 2, 4, 8, 9, 12, 16 always (Table 11a NOTE 1);
      * bit 17 = 32-bit FCS, and then bit 16 is cleared in a response.
-     * opt3: in three octets. Our commands always have them so, as real
+     * opt3: in three octets. Our first command has them so, as real
      * modems send them (an Agere SV92PP drops what follows a mask of any
-     * other length, our compression offer with it); a response has the
-     * form of the command it answers (a Conexant CX93001 does not take
-     * four octets after three). */
+     * other length, our compression offer with it), and an unanswered one
+     * is sent again in the other form, by turns (0.8.0, spec X6:
+     * xid_long); a response has the form of the command it answers (a
+     * Conexant CX93001 does not take four octets after three). */
     p[n++] = 3; p[n++] = (uint8_t)(opt3 ? 3 : 4);
     p[n++] = 0x8A;
     p[n++] = (uint8_t)((response && fcs32) ? 0x09 : 0x89);
@@ -383,10 +400,32 @@ static int build_xid(uint8_t *p, int response, int fcs32, int n401_tx, int n401_
 #define XID_BASE_MAX  24        /* four octets of optional functions */
 #define XID_V42BIS    18
 #define XID_V44       34
+/* the USR HST set as a user data subfield: FF, FF 03 "HST", C0 02 f r,
+ * F1 01 x */
+#define XID_HST       13
 /* the largest XID response: the base with one compression set (V.44 7.3
- * NOTE: one procedure only), 58 octets */
+ * NOTE: one procedure only), 58 octets; or the base with our HST set and
+ * no compression set, 37 */
 typedef char v42lapm_xid_resp_fits[sizeof ((v42lapm_t *)0)->xid_resp >= XID_BASE_MAX + XID_V44
-                                   && XID_V44 >= XID_V42BIS ? 1 : -1];
+                                   && XID_V44 >= XID_V42BIS
+                                   && sizeof ((v42lapm_t *)0)->xid_resp >= XID_BASE_MAX + XID_HST ? 1 : -1];
+
+/* our USR HST set (v42lapm_hst_allow) */
+static int build_hst(uint8_t *p, const v42lapm_hst_t *h)
+{
+    int n = 0;
+    p[n++] = GI_USER;
+    p[n++] = 0xFF; p[n++] = 3; p[n++] = 'H'; p[n++] = 'S'; p[n++] = 'T';
+    p[n++] = 0xC0; p[n++] = 2; p[n++] = h->flags; p[n++] = h->rates;
+    if (h->f1 >= 0) { p[n++] = 0xF1; p[n++] = 1; p[n++] = (uint8_t)h->f1; }
+    return n;
+}
+
+void v42lapm_hst_allow(v42lapm_t *l, uint8_t offer_rates)
+{
+    l->hst_allow = offer_rates != 0;
+    l->hst_offer_rates = (uint8_t)(offer_rates & 0x7C);
+}
 
 /* 9.2.3, 9.2.4: the responder's value lies between the initiator's value
  * and the default, inclusive; `mine` is what this end would like. */
@@ -437,26 +476,32 @@ static int v44_values_bad(const xid_t *x)
 /* 7.4: each value in force is the lesser of the two ends' values. A
  * parameter left out stands for its default (Table 10): 1024 codewords,
  * strings of 255, a history of three times the codewords. The peer's
- * transmit direction is our receive direction. */
-static void v44_take(v42lapm_t *l, const xid_t *x)
+ * transmit direction is our receive direction. Answering a command, a
+ * history (P3) is taken up to V42LAPM_V44_P3_TAKE in either direction where
+ * we would offer 4096 (the default) or more (MNP-C4, owner D-F4: the
+ * endpoint has the room anyway; our own offer stays the configured value;
+ * a value configured below 4096 still bounds what is taken). */
+static void v44_take(v42lapm_t *l, const xid_t *x, int answering)
 {
     int p1t = x->v44_p1t >= 0 ? x->v44_p1t : V44_DEF_P1;
     int p1r = x->v44_p1r >= 0 ? x->v44_p1r : V44_DEF_P1;
     int p3t = x->v44_p3t >= 0 ? x->v44_p3t : imin(3 * p1t, 65535);
     int p3r = x->v44_p3r >= 0 ? x->v44_p3r : imin(3 * p1r, 65535);
+    int p3_rx = answering && l->cfg.v44_p3_rx >= 4096 && l->cfg.v44_p3_rx < V42LAPM_V44_P3_TAKE ? V42LAPM_V44_P3_TAKE : l->cfg.v44_p3_rx;
+    int p3_tx = answering && l->cfg.v44_p3_tx >= 4096 && l->cfg.v44_p3_tx < V42LAPM_V44_P3_TAKE ? V42LAPM_V44_P3_TAKE : l->cfg.v44_p3_tx;
 
     l->v44_n2_rx = imin(p1t, l->cfg.v44_p1_rx);
     l->v44_n2_tx = imin(p1r, l->cfg.v44_p1_tx);
     l->v44_n7_rx = imin(x->v44_p2t >= 0 ? x->v44_p2t : V44_DEF_P2, l->cfg.v44_p2_rx);
     l->v44_n7_tx = imin(x->v44_p2r >= 0 ? x->v44_p2r : V44_DEF_P2, l->cfg.v44_p2_tx);
-    l->v44_n8_rx = imin(p3t, l->cfg.v44_p3_rx);
-    l->v44_n8_tx = imin(p3r, l->cfg.v44_p3_tx);
+    l->v44_n8_rx = imin(p3t, p3_rx);
+    l->v44_n8_tx = imin(p3r, p3_tx);
 }
 
 static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
 {
     xid_t x;
-    int with_comp = 0, p0 = 0;
+    int with_comp = 0, p0 = 0, with_hst = 0;
 
     if (l->state != V42LAPM_IDLE && l->state != V42LAPM_CONNECTED) return;
     if (parse_xid(info, len, &x) != 0) return;
@@ -490,10 +535,29 @@ static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
                 /* V.44 is used in preference to V.42 bis, and the answer
                  * names one procedure only (V.44 7.3 NOTE): the V.42 bis
                  * set is left out of it */
-                v44_take(l, &x);
+                v44_take(l, &x, 1);
                 l->comp_tx = l->comp_rx = 0;
                 with_comp = 0;
             }
+        }
+        /* the USR HST set (decisions 2 to 4): theirs read; ours when allowed,
+         * HST in their flags and the opening rate in common. Then no
+         * compression set: none is agreed, whichever link follows */
+        l->hst_theirs.have = x.hst; l->hst_theirs.c0 = x.hst_c0;
+        l->hst_theirs.flags = x.hst_flags; l->hst_theirs.rates = x.hst_rates;
+        l->hst_theirs.f1 = x.hst_f1;
+        memset(&l->hst_ours, 0, sizeof l->hst_ours);
+        l->hst_ours.f1 = -1;
+        if (l->hst_allow && x.hst && x.hst_c0 && (x.hst_flags & 1)
+            && ((x.hst_rates & l->hst_offer_rates) & V42LAPM_HST_OPEN)) {
+            l->hst_ours.have = l->hst_ours.c0 = 1;
+            l->hst_ours.flags = (uint8_t)(x.hst_flags & 0x0F);
+            l->hst_ours.rates = (uint8_t)(x.hst_rates & l->hst_offer_rates);
+            l->hst_ours.f1 = x.hst_f1;
+            l->comp_tx = l->comp_rx = 0;
+            l->v44_tx = l->v44_rx = 0;
+            with_comp = 0;
+            with_hst = 1;
         }
         /* 8.10.2: until the SABME shows which FCS is in use, check both */
         l->rx_fcs_mode = l->fcs32 ? V42HDLC_FCS_EITHER : V42HDLC_FCS16;
@@ -513,6 +577,8 @@ static void rx_xid_cmd(v42lapm_t *l, const uint8_t *info, int len)
                                      (l->v44_tx ? 1 : 0) | (l->v44_rx ? 2 : 0),
                                      l->v44_n2_tx, l->v44_n2_rx, l->v44_n7_tx, l->v44_n7_rx,
                                      l->v44_n8_tx, l->v44_n8_rx);
+    else if (with_hst)
+        l->xid_resp_len += build_hst(l->xid_resp + l->xid_resp_len, &l->hst_ours);
     l->pend |= P_XID_RESP;
 }
 
@@ -562,7 +628,7 @@ static void rx_xid_resp(v42lapm_t *l, const uint8_t *info, int len)
         }
         l->v44_rx = (p0 & 1) != 0;
         l->v44_tx = (p0 & 2) != 0;
-        v44_take(l, &x);
+        v44_take(l, &x, 0);
     }
     l->pend &= ~P_XID_CMD;
     send_sabme(l);
@@ -790,6 +856,7 @@ static void rx_u(v42lapm_t *l, const uint8_t *f, int len, int is_cmd, int fcs32)
         if (len != 2) { reject(l); return; }
         switch (l->state) {
         case V42LAPM_IDLE:
+            if (l->hst_sent) l->hst_sabme = 1;      /* the caller stays in LAPM */
             /* 8.3.2.1; 8.10.2: the SABME's own FCS settles the FCS in use */
             l->tx_fcs32 = l->fcs32 && fcs32;
             l->rx_fcs_mode = l->tx_fcs32 ? V42HDLC_FCS32 : V42HDLC_FCS16;
@@ -848,6 +915,10 @@ static void rx_u(v42lapm_t *l, const uint8_t *f, int len, int is_cmd, int fcs32)
         if (is_cmd) { l->violations++; return; }
         if (len != 2) { reject(l); return; }
         switch (l->state) {
+        case V42LAPM_IDLE:
+            /* after our HST set: the caller goes to HST (the endpoint's) */
+            if (l->hst_sent) l->hst_dm = 1;
+            break;
         case V42LAPM_ESTABLISHING:
             if (pf) terminate(l, V42LAPM_R_PEER_DM);
             break;
@@ -936,6 +1007,7 @@ int v42lapm_tx_frame(v42lapm_t *l, uint8_t *f, int *fcs32)
         f[0] = rsp_addr(l); f[1] = U_XID;
         memcpy(f + 2, l->xid_resp, (size_t)l->xid_resp_len);
         if (l->state != V42LAPM_CONNECTED) *fcs32 = 0;      /* 8.10.2 */
+        if (l->state == V42LAPM_IDLE && l->hst_ours.have) l->hst_sent = 1;
         return 2 + l->xid_resp_len;
     }
     if (l->state == V42LAPM_NEGOTIATING && (l->pend & P_XID_CMD)) {
@@ -946,7 +1018,7 @@ int v42lapm_tx_frame(v42lapm_t *l, uint8_t *f, int *fcs32)
         n = 2 + build_xid(f + 2, 0, l->cfg.fcs32, l->cfg.n401_tx, l->cfg.n401_rx,
                           l->cfg.k_tx, l->cfg.k_rx, want,
                           (l->cfg.comp_tx ? 1 : 0) | (l->cfg.comp_rx ? 2 : 0),
-                          l->cfg.comp_p1, l->cfg.comp_p2, 1);
+                          l->cfg.comp_p1, l->cfg.comp_p2, !l->xid_long);
         /* both procedures are offered and the responder picks one (V.44
          * 7.3 NOTE); the user data subfield comes last (V.42 12.2.1.3) */
         if (l->cfg.v44_tx || l->cfg.v44_rx)
@@ -1099,6 +1171,9 @@ static void t401_expired(v42lapm_t *l)
             return;
         }
         l->rc++;
+        /* an XID unanswered: the other form of the optional functions
+         * next (spec X6; the first is the 3-octet one) */
+        if (l->state == V42LAPM_NEGOTIATING) l->xid_long ^= 1;
         l->pend |= l->state == V42LAPM_NEGOTIATING ? P_XID_CMD :
                    l->state == V42LAPM_ESTABLISHING ? P_SABME : P_DISC;
         l->t401 = l->cfg.t401_ms;

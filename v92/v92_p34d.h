@@ -105,6 +105,13 @@ enum {
                            answered by no Ru in its time: the caller gone */
 };
 
+/* v92d_t.rd_unanswered (0.8.0), as p34d's P34_RD_* (modem/p34d.h): an Rd
+ * of ours that no Ru answered retrains once (V92D_RD_RETRAIN, WHY_RX_LOST)
+ * before the caller is taken for gone; the answerer sets V92D_RD_SPENT in
+ * a later engine of the same call, whose unanswered Rd then ends it */
+#define V92D_RD_RETRAIN 1
+#define V92D_RD_SPENT   2
+
 #define V92D_MAX_ECHO_DELAY 1919 /* the longest echo delay that can be given */
 #define V92D_FBUF  2752     /* longest received sequence (Ja) plus a next frame sync */
 #define V92D_B1U_LEAD 2     /* data frames of Ki = 0 passed over before B1u at most (reading 57) */
@@ -137,7 +144,14 @@ typedef struct {
     int32_t    up_scale;            /* data mode: what the received samples are multiplied by
                                        before the decoder, Q14: 1 / the caller's gain over
                                        the design, measured on B1u; 0 = not yet (1) */
-    int64_t    nz_acc, nq_acc, ne_acc; int32_t nz_n;    /* TRN1d: residual, quantiser, echo power */
+    union {                         /* (one storage: Phase 3's are not read again once B1u begins) */
+        struct { int64_t nz, nq, ne; } p3;      /* TRN1d: residual, quantiser, echo power (and nz_n) */
+        struct { uint32_t se2, sq, n, e2, q, has; } dn; /* data mode's noise (v92_p34d.c, dn_watch; 0.8.0):
+                                                   this window's sums of the decisions' error squared
+                                                   and the quantiser's variance and its symbols; their
+                                                   means over the last 0.5 s (Q4), and 1 once there are */
+    } acc;
+    int32_t    nz_n;
     uint32_t   noise, q_quiet, echo_rms;
     uint32_t   q_trn;               /* smoothed quantiser variance while the caller trains */
     /* receive */
@@ -178,7 +192,11 @@ typedef struct {
     int        b1_zero, b1_leads;   /* ... those with Ki = 0; data frames passed over before B1u */
     int        tx_ready, rx_ready;
     int        down_rate, up_rate;  /* bit/s */
-    int        in_reneg, clearing;
+    int        in_reneg;
+    int16_t    clearing;
+    uint8_t    rd_unanswered;       /* V92D_RD_*: our Rd that no Ru answered (0.8.0; with clearing
+                                       and on_mild_n, the int that was clearing: no growth) */
+    uint8_t    on_mild_n;           /* windows under 13/16 among the last 16 (on_mild; 0.8.0, T21.10) */
     int        reneg_ours;          /* 0 the caller's, 1 ours, 2 ours to drop the upstream rate
                                        (its design one step, 4000 bit/s, below up_rate) */
     int        renegs;              /* renegotiations completed */
@@ -190,8 +208,12 @@ typedef struct {
     uint32_t   on_win;              /* the decisions' watch (v92_p34d.c, on_watch): in bits 0:9
                                        the symbols of this window within a quarter of the
                                        spacing of their point, 10:25 one bit per window of the
-                                       last 16, 1 = off the points, 26 a window has begun */
-    int32_t    q_bad; uint32_t bad_seen;
+                                       last 16, 1 = off the points, 26 a window has begun,
+                                       27:31 how many of those 16 are off (on_bad; 0.8.0) */
+    int16_t    q_bad;               /* seconds in a row with 4 or more bad frames (0 to 2) */
+    uint16_t   on_mild;             /* one bit per window of the last 16, 1 = under 13/16 near the
+                                       points (on_watch; 0.8.0, T21.10: in what was q_bad's int) */
+    uint32_t   bad_seen;
     int        rate_drops;          /* our rate drops so far (a count) */
     /* loss of the upstream signal in data mode, 10 ms blocks */
     uint32_t   sig_ms;              /* mean square of the samples that carried B1u */

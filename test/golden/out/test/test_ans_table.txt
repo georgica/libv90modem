@@ -1,3 +1,3 @@
 test_ans_table: every answering phase has a scheme row
-  20 phases, 20 with a scheme and its tick
-test_ans_table: 60 checks, 0 failures
+  21 phases, 21 with a scheme and its tick
+test_ans_table: 63 checks, 0 failures

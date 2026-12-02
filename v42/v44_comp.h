@@ -8,8 +8,8 @@
  * work with bounded output buffers, like v42_comp, so the caller can cut the
  * encoder output into I frames and apply flow control to the decoder output.
  *
- * With the default maxima (2048 codewords, history 4096) an encoder is
- * about 19 kB and a decoder about 10 kB; see v42/README.md.
+ * With the default maxima (2048 codewords, history 8192) an encoder is
+ * about 23 kB and a decoder about 14 kB; see v42/README.md.
  *
  * Not implemented: the packet and multi-packet methods of Annex B and the
  * parameter mode of 7.4.2 (an EPM command is a C-ERROR). The readings taken
@@ -24,7 +24,7 @@
 #define V44COMP_MAX_CODEWORDS 2048
 #endif
 #ifndef V44COMP_MAX_HISTORY
-#define V44COMP_MAX_HISTORY   4096
+#define V44COMP_MAX_HISTORY   8192         /* 4096 before 0.8.0 (MNP-C4) */
 #endif
 /* ranges of Table 10 */
 #define V44COMP_MIN_CODEWORDS 256

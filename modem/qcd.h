@@ -32,6 +32,8 @@ typedef enum {
 #define QCD_TONEQ_WAIT_MS 2000  /* from QCA1d's end */
 #define QCD_TONEQ_HOLD_MS 40    /* after tonedet's TONEDET_BLOCKS blocks: >= 100 ms of 980 Hz */
 #define QCD_QTS_SYMS      816   /* QTS 768 and QTS\ 48 */
+#define QCD_MAXBITS       128   /* QCA2d's frame: 32 ones, 3 flags, 2 octets and the FCS
+                                   stuffed, a flag: at most 104 */
 
 /* t: samples in ANS_QC; since_qca: samples since QCA1d's last (1 on the
  * first after it); n: the state's own count (bits, samples, codewords);
@@ -46,20 +48,28 @@ typedef struct {
     int32_t   t, since_qca, n;
     int       alaw, lm, ucode;
     v21mod_t  mod;
-    uint8_t   bits[70];
+    uint8_t   bits[QCD_MAXBITS];  /* QCA1d's 70, or QCA2d's V.8bis frame (qcd_init_v8bis) */
     int       nbits, pos;
     int16_t   amp;
     tonedet_t tq;
+    tonedet_less_t tql;     /* our ANSpcm's echo, out of tq's power (ANS-B2) */
     int32_t   hold;
     int       qts_first;
     int32_t   tq_ms;
     int32_t   ak, ab;       /* ANSpcm: n % QC_ANSPCM_PERIOD, (n / QC_ANSPCM_PERIOD) % 24 */
+    int       v8bis;        /* begun with QCA2d after our CRe (qcd_init_v8bis): 9.2.4.3's
+                               fall-back goes on to 9.2.4.1, a QC1a still taken */
 } qcd_t;
 
 /* alaw: the law; amp: QCA1d's amplitude (as our JM's); wxyz, lapm: the
  * caller's QC1a, as qc1a_parse gives them (its UQTS and P: our P mirrors
  * it); lm: ANSpcm's level (qc_lm), also in QCA1d */
 void    qcd_init(qcd_t *q, int alaw, int16_t amp, int wxyz, int lapm, int lm);
+/* the same after our CRe (V.92 9.2.4.2, 0.8.0 F9): QCA2d (Table 14) as a
+ * V.8bis frame (modem/v8bismsg) on V.21(L), the caller having sent QC2a,
+ * in place of QCA1d on V.21(H); then the same 75 ms, QTS and ANSpcm, and
+ * TONEq within 2 s of QCA2d's end (9.2.4.3) */
+void    qcd_init_v8bis(qcd_t *q, int alaw, int16_t amp, int wxyz, int lapm, int lm);
 /* one received sample in (linear), the octet to send out */
 uint8_t qcd_tick(qcd_t *q, int16_t rx);
 

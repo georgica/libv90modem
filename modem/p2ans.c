@@ -2,6 +2,7 @@
 #include <string.h>
 #include "p2ans.h"
 #include "p2common.h"
+#include "sintab.h"
 
 #define TX_FLUSH 60             /* samples from the start of the last bit to its end on the line */
 #define TX_DECAY 80             /* the shaped carrier-off ramp */
@@ -15,6 +16,13 @@
  * Courier, whose CRC is 24dd. */
 #define X2_PAYLOAD (7 + 16)             /* the bits after the sync */
 #define X2_INDEX_PCM 6
+/* our INFO0a's bits 21-23 when x2 is offered: 4, bit 23 (in x2's reading
+ * symmetric x2, spec 3.2; kept: x2-facts "Phase 2 marker"). A build may
+ * set 0 (bit 24 alone: make test-x2-courier X2_INFO0A=24, Task 20's run);
+ * never a library */
+#ifndef P2N_X2_SR_DIFF
+#define P2N_X2_SR_DIFF 4
+#endif
 #define X2_WINDOW MS(160 + 800)         /* from the start of our L1 to the start of the frame */
 /* from the start of a frame (its lead-in) at our input to its DPSK_EV_FRAME:
  * 2 + 4 + 8 + 23 bits at 600 bit/s, and the receiver's own delay (5 ms,
@@ -25,6 +33,11 @@
  * client that takes K56flex up (mu-law, its codec check passed), and ours in
  * INFO1a: 1 | law << 2 | x << 3 with mu-law and x = 0 */
 #define K56_INFO1_FLAG 0x001
+/* the same on an A-law line (spec K7; k56-facts.md "Phase 2"): INFO1c
+ * 0x009 (bit 3, its law A), INFO1a 0x005 (bit 2: A-law), as the real A-law
+ * server's and Gough Lui's client's */
+#define K56_INFO1C_ALAW 0x009
+#define K56_INFO1A_ALAW 0x005
 
 int p2ans_x2_info_frame(uint8_t marker7, uint8_t *bits)
 {
@@ -57,6 +70,40 @@ void v34_carrier(int idx, int hi, int *num, int *den)
 
 static void go(p2ans_t *p, p2ans_state s) { p->state = s; p->t = 0; }
 
+/* ---- spec K5: is a Tone B reversal followed by silence? ---- */
+
+#define REV_DPH 0x26666666u     /* 1200 / 8000 of a turn */
+
+static void rev_reset(p2ans_t *p)
+{
+    int32_t tb_from = p->pr.rev.tb_from;
+    memset(&p->pr.rev, 0, sizeof p->pr.rev);
+    p->pr.rev.tb_from = tb_from;
+}
+
+/* into INFO0 other than by a repeated INFO0c (the probing analyser may have
+ * been in pr): no wait for Tone B afresh */
+static void rev_clear(p2ans_t *p)
+{
+    memset(&p->pr.rev, 0, sizeof p->pr.rev);
+    p->pr.rev.tb_from = INT32_MIN / 2;
+}
+
+/* one sample into the 1200 Hz block; its power when it completes, else -1 */
+static int64_t rev_block(p2ans_t *p, int16_t x)
+{
+    p2n_rev_t *r = &p->pr.rev;
+    int64_t pw;
+    if (r->n < 0) { r->n++; r->ph += REV_DPH; return -1; }     /* (a block to begin later) */
+    r->re += ((int32_t)x * sintab[((r->ph >> 22) + SIN_N / 4) & SIN_MASK]) >> 15;
+    r->im += ((int32_t)x * sintab[(r->ph >> 22) & SIN_MASK]) >> 15;
+    r->ph += REV_DPH;
+    if (++r->n < P2N_REV_BLK) return -1;
+    pw = (int64_t)r->re * r->re + (int64_t)r->im * r->im;
+    r->re = r->im = r->n = 0;
+    return pw;
+}
+
 static void fail(p2ans_t *p, int why)
 {
     p->error = why; dpsktx_off(&p->tx); p->probing = 0; go(p, P2N_FAILED);
@@ -68,11 +115,12 @@ static void send_info0a(p2ans_t *p, int ack)
     uint8_t bits[INFO_MAX_BITS];
     int n;
     memset(&i, 0, sizeof i);
-    /* Table 14: no 2743 / 2800 / 3429; both carriers at 3000 and 3200; the
-     * transmitter can reduce its power; one symbol rate for both directions;
-     * up to 1664 points; internal transmit clock */
+    /* Table 14: no 2743 / 2800; 3429, and our transmitter may send it,
+     * when the mask has it (bits 14 and 19, 0.8.0 F19); both carriers at
+     * 3000 and 3200; the transmitter can reduce its power; one symbol rate
+     * for both directions; up to 1664 points; internal transmit clock */
     i.lo3000 = i.hi3000 = i.lo3200 = i.hi3200 = 1;
-    i.allow3429 = 0;
+    i.sr3429 = i.allow3429 = (uint8_t)((p->cfg.sr_mask & P2N_SR_3429) != 0);
     i.pwr_reduce = 1;
     i.max_sr_diff = 0;
     i.c1664 = 1;
@@ -80,7 +128,10 @@ static void send_info0a(p2ans_t *p, int ack)
      * Courier takes either for an x2 server (x2-facts.md "Phase 2 marker":
      * our disassembly of IDSDL302.ROM; 4, not the I-modem's 6, as V.34 allows
      * 0..5 there) */
-    if (p->cfg.x2) { i.max_sr_diff = 4; i.cme = 1; }
+    if (p->cfg.x2) { i.max_sr_diff = P2N_X2_SR_DIFF; i.cme = 1; }
+    /* A-law x2 (spec X4): bit 21 too, the I-modem's A-law capability bit
+     * (max_sr_diff 5 in V.34's reading) */
+    if (p->cfg.x2 == 2) i.max_sr_diff |= 1;
     i.ack = (uint8_t)ack;
     n = info0a_build(&i, bits);
     dpsktx_send(&p->tx, bits, n);
@@ -92,13 +143,18 @@ static void common_init(p2ans_t *p, const p2ans_cfg *cfg)
 {
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
-    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200;
+    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_DEFAULT;
+    /* x2 offered: no 3429 (0.8.0 F19). x2's upstream is 3200 baud (the
+     * marker's index 4), and its clients read our INFO0a's bits as they
+     * were seen (x2-facts.md "Phase 2 marker"): that INFO0a stays as it
+     * was, bits 14 and 19 0 */
+    if (cfg->x2) p->cfg.sr_mask &= ~P2N_SR_3429;
     p->state = P2N_INFO0; p->error = P2N_OK;
     dpsktx_init(&p->tx, DPSK_FC_A, cfg->level, 1);
     dpskrx_init(&p->rx, DPSK_FC_B);
     dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO0A_BITS));   /* INFO0c: Table 14, 49 bits */
     probetx_init(&p->ptx, cfg->level);
-    proberx_init(&p->prx);
+    rev_clear(p);                   /* (pr: the analyser is set up again before L1) */
     p->tone_since = -1;
     p->x2_marker = -1; p->x2_until = -1;
     p->x2_hunt = cfg->x2;
@@ -171,6 +227,7 @@ static void restart_tones(p2ans_t *p)
      * time is up: the INFO0c hunt comes back when it is, x2_stop) */
     if (p->x2_until < 0) dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO0A_BITS));
     p->tone_since = -1;
+    rev_clear(p);
     go(p, P2N_INFO0);
 }
 
@@ -200,12 +257,14 @@ static int decide(p2ans_t *p)
 {
     int m, k, best = -1, best_score = -1, best_fine = -1, best_hi = 0, best_snr = 0, best_rate = 0;
     int cap = p->info0c.c1664 ? 14 : 12;    /* Table 16 note */
+    /* a K56flex client taking it up: INFO1c's offset is its flag (cfg.k56) */
+    int k56_up = p->cfg.k56 && p->info1c.freq_off == ((p->cfg.k56 & 3) == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG);
 
     int64_t ptot = 0;
 
     for (m = 1; m <= PROBE_NBIN; m++) {
-        p->snr[m] = probe_has_tone(m) ? proberx_snr(&p->prx, m) : 0;
-        p->rx_level[m] = proberx_level(&p->prx, m);
+        p->snr[m] = probe_has_tone(m) ? proberx_snr(&p->pr.prx, m) : 0;
+        p->rx_level[m] = proberx_level(&p->pr.prx, m);
         if (probe_has_tone(m)) ptot += (int64_t)p->rx_level[m] * p->rx_level[m];
     }
     /* What the analyser cannot see: noise that follows the signal (the
@@ -221,13 +280,26 @@ static int decide(p2ans_t *p)
         if (lim < 0) lim = 0;
         if (p->snr[m] > lim) p->snr[m] = lim;
     }
-    for (k = 4; k >= 0; k--) {
+    for (k = 5; k >= 0; k--) {
         int c, hi_ok[2], snr = -1, hi = 0, rate, top, fine, score;
-        if (!((p->cfg.sr_mask >> k) & 1) || (k != 0 && k != 3 && k != 4)) continue;
+        if (!((p->cfg.sr_mask >> k) & 1) || (k != 0 && k != 3 && k != 4 && k != 5)) continue;
+        /* a client taking K56flex up (INFO1c's flag): its upstream is 3200
+         * baud and nothing else (k56-facts.md "Phase 2"), so 3429 is not
+         * chosen over it, whatever the probing says (0.8.0 F19) */
+        if (k == 5 && k56_up) continue;
+        /* a K56flex retrain (P2N_K56_KEEP) whose INFO1c asks for K56flex
+         * again: 3200 baud or nothing. There is no way back to V.34 from
+         * there, and the first training ran at 3200 on this line; a probing
+         * measured through a slip of a packet bearer's stream (an SNR of
+         * 10 dB for 37) took 2400 and so ended the call */
+        if ((p->cfg.k56 & P2N_K56_KEEP) && k != 4 && k56_up) continue;
         if (p->info1c.sr[k].max_rate == 0) continue;        /* "the symbol rate cannot be used" */
-        /* which carriers the caller can transmit (INFO0c bits 15:18; both at 2400) */
-        hi_ok[0] = k == 3 ? p->info0c.lo3000 : k == 4 ? p->info0c.lo3200 : 1;
-        hi_ok[1] = k == 3 ? p->info0c.hi3000 : k == 4 ? p->info0c.hi3200 : 1;
+        /* which carriers the caller can transmit (INFO0c bits 15:18; both at
+         * 2400). 3429 (one symbol rate both ways): the caller supports it
+         * and may send it (bits 14 and 19), on its one carrier (Table 2) */
+        hi_ok[0] = k == 3 ? p->info0c.lo3000 : k == 4 ? p->info0c.lo3200
+                 : k == 5 ? p->info0c.sr3429 && p->info0c.allow3429 : 1;
+        hi_ok[1] = k == 3 ? p->info0c.hi3000 : k == 4 ? p->info0c.hi3200 : k == 5 ? 0 : 1;
         if (!hi_ok[0] && !hi_ok[1]) continue;
         for (c = 0; c < 2; c++) {
             int v;
@@ -270,14 +342,14 @@ static int decide(p2ans_t *p)
     p->info1a.max_rate = (uint8_t)best_rate;
     p->info1a.up_sr = (uint8_t)best;                /* bits 34:36: answer -> call */
     p->info1a.down_sr = (uint8_t)best;              /* bits 37:39: call -> answer */
-    p->info1a.freq_off = (int16_t)proberx_freq_off(&p->prx);
+    p->info1a.freq_off = (int16_t)proberx_freq_off(&p->pr.prx);
     if (p->cfg.k56) {
         /* K56flex agreed (k56 design, decision 6): the flag when INFO1c says
          * the client takes it up and its upstream is to be 3200 baud, the
          * only rate it is seen at; else plain V.34, the offset kept off the
          * flag's pattern */
-        if (p->info1c.freq_off == K56_INFO1_FLAG && best == 4) {
-            p->info1a.freq_off = K56_INFO1_FLAG;
+        if (p->info1c.freq_off == ((p->cfg.k56 & 3) == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG) && best == 4) {
+            p->info1a.freq_off = (p->cfg.k56 & 3) == 2 ? K56_INFO1A_ALAW : K56_INFO1_FLAG;
             p->k56 = 1;
         } else {
             p->info1a.freq_off = (int16_t)p2ans_k56_nudge(p->info1a.freq_off);
@@ -317,51 +389,107 @@ int16_t p2ans_tick(p2ans_t *p, int16_t x)
             p->got0c = 1;
             /* a repeated INFO0c without the acknowledge bit: the caller has not got ours */
             p->resend = (again && !p->info0c.ack);
+            if (again) p->pr.rev.tb_from = p->now;     /* Tone B afresh (11.2.2.2.1; K5) */
         }
         if (!dpsktx_busy(&p->tx)) {
             if (p->tone_since < 0) p->tone_since = p->now;
             if (p->resend || (!p->got0c && p->rx.steady >= MS(50))) {
                 send_info0a(p, p->got0c);           /* 11.2.2.2.1 */
                 p->resend = 0;
-            } else if (p->got0c && p->rx.steady >= TONE_SEEN && p->now - p->tone_since >= MS(50) + TX_FLUSH) {
-                /* 11.2.1.2.3: Tone B is there, Tone A has run for 50 ms */
+            } else if (p->got0c && p->rx.steady >= TONE_SEEN && p->now - p->tone_since >= MS(50) + TX_FLUSH
+                       && p->now - p->pr.rev.tb_from >= TONE_SEEN) {
+                /* 11.2.1.2.3: Tone B is there (after a repeated INFO0c,
+                 * heard afresh since it ended: 11.2.2.2.1, spec K5), Tone A
+                 * has run for 50 ms */
                 dpsktx_reverse(&p->tx);
                 p->a_rev_line = p->now + DPSK_TX_DELAY;
+                rev_reset(p);
                 go(p, P2N_WAIT_BREV1);
             }
         }
         if (p->t > MS(10000)) fail(p, p->got0c ? P2N_ERR_REV : P2N_ERR_INFO0);
         break;
 
-    case P2N_WAIT_BREV1:
+    case P2N_REV_CHECK:
+    case P2N_WAIT_BREV1: {
+        p2n_rev_t *r = &p->pr.rev;
+        int64_t pw = rev_block(p, x);
+        if (pw >= 0) {
+            if (p->state == P2N_WAIT_BREV1) {
+                r->blk[r->bi] = pw; r->blk_end[r->bi] = p->now;
+                r->bi = (r->bi + 1) % P2N_REV_NBLK;
+            } else if (p->now >= r->chk_from + P2N_REV_BLK - 1) {
+                r->chk += pw; r->chk_n++;
+            }
+        }
         if (ev & DPSK_EV_FRAME) {                   /* a repeated INFO0c */
             info0a_parse(p->rx.frame, &p->info0c);
             p->resend = !p->info0c.ack;
             p->tone_since = p->now;
+            r->tb_from = p->now;                    /* Tone B afresh (11.2.2.2.1; K5) */
             go(p, P2N_INFO0);
+        } else if (p->state == P2N_REV_CHECK) {
+            /* the window's last block ends the sample before our reversal:
+             * the caller's line silent (below 1 / P2N_REV_RATIO of Tone B),
+             * it was its reversal, ours goes out at act_at as without the
+             * check; else not a reversal (a repeated INFO0c's burst: spec
+             * K5), Tone A goes on and the frame is awaited */
+            if (p->now == p->act_at - 1) {
+                if (r->chk_n && r->chk * P2N_REV_RATIO > r->tb_pow * r->chk_n) {
+                    go(p, P2N_WAIT_BREV1);
+                    rev_reset(p);
+                } else {
+                    go(p, P2N_REPLY);
+                }
+            }
         } else if (ev & DPSK_EV_REVERSAL) {
             /* 11.2.1.2.4, .5: the round trip, and our reversal 40 ms after
              * the caller's was at the line terminals */
-            int32_t line = p->now - DPSK_RX_REV_DELAY;
+            int32_t line = p->now - DPSK_RX_REV_DELAY, w, k;
             p->rtd = line - p->a_rev_line - TURN - p->cfg.io_delay;
             if (p->rtd < 0) p->rtd = 0;
             p->act_at = line + TURN - DPSK_TX_DELAY - p->cfg.io_delay;
-            go(p, P2N_REPLY);
+            /* spec K5 (V.34 11.2.1.1.3): the caller holds Tone B 10 ms
+             * after its reversal, then is silent. Its power from 12 ms
+             * after the reversal to our own (40 ms after it: decided
+             * before, so our timing does not move; the spec measures 40 ms
+             * after) against Tone B's in the last block before it. A
+             * window under one block (5 ms: a large io_delay) or no block
+             * of Tone B: taken at once, as before the check */
+            r->rev_line = line;
+            r->tb_pow = 0;
+            for (k = 0; k < P2N_REV_NBLK; k++)
+                if (r->blk[k] && r->blk_end[k] < line - 8 && (!r->tb_pow || r->blk_end[k] > r->chk_from)) {
+                    r->tb_pow = r->blk[k]; r->chk_from = r->blk_end[k];
+                }
+            w = (p->act_at - 1) - (line + MS(12)) + 1;
+            if (w < P2N_REV_BLK || !r->tb_pow || p->act_at - 1 <= p->now) {
+                go(p, P2N_REPLY);
+            } else {
+                /* whole blocks ending at act_at - 1, at most two */
+                int nb = w / P2N_REV_BLK > 2 ? 2 : w / P2N_REV_BLK;
+                r->chk_from = p->act_at - nb * P2N_REV_BLK;
+                r->chk = 0; r->chk_n = 0;
+                r->re = r->im = 0;
+                r->n = -(int32_t)(r->chk_from - p->now - 1);    /* the block starts at chk_from */
+                go(p, P2N_REV_CHECK);
+            }
         } else if (p->t > MS(2000)) {
             if (p->restarts >= 4) fail(p, P2N_ERR_REV);
             else restart_tones(p);                  /* 11.2.2.2.2 */
         }
         break;
+    }
 
     case P2N_REPLY:
-        if (p->now == p->act_at || (p->t == 0 && p->now > p->act_at)) {
+        if (REV_DUE(p)) {
             dpsktx_reverse(&p->tx);
             p->act_at = p->now;
         }
         if (p->now == p->act_at + TAIL && p->t > 0) dpsktx_off(&p->tx);
         if (p->now == p->act_at + TAIL + DPSK_TX_DELAY && p->t > 0) {
             probetx_init(&p->ptx, p->cfg.level);
-            proberx_init(&p->prx);
+            proberx_init(&p->pr.prx);
             p->tone_blocks = 0;
             p->probing = 1;
             if (p->x2_hunt) {
@@ -375,13 +503,13 @@ int16_t p2ans_tick(p2ans_t *p, int16_t x)
         break;
 
     case P2N_L1:
-        (void)tone_under_probe(&p->prx, &p->tone_blocks, x, 8);
+        (void)tone_under_probe(&p->pr.prx, &p->tone_blocks, x, 8);
         /* one sample longer than P2D_L1's: kept (p2common.h) */
         if (p->t >= MS(160)) { p->probing = 2; p->tone_blocks = 0; go(p, P2N_L2); }
         break;
 
     case P2N_L2:
-        if (tone_under_probe(&p->prx, &p->tone_blocks, x, 8)) {            /* 11.2.1.2.6 */
+        if (tone_under_probe(&p->pr.prx, &p->tone_blocks, x, 8)) {            /* 11.2.1.2.6 */
             p->probing = 0;
             p->tone_b_at = p->now;
             dpsktx_on(&p->tx);
@@ -404,7 +532,7 @@ int16_t p2ans_tick(p2ans_t *p, int16_t x)
         if (ev & DPSK_EV_REVERSAL) {
             /* 11.2.1.2.7, .8: Tone B runs 10 ms on, then L1 for 160 ms, then L2 */
             p->probe_from = p->now - DPSK_RX_REV_DELAY + TAIL + MS(160) + MS(10);
-            proberx_init(&p->prx);
+            proberx_init(&p->pr.prx);
             go(p, P2N_PROBE_RX);
         } else if (p->now - p->tone_b_at > MS(2000) + 2 * p->rtd) {
             self_retrain(p, P2N_ERR_INFO1C);        /* 11.2.2.2.4 */
@@ -413,8 +541,8 @@ int16_t p2ans_tick(p2ans_t *p, int16_t x)
 
     case P2N_PROBE_RX:
         if (p->now >= p->probe_from) {
-            proberx_tick(&p->prx, x);
-            if (p->prx.nblk >= PROBE_BLOCKS) {
+            proberx_tick(&p->pr.prx, x);
+            if (p->pr.prx.nblk >= PROBE_BLOCKS) {
                 p->x2_until = -1;
                 dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO1D_BITS));   /* INFO1c: Table 15, 109 bits */
                 dpsktx_on(&p->tx);
@@ -449,6 +577,7 @@ int16_t p2ans_tick(p2ans_t *p, int16_t x)
             dpskrx_expect(&p->rx, INFO_PAYLOAD(INFO0A_BITS));
             p->tone_since = -1;
             p->restarts = 0;
+            rev_clear(p);
             go(p, P2N_INFO0);
         }
         break;

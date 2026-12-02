@@ -14,6 +14,8 @@
 #include "../modem/p2call.h"
 #include "../modem/p2ans.h"
 #include "../sim/noise.h"
+/* 2400, 3000 and 3200: what sr_mask 0 meant before 0.8.0 F19 (3429 now too) */
+#define SR_OLD (P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200)
 
 #define MAXD 2048
 #define NLP 41
@@ -31,6 +33,7 @@ typedef struct {
     int mute_ca_from, mute_ca_to;   /* caller -> answer path dead in this window (samples) */
     int mute_ac_from, mute_ac_to;
     int io_tx, io_rx;       /* the CALLER's own sample path: delay to the line terminals and back */
+    int aio_tx, aio_rx;     /* the ANSWERER's own sample path, the same */
     int retrain;            /* both ends start in the retrain entry */
     int ans_back_ms;        /* the answerer, done, comes back with a retrain of its own after this */
     int ans_answers;        /* the answerer, done, answers our Tone B as a retrain (11.5.2.2) */
@@ -82,7 +85,7 @@ static int16_t clip16(double v) { return (int16_t)(v > 32767 ? 32767 : v < -3276
 
 static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg *cc)
 {
-    static double lca[MAXD], lac[MAXD]; static int16_t ltx[MAXD], lrx[MAXD];
+    static double lca[MAXD], lac[MAXD]; static int16_t ltx[MAXD], lrx[MAXD], atb[MAXD], arb[MAXD];
     rng_t rng;
     int16_t atx = 0, ctx = 0;
     int i, secs = s->seconds ? s->seconds : 8;
@@ -91,6 +94,7 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
 
     memset(lca, 0, sizeof lca); memset(lac, 0, sizeof lac);
     memset(ltx, 0, sizeof ltx); memset(lrx, 0, sizeof lrx);
+    memset(atb, 0, sizeof atb); memset(arb, 0, sizeof arb);
     if (s->lp_hz > 0) lp_design(s->lp_hz);
     memset(r, 0, sizeof *r);
     /* what our INFO0c says (11.5: the answerer keeps it from the first Phase 2) */
@@ -109,22 +113,27 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
     rng_seed(&rng, 2024);
     r->a_done_at = r->c_done_at = -1;
     for (i = 0; i < 8000 * secs; i++) {
-        double xa, xc, line_c;
+        double xa, xc, line_c, line_a;
         /* the caller's transmit sample reaches its line terminals io_tx samples late */
         ltx[i % MAXD] = ctx;
         line_c = ltx[(i - s->io_tx + MAXD) % MAXD];
-        lca[i % MAXD] = line_c; lac[i % MAXD] = atx;
+        /* the answerer's, aio_tx samples late */
+        atb[i % MAXD] = atx;
+        line_a = atb[(i - s->aio_tx + MAXD) % MAXD];
+        lca[i % MAXD] = line_c; lac[i % MAXD] = line_a;
         xa = s->g_ca * path(s, lca, i, s->d_ca);
         xc = s->g_ac * path(s, lac, i, s->d_ac);
         if (i >= s->mute_ca_from && i < s->mute_ca_to) xa = 0;
         if (i >= s->mute_ac_from && i < s->mute_ac_to) xc = 0;
-        xa += s->echo_a * atx + s->noise * rng_gauss(&rng);
+        xa += s->echo_a * line_a + s->noise * rng_gauss(&rng);
         xc += s->echo_c * line_c + s->noise * rng_gauss(&rng);
         /* what the caller's line terminals receive reaches it io_rx samples late */
         lrx[i % MAXD] = clip16(xc);
         if (r->c.state == P2L_L1) { r->l1_samples++; r->l1_pw += (double)ctx * ctx; }
         if (r->c.state == P2L_L2) { r->l2_samples++; r->l2_pw += (double)ctx * ctx; }
-        atx = p2ans_tick(&r->a, clip16(xa));
+        /* what the answerer's line terminals receive reaches it aio_rx samples late */
+        arb[i % MAXD] = clip16(xa);
+        atx = p2ans_tick(&r->a, arb[(i - s->aio_rx + MAXD) % MAXD]);
         if (s->ans_reinit && r->a.state != P2N_INFO0) { p2ans_init(&r->a, ac); r->a_restarts++; }
         ctx = p2call_tick(&r->c, lrx[(i - s->io_rx + MAXD) % MAXD]);
         if (r->a.state == P2N_DONE && r->a_done_at < 0) r->a_done_at = i;
@@ -151,8 +160,9 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
     r->c.retrains = P2CALL_RETRAINS(&r->c);   /* keep the log's count unpacked */
 }
 
-static void ans_cfg(p2ans_cfg *ac) { memset(ac, 0, sizeof *ac); ac->level = 3000; }
-static void call_cfg(p2call_cfg *cc) { memset(cc, 0, sizeof *cc); cc->level = 3000; }
+/* (both with 3429 left out: what the tests below are about; 3429 has its own, above them) */
+static void ans_cfg(p2ans_cfg *ac) { memset(ac, 0, sizeof *ac); ac->level = 3000; ac->sr_mask = SR_OLD; }
+static void call_cfg(p2call_cfg *cc) { memset(cc, 0, sizeof *cc); cc->level = 3000; cc->sr_mask = SR_OLD; }
 static void clean(scen_t *s)
 {
     memset(s, 0, sizeof *s);
@@ -284,6 +294,35 @@ int main(void)
 
     ans_cfg(&ac); call_cfg(&cc);
 
+    /* ---- 3429 (0.8.0 F19, on by default at both ends): our INFO0c says it,
+     * INFO1c projects for it, and on a clean line it is taken both ways ---- */
+    ac.sr_mask = cc.sr_mask = 0;
+    clean(&s);
+    run(&s, &r, &ac, &cc);
+    printf("  p2call clean, 3429 on (0.8.0 F19): INFO1c %d %d %d %d (3429 SNR %.1f dB), answerer chose %d\n",
+           r.c.info1c.sr[0].max_rate, r.c.info1c.sr[3].max_rate, r.c.info1c.sr[4].max_rate, r.c.info1c.sr[5].max_rate,
+           r.c.band_snr[5] / 10.0, r.a.sym_rate);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_EQ_I(r.a.info0c.sr3429, 1); CHECK_EQ_I(r.a.info0c.allow3429, 1); CHECK_EQ_I(r.c.info0a.sr3429, 1);
+    CHECK_EQ_I(r.a.info0c.sr2743, 0); CHECK_EQ_I(r.a.info0c.sr2800, 0); CHECK_EQ_I(r.a.info0c.max_sr_diff, 0);
+    CHECK(r.a.info1c.sr[5].max_rate >= 13 && r.a.info1c.sr[5].max_rate <= 14);
+    CHECK_EQ_I(r.a.info1c.sr[5].hi_carrier, 0);
+    CHECK(r.a.info1c.sr[5].max_rate > r.a.info1c.sr[4].max_rate);
+    CHECK_EQ_I(r.c.sym_rate, 3429); CHECK_EQ_I(r.a.sym_rate, 3429); CHECK_EQ_I(r.c.sym_idx, 5);
+    CHECK_EQ_I(r.c.info1a.up_sr, 5); CHECK_EQ_I(r.c.info1a.down_sr, 5);
+    CHECK_EQ_I(r.c.tx_hi_carrier, 0); CHECK_EQ_I(r.c.rx_hi_carrier, 0);
+    /* an answerer without it (the opt-out's mask): INFO1c projects nothing for 3429, 3200 */
+    ac.sr_mask = SR_OLD;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.c.info0a.sr3429, 0); CHECK_EQ_I(r.a.info0c.sr3429, 1);
+    CHECK_EQ_I(r.a.info1c.sr[5].max_rate, 0); CHECK_EQ_I(r.c.sym_rate, 3200);
+    /* K56flex agreed (k56_off): our INFO0c without it, as before */
+    ac.sr_mask = 0; cc.k56_off = 1;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.a.info0c.sr3429, 0); CHECK_EQ_I(r.a.info0c.allow3429, 0); CHECK_EQ_I(r.a.info1c.sr[5].max_rate, 0);
+    CHECK_EQ_I(r.a.sym_rate, 3200);
+    ans_cfg(&ac); call_cfg(&cc);
+
     /* ---- clean short line ---- */
     clean(&s);
     run(&s, &r, &ac, &cc);
@@ -384,6 +423,47 @@ int main(void)
     CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
     CHECK_NEAR(r.c.rtd, 44, 8); CHECK_NEAR(r.a.rtd, 44, 8);
     cc.io_delay = 0;
+    /* slower than the turn-round leaves room for (more than 320 less the
+     * detector's and the transmitter's delays is 203, and the sending state
+     * starts one sample after theirs is heard: over 202 samples): our
+     * reversal is due before we hear theirs, and goes out at once (v90d's
+     * HT813 FXO: 295 samples, most of it its driver's transmit buffer) */
+    clean(&s); s.io_tx = 240; s.io_rx = 55; cc.io_delay = 295;
+    run(&s, &r, &ac, &cc);
+    printf("  p2call own path 295 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.c.rtd, 44, 8);
+    CHECK_NEAR(r.a.rtd, 44 + 295 - 202, 8);     /* the answerer: our reversal as late as that */
+    cc.io_delay = 0;
+    /* the same at the answerer */
+    clean(&s); s.aio_tx = 240; s.aio_rx = 55; ac.io_delay = 295;
+    run(&s, &r, &ac, &cc);
+    printf("  p2ans own path 295 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.a.rtd, 44, 8);
+    CHECK_NEAR(r.c.rtd, 44 + 295 - 202, 8);
+    ac.io_delay = 0;
+    /* the boundary, 203 samples: the reversal is due at the tick before the
+     * state that sends it begins, so 0.7.7 lost it from here; it goes out at
+     * once, one sample late at the line, the far end's round trip 1 long */
+    clean(&s); s.io_tx = 150; s.io_rx = 53; cc.io_delay = 203;
+    run(&s, &r, &ac, &cc);
+    printf("  p2call own path 203 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.c.rtd, 44, 3);
+    CHECK_NEAR(r.a.rtd, 44 + 1, 3);
+    cc.io_delay = 0;
+    clean(&s); s.aio_tx = 150; s.aio_rx = 53; ac.io_delay = 203;
+    run(&s, &r, &ac, &cc);
+    printf("  p2ans own path 203 samples: caller %d (err %d), answerer %d (err %d), rtd %d / %d\n",
+           r.c.state, r.c.error, r.a.state, r.a.error, (int)r.c.rtd, (int)r.a.rtd);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_NEAR(r.a.rtd, 44, 3);
+    CHECK_NEAR(r.c.rtd, 44 + 1, 3);
+    ac.io_delay = 0;
 
     /* ---- slope: pre-emphasis asked of the answerer ---- */
     clean(&s); s.loop = LOOP_LONG; s.nloop = 3;
@@ -414,7 +494,7 @@ int main(void)
     CHECK_EQ_I(r.c.state, P2L_DONE);
     CHECK_EQ_I(r.a.info1c.sr[3].max_rate, 0); CHECK_EQ_I(r.a.info1c.sr[4].max_rate, 0);
     CHECK_EQ_I(r.a.sym_rate, 2400); CHECK_EQ_I(r.c.sym_rate, 2400); CHECK_EQ_I(r.c.sym_idx, 0);
-    cc.sr_mask = 0; cc.max_rate = 14400;
+    cc.sr_mask = SR_OLD; cc.max_rate = 14400;
     run(&s, &r, &ac, &cc);
     CHECK_EQ_I(r.c.state, P2L_DONE);
     for (k = 0; k < 6; k++) CHECK(r.a.info1c.sr[k].max_rate <= 6);

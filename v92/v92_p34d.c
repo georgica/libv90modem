@@ -46,8 +46,13 @@
 #define ON_WIN         512      /* the decisions' watch: symbols a window (64 ms), a power of 2 */
 #define ON_HIST        16       /* windows it remembers (1 s) */
 #define ON_BAD         5        /* ... off the points, of those, for "no caller" */
-/* v92d_t.on_win: the count in bits 0:9, the windows in 10:25, a window begun in 26 */
-typedef char on_win_fits[ON_WIN < 1024 && ON_HIST <= 16 && (CLK_REBASE & (ON_WIN - 1)) == 0 ? 1 : -1];
+#define ON_MILD        8        /* ... under 13/16 near the points, of those, for a one step drop
+                                   (T21.10, 0.8.0) */
+#define DN_FOLD        3        /* the data mode noise: a window's mean an eighth into the mean (0.5 s) */
+#define DN_E_MAX       2047u    /* a decision's error counts up to this: ON_WIN of its square fit 32 bits */
+/* v92d_t.on_win: the count in bits 0:9, the windows in 10:25, a window begun in 26, the
+ * windows off the points among them in 27:31 (on_bad) */
+typedef char on_win_fits[ON_WIN < 1024 && ON_HIST <= 16 && ON_HIST < 32 && (CLK_REBASE & (ON_WIN - 1)) == 0 ? 1 : -1];
 
 #define CD_BLOCK       80       /* carrier watch: 10 ms */
 #define CD_BLOCKS      50       /* about half a second without signal in data mode */
@@ -157,7 +162,8 @@ static void upstream_start(v92d_t *p, int32_t m)
     p->b1_left = (int32_t)V92_B1U_FRAMES * p->cpd.map.K; p->b1_bad = p->b1_bad_tail = 0;
     p->b1_sym = 0; p->b1_leads = 0; p->b1_zero = 0;
     p->up_rate = V92_UP_BPS(p->cpd.drn);
-    p->bad_seen = 0; p->q_bad = 0; p->on_win = 0;
+    p->bad_seen = 0; p->q_bad = 0; p->on_win = 0; p->on_mild = 0; p->on_mild_n = 0;
+    memset(&p->acc.dn, 0, sizeof p->acc.dn);
     p->rx_on = 1;
     p->trn_on = 2;
     p->sig_ms = 0; p->cd_acc = 0; p->cd_line = 0; p->cd_n = 0; p->cd_quiet = 0; p->cd_idle = 0;
@@ -532,19 +538,43 @@ static uint32_t qvar(const v92d_t *p, int32_t a)
  * v90d's HT802) the second rule moved the modulus decoder's flagged frames
  * both ways (8 recordings x configurations one more, 15 one fewer) and
  * changed no decoded bit: it is not taken where it was not shown to help. */
-static int32_t base_step(const v92d_t *p, int32_t e, int32_t tent, int i, int eta)
+/* The constellation of the decision's interval, looked up once a symbol for
+ * base_step and on_watch (audit 2's final review, Minor 1: v92_lc and
+ * v92_point each looked up cidx[i % 12] again): its points (a(eta) of
+ * v92_point) and LC. */
+typedef struct { const uint16_t *pt; int lc; } v92_row_t;
+static inline v92_row_t row_of(const v92_map_t *m, int i)
 {
-    const v92_map_t *m = p->dec.map;
+    v92_row_t r;
+    int s = m->cidx[i % V92_CFRAME];
+    r.pt = m->pt[s]; r.lc = m->lc[s];
+    return r;
+}
+static inline int32_t row_point(v92_row_t r, int eta)
+{
+    return eta >= 0 ? (int32_t)r.pt[eta] : -(int32_t)r.pt[-eta - 1];
+}
+
+/* the receive codec's quantising variance at the decision tent (the
+ * quantiser works on the received amplitude: tent before up_scale); 0 with
+ * a linear codec */
+static uint32_t q_at(const v92d_t *p, int32_t tent)
+{
+    if (p->cfg.rx_linear) return 0;
+    return qvar(p, p->up_scale == 0 || p->up_scale == UP_UNITY ? tent : tent * UP_UNITY / p->up_scale);
+}
+
+/* (q: the quantiser's variance at tent, q_at's) */
+static int32_t base_step(const v92d_t *p, int32_t e, int32_t tent, v92_row_t r, int eta, uint32_t q)
+{
     int lc;
     int32_t h, a = e < 0 ? -e : e;
-    uint32_t q, nz = p->noise > 0 ? p->noise : 1;
+    uint32_t nz = p->noise > 0 ? p->noise : 1;
     int64_t st = (int64_t)e * 2;
     if (p->cfg.rx_linear) return (int32_t)st;
-    lc = v92_lc(m, i);
-    /* (the quantiser works on the received amplitude) */
-    q = qvar(p, p->up_scale == 0 || p->up_scale == UP_UNITY ? tent : tent * UP_UNITY / p->up_scale);
-    if (e > 0) h = eta < lc - 1 ? (v92_point(m, i, eta + 1) - tent) / 2 : INT32_MAX;
-    else h = eta > -lc ? (tent - v92_point(m, i, eta - 1)) / 2 : INT32_MAX;
+    lc = r.lc;
+    if (e > 0) h = eta < lc - 1 ? (row_point(r, eta + 1) - tent) / 2 : INT32_MAX;
+    else h = eta > -lc ? (tent - row_point(r, eta - 1)) / 2 : INT32_MAX;
     if (q > 2 * (uint64_t)nz) st = st * 2 * nz / q;
     if (h < 2) h = 2;
     if (a >= h) return 0;
@@ -561,30 +591,91 @@ static int32_t base_step(const v92d_t *p, int32_t e, int32_t tent, int i, int et
  * half of it within that quarter, at any level (46 to 52 %, noise of RMS
  * 50 to 10000 and a tone's bursts, simulation). A window of ON_WIN symbols
  * with fewer than 9/16 there is off the points. Windows start where data_k
- * is a multiple of ON_WIN; the first, partial one is not judged. */
-static void on_watch(v92d_t *p, int32_t e, int32_t tent, int i, int eta)
+ * is a multiple of ON_WIN; the first, partial one is not judged.
+ * A window with fewer than 13/16 there is a line worse than the rate was
+ * designed for (T21.10, 0.8.0): 14 or 15 of 16 on the simulator's lines at
+ * the rates they train to, 11 to 13 once their noise has risen 5 dB (a bit
+ * in 700 to 11000 wrong), 7 to 13 at 10 dB (2 to 41 % wrong); its count
+ * of the last ON_HIST is on_mild_n (tick_data: ON_MILD). */
+static void on_watch(v92d_t *p, int32_t e, int32_t tent, v92_row_t r, int eta)
 {
-    const v92_map_t *m = p->dec.map;
-    int lc = v92_lc(m, i);
-    uint32_t on = p->on_win & 0x3FF, hist = (p->on_win >> 10) & 0xFFFF, begun = p->on_win >> 26;
+    int lc = r.lc;
+    uint32_t on = p->on_win & 0x3FF, hist = (p->on_win >> 10) & 0xFFFF, begun = (p->on_win >> 26) & 1,
+             bad = p->on_win >> 27;
     int32_t h;
-    if ((e > 0 && eta < lc - 1) || eta == -lc) h = v92_point(m, i, eta + 1) - tent;
-    else h = tent - v92_point(m, i, eta - 1);
+    if ((e > 0 && eta < lc - 1) || eta == -lc) h = row_point(r, eta + 1) - tent;
+    else h = tent - row_point(r, eta - 1);
     if (4 * (int64_t)(e < 0 ? -e : e) < h) on++;
     if ((p->data_k & (ON_WIN - 1)) == 0) {
-        if (begun) hist = ((hist << 1) | (16 * on < 9 * ON_WIN)) & ((1u << ON_HIST) - 1);
+        if (begun) {
+            uint32_t c = 0, x;
+            hist = ((hist << 1) | (16 * on < 9 * ON_WIN)) & ((1u << ON_HIST) - 1);
+            for (x = hist; x; x &= x - 1) c++;
+            bad = c;
+            p->on_mild = (uint16_t)((p->on_mild << 1) | (16 * on < 13 * ON_WIN));
+            for (c = 0, x = p->on_mild; x; x &= x - 1) c++;
+            p->on_mild_n = (uint8_t)c;
+        }
         on = 0; begun = 1;
     }
-    p->on_win = on | hist << 10 | begun << 26;
+    p->on_win = on | hist << 10 | begun << 26 | bad << 27;
 }
 
-/* windows off the points among the last ON_HIST */
+/* The noise of data mode (T21.10, 0.8.0), once a data mode symbol with
+ * on_watch: the decisions' error squared (e, y units: after up_scale; |e|
+ * counted up to DN_E_MAX) and the quantiser's variance at the decision (q,
+ * the line's units), summed over ON_WIN symbols (acc.dn.se2, sq, n), each
+ * sum's mean then folded into a mean over the last 8 of them, 0.5 s
+ * (acc.dn.e2, q, Q4; acc.dn.has once one is in; all cleared at B1u:
+ * upstream_start). A sum a symbol and a fold a window: the 64-bit means of
+ * every symbol cost the answerer's data mode 1.4 % (cost-v92a). What a
+ * rate drop's design takes for the noise (dn_noise). Half a second, not
+ * the 2 s the plan named: the drop is asked for 8 windows (0.5 s) after
+ * the line got worse, when a 2 s mean still holds three quarters of the
+ * old noise (+10 dB from RMS 40: the lower rate then had a bit in 8000
+ * wrong; with 0.5 s none in 400000) */
+static void dn_watch(v92d_t *p, int32_t e, uint32_t q)
+{
+    uint32_t a = (uint32_t)(e < 0 ? -e : e);
+    if (a > DN_E_MAX) a = DN_E_MAX;
+    p->acc.dn.se2 += a * a;
+    p->acc.dn.sq += q;
+    if (++p->acc.dn.n == ON_WIN) {
+        uint32_t me2 = (p->acc.dn.se2 + ON_WIN / 32) / (ON_WIN / 16), mq = (p->acc.dn.sq + ON_WIN / 32) / (ON_WIN / 16);
+        if (!p->acc.dn.has) { p->acc.dn.e2 = me2; p->acc.dn.q = mq; p->acc.dn.has = 1; }
+        else {
+            p->acc.dn.e2 = (uint32_t)((int32_t)p->acc.dn.e2 + (((int32_t)me2 - (int32_t)p->acc.dn.e2) >> DN_FOLD));
+            p->acc.dn.q = (uint32_t)((int32_t)p->acc.dn.q + (((int32_t)mq - (int32_t)p->acc.dn.q) >> DN_FOLD));
+        }
+        p->acc.dn.se2 = p->acc.dn.sq = 0; p->acc.dn.n = 0;
+    }
+}
+
+/* the line's noise as data mode has measured it, in the units of noise
+ * (linear^2 at the codec, the quantiser's share at the start-up's level
+ * q_quiet in it, as TRN1d measured it): the decisions' error over the last
+ * 0.5 s, back from up_scale to the line, less the quantiser's variance at the
+ * points it was made at (the new design puts its own back), plus q_quiet.
+ * 0 before a window of data mode. It includes what the design adds for itself
+ * (the residual interference and echo): a drop's design is the more careful */
+static uint32_t dn_noise(const v92d_t *p)
+{
+    int64_t e2, q, n;
+    if (!p->acc.dn.has) return 0;
+    e2 = (int64_t)p->acc.dn.e2 >> 4; q = (int64_t)p->acc.dn.q >> 4;
+    if (p->up_scale != 0 && p->up_scale != UP_UNITY)
+        e2 = e2 * ((int64_t)UP_UNITY * UP_UNITY / p->up_scale) / p->up_scale;
+    n = e2 - q;
+    if (n < 0) n = 0;
+    n += p->q_quiet;
+    return n > UINT32_MAX ? UINT32_MAX : (uint32_t)n;
+}
+
+/* windows off the points among the last ON_HIST: counted once, as a
+ * window closes (on_watch), and kept in on_win's bits 27:31 */
 static int on_bad(const v92d_t *p)
 {
-    uint32_t h = (p->on_win >> 10) & 0xFFFF;
-    int c = 0;
-    for (; h; h &= h - 1) c++;
-    return c;
+    return (int)(p->on_win >> 27);
 }
 
 static void design_start(v92d_t *p)
@@ -609,9 +700,15 @@ static void design_start(v92d_t *p)
     c.max_rate = p->cfg.max_up_rate;
     if (p->reneg_ours == RENEG_DROP && p->up_rate) {
         /* our rate drop: one step below the rate in use (which carries the
-         * earlier drops already); other renegotiations have no such ceiling */
+         * earlier drops already); other renegotiations have no such ceiling.
+         * Its design takes the noise data mode measured when that is more
+         * than the start-up's (T21.10, 0.8.0): on a line that has got
+         * worse, the start-up's figure gave a lower rate that could fail
+         * B1u, and a retrain without PCM upstream followed */
         int lim = p->up_rate - 4000;
+        uint32_t nd = dn_noise(p);
         if (!c.max_rate || lim < c.max_rate) c.max_rate = lim;
+        if (nd > c.noise) c.noise = nd;
     }
     c.kappa_q4 = p->cfg.kappa_q4;
     v92_dsn_start(&p->dsn, &c);
@@ -796,16 +893,16 @@ static void tick_ph3(v92d_t *p, int16_t rxs, int16_t x, v90tx_sig_t sig)
             /* the caller is silent now: learn the echo of TRN1d */
             p->ec_mu = n < from ? -1 : n < from + EC_FAST ? 0 : 3;
             if (n >= len - NOISE_SYMS) {
-                p->nz_acc += (int32_t)x * x;
-                p->nq_acc += qvar(p, rxs);
-                p->ne_acc += (int32_t)rxs * rxs;
+                p->acc.p3.nz += (int32_t)x * x;
+                p->acc.p3.nq += qvar(p, rxs);
+                p->acc.p3.ne += (int32_t)rxs * rxs;
                 p->nz_n++;
             }
             if (n >= len) {
                 p->ec_mu = -1;
-                p->noise = (uint32_t)(p->nz_acc / p->nz_n);
-                p->q_quiet = (uint32_t)(p->nq_acc / p->nz_n);
-                p->echo_rms = isqrt_u64((uint64_t)(p->ne_acc / p->nz_n));
+                p->noise = (uint32_t)(p->acc.p3.nz / p->nz_n);
+                p->q_quiet = (uint32_t)(p->acc.p3.nq / p->nz_n);
+                p->echo_rms = isqrt_u64((uint64_t)(p->acc.p3.ne / p->nz_n));
                 (void)v90tx_select(&p->tx, V90TX_JD);                   /* 9.5.1.1.4 */
                 v92_p6_init(&p->p6); p->revs = 0;
                 enter(p, V92D_JD);
@@ -978,6 +1075,10 @@ static void tick_data(v92d_t *p, int16_t rxs, int16_t x, v90tx_sig_t sig)
          * estimate of our echo, off the points too, and the carrier watch
          * ends that call as it is */
         if (on_bad(p) >= ON_BAD && !p->cd_quiet) { rate_drop(p); break; }
+        /* fewer near their points than the rate was designed for, but not
+         * so few: a drop of one step comes first (T21.10, 0.8.0). Not at
+         * the lowest rate, where a drop is a retrain */
+        if (p->on_mild_n >= ON_MILD && !p->cd_quiet && p->up_rate - 4000 >= 24000) { rate_drop(p); break; }
         /* is the line still good enough for the rate? */
         if ((p->t & 8191) == 0) {
             uint32_t nb = p->dec.bad_frames - p->bad_seen;
@@ -1016,11 +1117,15 @@ static void tick_data(v92d_t *p, int16_t rxs, int16_t x, v90tx_sig_t sig)
         } else if (p->revs && (sig == V90TX_RD_BAR || sig == V90TX_TRN2D)) enter(p, V92D_PH4);
         else if (p->t > MS(T_RENEG_MS)) {
             /* a renegotiation of ours that no Ru answered (the decoder is
-             * still on the caller's data): the caller has gone, and the
-             * line brings noise or a tone in its place. Nothing would
-             * answer the retrain of 9.8 either: a lost call, as p34d's */
-            if (p->reneg_ours && p->rx_ready) fail(p, V92D_ERR_CARRIER);
-            else retrain(p, 1);
+             * still on the caller's data): the caller has gone, the line
+             * bringing noise or a tone in its place, or noise hid our Rd
+             * from it. The retrain of 9.8 tells them apart, once a call
+             * (p34d's rule, modem/p34d.h P34_RD_*): the answerer takes its
+             * Phase 2 failing for the caller gone. A quiet line now, or a
+             * second time, is a lost call */
+            if (!(p->reneg_ours && p->rx_ready)) retrain(p, 1);
+            else if (p->cd_quiet > 0 || p->rd_unanswered == V92D_RD_SPENT) fail(p, V92D_ERR_CARRIER);
+            else { p->rd_unanswered = V92D_RD_RETRAIN; retrain(p, WHY_RX_LOST); }
         }
         break;
 
@@ -1139,6 +1244,8 @@ uint8_t v92d_tick(v92d_t *p, int16_t rxs)
                  * quantiser or may be a wrong decision (base_step). */
                 int32_t y, tent;
                 int i, eta;
+                v92_row_t row;
+                uint32_t q;
                 /* the baseline this sample is taken against, kept for ru_heard
                  * (trn.sb is free in data mode: v92_trn_resume fills it
                  * again before the training receiver reads it) */
@@ -1147,8 +1254,10 @@ uint8_t v92d_tick(v92d_t *p, int16_t rxs)
                 v92_dec_put(&p->dec, y, &tent);
                 i = p->dec.i_in == 0 ? V92_DFRAME - 1 : p->dec.i_in - 1;    /* the interval of tent */
                 eta = v92_slice(p->dec.map, i, tent);
-                p->base_q4 += base_step(p, y - tent, tent, i, eta);
-                if (p->state == V92D_DATA && p->rx_ready) on_watch(p, y - tent, tent, i, eta);
+                row = row_of(p->dec.map, i);
+                q = q_at(p, tent);
+                p->base_q4 += base_step(p, y - tent, tent, row, eta, q);
+                if (p->state == V92D_DATA && p->rx_ready) { on_watch(p, y - tent, tent, row, eta); dn_watch(p, y - tent, q); }
                 if (p->base_q4 > BASE_MAX_Q4) p->base_q4 = BASE_MAX_Q4;
                 if (p->base_q4 < -BASE_MAX_Q4) p->base_q4 = -BASE_MAX_Q4;
                 if (p->b1_sym >= 0) b1u_lead(p, (int16_t)(y > 32767 ? 32767 : y < -32767 ? -32767 : y));

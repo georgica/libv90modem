@@ -38,6 +38,11 @@ int v34_mp_build(const v34_mp_t *mp, uint8_t *bits);
 
 #define V34_MP_SHORT  0     /* more bits are needed */
 #define V34_MP_BAD   (-1)   /* frame sync, a start bit or the CRC is wrong */
+/* K56flex (0.8.0 calling plan C7): v34_mp_build with rate_ac (max_ac) up
+ * to 15, K56flex's rate code field (60000 is code 15; a real server sends
+ * 15 as its ceiling, k56-facts.md "Phase 4"); the rest as v34_mp_build */
+int v34_mp_build_k56(const v34_mp_t *mp, uint8_t *bits);
+
 /* bits[0..n) starting at the first bit of the frame sync. Returns the
  * length of the sequence when it is complete and correct. */
 int v34_mp_parse(const uint8_t *bits, int n, v34_mp_t *mp);

@@ -2,10 +2,10 @@
   API caller to API answerer: caller 1 V.22bis 2400 bit/s (V.8 1), answerer 1 V.22bis; caller got "from the answerer", answerer got "from the caller"
   V.32bis: caller 1 V.32bis 14400/14400 bit/s (V.8 1), answerer 1 V.32bis; SNR 52.2 dB, round trip 3 samples; caller got "from the answerer", answerer got "from the caller"
   V.32bis retrain asked for by the caller: stopped 1, moving again 1, retrains 1; answerer got "again"
-  V.34: caller 1 V.34 28800/28800 bit/s (V.8 1), answerer 1 V.34 28800/28800; SNR 37.7 dB, round trip 3 samples; caller got "from the answerer", answerer got "from the caller"
+  V.34: caller 1 V.34 31200/31200 bit/s (V.8 1), answerer 1 V.34 31200/31200; SNR 37.3 dB, round trip 3 samples; caller got "from the answerer", answerer got "from the caller"
   V.34 retrain asked for by the caller: stopped 1, moving again 1, retrains 1; answerer got "again"
   V.34 cleardown by the caller: caller end 4, answerer end 3; caller events 6 (last 5)
-  kept after the end: caller SNR 391 rtd 2 (in data 377, 3); answerer SNR 386 rtd 2 (377, 2)
+  kept after the end: caller SNR 373 rtd 2 (in data 373, 3); answerer SNR 377 rtd 2 (366, 2)
   V.90: caller 1 V.90 28800/52000 bit/s (V.8 1), answerer 1 V.90 52000/28800; SNR 60.0 dB, round trip 2 samples; caller got "from the answerer", answerer got "from the caller"
   V.90 retrain asked for by the caller: moving again after 6874 ms, retrains 1 (answerer: 0), 28800/52000 bit/s
   V.90 cleardown by the caller: caller end 4, answerer end 3
@@ -24,20 +24,22 @@
   API Bell 212A caller: 1 mod 9 1200/1200 bit/s (V.8 0), answerer mod 9; caller got "from the answerer", answerer got "from the caller"
   API caller with V.22 and Bell: mod 3 2400 bit/s (V.8 1)
   API x2 call: mod 10, 32000 / 24000 bit/s, SNR 38.1 dB, rtd 31, echo delay 0
-  API K56flex call: mod 11, 32000 / 31200 bit/s, SNR 38.1 dB, rtd 31, echo delay 0; retrain -4; end 4
+  API K56flex call: mod 11, 32000 / 28800 bit/s, SNR 38.1 dB, rtd 31, echo delay 0; retrain -4; end 4
   API K56flex call, the client silent in data mode: end 2
   API K56flex call, the client's renegotiations to 10 and 12: 10 events (1 4 3 2 4 3 2 4 3 5), tx_bps at RATES 50000, 54000; end 4
   API K56flex call, a renegotiation MP with rate 0: end 3
   API K56flex call, the client silent after its renegotiation's S: end 10
   API K56flex call, the client's retrain: 6 events (1 4 3 4 3 5), retrains 1, renegotiations 0, v90m_retrain in it -4; end 4
   API K56flex call, three retrains in a row: retrains 3, end 10
-  API K56flex versions, SM56, our CL 0x43: offered 3, exchanged 1, chosen 2, declined 0, agreed 1; K56flex
-  API K56flex versions, versions 1 and 2, our CL 0x43: offered 3, exchanged 1, chosen 2, declined 0, agreed 1; K56flex
-  API K56flex versions, version 1 alone, our CL 0x43: offered 3, exchanged 1, chosen 1, declined 1, agreed 0; V.34
-  API K56flex versions, version 1 alone, our CL 0x42: offered 2, exchanged 0, chosen 0, declined 0, agreed 0; V.34
-  API K56flex versions, SM56, our CL 0x42: offered 2, exchanged 1, chosen 2, declined 0, agreed 1; K56flex
-  API K56flex versions, version 1 alone, V90M_OPT_K56_V1: offered 3, exchanged 1, chosen 1, declined 0, agreed 1; K56flex
-  API K56flex versions, version 1 alone, both options: offered 2, exchanged 0, chosen 0, declined 0, agreed 0; V.34
+  API K56flex versions, SM56, our CL 0x43: offered 3, exchanged 1, chosen 2, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 1, js_words 4
+  API K56flex versions, versions 1 and 2, our CL 0x43: offered 3, exchanged 1, chosen 2, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 1, js_words 4
+  API K56flex versions, version 1 alone, our CL 0x43: offered 3, exchanged 1, chosen 1, declined 1, agreed 0; V.34; profile 0, law 0, trn1b 0, js_words 0
+  API K56flex versions, version 1 alone, our CL 0x42: offered 2, exchanged 0, chosen 0, declined 0, agreed 0; V.34; profile 0, law 0, trn1b 0, js_words 0
+  API K56flex versions, SM56, our CL 0x42: offered 2, exchanged 1, chosen 2, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 1, js_words 4
+  API K56flex versions, version 1 alone, V90M_OPT_K56_V1: offered 3, exchanged 1, chosen 1, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 1, js_words 4
+  API K56flex versions, version 1 alone, both options: offered 2, exchanged 0, chosen 0, declined 0, agreed 0; V.34; profile 0, law 0, trn1b 0, js_words 0
+  API K56flex versions, SM56, V90M_OPT_K56_REAL: offered 3, exchanged 1, chosen 2, declined 0, agreed 1; K56flex; profile 1, law 0, trn1b 1, js_words 92
+  API K56flex versions, version 1 alone, V90M_OPT_K56_V1 and _V1_NO_TRN1B: offered 3, exchanged 1, chosen 1, declined 0, agreed 1; K56flex; profile 0, law 0, trn1b 0, js_words 4
   V.34 cap off, box B's shape: V.34 31200 bit/s to it; projection 28800, its MP 31200, capped 0
   V.34 cap on, box B's shape: V.34 28800 bit/s to it; projection 28800, its MP 31200, capped 1
   V.22bis, the line silent 2 s into data mode: answerer end 2
@@ -61,9 +63,10 @@
   tx_level 16384 (the caller 16384), V.21 back to back: data mode (300 / 300 bit/s)
   tx_level 16384 (the caller 16384), V.22bis back to back: data mode (2400 / 2400 bit/s)
   tx_level 16384 (the caller 16384), V.32bis back to back: data mode (14400 / 14400 bit/s)
-  tx_level 16384 (the caller 16384), V.34 back to back: data mode (24000 / 26400 bit/s)
+  tx_level 16384 (the caller 16384), V.34 back to back: data mode (16800 / 26400 bit/s)
   tx_level 16384 (the caller 15360), V.90 back to back: data mode (52000 / 31200 bit/s)
-  tx_level 16384 (the caller 16384), V.90 A-law back to back: data mode (56000 / 21600 bit/s)
+  tx_level 16384 (the caller 16384), V.90 A-law back to back: data mode (56000 / 28800 bit/s)
   tx_level 16384, V.22 (a caller without 2400): V.22 1200 bit/s
   tx_level 16384 both, V.90 back to back: data mode, answerer end 0
-api: 1277 checks, 0 failures
+opt_hst_xid: answering with and without V90M_MOD_HST, calling (ignored): OK; a fresh endpoint's HST info: via 0, values -1, trigger 0
+api: 1404 checks, 0 failures

@@ -23,7 +23,36 @@ extern const k56_rate_t k56_rates[K56_NRATES];   /* index r - 1 */
 const uint8_t *k56_ring(int rate, int pad);
 
 /* The constellation: M[pad] << (u - 1) mu-law magnitude indices (0..127, 0
- * the smallest), one per point p = g << (u - 1) | q bits. */
+ * the smallest), one per point p = g << (u - 1) | q bits. On A-law (spec
+ * K7) the same indices are A-law magnitude indices: the A-law tables'
+ * facts (MICA-firmware-derived data, owner's ruling) are these, index for
+ * index. */
 const uint8_t *k56_bios(int rate, int pad);
+
+/* 0.8.0 (calling plan C7, V90M_OPT_K56_58_60): rate codes 14 and 15, 58000
+ * and 60000 bit/s, of our own construction for our own pair only
+ * (k56tab_ours.c, tools/gen_k56_tables.py --ours; k56-facts.md "Tables",
+ * codes 14 and 15 [OURS]); mu-law. A rate without enough levels behind a
+ * pad has no constellation there (NULL). */
+#define K56_NRATES_OURS 15
+extern const k56_rate_t k56_rates_ours[K56_NRATES_OURS - K56_NRATES];
+const uint8_t *k56_ring_ours(int rate, int pad);
+const uint8_t *k56_bios_ours(int rate, int pad);
+/* rate codes 1..15 in one place: the row, the rings, the constellation
+ * (NULL outside 1..15, or for a rate without one at that pad) */
+static inline const k56_rate_t *k56_rate(int rate)
+{
+    if (rate >= 1 && rate <= K56_NRATES) return &k56_rates[rate - 1];
+    if (rate > K56_NRATES && rate <= K56_NRATES_OURS) return &k56_rates_ours[rate - K56_NRATES - 1];
+    return (const k56_rate_t *)0;
+}
+static inline const uint8_t *k56_ring_any(int rate, int pad)
+{
+    return rate > K56_NRATES ? k56_ring_ours(rate, pad) : k56_ring(rate, pad);
+}
+static inline const uint8_t *k56_bios_any(int rate, int pad)
+{
+    return rate > K56_NRATES ? k56_bios_ours(rate, pad) : k56_bios(rate, pad);
+}
 
 #endif

@@ -22,6 +22,11 @@
 /* a multiple of 24 that keeps the symbol count in range over a long call */
 #define SYM_WRAP    0x18000000
 
+const k56tx_prof k56tx_prof_sm56 = { K56TX_TRN1C_N, K56TX_TRN2A_N, K56TX_TRN2B_MIN, 0, 1 };
+const k56tx_prof k56tx_prof_real = { 16416, 8320, 4080, 1, 1 };
+const k56tx_prof k56tx_prof_sm56_v1 = { K56TX_TRN1C_N, K56TX_TRN2A_N, K56TX_TRN2B_MIN, 0, 0 };
+const k56tx_prof k56tx_prof_real_v1 = { 16416, 8320, 4080, 1, 0 };
+
 static const uint8_t trn1b_mag[8] = { 0x40, 0x41, 0x4b, 0x4c, 0x50, 0x51, 0x50, 0x51 };
 /* pad 0..2: 2 bits a symbol (d0 + 2 d1), 1 bit a symbol */
 static const uint8_t pad2_mag[3][4] = {
@@ -29,10 +34,16 @@ static const uint8_t pad2_mag[3][4] = {
 };
 static const uint8_t pad1_mag[3][2] = { { 0x3d, 0x55 }, { 0x44, 0x5d }, { 0x4c, 0x65 } };
 
-static int32_t sil2_len(int32_t n)
+/* silence 2 once the J is in, n of it sent (spec K2): at least 12288 and
+ * n, then up to where R2's first symbol is at 0 mod 24 from TRN1B's first
+ * (the grid counted from TRN1B and from R2 then agree; with SM56's lengths
+ * 16 mod 24). t->sym - t->n is silence 2's first symbol. */
+static int32_t sil2_len(const k56tx_t *t, int32_t n)
 {
-    int32_t l = (n + 7) & ~(int32_t)7;
-    return l < K56TX_SIL2_MIN ? K56TX_SIL2_MIN : l;
+    int32_t l = n < K56TX_SIL2_MIN ? K56TX_SIL2_MIN : n;
+    int32_t r = (t->sym - t->n + l) % GRID;
+    if (r < 0) r += GRID;
+    return r ? l + GRID - r : l;
 }
 
 static void enter(k56tx_t *t, int seg)
@@ -45,19 +56,29 @@ static void enter(k56tx_t *t, int seg)
     case K56TX_R1:
     case K56TX_R2:    t->len = K56TX_R_N; break;
     case K56TX_TRN1A: t->len = K56TX_TRN1A_N; break;
-    case K56TX_TRN1B: t->len = K56TX_TRN1B_N; t->alt = 0; break;
-    case K56TX_TRN1C: t->len = K56TX_TRN1C_N; break;
-    case K56TX_JS:    t->len = K56TX_JS_N; break;
-    case K56TX_SIL2:  t->len = t->j_in ? sil2_len(0) : -1; break;
-    case K56TX_TRN2A: t->len = t->reneg ? K56TX_RN_TRN2A_N : K56TX_TRN2A_N; t->alt = 0; break;
+    case K56TX_TRN1B:
+        if (!t->prof->trn1b) {              /* spec K6: TRN1C at once, its first symbol sym 0 */
+            enter(t, K56TX_TRN1C);
+            t->alt = 0;
+            return;
+        }
+        t->len = K56TX_TRN1B_N; t->alt = 0; break;
+    case K56TX_TRN1C: t->len = t->prof->trn1c_n; break;
+    case K56TX_JS:    t->len = t->prof->js_open ? -1 : K56TX_JS_N; t->js_end = 0; break;
+    case K56TX_SIL2:  t->len = t->j_in ? sil2_len(t, 0) : -1; break;
+    case K56TX_TRN2A: t->len = t->reneg ? K56TX_RN_TRN2A_N : t->prof->trn2a_n; t->alt = 0; break;
     case K56TX_MARK:  t->len = K56TX_MARK_N; break;
     case K56TX_TRN2B: t->len = -1; t->nb = 2; break;
     case K56TX_MP:
-    case K56TX_MPA:   t->len = K56TX_MP_N; t->nb = t->reneg ? 1 : 2; break;
+    case K56TX_MPA:   t->len = seg == K56TX_MPA && t->mpa_hold ? -1 : K56TX_MP_N;
+                      t->nb = t->reneg ? 1 : 2; break;
     case K56TX_E:     t->len = t->reneg ? K56TX_RN_E_N : K56TX_E_N; break;
     default:          /* data: a new encoder and scrambler (Ruling C4) */
         t->len = -1;
         k56enc_init(&t->enc, t->d_rate, t->d_pad, t->d_rbs);
+        /* spec K7: A-law codes, a sign bit of 1 negative (the A-law tables'
+         * facts: MICA's sense, Gough's call); mu-law keeps SM56's */
+        k56enc_set_line(&t->enc, t->alaw, t->alaw);
         v90_scr_init(&t->dscr);
         t->b1 = B1_FRAMES;
         t->fpos = K56ENC_N;
@@ -71,14 +92,17 @@ static void settle(k56tx_t *t)
 {
     if (t->seg == K56TX_SIL2 && t->j_in && t->n >= t->len)
         enter(t, K56TX_R2);
-    if (t->seg == K56TX_TRN2B && t->mp_in && t->n >= K56TX_TRN2B_MIN &&
-        (t->sym + (t->reneg ? K56TX_RN_TO_DATA : K56TX_TO_DATA)) % GRID == 0)
+    if (t->seg == K56TX_TRN2B && t->mp_in && t->n >= (t->reneg ? K56TX_TRN2B_MIN : t->prof->trn2b_min) &&
+        (t->sym + (t->reneg ? K56TX_RN_TO_DATA : K56TX_TO_DATA) + GRID - t->shift) % GRID == 0)
         enter(t, K56TX_MP);
 }
 
-void k56tx_init(k56tx_t *t)
+void k56tx_init(k56tx_t *t) { k56tx_init_prof(t, &k56tx_prof_sm56); }
+
+void k56tx_init_prof(k56tx_t *t, const k56tx_prof *p)
 {
     memset(t, 0, sizeof *t);
+    t->prof = p ? p : &k56tx_prof_sm56;
     v90_scr_init(&t->scr);
     v90_scr_init(&t->dscr);
     t->sym = -(K56TX_SIL1_N + K56TX_R_N + K56TX_TRN1A_N);
@@ -109,7 +133,7 @@ void k56tx_got_j(k56tx_t *t, uint8_t j_octet)
     t->j_in = 1;
     t->pad = (uint8_t)pad;
     if (t->seg == K56TX_SIL2) {
-        t->len = sil2_len(t->n);
+        t->len = sil2_len(t, t->n);
         settle(t);
     }
 }
@@ -119,19 +143,62 @@ void k56tx_set_mp(k56tx_t *t, const v34_mp_t *mp)
     v34_mp_t m = *mp;
     m.type = 0;
     m.ack = 0;
-    if (v34_mp_build(&m, t->mpbits[0]) != V34_MP0_BITS)
+    if (v34_mp_build_k56(&m, t->mpbits[0]) != V34_MP0_BITS)
         return;
     m.ack = 1;
-    (void)v34_mp_build(&m, t->mpbits[1]);
+    (void)v34_mp_build_k56(&m, t->mpbits[1]);
     t->mp_in = 1;
     settle(t);
+}
+
+void k56tx_js_end(k56tx_t *t, int32_t hold)
+{
+    int32_t l;
+    if (t->seg != K56TX_JS || t->len >= 0 || hold < 0)
+        return;
+    l = t->n + hold;
+    l = (l + 31) & ~(int32_t)31;            /* the J word's end (16 bits, 2 symbols each) */
+    t->len = l < K56TX_JS_N ? K56TX_JS_N : l;
+    t->js_end = 1;
+    if (t->n >= t->len)
+        enter(t, K56TX_SIL2);
+}
+
+int32_t k56tx_js_words(const k56tx_t *t) { return t->js_n / 32; }
+
+void k56tx_set_shift(k56tx_t *t, int shift)
+{
+    t->shift = (uint8_t)(shift >= 0 && shift < GRID ? shift : 0);
+}
+
+void k56tx_set_law(k56tx_t *t, int alaw) { t->alaw = (uint8_t)(alaw != 0); }
+
+void k56tx_hold_mpa(k56tx_t *t)
+{
+    t->mpa_hold = 1;
+    if (t->seg == K56TX_MPA && t->len >= 0 && t->n < t->len)
+        t->len = -1;
+}
+
+void k56tx_release_mpa(k56tx_t *t)
+{
+    int32_t over;
+    t->mpa_hold = 0;
+    if (t->seg != K56TX_MPA || t->len >= 0)
+        return;
+    over = t->n - K56TX_MP_N;
+    t->len = K56TX_MP_N;
+    if (over > 0)
+        t->len += K56TX_MPA_STEP * ((over + K56TX_MPA_STEP - 1) / K56TX_MPA_STEP);
+    if (t->n >= t->len)
+        enter(t, K56TX_E);
 }
 
 void k56tx_data(k56tx_t *t, int rate, int pad, uint8_t rbs,
                 int (*getbit)(void *), void *user)
 {
     /* out of range: an encoder that sends zeros (k56enc_init) */
-    t->d_rate = (uint8_t)(rate >= 1 && rate <= K56_NRATES ? rate : 0);
+    t->d_rate = (uint8_t)(rate >= 1 && rate <= K56_NRATES_OURS ? rate : 0);     /* 14, 15: ours (C7) */
     t->d_pad = (uint8_t)(pad >= 0 && pad <= 2 ? pad : 3);
     t->d_rbs = rbs;
     t->getbit = getbit;
@@ -149,8 +216,9 @@ static int scr(k56tx_t *t, int bit)
 /* the octet of magnitude m, its value into the running sum */
 static uint8_t code(k56tx_t *t, int m, int positive)
 {
-    uint8_t o = (uint8_t)(positive ? 0xff - m : 0x7f - m);
-    t->sum += v90_octet_linear(0, o);
+    uint8_t o = t->alaw ? (uint8_t)(((positive ? 0x80 : 0) | m) ^ 0x55)
+                        : (uint8_t)(positive ? 0xff - m : 0x7f - m);
+    t->sum += v90_octet_linear(t->alaw, o);
     return o;
 }
 
@@ -210,11 +278,20 @@ uint8_t k56tx_tick(k56tx_t *t)
     switch (t->seg) {
     case K56TX_SIL1:
     case K56TX_SIL2:
-        o = 0xff;
+        o = t->alaw ? 0xd5 : 0xff;
         break;
     case K56TX_R1:
     case K56TX_R2: {
         int pos = !((t->n >> 1) & 1);
+        if (t->alaw) {
+            /* A-law: indices 55 3d 3d 55, signs - - + + (spec K7) */
+            int m = (t->n & 1) ^ ((t->n >> 1) & 1) ? 0x3d : 0x55;
+            pos = (t->n >> 1) & 1;
+            if (t->n >= R_BAR_FROM)
+                pos = !pos;
+            o = (uint8_t)(((pos ? 0x80 : 0) | m) ^ 0x55);
+            break;
+        }
         if (t->n >= R_BAR_FROM)
             pos = !pos;
         o = (uint8_t)(pos ? 0xff - R_MAG : 0x7f - R_MAG);
@@ -258,6 +335,7 @@ uint8_t k56tx_tick(k56tx_t *t)
         break;
     }
 
+    if (t->seg == K56TX_JS) t->js_n = clk_sat_inc(t->js_n);
     t->n = clk_sat_inc(t->n);              /* (neither is read in data) */
     t->alt = clk_sat_inc(t->alt);
     if (++t->sym >= 2 * SYM_WRAP)

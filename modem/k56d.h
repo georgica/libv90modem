@@ -12,7 +12,8 @@
  *   K56D_TRAIN2: R2, TRN2A, MARK, TRN2B; the client's J', TRN (16 points:
  *   our Js asked for them), its MP. The MP decides the rates; ours goes into
  *   k56tx, and TRN2B ends on the grid of 24 ->
- *   K56D_MP: our MP, MP', E; the client's MP', E, B1 ->
+ *   K56D_MP: our MP, MP' (held until K56D_E_HOLD after the client's E,
+ *   ending on the grid: spec K1), E; the client's MP', E, B1 ->
  *   K56D_DATA: k56enc frames down (B1 first), V.34 up (16 states, linear,
  *   minimum shaping: what our MP asked; GPC) through v34up, as in
  *   x2d and p34d. A client whose B1 fails under that is tried under x2's
@@ -68,6 +69,18 @@
 #define K56D_T_E    2000    /* the start of our MP' to its E */
 #define K56D_T_B1   1000    /* its E to B1 received, our B1 sent */
 #define K56D_T_RENEG 6000   /* its renegotiation's S to data again both ways (as x2d's) */
+/* a deaf upstream: the receiver's error over the rate's limit (v34up's mse_limit)
+ * for this many seconds in a row of data mode ends the call, K56D_ERR_DEAF (as
+ * x2d's X2D_DEAF_S, whose answer is our retrain: we never retrain, decision 14) */
+#define K56D_DEAF_S 5
+/* spec K1: our MP' goes on until this long (samples, 120 ms) after the
+ * client's E was heard, then E and B1 (a real client conditions its
+ * receiver for our B1 only after sending its E) */
+#define K56D_E_HOLD 960
+/* spec K3 (cfg.real): our Js ends this many symbols after the client's S
+ * is heard (at the J word's end); no S within K56D_T_JS of Js: K56D_ERR_NO_S */
+#define K56D_JS_HOLD 2400
+#define K56D_T_JS   11000
 
 typedef struct {
     int rtd;                /* round-trip delay from Phase 2, samples */
@@ -77,6 +90,17 @@ typedef struct {
     int hi_carrier;         /* the client's carrier (INFO1a bit 25, our choice): 1 high */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the client's MP allows */
     int max_down_rate;      /* downstream ceiling in bit/s; 0 = 56000 */
+    int alaw;               /* the line's law: 1 A-law (spec K7: A-law codes of the same
+                               indices; 0 dB only, K56D_ERR_LAW at a 3 or 6 dB J24) */
+    int no_trn1b;           /* no TRN1B (spec K6: a version-1 MS, the option) */
+    int real;               /* the real-server training profile (k56tx_prof_real, spec K3):
+                               Js until its S is heard and K56D_JS_HOLD more */
+    int md_ms;              /* the client's MD (INFO1c's, x 35 ms): its upstream is S, S-bar,
+                               MD this long, S, S-bar, PP, TRN (V.34 11.3.1.2; spec K4) */
+    int shift;              /* our first data symbol this many symbols past the grid of 24,
+                               0..23 (k56tx_set_shift; spec K2, experimental); else K56D_ERR_CFG */
+    int ours58_60;          /* rate codes 14 and 15 served when the client's MP asks (our own
+                               tables; 0.8.0 calling plan C7) */
     int  (*getbit)(void *); /* data to send */
     void (*putbit)(void *, int);    /* data received */
     void *user;
@@ -107,7 +131,15 @@ enum {
     K56D_ERR_CARRIER,   /* the upstream lost in data mode */
     K56D_ERR_RENEG,     /* a renegotiation not back in data mode in time */
     K56D_ERR_CLEARDOWN, /* a renegotiation MP with rate 0 */
-    K56D_ERR_HANGUP     /* we cleared down (k56d_cleardown) */
+    K56D_ERR_HANGUP,    /* we cleared down (k56d_cleardown) */
+    K56D_ERR_LAW,       /* (0.8.0) A-law: the client's J24 asks a 3 or 6 dB pad, which has
+                           no A-law training levels (spec K7) */
+    K56D_ERR_FRAMES,    /* (0.8.0) our receiver out of step with the client's frames in data mode
+                           (0.7.7's watch, V34UP_FRAMES): we never retrain (decision 14), so
+                           the call ends (owner's decision D-E2: V90M_END_LOST) */
+    K56D_ERR_DEAF       /* (0.8.0 follow-up) the upstream's error over its limit for K56D_DEAF_S
+                           in a row of data mode (a one-sample slip of the bearer: out of lock,
+                           unseen by the frame watch): ends as K56D_ERR_FRAMES does */
 };
 
 typedef struct {
@@ -137,6 +169,13 @@ typedef struct {
     uint8_t    fbuf[K56D_FBUF]; int fn; seqhunt_t sh;
     v34_mp_t   far_mp, cand; int cand_ok;
     int        got_mp, got_e;
+    uint32_t   e_at;                /* the sample its E was heard (CLK_NONE before): K56D_E_HOLD */
+    uint32_t   md_until;            /* its first S heard, its MD going: S again not before this
+                                       (CLK_NONE: none; cfg.md_ms) */
+    uint8_t    md_seen;             /* its first S (before MD) was heard */
+    uint32_t   js_at;               /* cfg.real: our Js began (K56D_T_JS), CLK_NONE before */
+    uint8_t    sil;                 /* silence in the line's law (0xff, A-law 0xd5) */
+    uint8_t    line_n;              /* the upstream rate (x 2400) the line gave at its MP */
     int        pad;                 /* from the J24: 0..2 */
     uint8_t    rbs;                 /* ... robbed symbols, bits 0-5 */
     int        rate;                /* the downstream rate code r, 1..13 */
@@ -154,6 +193,8 @@ typedef struct {
     int32_t    eq_cr[QRX_NTAP], eq_ci[QRX_NTAP];  /* the equaliser at its E: back at a retry */
     int        tx_ready;
     int        down_rate, up_rate;  /* bit/s */
+    int32_t    deaf;                /* data-mode symbols in a row with the upstream's error over its
+                                       limit (K56D_DEAF_S; 0.8.0 follow-up) */
 } k56d_t;
 
 /* Returns 0, or -1 (state K56D_ENDED, K56D_ERR_CFG) */

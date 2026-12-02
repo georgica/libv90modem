@@ -20,12 +20,13 @@ typedef struct {
     int io_delay;           /* samples from a sample handed out until its echo starts to
                                come back (a driver's buffering); -1 = not known: found
                                during training, up to 160 ms */
-    int sr_mask;            /* symbol rates allowed (P2N_SR_*), 0 = 2400, 3000 and 3200 */
+    int sr_mask;            /* symbol rates allowed (P2N_SR_*), 0 = P2N_SR_DEFAULT (3429 too, 0.8.0) */
     int max_rx_rate;        /* ceilings in bit/s, 0 = what the line gives */
     int max_tx_rate;
     v34dx_getbit_fn getbit; /* data to send */
     v34dx_putbit_fn putbit; /* data received */
     void *user;
+    int k56_off;            /* K56flex agreed by V.8bis: INFO1c's offset (p2call_cfg.k56_off) */
 } v34orig_cfg;
 
 typedef enum {

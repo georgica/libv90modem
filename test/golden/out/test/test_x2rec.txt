@@ -1,1 +1,1 @@
-test_x2rec: 29 checks, 0 failures
+test_x2rec: 46 checks, 0 failures

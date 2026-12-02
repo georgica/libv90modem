@@ -1,0 +1,601 @@
+/* The host's line events (0.8.0 finish F7, the jitter gap/slip API; Review
+ * Focus 3: a host must not be able to make the call worse):
+ * v90m_line_gap, v90m_line_slip, v90m_line_hint.
+ *
+ * Two of this library's modems through test/callpair.h's clean bearer, one
+ * end hearing through a jitter buffer of the test's own (jb_t) that does
+ * what nsdiald's does: a lost or late frame filled in its own slot (the
+ * count never moves), and whole frames inserted (+F) or dropped (-F). Each
+ * end's sample count is the step count, so the positions the test reports
+ * are the ones the library counts.
+ *
+ *   1. ranges and states: every bound each way, NULL, no data mode, the
+ *      counters (v90m_status.line) moving on V90M_OK only;
+ *   2. gaps: comfort noise (-50 dBm0, 20 ms) heard by the V.90 and V.92
+ *      caller (the PCM downstream, the one receiver the report reaches),
+ *      with the receiver's own fill watch at work and forced off (line
+ *      E2's detector; v90arx_fill_auto): reported, the fill is held (no
+ *      retrain, no renegotiation, the data on); a report at the wrong
+ *      sample costs no more than no report; one on live data changes
+ *      nothing;
+ *   3. slips, every modulation, the answerer hearing (nsdiald's side) and
+ *      the caller hearing (V.34, and the V.90 / V.92 PCM downstream), V.34
+ *      at 3429 and at 3200: +-1, +-40, +-160, +-240, +-480 samples 15 s
+ *      apart, each reported (an insertion before its samples are given, a
+ *      drop 60 ms after), with a false slip, a false gap and two hints (one
+ *      of them 0: alignment lost) reported before them where nothing
+ *      happened. Where the receiver acts on a report (V.34 either way, the
+ *      V.34 upstream of V.90 / V.92: 0.8.0 follow-up) the slips reported
+ *      cost no more restarts than unreported and fewer bits wrong (80 % in
+ *      a row at most, 60 % in all), and the
+ *      false reports at most one renegotiation; elsewhere the call with the
+ *      reports and the call without them are the same call, sample for
+ *      sample. What each slip cost is printed against the plan's bar (data
+ *      on, no more bits wrong than the slip's): rows that miss it wait for
+ *      in-place re-alignment (line E9 to E11, not in 0.8.0; docs/limits.md);
+ *   4. report spam: a slip report and an alignment-lost hint every 100 ms
+ *      for 60 s, V.34 and V.90 answering, on a clean line (at most one
+ *      renegotiation), with real +-40 slips every 6 s, and with noise bursts
+ *      of 250 ms and 100 ms (no more restarts
+ *      than unreported and one more at most, the rate within a step).
+ * Linked with the development archive (the fill watch's test switch). */
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <math.h>
+#include "v90modem.h"
+#include "test.h"
+#include "callpair.h"
+#include "../../api/v90modem_priv.h"
+
+#define SEC 8000L
+#define JB_CAP 4096                 /* the test's jitter buffer: 2 x 480 and more */
+#define CN_RMS 50.0                 /* comfort noise, about -50 dBm0 (sim/impair's) */
+
+/* ------------------------------------------------ the test's jitter buffer */
+typedef struct {
+    int16_t q[JB_CAP]; long r, w;   /* w - r: samples waiting */
+    long ins_left;                  /* zero fill to play before the stream goes on */
+    long gap_at, gap_n;             /* the end's samples [gap_at, gap_at + gap_n) played as
+                                       comfort noise in their own slot */
+    rng_t rng;
+} jb_t;
+
+static void jb_init(jb_t *j) { memset(j, 0, sizeof *j); j->gap_at = -1; rng_seed(&j->rng, 0x5eed); }
+
+/* in: what the bearer delivers now; c: the end's count (the sample it is
+ * given next) */
+static int16_t jb_play(jb_t *j, int16_t in, long c)
+{
+    int16_t out;
+    j->q[j->w++ % JB_CAP] = in;
+    if (j->ins_left > 0) { j->ins_left--; out = 0; }
+    else out = j->q[j->r++ % JB_CAP];
+    if (j->gap_at >= 0 && c >= j->gap_at && c < j->gap_at + j->gap_n) out = cp_clip(CN_RMS * rng_gauss(&j->rng));
+    return out;
+}
+/* a whole frame dropped before the next sample: the stream that much earlier */
+static int jb_drop(jb_t *j, long f)
+{
+    if (j->w - j->r < f) return -1;
+    j->r += f;
+    return 0;
+}
+
+/* ------------------------------------------------ the call */
+typedef struct {
+    cpair_t p;
+    jb_t jb;
+    int hear_b;                     /* 1: the caller (B) hears through jb; 0: the answerer (A) */
+    uint32_t hash;                  /* every sample either end sent */
+} lt_t;
+
+static cp_end_t *hearer(lt_t *t) { return t->hear_b ? &t->p.b : &t->p.a; }
+
+static int lt_init(lt_t *t, unsigned mods_a, unsigned mods_b, v90m_conn conn, int hear_b)
+{
+    bearer_cfg bc;
+    memset(t, 0, sizeof *t);
+    bearer_cfg_clear(&bc);
+    if (cp_init(&t->p, mods_a, mods_b, conn, &bc)) return -1;
+    jb_init(&t->jb);
+    t->hear_b = hear_b;
+    t->hash = 2166136261u;
+    return 0;
+}
+
+/* one sample both ends (test/callpair.h's cp_step, the jitter buffer on one
+ * way in); 1 while both go on */
+static int lt_step(lt_t *t)
+{
+    cpair_t *p = &t->p;
+    int16_t a_in = p->a_rx, b_in = p->b_rx, a_tx, b_tx;
+    if (t->hear_b) b_in = jb_play(&t->jb, b_in, p->k);
+    else a_in = jb_play(&t->jb, a_in, p->k);
+    v90m_process_linear(p->a.m, &a_in, &a_tx, 1);
+    v90m_process_linear(p->b.m, &b_in, &b_tx, 1);
+    t->hash = (t->hash ^ (uint16_t)a_tx) * 16777619u;
+    t->hash = (t->hash ^ (uint16_t)b_tx) * 16777619u;
+    bearer_step(&p->line, a_tx, b_tx, &p->a_rx, &p->b_rx);
+    cp_watch(&p->a, p->t_data >= 0); cp_watch(&p->b, p->t_data >= 0);
+    if (p->t_data < 0 && p->a.s.moving && p->b.s.moving && p->a.s.modulation == p->conn && p->b.s.modulation == p->conn)
+        p->t_data = p->k;
+    p->k++;
+    return p->a.s.end == V90M_END_NONE && p->b.s.end == V90M_END_NONE;
+}
+
+static int lt_to_data(lt_t *t)
+{
+    while (t->p.t_data < 0 && t->p.k < 90 * SEC) if (!lt_step(t)) return -1;
+    return t->p.t_data >= 0 ? 0 : -1;
+}
+/* to sample `until` of the count: 1 while both go on */
+static int lt_run(lt_t *t, long until)
+{
+    while (t->p.k < until) if (!lt_step(t)) return 0;
+    return 1;
+}
+
+static v90m_line_events line_of(v90m_t *m)
+{
+    v90m_status s;
+    v90m_get_status(m, &s, sizeof s);
+    return s.line;
+}
+static unsigned restarts_of(v90m_t *m)
+{
+    v90m_restarts r;
+    v90m_get_restarts(m, &r);
+    return r.retrain_ours + r.retrain_far + r.reneg_ours + r.reneg_far;
+}
+
+/* ------------------------------------------------ 1. ranges and states */
+static void ranges_states(void)
+{
+    v90m_cfg c;
+    v90m_t *m;
+    v90m_line_events le;
+    lt_t t;
+    uint32_t now;
+    int err;
+    printf("1. ranges and states\n");
+    CHECK_EQ_I(v90m_line_gap(NULL, 0, 1), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(NULL, 1, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_hint(NULL, 0, 0), V90M_EINVAL);
+    v90m_cfg_default(&c);
+    m = v90m_create(&c, &err);
+    CHECK(m != NULL);
+    if (!m) return;
+    /* out of range: V90M_EINVAL before the state is looked at */
+    CHECK_EQ_I(v90m_line_gap(m, 0, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_gap(m, 0, V90M_LINE_GAP_MAX + 1), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_gap(m, 8001, 1), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_gap(m, (uint32_t)-8001, 1), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(m, 0, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(m, V90M_LINE_SLIP_MAX + 1, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(m, -V90M_LINE_SLIP_MAX - 1, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(m, 1, 8001), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(m, 1, (uint32_t)-8001), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_hint(m, V90M_LINE_SLIP_MAX + 1, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_hint(m, -V90M_LINE_SLIP_MAX - 1, 0), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_hint(m, 0, 8001), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_hint(m, 0, (uint32_t)-40001), V90M_EINVAL);
+    /* in range, no data mode: V90M_ESTATE, nothing counted */
+    CHECK_EQ_I(v90m_line_gap(m, 0, V90M_LINE_GAP_MAX), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_gap(m, 8000, 1), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_gap(m, (uint32_t)-8000, 1), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_slip(m, V90M_LINE_SLIP_MAX, 8000), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_slip(m, -V90M_LINE_SLIP_MAX, (uint32_t)-8000), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_hint(m, 0, (uint32_t)-40000), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_hint(m, -V90M_LINE_SLIP_MAX, 8000), V90M_ESTATE);
+    le = line_of(m);
+    CHECK_EQ_I(le.gaps_host, 0); CHECK_EQ_I(le.slips_host, 0); CHECK_EQ_I(le.hints, 0);
+    v90m_destroy(m);
+
+    /* data mode: taken and counted; then a rate renegotiation, and the end */
+    if (lt_init(&t, V90M_MOD_V34 | V90M_MOD_V22, V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34, 0)) { CHECK(0); return; }
+    if (lt_to_data(&t) || !lt_run(&t, t.p.t_data + SEC)) { printf("  V.34: no data mode\n"); CHECK(0); cp_free(&t.p); return; }
+    now = (uint32_t)t.p.k;
+    CHECK_EQ_I(v90m_line_gap(t.p.a.m, now + 8000, 1), V90M_OK);
+    CHECK_EQ_I(v90m_line_gap(t.p.a.m, now - 8000, V90M_LINE_GAP_MAX), V90M_OK);
+    CHECK_EQ_I(v90m_line_gap(t.p.a.m, now + 8001, 1), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_slip(t.p.a.m, V90M_LINE_SLIP_MAX, now - 8000), V90M_OK);
+    CHECK_EQ_I(v90m_line_slip(t.p.a.m, -1, now + 8000), V90M_OK);
+    CHECK_EQ_I(v90m_line_slip(t.p.a.m, -1, now + 8001), V90M_EINVAL);
+    CHECK_EQ_I(v90m_line_hint(t.p.a.m, 0, now - 40000), V90M_OK);
+    CHECK_EQ_I(v90m_line_hint(t.p.a.m, -V90M_LINE_SLIP_MAX, now + 8000), V90M_OK);
+    CHECK_EQ_I(v90m_line_hint(t.p.a.m, 0, now - 40001), V90M_EINVAL);
+    le = line_of(t.p.a.m);
+    CHECK_EQ_I(le.gaps_host, 2); CHECK_EQ_I(le.slips_host, 2); CHECK_EQ_I(le.hints, 2);
+    le = line_of(t.p.b.m);
+    CHECK_EQ_I(le.gaps_host, 0); CHECK_EQ_I(le.slips_host, 0); CHECK_EQ_I(le.hints, 0);
+    /* a renegotiation of ours: no data moving, V90M_ESTATE until it does */
+    CHECK_EQ_I(orig_renegotiate(v90m__orig(t.p.b.m), 0), 0);
+    while (t.p.b.s.moving && lt_step(&t)) {}
+    CHECK(!t.p.b.s.moving);
+    now = (uint32_t)t.p.k;
+    CHECK_EQ_I(v90m_line_slip(t.p.b.m, 1, now), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_gap(t.p.b.m, now, 1), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_hint(t.p.b.m, 1, now), V90M_ESTATE);
+    while (!t.p.b.s.moving && lt_step(&t)) {}
+    CHECK(t.p.b.s.moving);
+    CHECK_EQ_I(v90m_line_hint(t.p.b.m, 1, (uint32_t)t.p.k), V90M_OK);
+    /* the end */
+    CHECK_EQ_I(v90m_cleardown(t.p.a.m), V90M_OK);
+    while (lt_step(&t) && t.p.k < t.p.t_data + 20 * SEC) {}
+    CHECK(t.p.a.s.end != V90M_END_NONE);
+    now = (uint32_t)t.p.k;
+    CHECK_EQ_I(v90m_line_slip(t.p.a.m, 1, now), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_gap(t.p.a.m, now, 1), V90M_ESTATE);
+    CHECK_EQ_I(v90m_line_hint(t.p.a.m, 0, now), V90M_ESTATE);
+    le = line_of(t.p.a.m);
+    CHECK_EQ_I(le.gaps_host, 2); CHECK_EQ_I(le.slips_host, 2); CHECK_EQ_I(le.hints, 2);
+    le = line_of(t.p.b.m);
+    CHECK_EQ_I(le.hints, 1);
+    /* v90m_reset: a new call, the counts from 0 */
+    v90m_cfg_default(&c);
+    CHECK_EQ_I(v90m_reset(t.p.a.m, &c), V90M_OK);
+    le = line_of(t.p.a.m);
+    CHECK_EQ_I(le.gaps_host, 0); CHECK_EQ_I(le.slips_host, 0); CHECK_EQ_I(le.hints, 0);
+    cp_free(&t.p);
+}
+
+/* ------------------------------------------------ 2. gaps */
+typedef struct { long errs, bits; unsigned restarts; long stops; int ended; uint32_t hash; int held; } gap_res;
+
+enum { REP_NONE, REP_AT, REP_LATE80, REP_LATE400, REP_LIVE, REP_SPLIT, NREP };
+static const char *const REP_NAME[] = { "not reported", "reported", "reported 80 late", "reported 400 late",
+                                         "no gap; reported on live data",
+                                         "reported as two frames, and a third 0.5 s on over live data" };
+
+/* the caller hears 20 ms of comfort noise 3 s into data mode (or nothing,
+ * REP_LIVE); the fill watch on or forced off; the report as rep says */
+static gap_res gap_call(unsigned mods, v90m_conn conn, int auto_on, int rep)
+{
+    gap_res g;
+    lt_t t;
+    cp_ber_t b0, d;
+    long at, n = 160;
+    unsigned r0;
+    long s0;
+    memset(&g, 0, sizeof g);
+    if (lt_init(&t, mods, mods, conn, 1) || lt_to_data(&t) || !lt_run(&t, t.p.t_data + 3 * SEC)) {
+        g.ended = -1;
+        return g;
+    }
+    at = t.p.k + 400;
+    if (!auto_on) v90arx_fill_auto(&v90m__orig(t.p.b.m)->e.v90.rx, 0);
+    if (rep != REP_LIVE) { t.jb.gap_at = at; t.jb.gap_n = n; }
+    switch (rep) {
+    case REP_AT: case REP_LIVE: CHECK_EQ_I(v90m_line_gap(t.p.b.m, (uint32_t)at, (uint32_t)n), V90M_OK); break;
+    case REP_LATE80: CHECK_EQ_I(v90m_line_gap(t.p.b.m, (uint32_t)(at + 80), (uint32_t)n), V90M_OK); break;
+    case REP_LATE400: CHECK_EQ_I(v90m_line_gap(t.p.b.m, (uint32_t)(at + 400), (uint32_t)n), V90M_OK); break;
+    case REP_SPLIT:
+        /* one span of the three (api/v90modem.c line_gap_add), the live
+         * data between them in it */
+        CHECK_EQ_I(v90m_line_gap(t.p.b.m, (uint32_t)at, (uint32_t)(n / 2)), V90M_OK);
+        CHECK_EQ_I(v90m_line_gap(t.p.b.m, (uint32_t)(at + n / 2), (uint32_t)(n / 2)), V90M_OK);
+        CHECK_EQ_I(v90m_line_gap(t.p.b.m, (uint32_t)(at + 4000), 80), V90M_OK);
+        break;
+    default: break;
+    }
+    b0 = cp_ber(&t.p.b);
+    r0 = restarts_of(t.p.b.m);
+    s0 = t.p.b.stops;
+    while (t.p.k < at + 6 * SEC) {
+        if (!lt_step(&t)) break;
+        if (v90arx_fill(&v90m__orig(t.p.b.m)->e.v90.rx)) g.held++;
+    }
+    d = cp_ber_since(&t.p.b, b0);
+    g.errs = d.errs + d.unlocked; g.bits = d.bits;
+    g.restarts = restarts_of(t.p.b.m) - r0;
+    g.stops = t.p.b.stops - s0;
+    g.ended = t.p.b.s.end != V90M_END_NONE || t.p.a.s.end != V90M_END_NONE;
+    g.hash = t.hash;
+    cp_free(&t.p);
+    return g;
+}
+
+static void gaps(void)
+{
+    static const struct { const char *name; unsigned mods; v90m_conn conn; } M[] = {
+        { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
+        { "V.92", V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V92 },
+    };
+    size_t i;
+    int a, r;
+    printf("2. gaps: 20 ms of comfort noise (-50 dBm0) heard by the caller, 6 s after it\n");
+    for (i = 0; i < sizeof M / sizeof M[0]; i++) {
+        gap_res g[2][NREP];
+        for (a = 0; a < 2; a++)
+            for (r = 0; r < NREP; r++) {
+                g[a][r] = gap_call(M[i].mods, M[i].conn, a, r);
+                printf("  %s, fill watch %s, %s: held %d samples; restarts %u, stops %ld, ended %d; %ld of %ld bits wrong\n",
+                       M[i].name, a ? "on" : "forced off", REP_NAME[r], g[a][r].held, g[a][r].restarts, g[a][r].stops,
+                       g[a][r].ended, g[a][r].errs, g[a][r].bits);
+                CHECK(g[a][r].ended == 0);
+            }
+        for (a = 0; a < 2; a++) {
+            /* reported: held, nothing restarted, the data on */
+            CHECK(g[a][REP_AT].held > 0);
+            CHECK_EQ_I(g[a][REP_AT].restarts, 0);
+            CHECK_EQ_I(g[a][REP_AT].stops, 0);
+            /* no worse than not reported, however wrong the position */
+            CHECK(g[a][REP_AT].errs <= g[a][REP_NONE].errs);
+            CHECK(g[a][REP_LATE80].restarts <= g[a][REP_NONE].restarts);
+            CHECK(g[a][REP_LATE80].errs <= g[a][REP_NONE].errs || g[a][REP_LATE80].restarts == 0);
+            /* a report clear of the fill (its span and tail past) changes
+             * nothing: the same call as without it */
+            CHECK_EQ_I(g[a][REP_LATE400].hash, g[a][REP_NONE].hash);
+            /* on live data: nothing held, nothing lost */
+            CHECK_EQ_I(g[a][REP_LIVE].held, 0);
+            CHECK_EQ_I(g[a][REP_LIVE].restarts, 0);
+            CHECK_EQ_I(g[a][REP_LIVE].errs, 0);
+            /* reported in pieces, with live data inside the span: the same
+             * call as reported whole */
+            CHECK_EQ_I(g[a][REP_SPLIT].hash, g[a][REP_AT].hash);
+        }
+        /* with the watch at work the report adds nothing to a fill it finds
+         * itself (comfort noise 30 dB or more under the data); with it off,
+         * the report holds just what the watch would have, sample for sample */
+        CHECK_EQ_I(g[1][REP_AT].errs, g[1][REP_NONE].errs);
+        CHECK_EQ_I(g[0][REP_AT].held, g[1][REP_NONE].held);
+        CHECK_EQ_I(g[0][REP_AT].hash, g[1][REP_NONE].hash);
+    }
+}
+
+/* ------------------------------------------------ 3. slips */
+static const int SLIP[] = { 1, -1, 40, -40, 160, -160, 240, -240, 480, -480 };
+#define NSLIP 10
+#define SLIP_SP (15 * SEC)          /* past a retrain's 7 to 11 s */
+
+typedef struct {
+    uint32_t hash;
+    cp_ber_t ba, bb;
+    unsigned ra, rb;
+    int end_a, end_b;
+    long n_slips;                   /* slips made before the end */
+    long reported;                  /* slip reports taken (V90M_OK) */
+    unsigned false_rst;             /* restarts from the false reports to the first slip */
+    long errs[NSLIP], bits[NSLIP];  /* at the hearing end, from each slip to the next */
+    unsigned rst[NSLIP];            /* its restarts in the same */
+    long stops[NSLIP];
+    int up[NSLIP];                  /* the call still up at the next */
+    int rx_bps;
+    v90m_line_events le;
+} slip_res;
+
+static int slip_call(const char *name, unsigned ma, unsigned mb, v90m_conn conn, int hear_b, int report, slip_res *o)
+{
+    lt_t t;
+    cp_end_t *h;
+    long t0;
+    int i, up = 1;
+    unsigned rf0;
+    memset(o, 0, sizeof *o);
+    if (lt_init(&t, ma, mb, conn, hear_b)) return -1;
+    if (lt_to_data(&t) || !lt_run(&t, t.p.t_data + 3 * SEC)) { printf("  %s: no data mode\n", name); cp_free(&t.p); return -1; }
+    h = hearer(&t);
+    o->rx_bps = h->s.rx_bps;
+    if (report) {
+        /* nothing happened at any of these */
+        uint32_t now = (uint32_t)t.p.k;
+        CHECK_EQ_I(v90m_line_slip(h->m, 160, now), V90M_OK);
+        CHECK_EQ_I(v90m_line_slip(h->m, -480, now + 100), V90M_OK);
+        CHECK_EQ_I(v90m_line_hint(h->m, 0, now), V90M_OK);
+        CHECK_EQ_I(v90m_line_hint(h->m, 40, now - 24000), V90M_OK);
+        CHECK_EQ_I(v90m_line_gap(h->m, now + 200, 160), V90M_OK);
+    }
+    t0 = t.p.k + 2 * SEC;
+    rf0 = restarts_of(h->m);
+    for (i = 0; i < NSLIP && up; i++) {
+        long at = t0 + i * SLIP_SP;
+        cp_ber_t b0, d;
+        unsigned r0;
+        long s0;
+        up = lt_run(&t, at);
+        if (!up) break;
+        if (i == 0) o->false_rst = restarts_of(h->m) - rf0;
+        /* the slip before sample `at`; reported before it is given (+) or
+         * once its frame has gone by (-): the same either way */
+        if (SLIP[i] > 0) t.jb.ins_left = SLIP[i];
+        else if (jb_drop(&t.jb, -SLIP[i])) { CHECK(0); break; }
+        if (report && SLIP[i] > 0) {
+            /* (V90M_ESTATE: still in the retrain the last one brought) */
+            int e = v90m_line_slip(h->m, SLIP[i], (uint32_t)at);
+            CHECK(e == (h->s.moving ? V90M_OK : V90M_ESTATE));
+            if (e == V90M_OK) o->reported++;
+        }
+        b0 = cp_ber(h); r0 = restarts_of(h->m); s0 = h->stops;
+        o->n_slips++;
+        up = lt_run(&t, at + (SLIP[i] < 0 ? 480 : 0));
+        if (up && report && SLIP[i] < 0) {
+            /* 60 ms late: the receiver may have stopped the data for it by
+             * then (V90M_ESTATE, nothing done) */
+            int e = v90m_line_slip(h->m, SLIP[i], (uint32_t)at);
+            CHECK(e == (h->s.moving ? V90M_OK : V90M_ESTATE));
+            if (e == V90M_OK) o->reported++;
+        }
+        if (up) up = lt_run(&t, at + SLIP_SP);
+        d = cp_ber_since(h, b0);
+        o->errs[i] = d.errs + d.unlocked; o->bits[i] = d.bits;
+        o->rst[i] = restarts_of(h->m) - r0;
+        o->stops[i] = h->stops - s0;
+        o->up[i] = up;
+    }
+    o->hash = t.hash;
+    o->ba = cp_ber(&t.p.a); o->bb = cp_ber(&t.p.b);
+    o->ra = restarts_of(t.p.a.m); o->rb = restarts_of(t.p.b.m);
+    o->end_a = t.p.a.s.end; o->end_b = t.p.b.s.end;
+    o->le = line_of(h->m);
+    cp_free(&t.p);
+    return 0;
+}
+
+static void slips(void)
+{
+    /* hook: the receiver hearing acts on a report (0.8.0 follow-up: V.34's
+     * either way, V.90's V.34 upstream); elsewhere the report is counted
+     * and the call is the call without it, sample for sample */
+    static const struct { const char *name; unsigned ma, mb; v90m_conn conn; int hear_b, hook; } M[] = {
+        { "V.22bis, answerer hearing", V90M_MOD_V22, V90M_MOD_V22, V90M_CONN_V22BIS, 0, 0 },
+        { "V.32bis, answerer hearing", V90M_MOD_V32BIS, V90M_MOD_V32BIS, V90M_CONN_V32BIS, 0, 0 },
+        { "V.34, answerer hearing", V90M_MOD_V34 | V90M_MOD_V22, V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34, 0, 1 },
+        { "V.34 at 3200, answerer hearing", V90M_MOD_V34 | V90M_MOD_V22 | V90M_OPT_V34_NO_3429,
+          V90M_MOD_V34 | V90M_MOD_V22 | V90M_OPT_V34_NO_3429, V90M_CONN_V34, 0, 1 },
+        { "V.34, caller hearing", V90M_MOD_V34 | V90M_MOD_V22, V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34, 1, 1 },
+        { "V.34 at 3200, caller hearing", V90M_MOD_V34 | V90M_MOD_V22 | V90M_OPT_V34_NO_3429,
+          V90M_MOD_V34 | V90M_MOD_V22 | V90M_OPT_V34_NO_3429, V90M_CONN_V34, 1, 1 },
+        { "V.90, answerer hearing", V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 0, 1 },
+        { "V.92, answerer hearing", V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34,
+          V90M_CONN_V92, 0, 1 },
+        { "x2, answerer hearing", V90M_MOD_V34 | V90M_MOD_X2, V90M_MOD_V34 | V90M_MOD_X2, V90M_CONN_X2, 0, 0 },
+        { "K56flex, answerer hearing", V90M_MOD_V34 | V90M_MOD_K56, V90M_MOD_V34 | V90M_MOD_V90 | V90M_MOD_K56,
+          V90M_CONN_K56FLEX, 0, 0 },
+        { "V.90, caller hearing", V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 1, 0 },
+        { "V.92, caller hearing", V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34,
+          V90M_CONN_V92, 1, 0 },
+    };
+    size_t i;
+    long tot_r = 0, tot_u = 0;
+    int k;
+    printf("3. slips: +-1, +-40, +-160, +-240, +-480 samples 15 s apart, each reported; false reports before them\n");
+    for (i = 0; i < sizeof M / sizeof M[0]; i++) {
+        slip_res u, r;
+        if (slip_call(M[i].name, M[i].ma, M[i].mb, M[i].conn, M[i].hear_b, 0, &u)
+            || slip_call(M[i].name, M[i].ma, M[i].mb, M[i].conn, M[i].hear_b, 1, &r)) { CHECK(0); continue; }
+        printf("  %s (%d bit/s received):\n", M[i].name, u.rx_bps);
+        for (k = 0; k < r.n_slips; k++) {
+            long slip_bits = (long)u.rx_bps * abs(SLIP[k]) / 8000 + 1;
+            int bar = r.up[k] && r.stops[k] == 0 && r.errs[k] <= slip_bits;
+            printf("    %+4d: %ld of %ld bits wrong (the slip's: %ld), restarts %u, stops %ld, %s; %s\n", SLIP[k], r.errs[k],
+                   r.bits[k], slip_bits, r.rst[k], r.stops[k], r.up[k] ? "up" : "ENDED",
+                   bar ? "within the slip" : "beyond the slip (no in-place re-alignment: E9-E11)");
+            if (M[i].hook && k < u.n_slips)
+                printf("          unreported: %ld wrong, restarts %u, stops %ld, %s\n", u.errs[k], u.rst[k], u.stops[k],
+                       u.up[k] ? "up" : "ENDED");
+        }
+        if (M[i].hook) {
+            /* the slips reported: no more restarts than unreported, up
+             * wherever it was up, and in all fewer bits wrong: at most 80 %
+             * of unreported's in the row, 60 % over every row (a slip
+             * the receiver rides out partly, or one the frame watch
+             * catches, can cost less unreported than a reported one's
+             * DX_SLIP_HOST_MS wait); the false reports before them cost a
+             * renegotiation at most */
+            long sr = 0, su = 0;
+            CHECK(r.false_rst <= 1);
+            CHECK(r.n_slips >= u.n_slips);
+            for (k = 0; k < u.n_slips; k++) {
+                sr += r.errs[k]; su += u.errs[k];
+                CHECK(r.rst[k] <= u.rst[k]);
+                CHECK(r.up[k] >= u.up[k]);
+            }
+            printf("      false reports: restarts %u; bits wrong reported %ld, unreported %ld\n", r.false_rst, sr, su);
+            CHECK(sr * 5 <= su * 4);
+            tot_r += sr; tot_u += su;
+        } else {
+            /* the call with the reports is the call without them */
+            CHECK_EQ_I(r.hash, u.hash);
+            CHECK_EQ_I(r.n_slips, u.n_slips);
+            CHECK_EQ_I(r.ba.bits, u.ba.bits); CHECK_EQ_I(r.ba.errs, u.ba.errs);
+            CHECK_EQ_I(r.bb.bits, u.bb.bits); CHECK_EQ_I(r.bb.errs, u.bb.errs);
+            CHECK_EQ_I(r.ra, u.ra); CHECK_EQ_I(r.rb, u.rb);
+            CHECK_EQ_I(r.end_a, u.end_a); CHECK_EQ_I(r.end_b, u.end_b);
+        }
+        /* K56flex: a one-sample slip leaves its upstream receiver out of
+         * lock, unseen by the frame watch; its deaf watch ends the call
+         * (K56D_ERR_DEAF, 0.8.0 follow-up), not 120 s of garbled data */
+        if (M[i].conn == V90M_CONN_K56FLEX) {
+            CHECK(!u.up[0]); CHECK_EQ_I(u.end_a, V90M_END_LOST);
+            CHECK(u.errs[0] <= (long)u.rx_bps * 6);
+        }
+        /* and counted: the false ones, then each slip made */
+        CHECK_EQ_I(r.le.slips_host, 2 + r.reported);
+        CHECK(r.reported >= 1);
+        CHECK_EQ_I(r.le.hints, 2);
+        CHECK_EQ_I(r.le.gaps_host, 1);
+        CHECK_EQ_I(u.le.slips_host, 0);
+    }
+    printf("  the rows that act on reports: bits wrong reported %ld, unreported %ld\n", tot_r, tot_u);
+    CHECK(tot_r * 5 <= tot_u * 3);
+}
+
+/* ------------------------------------------------ 4. report spam */
+/* A host reporting a slip (and alignment lost) every 100 ms whatever
+ * happens, for 60 s, the answerer hearing: on a clean line; with real
+ * slips of +-40 every 6 s; with noise bursts (RMS 250, some 26 dB under
+ * the signal) of 250 ms every 2.5 s and of 100 ms every 3 s, no slip.
+ * Each against the same call unreported. Clean: at most one
+ * renegotiation. Otherwise no more than one restart more than unreported,
+ * and the rate at the end within a step (2400 bit/s) of unreported's:
+ * reports never make a resync the receiver's own runs do not call for,
+ * and never hold up a drop the line calls for (0.8.0 follow-up review) */
+typedef struct { unsigned rst; int ended, rx_end; long n_rep; } spam_res;
+enum { SP_CLEAN, SP_SLIPS, SP_B250, SP_B100, NSP };
+static const char *const SP_NAME[] = { "clean line", "+-40 every 6 s", "250 ms bursts every 2.5 s",
+                                         "100 ms bursts every 3 s" };
+static void spam_call(unsigned mods, v90m_conn conn, int what, int report, spam_res *o)
+{
+    lt_t t;
+    long t0, next_rep, next_slip;
+    int sign = 1;
+    unsigned r0;
+    memset(o, 0, sizeof *o);
+    if (lt_init(&t, mods, mods, conn, 0) || lt_to_data(&t) || !lt_run(&t, t.p.t_data + 3 * SEC)) { o->ended = -1; return; }
+    r0 = restarts_of(t.p.a.m);
+    t0 = t.p.k; next_rep = t0; next_slip = t0 + 2 * SEC;
+    while (t.p.k < t0 + 60 * SEC) {
+        long ph = t.p.k - t0 - 2 * SEC;
+        if (report && t.p.k >= next_rep) {
+            uint32_t now = (uint32_t)t.p.k;
+            if (v90m_line_slip(t.p.a.m, (o->n_rep & 1) ? -480 : 1, now) == V90M_OK) o->n_rep++;
+            (void)v90m_line_hint(t.p.a.m, 0, now);
+            next_rep += SEC / 10;
+        }
+        if (what == SP_SLIPS && t.p.k >= next_slip) {
+            if (sign > 0) t.jb.ins_left = 40; else if (jb_drop(&t.jb, 40)) CHECK(0);
+            sign = -sign; next_slip += 6 * SEC;
+        }
+        if (what == SP_B250) t.p.line.c.noise_a = ph >= 0 && ph % (SEC * 5 / 2) < SEC / 4 ? 250 : 0;
+        if (what == SP_B100) t.p.line.c.noise_a = ph >= 0 && ph % (3 * SEC) < SEC / 10 ? 250 : 0;
+        if (!lt_step(&t)) { o->ended = 1; break; }
+    }
+    o->rst = restarts_of(t.p.a.m) - r0;
+    o->rx_end = t.p.a.s.rx_bps;
+    cp_free(&t.p);
+}
+
+static void spam(void)
+{
+    static const struct { const char *name; unsigned mods; v90m_conn conn; } M[] = {
+        { "V.34", V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34 },
+        { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
+    };
+    size_t i;
+    int w;
+    printf("4. report spam: a slip report and a hint every 100 ms for 60 s, the answerer hearing\n");
+    for (i = 0; i < sizeof M / sizeof M[0]; i++)
+        for (w = 0; w < NSP; w++) {
+            spam_res s, u;
+            spam_call(M[i].mods, M[i].conn, w, 1, &s);
+            spam_call(M[i].mods, M[i].conn, w, 0, &u);
+            printf("  %s %s: %ld reports taken, restarts %u (unreported %u), %s, %d bit/s at the end (unreported %d)\n",
+                   M[i].name, SP_NAME[w], s.n_rep, s.rst, u.rst, s.ended ? "ENDED" : "up", s.rx_end, u.rx_end);
+            CHECK_EQ_I(s.ended, u.ended); CHECK(s.n_rep >= 400);
+            if (w == SP_CLEAN) CHECK(s.rst <= 1);
+            CHECK(s.rst <= u.rst + 1);
+            CHECK(s.rx_end >= u.rx_end - 2400 && s.rx_end <= u.rx_end + 2400);
+        }
+}
+
+int main(int argc, char **argv)
+{
+    int only = t_case_arg(argc, argv, 4);
+    if (T_CASE(only, 1)) ranges_states();
+    if (T_CASE(only, 2)) gaps();
+    if (T_CASE(only, 3)) slips();
+    if (T_CASE(only, 4)) spam();
+    T_REPORT("line_events");
+}

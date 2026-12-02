@@ -29,18 +29,19 @@ uint16_t v8bis_fcs16(const uint8_t *o, int n)
 
 int v8bis_cl_octets(int ns_form, int vers, uint8_t *o)
 {
-    if (ns_form == V8B_NS7) {
+    if ((ns_form & 0xff) == V8B_NS7) {
         memcpy(o, cl_ns7, sizeof cl_ns7);
         return (int)sizeof cl_ns7;
     }
     memcpy(o, cl_ns9, sizeof cl_ns9);
     o[13] = (uint8_t)(V8B_VER_DIGITAL | (vers & V8B_VER_MASK));
+    if (ns_form & V8B_NS_ALAW) o[15] = 0xc0;
     return (int)sizeof cl_ns9;
 }
 
 int v8bis_cl_versions(int ns_form, int vers)
 {
-    return ns_form == V8B_NS7 ? (cl_ns7[12] & V8B_VER_MASK) : (vers & V8B_VER_MASK);
+    return (ns_form & 0xff) == V8B_NS7 ? (cl_ns7[12] & V8B_VER_MASK) : (vers & V8B_VER_MASK);
 }
 
 int v8bis_ack1_octets(uint8_t *o)
@@ -292,4 +293,49 @@ int v8bis_ms_v8(const uint8_t *o, int n)
     if (!(o[q] & 0x80) && !only(o, q + 1, end, 0x3f, 0)) return 0;
     if (v8bis_ms_is_k56(o, n)) return 0;
     return (first & 0x08) ? 2 : 1;
+}
+
+/* ---- the calling side (0.8.0 C5) ---- */
+
+int v8bis_cl_version(const uint8_t *o, int n)
+{
+    int p, first, sfirst;
+    if (n < 1 || (o[0] & 0x0f) != V8B_MSG_CL) return -1;
+    p = skip_field(o, n, 1, &first);          /* identification field */
+    if (p < 0) return -1;
+    p = skip_field(o, n, p, &sfirst);         /* standard information field */
+    if (p < 0 || !(first & 0x40)) return -1;  /* no NS field */
+    while (p < n) {
+        int len = o[p];
+        if (p + 1 + len > n) break;
+        if (v8bis_cl_is_k56(o + p, n - p)) return o[p + 7];
+        p += 1 + len;
+    }
+    return -1;
+}
+
+int v8bis_ms_octets(int version, int alaw, uint8_t *o)
+{
+    static const uint8_t ms[16] = {
+        0x11, 0xc9, 0x80, 0x80, 0x81, 0xc2,
+        0x09, 0xb5, 0x02, 0x00, 0x94, 0x81, 0x81, 0x02, 0x47, 0xe0 };
+    memcpy(o, ms, sizeof ms);
+    o[13] = (uint8_t)(version >= 1 && version <= 5 ? 1u << (version - 1) : 0);
+    if (alaw) o[15] = 0xc0;
+    return (int)sizeof ms;
+}
+
+int v8bis_qc2a_parse(const uint8_t *o, int n, int *wxyz, int *lapm)
+{
+    if (n < 2 || (o[0] & 15) != V8B_MSG_QC || (o[1] & 0xC0) != 0) return 0;
+    *wxyz = (o[1] & 1) * 8 + ((o[1] >> 1) & 1) * 4 + ((o[1] >> 2) & 1) * 2 + ((o[1] >> 3) & 1);
+    *lapm = (o[1] >> 5) & 1;
+    return 1;
+}
+
+int v8bis_qca2d_octets(int lm, int lapm, uint8_t *o)
+{
+    o[0] = (uint8_t)(V8B_MSG_QC | 2 << 4);
+    o[1] = (uint8_t)(((lm >> 1) & 1) | (lm & 1) << 1 | (lapm ? 0x20 : 0) | 0x40 | 0x80);
+    return 2;
 }

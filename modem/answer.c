@@ -10,6 +10,18 @@
  * ans_k56.c, ans_hst.c, ans_qc.c. */
 
 #define MS(ms) ((int32_t)(ms) * 8)
+
+/* answer_cfg.modes: every ANS_MODE_* is one bit of its own, above the
+ * V8_MOD_* bits (the low 16): their sum is their OR only when no two share
+ * a bit. A new one goes in both lists. */
+#define ANS_MODES_OR (ANS_MODE_V90 | ANS_MODE_V92 | ANS_MODE_BELL103 | ANS_MODE_BELL212A | ANS_MODE_X2 | ANS_MODE_K56 \
+                      | ANS_MODE_HST | ANS_MODE_HST_LINKED | ANS_MODE_V34_TX_CAP | ANS_MODE_K56_V2_ONLY | ANS_MODE_K56_V1 \
+                      | ANS_MODE_NO_QC | ANS_MODE_X2_SERVER_RT | ANS_MODE_X2_ALAW | ANS_MODE_HST_XID | ANS_MODE_V34_NO_3429)
+#define ANS_MODES_SUM ((unsigned long long)ANS_MODE_V90 + ANS_MODE_V92 + ANS_MODE_BELL103 + ANS_MODE_BELL212A + ANS_MODE_X2 \
+                       + ANS_MODE_K56 + ANS_MODE_HST + ANS_MODE_HST_LINKED + ANS_MODE_V34_TX_CAP + ANS_MODE_K56_V2_ONLY \
+                       + ANS_MODE_K56_V1 + ANS_MODE_NO_QC + ANS_MODE_X2_SERVER_RT + ANS_MODE_X2_ALAW + ANS_MODE_HST_XID \
+                       + ANS_MODE_V34_NO_3429)
+typedef char ans_modes_distinct[ANS_MODES_SUM == ANS_MODES_OR && !(ANS_MODES_OR & 0xFFFFu) ? 1 : -1];
 /* The backstop of the phases before data mode (spec D5), above the limits
  * of their engines: a phase that runs longer ends the call. Far above a
  * normal Phase 2 (3 to 5 s), and the inner limits fire first. */
@@ -31,7 +43,7 @@ static const ans_scheme_t ans_ended = { tick_ended, NULL, NULL, NULL, NULL, NULL
 /* the phase table: the scheme of each phase */
 static const ans_scheme_t *const phase_scheme[] = {
     [ANS_V8] = &ans_v8, [ANS_V8BIS] = &ans_v8bis,
-    [ANS_V22] = &ans_legacy, [ANS_V21] = &ans_legacy, [ANS_V32_SIL] = &ans_legacy, [ANS_V32] = &ans_legacy,
+    [ANS_V22] = &ans_legacy, [ANS_V21] = &ans_legacy, [ANS_V23] = &ans_legacy, [ANS_V32_SIL] = &ans_legacy, [ANS_V32] = &ans_legacy,
     [ANS_P2] = &ans_p2, [ANS_RETRAIN] = &ans_p2,
     [ANS_P3] = &ans_v90, [ANS_V90] = &ans_v90,
     [ANS_P3X] = &ans_v92, [ANS_V92] = &ans_v92,
@@ -75,7 +87,7 @@ static const ans_scheme_t *mod_scheme(int mod)
 {
     switch (mod) {
     case ANS_MOD_V21: case ANS_MOD_V22: case ANS_MOD_V22BIS: case ANS_MOD_V32BIS:
-    case ANS_MOD_BELL103: case ANS_MOD_BELL212A: return &ans_legacy;
+    case ANS_MOD_BELL103: case ANS_MOD_BELL212A: case ANS_MOD_V23: return &ans_legacy;
     case ANS_MOD_V90: return &ans_v90;
     case ANS_MOD_V92: return &ans_v92;
     case ANS_MOD_V34: return &ans_v34;
@@ -110,23 +122,29 @@ static int32_t phase_budget(const answer_t *a)
     }
 }
 
-/* x2 is offered with V.34 on a mu-law line only (design "Calls made in the
- * design"; an A-law line gets V.34) */
+/* x2 is offered with V.34 on a mu-law line (design "Calls made in the
+ * design"; an A-law line gets V.34), and with ANS_MODE_X2_ALAW on an A-law
+ * line as well (spec X4) */
 static void x2_offer(answer_t *a)
 {
-    a->x2_offered = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34) && !a->p2cfg.alaw;
-    if (a->x2_offered) v8ans_offer_x2(&a->v8, a->p2cfg.alaw);
+    int on = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34)
+             && (!a->p2cfg.alaw || (a->cfg.modes & ANS_MODE_X2_ALAW));
+    a->x2_offered = (uint8_t)((a->x2_offered & ANS_X2_UP31200) | (on ? ANS_X2_OFFERED : 0u));
+    if (on) v8ans_offer_x2(&a->v8);
     else a->v8.x2_offer = 0;
 }
 
-/* K56flex is offered with V.34 on a mu-law line only (k56 design, decision
- * 17): then V.8bis comes first. Settled before the first sample. */
+/* K56flex is offered with V.34 on a mu-law line (k56 design, decision
+ * 17), on an A-law line only with ANS_K56_OPT_ALAW (spec K7, its CL's law
+ * octet then A-law): then V.8bis comes first. Settled before the first
+ * sample. */
 static void k56_offer(answer_t *a)
 {
-    a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34) && !a->p2cfg.alaw;
+    a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34)
+                     && (!a->p2cfg.alaw || (a->cfg.k56_opts & ANS_K56_OPT_ALAW));
     if (a->t != 0 || (a->phase != ANS_V8 && a->phase != ANS_V8BIS)) return;
     if (a->k56_offered) {
-        v8bis_init(&a->u.v8b, ans_msg_amp(a), V8B_NS_DEFAULT,
+        v8bis_init(&a->u.v8b, ans_msg_amp(a), V8B_NS_DEFAULT | (a->p2cfg.alaw ? V8B_NS_ALAW : 0),
                    (a->cfg.modes & ANS_MODE_K56_V2_ONLY) ? V8B_VERS_2 : V8B_VERS_BOTH,
                    (a->cfg.modes & ANS_MODE_K56_V1) != 0);
         ans_enter(a, ANS_V8BIS);
@@ -167,13 +185,14 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
     /* V.92 9.1: Phase 1 is that of V.90, and V.8 cannot say V.92 (the NOTE
      * there; Table 5/V.8 has one bit for "V.90 or V.92 digital modem"), so
      * nothing above depends on ANS_MODE_V92. Phase 2 says it. */
-    a->v92_both = 0; a->v92_data = 0;
+    a->v92_both = 0; a->v92_data = 0; a->rd_gone = 0;
     memset(&a->ev, 0, sizeof a->ev);
     a->pcm_up = local.has_pcm && (cfg->modes & ANS_MODE_V92) != 0;
     /* V.92 Quick Connect is part of V.92 (a QC1a taken: 9.2.4.1);
      * ANS_MODE_NO_QC answers it as 0.7.3 did; a K56flex agreement takes
      * it away (modem/ans_k56.c) */
     v8ans_offer_qc(&a->v8, (cfg->modes & ANS_MODE_V90) && (cfg->modes & ANS_MODE_V92) && !(cfg->modes & ANS_MODE_NO_QC));
+    a->x2_offered = 0;
     x2_offer(a);
     a->k56 = 0;
     k56_offer(a);
@@ -189,6 +208,12 @@ static int before_first_tick(const answer_t *a)
 
 /* the offers depend on the law: settled before the first sample, and a
  * later call changes nothing */
+void answer_x2_up31200(answer_t *a, int on)
+{
+    if (!before_first_tick(a)) return;
+    a->x2_offered = (uint8_t)(on ? a->x2_offered | ANS_X2_UP31200 : a->x2_offered & ~ANS_X2_UP31200);
+}
+
 void answer_v90_cfg(answer_t *a, const p2d_cfg *cfg)
 {
     if (!before_first_tick(a)) return;
@@ -202,6 +227,7 @@ void ans_start_no_cm(answer_t *a)
 {
     if (a->cfg.modes & V8_MOD_V22) ans_start_v22(a);
     else if (a->cfg.modes & V8_MOD_V21) ans_start_v21(a);
+    else if (a->cfg.modes & ANS_V23_MODES) ans_start_v23(a, (a->cfg.v23_opts & ANS_V23_OPT_HALF) != 0, 0);  /* a bare V.23 terminal */
     else ans_fail(a, ANS_END_FAILED);
 }
 
@@ -239,6 +265,8 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     else if (a->v8.selected == 1 && (a->cfg.modes & V8_MOD_V34)) ans_start_v34(a);
     else if (a->v8.selected == 3 && (a->cfg.modes & V8_MOD_V32)) ans_start_v32(a);
     else if (a->v8.selected == 4) ans_start_v22(a);
+    else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a, 0, 0);
+    else if (a->v8.selected == 11 && (a->cfg.modes & V8_MOD_V23HD)) ans_start_v23(a, 1, 0);
     else if (a->v8.selected == 12) ans_start_v21(a);
     else ans_fail(a, ANS_END_NO_COMMON);               /* nothing in common */
     return tx;
@@ -303,9 +331,23 @@ int answer_snr_db10(const answer_t *a)
 int answer_rtd(const answer_t *a)
 {
     const ans_scheme_t *m;
+    int v;
     if (!a->connected) return -1;
     m = mod_scheme(a->modulation);
-    return m && m->rtd ? m->rtd(a) : -1;
+    if (!m || !m->rtd) return -1;
+    /* 0: not measured (a retrain's Phase 2 that has not, or does not,
+     * measure it): unknown, so that the status keeps the last measured
+     * (0.8.0, E15: a call read 0 after a retrain where Phase 2 had
+     * measured 3041 samples) */
+    v = m->rtd(a);
+    return v > 0 ? v : -1;
+}
+
+int answer_v34_echo(const answer_t *a, v34dx_echo_t *e)
+{
+    if (a->phase != ANS_V34 || (a->v34.state != V34A_DATA && a->v34.state != V34A_RENEG)) return -1;
+    v34dx_echo(&a->v34.dx, e);
+    return 0;
 }
 
 int answer_cleardown(answer_t *a) { return a->s->cleardown ? a->s->cleardown(a) : -1; }
@@ -324,7 +366,9 @@ int answer_reneg_cev(const answer_t *a)
 {
     switch (a->phase) {
     case ANS_V90:   /* the caller's S heard (P34_RENEG_S), else our Rd: rate_down's */
-        return a->p34.state == P34_RENEG_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+        return a->p34.state == P34_RENEG_S ? CEV_FAR : (a->p34.up_flags & P34_RN_FRAMES) ? CEV_FRAMES
+             : (a->p34.up_flags2 & P34_RESYNC) ? CEV_OF(WHY_RX_ERRORS)
+             : (a->p34.up_flags & P34_UP_LAST) ? CEV_OF(WHY_OURS) : CEV_OF(WHY_RX_ERRORS);
     case ANS_V92:   /* its Ru, our Rd asked for, or ours to drop the upstream */
         return a->u.v92.reneg_ours == 0 ? CEV_FAR : a->u.v92.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);
     case ANS_V34:   /* the caller's S heard (DX_RN_S), else ours: rate_down's */
@@ -356,6 +400,11 @@ int answer_odp_bypass(const answer_t *a)
 hst_link_t *answer_hst_link(answer_t *a, int *state)
 {
     if (a->phase == ANS_HST) { *state = HST_LINK_ON; return &a->u.hst.link; }
+    /* a V.22bis call that may become HST through the XID, until declined */
+    if (a->phase == ANS_V22 && a->connected && ans_hst_xid(a) && !a->u.hst.link.xid_declined) {
+        *state = HST_LINK_XID;
+        return &a->u.hst.link;
+    }
     *state = a->connected || a->phase == ANS_FAILED ? HST_LINK_NONE : HST_LINK_UNDECIDED;
     return NULL;
 }
@@ -372,4 +421,11 @@ int answer_hst_decided(const answer_t *a)
      * fall-back does not undo it) */
     if ((a->v8.qc.flags & V8A_QC_HEARD) && (a->v8.qc.flags & V8A_QC_ACCEPTED)) return 1;
     return a->phase != ANS_V8 && a->phase != ANS_V8BIS;
+}
+
+int answer_mp_snr_db10(const answer_t *a)
+{
+    int v = a->modulation == ANS_MOD_V90 ? (int)a->p34.snr_db10
+          : a->modulation == ANS_MOD_V34 ? (int)a->v34.dx.snr_db10 : 0;
+    return v <= 0 ? -1 : v > 600 ? 600 : v;
 }

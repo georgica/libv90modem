@@ -38,7 +38,7 @@ static void unext(p34a_t *p, p34a_ustate s) { p->us = s; p->un = 0; }
 static void load_frame(p34a_t *p, int which)   /* 0 Ja, 1 CPt, 2 CP, 3 CP' */
 {
     int n;
-    if (which == 0) n = v90_dil_build(&p->dil, p->fr);
+    if (which == 0) n = p->ja_bits = v90_dil_build(&p->dil, p->fr);
     else if (which == 1) n = v90_cp_build(&p->cpt, p->fr);
     else { p->cp.ack = (uint8_t)(which == 3); n = v90_cp_build(&p->cp, p->fr); }
     p->frn = n > 0 ? n : 0; p->frpos = 0;
@@ -118,7 +118,9 @@ static void up_sym(void *u, double *re, double *im)
     p34a_t *p = (p34a_t *)u;
     v34_pt_t pt; double s = 1.0 / V34_ONE, r, i;
     int n = p->un;
+    long k = p->usym++;
     pt.re = pt.im = 0;
+    if (p->us == U_JA && p->ja_sym < 0) p->ja_sym = k;
 
     switch (p->us) {
     case U_SIL0:
@@ -438,7 +440,7 @@ static void down_octet(p34a_t *p, uint8_t o, const uint8_t *ahead)
         break;
 
     case D_TRAIN: case D_B1D: case D_DATA:
-        if (p->ds == D_DATA && p->fon == 0 && r_unit(p, ahead) != 0) {
+        if (p->ds == D_DATA && p->fon == 0 && r_unit(p, ahead) != 0 && !p->cfg.ignore_rd) {
             p->rd_pol = r_unit(p, ahead);
             p->rx_ready = 0;
             p->mp_seen = p->mpack_seen = p->ed_seen = 0; p->b1d_frames = 0;
@@ -485,6 +487,7 @@ void p34a_init(p34a_t *p, const p34a_cfg *cfg)
     int i;
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
+    p->ja_sym = -1;
     qammod_init(&p->mod, cfg->sym_rate, cfg->ppm, cfg->fc, cfg->gain, up_sym, p);
     p->us = U_SIL0; p->ds = D_WAIT_SD;
     p->sd_run_last = -100;

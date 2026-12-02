@@ -42,12 +42,12 @@ static const char *const v34a_names[] = {
 static const char *const x2d_names[] = {
     N(X2D_ERR_CFG), N(X2D_ERR_NO_J), N(X2D_ERR_NO_S4), N(X2D_ERR_NO_MP), N(X2D_ERR_RATE), N(X2D_ERR_PAD),
     N(X2D_ERR_UP), N(X2D_ERR_NO_E), N(X2D_ERR_B1), N(X2D_ERR_CARRIER), N(X2D_ERR_RENEG), N(X2D_ERR_HANGUP),
-    N(X2D_ERR_RETRAIN)
+    N(X2D_ERR_RETRAIN), N(X2D_ERR_RETRAINS)
 };
 static const char *const k56d_names[] = {
     N(K56D_ERR_CFG), N(K56D_ERR_NO_S), N(K56D_ERR_NO_J), N(K56D_ERR_J), N(K56D_ERR_NO_MP), N(K56D_ERR_RATE),
     N(K56D_ERR_NO_E), N(K56D_ERR_B1), N(K56D_ERR_CARRIER), N(K56D_ERR_RENEG), N(K56D_ERR_CLEARDOWN),
-    N(K56D_ERR_HANGUP)
+    N(K56D_ERR_HANGUP), N(K56D_ERR_LAW), N(K56D_ERR_FRAMES), N(K56D_ERR_DEAF)
 };
 static const char *const p2l_names[] = { N(P2L_ERR_INFO0), N(P2L_ERR_REV), N(P2L_ERR_INFO1A), N(P2L_ERR_NO_RATE) };
 static const char *const v34o_names[] = {
@@ -64,6 +64,14 @@ static const char *const ans_names[] = {
     N(ANS_ERR_HST_CARRIER)
 };
 static const char *const orig_names[] = { N(ORIG_ERR_TIMEOUT) };
+static const char *const x2c_names[] = {
+    N(X2C_ERR_NO_SCRIPT), N(X2C_ERR_NO_RECORD), N(X2C_ERR_RATE), N(X2C_ERR_NO_START),
+    N(X2C_ERR_RENEG), N(X2C_ERR_RETRAIN), N(X2C_ERR_RETRAINS)
+};
+static const char *const k56c_names[] = {
+    N(K56C_ERR_TRAIN), N(K56C_ERR_R2), N(K56C_ERR_MARK), N(K56C_ERR_MP), N(K56C_ERR_E), N(K56C_ERR_B1),
+    N(K56C_ERR_CARRIER)
+};
 #undef N
 
 #define FAM(t) { t, sizeof t / sizeof t[0] }
@@ -76,7 +84,8 @@ static const struct { const char *const *name; unsigned n; } fam[DG_NFAM] = {
     [DG_X2D] = FAM(x2d_names),    [DG_K56D] = FAM(k56d_names),
     [DG_P2L] = FAM(p2l_names),    [DG_V34O] = FAM(v34o_names),
     [DG_V90A] = FAM(v90a_names), [DG_ANS] = FAM(ans_names),
-    [DG_ORIG] = FAM(orig_names)
+    [DG_ORIG] = FAM(orig_names),   [DG_X2C] = FAM(x2c_names),
+    [DG_K56C] = FAM(k56c_names)
 };
 #undef FAM
 /* each table runs from 1 to its family's count (index 0 unused): one
@@ -87,7 +96,8 @@ ROWS(v32_names, DG_COUNT_V32) ROWS(p2d_names, DG_COUNT_P2D) ROWS(p34_names, DG_C
 ROWS(v92d_names, DG_COUNT_V92D) ROWS(p2n_names, DG_COUNT_P2N) ROWS(dx_names, DG_COUNT_DX)
 ROWS(v34a_names, DG_COUNT_V34A) ROWS(x2d_names, DG_COUNT_X2D) ROWS(k56d_names, DG_COUNT_K56D)
 ROWS(p2l_names, DG_COUNT_P2L) ROWS(v34o_names, DG_COUNT_V34O) ROWS(v90a_names, DG_COUNT_V90A)
-ROWS(ans_names, DG_COUNT_ANS) ROWS(orig_names, DG_COUNT_ORIG)
+ROWS(ans_names, DG_COUNT_ANS) ROWS(orig_names, DG_COUNT_ORIG) ROWS(x2c_names, DG_COUNT_X2C)
+ROWS(k56c_names, DG_COUNT_K56C)
 #undef ROWS
 /* a family's numbers stay below the next family's base */
 typedef char dg_fits[DG_COUNT_V8 < 100 && DG_COUNT_V21 < 100 && DG_COUNT_V22 < 100 && DG_COUNT_V32 < 100
@@ -108,7 +118,7 @@ const char *v90m_err_name(int code)
 
 static const char *const phase_names[] = { "none", "tone", "v8", "phase2", "phase3", "phase4", "train", "data" };
 static const char *const conn_names[] = { "none", "V.21", "V.22", "V.22bis", "V.90", "V.34", "V.32bis", "V.92",
-                                          "Bell 103", "Bell 212A", "x2", "K56flex", "HST" };
+                                          "Bell 103", "Bell 212A", "x2", "K56flex", "HST", "V.23" };
 /* one name per value of each enum: a table's size is its enum's last value + 1 */
 typedef char dg_phase_rows[sizeof phase_names / sizeof phase_names[0] == (unsigned)DG_LAST_PHASE + 1 ? 1 : -1];
 typedef char dg_conn_rows[sizeof conn_names / sizeof conn_names[0] == (unsigned)DG_LAST_CONN + 1 ? 1 : -1];
@@ -166,6 +176,8 @@ static uint8_t v8_choice(int sel, unsigned modes)
     case 1:  return (modes & V8_MOD_V34) ? V90M_CONN_V34 : V90M_CONN_NONE;
     case 3:  return (modes & V8_MOD_V32) ? V90M_CONN_V32BIS : V90M_CONN_NONE;
     case 4:  return (modes & V8_MOD_V22) ? V90M_CONN_V22BIS : V90M_CONN_NONE;
+    case 10: return (modes & V8_MOD_V23) ? V90M_CONN_V23 : V90M_CONN_NONE;
+    case 11: return (modes & V8_MOD_V23HD) ? V90M_CONN_V23 : V90M_CONN_NONE;
     case 12: return (modes & V8_MOD_V21) ? V90M_CONN_V21 : V90M_CONN_NONE;
     default: return V90M_CONN_NONE;
     }
@@ -178,6 +190,17 @@ static uint8_t dx_phase(const v34dx_t *dx)
     return dx->state <= DX_P4_E ? V90M_PHASE_PHASE4 : V90M_PHASE_DATA;
 }
 static uint8_t legacy_phase(int connected) { return connected ? V90M_PHASE_DATA : V90M_PHASE_TRAIN; }
+
+/* the x2 client (modem/x2c.h): its marker ends Phase 2; its MP, Phase 4 */
+static uint8_t x2c_phase(const x2c_t *c)
+{
+    switch (c->state) {
+    case X2CL_MARK_WAIT: case X2CL_MARKER: case X2CL_RT: return V90M_PHASE_PHASE2;
+    case X2CL_P3: case X2CL_QUIET: return V90M_PHASE_PHASE3;
+    case X2CL_P4: case X2CL_MP: case X2CL_START: return V90M_PHASE_PHASE4;
+    default: return V90M_PHASE_DATA;
+    }
+}
 
 /* V.92 Quick Connect taken and not given up for V.8 */
 static int qc_taken(const answer_t *a)
@@ -204,6 +227,12 @@ void neg_track_answer(neg_track_t *t, const answer_t *a, uint8_t sel)
         on = (uint8_t)a->fsk_mod;
         why = !a->used_v8 && !a->connected && a->fsk_mod == ANS_MOD_V21 && !answer_v21_mark(a) ? V90M_BASIS_TRYING : got;
         break;
+    case ANS_V23:
+        /* a caller without V.8: our offer until it has been heard (its
+         * carrier held, or half duplex its first character) */
+        on = V90M_CONN_V23;
+        why = !a->used_v8 && !a->connected ? V90M_BASIS_TRYING : got;
+        break;
     case ANS_HST_WAIT:
         on = V90M_CONN_HST; why = V90M_BASIS_TRYING;
         break;
@@ -227,6 +256,13 @@ void neg_track_orig(neg_track_t *t, const orig_t *o, uint8_t sel)
     case ORIG_V8:
         on = o->v8.selected ? v8_choice(o->v8.selected, o->cfg.modes) : V90M_CONN_NONE;
         why = on != V90M_CONN_NONE ? V90M_BASIS_V8 : V90M_BASIS_NONE;
+        break;
+    case ORIG_V23:
+        /* after V.8, its JM; after ANS, the answerer's mark heard, or half
+         * duplex our start on its silence until it has been heard */
+        on = V90M_CONN_V23;
+        why = o->used_v8 ? V90M_BASIS_V8
+            : o->e.v23.cfg.plan == V23_HALF && !o->connected ? V90M_BASIS_TRYING : V90M_BASIS_HEARD;
         break;
     case ORIG_LEGACY: case ORIG_BELL:
         on = V90M_CONN_NONE; why = V90M_BASIS_NONE;
@@ -265,6 +301,9 @@ void diag_track_answer(diag_track_t *t, const answer_t *a)
         ph = legacy_phase(a->connected);
         if (a->connected || a->used_v8 || a->fsk_mod == ANS_MOD_BELL103) sel = (uint8_t)a->fsk_mod;
         break;
+    case ANS_V23:
+        ph = legacy_phase(a->connected); sel = V90M_CONN_V23;
+        break;
     case ANS_V32_SIL: case ANS_V32:
         ph = legacy_phase(a->connected); sel = V90M_CONN_V32BIS;
         break;
@@ -291,7 +330,8 @@ void diag_track_answer(diag_track_t *t, const answer_t *a)
         sel = V90M_CONN_V34;
         break;
     case ANS_X2:
-        ph = a->u.x2.state == X2D_WAIT_J ? V90M_PHASE_PHASE3 : a->u.x2.state < X2D_DATA ? V90M_PHASE_PHASE4 : V90M_PHASE_DATA;
+        ph = a->u.x2.state == X2D_RT ? V90M_PHASE_PHASE2 : a->u.x2.state == X2D_WAIT_J ? V90M_PHASE_PHASE3
+           : a->u.x2.state < X2D_DATA ? V90M_PHASE_PHASE4 : V90M_PHASE_DATA;
         sel = V90M_CONN_X2;
         break;
     case ANS_K56:
@@ -336,6 +376,9 @@ void diag_track_orig(diag_track_t *t, const orig_t *o)
     case ORIG_V21:
         ph = legacy_phase(o->connected); sel = (uint8_t)o->fsk_mod;
         break;
+    case ORIG_V23:
+        ph = legacy_phase(o->connected); sel = V90M_CONN_V23;
+        break;
     case ORIG_V32:
         ph = legacy_phase(o->connected); sel = V90M_CONN_V32BIS;
         break;
@@ -353,6 +396,15 @@ void diag_track_orig(diag_track_t *t, const orig_t *o)
         default: ph = V90M_PHASE_PHASE2; break;
         }
         sel = o->e.v90.pcm ? V90M_CONN_V92 : V90M_CONN_V90;
+        break;
+    case ORIG_X2:
+        ph = x2c_phase(&o->e.x2);
+        sel = V90M_CONN_X2;
+        break;
+    case ORIG_K56:
+        /* the server's training to our MP, then Phase 4 (modem/k56c.h) */
+        ph = o->e.k56.state == K56CL_DATA ? V90M_PHASE_DATA : k56c_in_phase4(&o->e.k56) ? V90M_PHASE_PHASE4 : V90M_PHASE_PHASE3;
+        sel = V90M_CONN_K56FLEX;
         break;
     default:
         break;
@@ -405,7 +457,7 @@ int diag_err_answer(const answer_t *a, const diag_track_t *t)
         return C(DG_V8, a->end == ANS_END_NO_COMMON ? V8_ERR_NO_COMMON : V8_ERR_NO_CM);
     case ANS_V22:
         return v22_err(a->end == ANS_END_LOST, a->v22.state == V22S_FAILED);
-    case ANS_V21:
+    case ANS_V21: case ANS_V23:
         return C(DG_V21, a->end == ANS_END_LOST ? V21_ERR_CARRIER : V21_ERR_NO_CARRIER);
     case ANS_V32:
         if (a->u.v32.error) return C(DG_V32, a->u.v32.error);
@@ -462,7 +514,7 @@ int diag_err_orig(const orig_t *o, const diag_track_t *t)
         return C(DG_V8, o->end == ORIG_END_NO_TONE ? V8_ERR_NO_TONE : o->end == ORIG_END_NO_JM ? V8_ERR_NO_JM : V8_ERR_NO_COMMON);
     case ORIG_V22:
         return v22_err(o->end == ORIG_END_LOST, o->e.leg.v22.state == V22S_FAILED);
-    case ORIG_V21:
+    case ORIG_V21: case ORIG_V23:
         return C(DG_V21, o->end == ORIG_END_LOST ? V21_ERR_CARRIER : V21_ERR_NO_CARRIER);
     case ORIG_V32:
         if (o->e.leg.v32.error) return C(DG_V32, o->e.leg.v32.error);
@@ -477,6 +529,12 @@ int diag_err_orig(const orig_t *o, const diag_track_t *t)
     case ORIG_V90:
         if (o->e.v90.error == V90A_ERR_PHASE2 && o->e.v90.p2.error) return C(DG_P2L, o->e.v90.p2.error);
         if (o->e.v90.error) return C(DG_V90A, o->e.v90.error);
+        break;
+    case ORIG_X2:
+        if (o->e.x2.error) return C(DG_X2C, o->e.x2.error);
+        break;
+    case ORIG_K56:
+        if (o->e.k56.error) return C(DG_K56C, o->e.k56.error);
         break;
     default:
         break;
@@ -501,12 +559,15 @@ static v90m_stop stop_of(v90m_end end, int code)
     if (end == V90M_END_CLEARDOWN_OURS) return V90M_STOP_CLEARDOWN_OURS;
     if (end == V90M_END_RETRAIN_FAILED)
         return code == C(DG_ANS, ANS_ERR_RETRAINS) || code == C(DG_V34A, V34A_ERR_RETRAINS) || code == C(DG_V34O, V34O_ERR_RETRAINS)
+               || code == C(DG_X2D, X2D_ERR_RETRAINS) || code == C(DG_X2C, X2C_ERR_RETRAINS)
                ? V90M_STOP_RETRAINS : V90M_STOP_RETRAIN_FAILED;
     if (code == C(DG_DX, DX_ERR_CARRIER) || code == C(DG_P34, P34_ERR_CARRIER) || code == C(DG_V34A, V34A_ERR_CARRIER)
         || code == C(DG_V34O, V34O_ERR_CARRIER))
         return V90M_STOP_SIGNAL;
     if (code == C(DG_DX, DX_ERR_B1) || code == C(DG_P34, P34_ERR_B1)) return V90M_STOP_B1;
     if (code == C(DG_DX, DX_ERR_RATE) || code == C(DG_P34, P34_ERR_RATE)) return V90M_STOP_RATE;
+    if (code == C(DG_X2D, X2D_ERR_CARRIER)) return V90M_STOP_SIGNAL;
+    if (code == C(DG_X2D, X2D_ERR_RATE)) return V90M_STOP_RATE;
     return V90M_STOP_OTHER;
 }
 
@@ -573,15 +634,54 @@ static void p34_stage(const p34d_t *p, v90m_data_end *e)
     if (st != P34_RENEG_S && st != P34_RD) e->our_rx_bps = 2400 * p->mp.max_rate;
 }
 
+/* x2's engine (0.8.0): where it stopped (x2d's stop_stage). A retrain due
+ * past the limit is reported at the stage it was due in; one under way at
+ * the end by the phase it was in (its exchange is x2's Phase 2) */
+static void x2_stage(const x2d_t *d, v90m_data_end *e)
+{
+    switch (d->stop_stage) {
+    case X2D_STAGE_NONE:        return;
+    case X2D_STAGE_RT:          in_retrain(e, V90M_PHASE_PHASE2); return;
+    case X2D_STAGE_RT3:         in_retrain(e, V90M_PHASE_PHASE3); return;
+    case X2D_STAGE_RT4:         in_retrain(e, V90M_PHASE_PHASE4); return;
+    case X2D_STAGE_DATA:        rx_figures(&d->up, d->sym_rate, e); e->stage = V90M_STAGE_DATA; return;
+    case X2D_STAGE_RENEG_S:     e->stage = V90M_STAGE_RENEG_S; break;
+    case X2D_STAGE_RENEG_TRAIN: e->stage = V90M_STAGE_RENEG_TRAIN; break;
+    case X2D_STAGE_RENEG_MP:    e->stage = V90M_STAGE_RENEG_MP; break;
+    default:                    e->stage = V90M_STAGE_RENEG_B1; break;
+    }
+    rx_figures(&d->up, d->sym_rate, e);
+    e->reneg_far = 1;           /* x2's rate change is always the client's */
+    e->reneg_ms = e->stage == V90M_STAGE_RENEG_S ? 0 : -1;     /* (we send nothing before its MP) */
+    if (d->got_mp) {
+        x2map_t m;
+        x2map_init(&m, d->index, d->pad_mode, 0);
+        e->far_ask_bps = x2map_bits(&m) * 8000 / X2MAP_N;
+    }
+    if (e->stage == V90M_STAGE_RENEG_B1) { e->tx_again = d->tx_ready; e->rx_again = d->up.rx_ready; }
+}
+
 void diag_data_end_answer(const answer_t *a, const diag_track_t *t, int code, v90m_end end, v90m_data_end *e)
 {
     const v34ans_t *v = &a->v34;
     switch (t->iphase) {
     case ANS_P2: case ANS_RETRAIN:      /* a retrain's Phase 2: V.90's (also after V.34 from INFO1a) */
+        /* (0.8.0) the retrain our unanswered Rd began, failed: the caller
+         * gone, reported where the Rd went unanswered (V.92: no report) */
+        if (end == V90M_END_LOST && (a->rd_gone & ANS_RD_PENDING)) {
+            if (a->modulation != ANS_MOD_V90) return;
+            p34_stage(&a->p34, e);
+            e->check = V90M_STOP_SIGNAL;
+            return;
+        }
         in_retrain(e, V90M_PHASE_PHASE2);
         break;
     case ANS_P3: case ANS_V90:          /* V.90: a retrain's Phases 3 and 4, data mode */
         p34_stage(&a->p34, e);
+        break;
+    case ANS_X2:                        /* x2 (0.8.0) */
+        x2_stage(&a->u.x2, e);
+        if (e->stage == V90M_STAGE_NONE) return;
         break;
     case ANS_V34:
         if (v->state == V34A_X2 || v->state == V34A_K56) return;

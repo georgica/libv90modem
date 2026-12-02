@@ -22,6 +22,7 @@ V.92 and Bell:
 | `V90M_MOD_V32BIS` | V.32bis and V.32 | on |
 | `V90M_MOD_V22` | V.22bis and V.22 | on |
 | `V90M_MOD_V21` | V.21 | on |
+| `V90M_MOD_V23` | V.23: by default we send the 1200 bit/s forward channel and receive the 75 bit/s backward one (a videotex service); options turn it round or make it half duplex (below, "V.23") | off |
 | `V90M_MOD_BELL103` | Bell 103, for a caller without V.8 | off |
 | `V90M_MOD_BELL212A` | Bell 212A, with `V90M_MOD_V22`, for a caller without V.8 | off |
 | `V90M_MOD_X2` | x2, U.S. Robotics' 56k of 1997, as its server; only with `V90M_MOD_V34` (without: `V90M_ENOTSUP`) | off |
@@ -35,7 +36,34 @@ transmit cap"); `V90M_OPT_K56_V2_ONLY` and `V90M_OPT_K56_V1` (off by
 default; the second experimental) change what K56flex's V.8bis offers and
 accepts (below, "K56flex versions"); `V90M_OPT_NO_QC` (off by default)
 answers a V.92 caller's Quick Connect request (QC1a) as 0.7.3 did, with
-V.8 (without it Quick Connect is part of `V90M_MOD_V92`).
+V.8 (without it Quick Connect is part of `V90M_MOD_V92`). Added in 0.8.0,
+all off by default:
+- `V90M_OPT_HST_XID`, with `V90M_MOD_HST` and a linked endpoint: HST
+  started through the V.42 XID (below, "HST").
+- `V90M_OPT_NEG_EVENTS`: report `V90M_EV_NEGOTIATION`
+  (`v90m_get_negotiation`); both roles.
+- `V90M_OPT_X2_SERVER_RETRAIN`, with `V90M_MOD_X2`: our upstream lost in x2
+  data mode starts a retrain of ours instead of ending the call
+  `V90M_END_LOST`.
+- `V90M_OPT_X2_UP31200`, with `V90M_MOD_X2`: our record lets the client send
+  31200 bit/s upstream instead of 28800.
+- `V90M_OPT_X2_ALAW`, with `V90M_MOD_X2`, experimental: x2 offered on an
+  A-law line too (simulation only; no A-law x2 client is known).
+- `V90M_OPT_K56_REAL`, with `V90M_MOD_K56`, experimental: K56flex's
+  training with a real server's lengths (measured from Gough Lui's server)
+  in place of SM56's.
+- `V90M_OPT_K56_V1_NO_TRN1B`, with `V90M_OPT_K56_V1`, experimental: a
+  version 1 client gets the training without TRN1B; for a live WebTV test
+  only.
+- `V90M_OPT_K56_ALAW`, with `V90M_MOD_K56`, experimental: K56flex offered
+  on an A-law line too, at 0 dB only.
+
+- `V90M_OPT_V23_HALF` and `V90M_OPT_V23_CALLER_FWD`, with `V90M_MOD_V23`:
+  V.23's half-duplex and turned-round ways (below, "V.23"); both roles.
+
+`v90m_cfg.k56_shift` (0..23, default 0; experimental) puts our first K56flex
+data symbol that many symbols past the grid of 24 the client counts, for a
+live A/B; outside 0..23 is `V90M_EINVAL`.
 
 ## The start of a call
 
@@ -53,14 +81,20 @@ first: below, "K56flex".) The menu decides:
   detection phase (V.92 9.3.1): `v90m_state.odp_bypass` is 1, and the V.42
   endpoint should then start without detection
   ([error-control.md](error-control.md)).
-- **V.34**, **V.32bis**, **V.22bis / V.22** or **V.21**, as V.8 selects.
+- **V.34**, **V.32bis**, **V.22bis / V.22**, **V.21** or **V.23**, as V.8
+  selects.
   For V.34 see also "The V.34 transmit cap" below.
 - **HST** (`V90M_MOD_HST` with an HST endpoint linked): a caller that sends
   no V.8 is first listened to for HST's back channel for 650 ms, and for up
   to 2 s while its band holds energy. Other pre-V.8 callers therefore meet
   this wait first; without an HST signal the legacy offers below follow.
 - **No V.8 at all**: the V.22bis answer sequence after ANSam, V.32bis AA,
-  V.21 after 8 s.
+  V.21 after 8 s. With V.23 on offer: V.23 at once when it is the only one
+  of V.22, V.21 and V.23 offered; otherwise only where the call would end,
+  so that V.23 never shortens what the others get: after V.21's 20 s (some
+  28 s after the answer tone) when V.21 is offered, after V.22's 30 s when
+  it is not. A V.23 terminal is silent until it hears our forward channel,
+  and it has to wait that long; a videotex port is best V.23 alone.
 - **Bell 103** (`V90M_MOD_BELL103`): a caller without V.8 that sends 1270 Hz
   (the Bell 103 mark) gets 300 bit/s FSK on 2225 / 2025 Hz, start-stop and
   no error control, as V.21.
@@ -96,9 +130,8 @@ first: below, "K56flex".) The menu decides:
   loss once connected, a renegotiation included),
   `V90M_END_CLEARDOWN_FAR`, `V90M_END_CLEARDOWN_OURS`,
   `V90M_END_NO_COMMON` (V.8 found no modulation in common with the
-  caller), `V90M_END_RETRAIN_FAILED` (V.90, V.92, V.34: a retrain failed,
-  or one more was due past the limit, below; x2: the client's retrain,
-  below),
+  caller), `V90M_END_RETRAIN_FAILED` (V.90, V.92, V.34, x2: a retrain
+  failed, or one more was due past the limit, below),
   `V90M_END_X2_FAILED` (x2, below), `V90M_END_K56_FAILED` (K56flex,
   below). The code is the same as the calling role's for the same event.
   `V90M_END_NO_ANSWER_TONE` and `V90M_END_NO_JM` are the calling role's
@@ -131,13 +164,24 @@ stop of a cleardown, ours or the far end's, does not count.
 x2 has no published specification; it is built from the facts in
 `docs/history/x2-facts.md`. It is offered only with `V90M_MOD_X2` and
 `V90M_MOD_V34`, answering, to a caller whose CM offers V.34 and no PCM, on
-a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
+a mu-law line. On an A-law line (`alaw` set) it is offered only with
+`V90M_OPT_X2_ALAW` (0.8.0, experimental; below). Robbed-bit lines are not
+handled.
 
 - **Start-up.** After the client's marker: its training, our sync frames
   and records, then data at the rate the client asks for, at first
   32000 bit/s (rate index 1). `V90M_EV_CONNECTED` with `V90M_CONN_X2`;
   `tx_bps` is the downstream payload (32000 to 56000), `rx_bps` the
-  client's V.34 upstream (up to 28800). U.S. Robotics prints a rate one
+  client's V.34 upstream (up to 28800: our record's word 0 `F33C`; up to
+  31200 with `V90M_OPT_X2_UP31200`, `F37C`, 0.8.0).
+  On an A-law line x2 is offered only with `V90M_OPT_X2_ALAW` (0.8.0,
+  spec X4: INFO0a bit 21; Phase 2 in A-law, then every octet the
+  mu-law-domain one XOR 0x2A; no real client known).
+  `max_down_bps` is advisory for x2: a client that asks for more is served
+  (its levels are the only ones it takes) and counted in
+  `v90m_x2.cap_ignored`; our record's word 1 names every index, since the
+  U.S. Robotics client does not take it as a cap and retrains when served
+  one outside it. U.S. Robotics prints a rate one
   step of 1333 above the payload (33333 for 32000); the emulated
   Courier's CONNECT figure did not follow our rate at all (48000 or
   50666; `docs/history/x2-facts.md`, "Harness").
@@ -153,10 +197,28 @@ a mu-law line: never with `alaw` set. Robbed-bit lines are not handled.
   and it is not counted).
 - **No way back to V.34.** Once the marker has come, a start-up or rate
   change that does not complete, or a request we cannot serve, ends the
-  call with `V90M_END_X2_FAILED`; the client's Tone A (a retrain it asks
-  for) ends it with `V90M_END_RETRAIN_FAILED`, counted in
-  `v90m_stats.retrains` as the far end's retrain. `v90m_retrain` gives
-  `V90M_ESTATE`; `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`).
+  call with `V90M_END_X2_FAILED`. `v90m_retrain` gives `V90M_ESTATE`;
+  `v90m_cleardown` ends the call at once (`V90M_END_CLEARDOWN_OURS`), also
+  in a retrain.
+- **Retrains (0.8.0, spec X1).** The client's Tone A (with its 1800 Hz
+  guard tone, more than 50 ms) in data mode or in its rate change is
+  answered: 70 ms of silence, Tone B at our Phase 2 level, our reversal 40
+  ms after the client's (as heard), 10 ms more, silence, our L1 14 ms after
+  its second reversal, and its marker on 2400 Hz (body 0x69; anything else,
+  0x4d included, ends the call) within 800 ms of L1's end; then Phases 3
+  and 4 as at the start-up (index 1, the start-up's records and levels, a
+  new receiver, the pad from its new MP), data again some 8.3 s after its
+  Tone A (simulation). A B1 of its rate change more than 1 in 8 wrong
+  starts our retrain the same way (Tone B after 70 ms; the client answers
+  with Tone A), as V.34's since 0.7.5; with `V90M_OPT_X2_SERVER_RETRAIN`
+  so does our upstream lost in data mode. Two retrains a call, either
+  side's; one more ends it with `V90M_END_RETRAIN_FAILED` (`v90m_data_end`
+  "retrains", in the stage it was due), as does an exchange or a Phase 3
+  or 4 of it that fails. Each is counted in `v90m_stats.retrains` and
+  `v90m_get_restarts` (the client's: far; ours: rx_errors or rx_lost) and
+  in `v90m_get_x2`. The client's data bits and ours stop at its Tone A or
+  our Tone B and go on after the retrain's start segment; V.42 bridges the
+  gap.
 - **What has been shown.** The owner's U.S. Robotics 56K FAX EXT (flash
   5.1.4) called the box (v90d with this library, 2026-11-21): x2 at 56000 /
   28800 with PPP, held 3 min 50 s until we hung up, two rate changes up, no
@@ -178,7 +240,10 @@ under emulation, V.42 data both ways at 32000 to 52000 bit/s down and
 31200 up, with no pad and with robbed bits; its decoder takes our data at
 every rate, pad and robbed-bit pattern; not yet tried on a Rockwell or
 Lucent modem. It is offered only with `V90M_MOD_K56` and `V90M_MOD_V34`,
-answering, on a mu-law line: never with `alaw` set.
+answering, on a mu-law line. On an A-law line (`alaw` set) it is offered
+only with `V90M_OPT_K56_ALAW` (0.8.0, experimental), at 0 dB only: a client
+whose J24 asks for a 3 or 6 dB pad ends the call
+(`V90M_END_K56_FAILED`, `K56D_ERR_LAW`; [limits.md](limits.md)).
 
 - **V.8bis, before V.8.** After answering, at least 400 ms of silence, then
   CRe (1375 + 2002 Hz, then 400 Hz). A caller that answers with CRd within
@@ -304,6 +369,14 @@ version 1 alone) dropped it so, and connected in V.34 at 28800 at best
   this section); expect `V90M_END_K56_FAILED` as one outcome. The
   simulated client trains with it, but its pump is version 2's whatever it
   selects.
+- **`V90M_OPT_K56_V1_NO_TRN1B` (0.8.0, experimental, with
+  `V90M_OPT_K56_V1`):** a version-1 selection gets our training without
+  TRN1B: R1, TRN1A, TRN1C, Js. A Lucent server left TRN1B out for a
+  client that asked for K56flex by INFO1c alone, and sent it after a
+  version-2 MS (`docs/history/k56-facts.md`, spec K6); nothing says what
+  a version-1 MS gets. The grid of 24 is then counted from TRN1C's first
+  symbol, our choice. For the live WebTV test only; alone it changes
+  nothing. `v90m_k56.trn1b` says whether TRN1B went out.
 - **`V90M_OPT_K56_V2_ONLY`:** our CL offers version 2 alone (0x42) and
   every selection is acknowledged: 0.7.1's exchange, for a port whose
   clients turn out to mind 0x43 (none is known; Lucent-chip clients are
@@ -417,8 +490,17 @@ exactly as in 0.7.3.
   recording, which was answered with V.8, does not follow it (about 2.2 s
   later it falls back). `v90m-replay -Q` takes the call as 0.7.3 answered
   it.
-- **Not done.** QC2a (a caller's Quick Connect request in V.8bis, during
-  CRe), QC1d, modem-on-hold (UQTS 1111 is ignored and the CM decides), the
+- **QC2a after our CRe** (V.92 9.2.4.2, 0.8.0). When K56flex is offered our
+  V.8bis comes first, and a caller may answer our CRe with QC2a (a V.8bis
+  frame on V.21(H), Table 3) instead of CRd. We listen for it from CRe's
+  first sample to a CRd, stop CRe at once, and send QCA2d (Table 14, on
+  V.21(L)), then the short Phase 1 as after QCA1d; with no TONEq in 2 s,
+  ANSam and on by 9.2.4.1, where a QC1a and CM still get Quick Connect
+  (9.2.4.3). `v90m_get_qc` tells it as a QC1a of the same
+  UQTS and P. With Quick Connect off the QC2a is heard and V.8 follows.
+  Tested against the simulated caller only: no recorded call holds a V.8bis
+  frame, and no known client sends QC2a.
+- **Not done.** QC1d, modem-on-hold (UQTS 1111 is ignored and the CM decides), the
   calling side (we never send a QC1a; `v90m_get_qc` is 0 when calling),
   Quick Connect in our V.8bis CL.
 
@@ -475,21 +557,31 @@ exactly as in 0.7.3.
   was:
   - V.90: the receiver's error starts a renegotiation of ours within
     about a second; no S answers its Rd, and when V.90 9.6.1's time for it
-    runs out (6 s) the call ends, `V90M_END_LOST` (`v90m_data_end`:
-    `signal` in `reneg_mp`), about 7.1 s after the caller went
-    (simulation: noise of RMS 700 to 20000, a reorder tone; under 700 the
-    signal watch ends it first).
+    runs out (6 s) we retrain, once (cause `rx_lost`). Nobody answers its
+    Phase 2 either, and the call ends `V90M_END_LOST` (`v90m_data_end`:
+    `signal` in `reneg_mp`, where the Rd went unanswered; `v90m_diag`
+    names the Phase 2 failure), about 17.2 s after the caller went
+    (simulation: noise of RMS 1000, a reorder tone). The bound is 0.7.7's
+    7.1 s plus the retrain's 70 ms of silence and Phase 2's whole limit
+    (20 s): 28 s. If the line falls silent first, the signal watch ends
+    the call at once, with no retrain (noise for 5 s, then silence: 5.5 s).
   - V.92: what the decoder decides no longer sits on the constellation's
     points (the decisions' watch, [limits.md](limits.md)); that starts a
     rate drop, a renegotiation of ours; no Ru answers its Rd, and when its
-    time runs out (8 s) the call ends, `V90M_END_LOST`, about 8.3 s after
-    the caller went (8.7 s with a reorder tone; simulation, noise of any
-    RMS the carrier watch does not take for silence).
+    time runs out (8 s) we retrain once, as V.90; its Phase 2 fails and
+    the call ends `V90M_END_LOST`, about 18.4 s after the caller went
+    (18.7 s with a reorder tone; simulation).
 
-  9.6.1 (V.92 9.8) asks for a retrain there; a caller that never answered
-  our Rd is not there to answer one, as the calling side's renegotiation
-  that runs out. A caller that answers and then stalls is retrained, as
-  the text says. An upstream with no lower rate to drop to (V.90 at 4800
+  9.6.1 (V.92 9.8) asks for a retrain there, and 0.8.0 does it once a
+  call: noise may have hidden our Rd from a caller that is still there
+  (`test_v34align`'s 3 s of noise: the caller comes back through that
+  retrain), and that retrain's Phase 2 tells it from a caller that has
+  gone. Between the 0.7.7 merge and 0.8.0's line E such a call was ended
+  at the time limit. A second Rd unanswered in the same call, or silence
+  when the time runs out, ends it at once (`V90M_END_LOST`). The retrain is
+  never followed by a failed-retrain end (`V90M_END_RETRAIN_FAILED`) when
+  its Phase 2 hears nobody: the call was lost. A caller that answers and
+  then stalls is retrained, as the text says. An upstream with no lower rate to drop to (V.90 at 4800
   bit/s, V.92 under 28000) retrains at once, and that retrain's Phase 2
   ends the call (`V90M_END_RETRAIN_FAILED`). Before 0.8.0 such a call
   stayed up.
@@ -514,17 +606,80 @@ frames; see [error-control.md](error-control.md), [api.md](api.md)'s HST
 configuration and [limits.md](limits.md), "HST (answering)" for the
 watchdogs, evidence and remaining limits. It is experimental: tested in
 simulation and against the library's own HST peer, not yet against the
-owner's real Courier, whose start-up through V.42 XID is 0.8.0 work.
+owner's real Courier.
+
+**HST through the V.42 XID** (`V90M_OPT_HST_XID`, from 0.8.0, off by
+default) is the start-up a real Courier uses calling a Courier: V.8 with
+a CM offering V.22/V.22bis only, V.22bis at 2400, V.42's detection, then
+an LAPM XID exchange whose user data subfield carries a USR "HST"
+parameter set. With the option (and `V90M_MOD_HST`, an endpoint linked)
+our XID response carries our set when the caller's has HST in its flags
+and 9600 among the rates both offer; the caller's DM then switches the
+call to HST: our V.22bis carrier off, 935 ms of silence, our forward
+channel blind with the Courier's short training at 9600, the caller's
+back channel on the agreed lane, MNP-HST with no LR. It sits beside the
+no-V.8 path above: a caller with neither CM nor AA still meets the HST
+wait, and if V.22bis follows it, the XID path is open to it too.
+
+The events of such a call: `V90M_EV_CONNECTED` (V.22bis, 2400 / 2400)
+and its `DATA_MOVING`; at the switch `DATA_STOPPED` (`connected` stays
+1, the modulation still V.22bis, `retraining` 1); once our training is
+out and the back channel locked, `RATES` (HST, 9600 / 450 or 300) and
+`DATA_MOVING`. There is no second `CONNECTED`, and the switch counts no
+retrain. A caller whose XID has no set, or that answers ours with SABME
+(LAPM then, with no compression), or a DM later than 3 s, stays a
+V.22bis call. No back channel 3 s after our first AB ends the call with
+`V90M_END_HST_FAILED` (there is no V.22bis to go back to).
+`v90m_ec_get_hst_info` tells how the call was agreed.
+
+## V.23
+
+**In practice.** V.23 for a caller without V.8 (a Minitel, a Prestel
+terminal) is practical only on a port where V.23 is the only legacy
+modulation offered (`V90M_MOD_V22` and `V90M_MOD_V21` off): with them on,
+V.23 comes only after their waits, 28 to 30 s after the answer tone, and a
+terminal will rarely wait that long. On Netstalgia's lines (SIP and ATAs,
+round trips of 60 ms and more), V.23 half duplex should have `echo_delay`
+set to the line's round trip in samples: the clamp and the answering end's
+deferral then cover it, where without it two ends that ask at once
+collide from a one-way delay of about 50 ms.
+
+With `V90M_MOD_V23` (off by default) the answerer is a V.23 service. By
+default it sends the 1200 bit/s forward channel (1300 / 2100 Hz) and
+receives the 75 bit/s backward channel (390 / 450 Hz), as videotex did:
+`tx_bps` 1200, `rx_bps` 75. Our forward carrier comes up at mark as soon as
+V.23 is chosen: after V.8's JM and the caller's CJ when its CM offers V.23
+(and nothing V.8 ranks above it), or after the answer tone for a caller
+without V.8 as "The start of a call" says. The caller's backward carrier
+at mark for 200 ms starts data mode; none within 30 s ends the call with
+`V90M_END_FAILED`, and in data mode its loss for 400 ms with
+`V90M_END_LOST`. The answer tone is ANSam (V.8's), not plain ANS: a
+terminal that waits for the forward carrier, as a Minitel does, is not
+troubled by it, but no real terminal has tried it.
+
+`V90M_OPT_V23_CALLER_FWD` turns the call round (we send 75 bit/s, receive
+1200); `V90M_OPT_V23_HALF` makes it half duplex: the forward channel both
+ways, one end at a time, offered in V.8 as V.23 half duplex. The
+answering end defers at a turn (by the round trip, if `echo_delay` gives
+it, and 50 ms). Without V.8 half duplex is not CONNECTED until the caller
+has been heard (two characters in one carrier), and as a fallback after V.21's or
+V.22's wait it starts no turn before that.
+Mode 1 (600 bit/s, 1300 / 1700 Hz) is chosen by `max_down_bps` (or
+`max_up_bps` when the forward channel is received) at 1..1199. V.23 has no
+way to agree any of these with the caller: they must match its own. The
+details and `v90m_v23_rts` / `v90m_v23_turn`: [api.md](api.md), "V.23".
 
 ## Limits
 
 - No modem-on-hold, and of Quick Connect only what the section above says
-  (no QC2a, no QC1d, not tried on a real V.92 caller).
+  (no QC1d; QC2a only against our simulated caller; not tried on a real
+  V.92 caller).
 - x2 and K56flex: above, and their limits in [limits.md](limits.md) (x2:
   A-law, robbed bits, no way back to V.34, the free sign; K56flex: A-law,
   no renegotiation or retrain of ours, the tables of Lucent clients, the
   later answer tone).
-- No fax (V.17, V.29, V.27ter), no V.23, no half-duplex V.34.
+- No fax (V.17, V.29, V.27ter), no half-duplex V.34. V.23 (above) has
+  met no real terminal, and its limits are in [limits.md](limits.md).
 - Bell 212A answering was tried only on a test build with the 2225 Hz tone
   from the start, by a modem that would also have taken V.22.
 - The V.92 upstream design's noise model is about 2 dB short at the top

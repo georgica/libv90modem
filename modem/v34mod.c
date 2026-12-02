@@ -1,6 +1,7 @@
 /* V.34 QAM modulator. See v34mod.h. */
 #include <string.h>
 #include "v34mod.h"
+#include "v34sr.h"
 #include "clock.h"
 #include "sintab.h"
 
@@ -14,7 +15,8 @@ int v34mod_init(v34mod_t *m, int sym_rate, int car_num, int car_den, int preemph
     memset(m, 0, sizeof *m);
     if (preemph < 0 || preemph > 10 || car_den <= 0) return -1;
     /* which of the two carriers of Table 2 this is: 2/3 or 3/4 at 2400,
-     * 3/5 or 2/3 at 3000, 4/7 or 3/5 at 3200 */
+     * 3/5 or 2/3 at 3000, 4/7 or 3/5 at 3200; 4/7 in both columns at 3429
+     * (its gains are the same in both) */
     hi = sym_rate == 2400 ? (car_num * 10 > car_den * 7)
        : sym_rate == 3000 ? (car_num * 100 > car_den * 63) : (car_num * 100 > car_den * 58);
     switch (sym_rate) {
@@ -24,11 +26,16 @@ int v34mod_init(v34mod_t *m, int sym_rate, int car_num, int car_den, int preemph
                if (preemph) { m->pre = v34mod_pre_3000[preemph - 1]; g = v34mod_pre_gain_3000[preemph - 1][hi]; } break;
     case 3200: m->rrc = &v34mod_rrc_3200[0][0]; m->a = 2; m->b = 5;
                if (preemph) { m->pre = v34mod_pre_3200[preemph - 1]; g = v34mod_pre_gain_3200[preemph - 1][hi]; } break;
+    /* 24000 / 7: three symbols in seven samples */
+    case 3429: m->rrc = &v34mod_rrc_3429[0][0]; m->a = 3; m->b = 7;
+               if (preemph) { m->pre = v34mod_pre_3429[preemph - 1]; g = v34mod_pre_gain_3429[preemph - 1][hi]; } break;
     default: return -1;
     }
     m->sym_rate = sym_rate;
     m->acc = m->b;                  /* the first tick takes a symbol */
-    m->dph = (uint32_t)((((uint64_t)sym_rate * (uint32_t)car_num) << 32) / ((uint64_t)8000 * (uint32_t)car_den));
+    /* the carrier, (car_num / car_den) S, a turn a sample: S exact (v34sr.h) */
+    m->dph = (uint32_t)((((uint64_t)v34sr_num(sym_rate) * (uint32_t)car_num) << 32)
+                        / ((uint64_t)8000 * (uint32_t)v34sr_den(sym_rate) * (uint32_t)car_den));
     if (pwr_red_db < 0) pwr_red_db = 0;
     if (pwr_red_db > 7) pwr_red_db = 7;
     /* a 4-point signal leaves the pulse filter with RMS V34MOD_REF */
@@ -90,5 +97,6 @@ int16_t v34mod_tick(v34mod_t *m)
 int32_t v34mod_delay_q8(const v34mod_t *m)
 {
     /* V34MOD_SPAN symbols of pulse, and half of the pre-emphasis filter */
-    return (int32_t)(((int64_t)V34MOD_SPAN * 8000 * 256) / m->sym_rate) + (m->pre ? (V34MOD_NPRE / 2) * 256 : 0);
+    return (int32_t)(((int64_t)V34MOD_SPAN * 8000 * 256 * v34sr_den(m->sym_rate)) / v34sr_num(m->sym_rate))
+           + (m->pre ? (V34MOD_NPRE / 2) * 256 : 0);
 }

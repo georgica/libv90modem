@@ -118,8 +118,11 @@ static void call(const char *name, unsigned mods, int conn, int what, int nrms, 
         show("answerer", &an, ra);
         /* the last began where that end's data stopped (a retrain of ours:
          * where v90m_retrain was called, or the sample after) */
-        if (rc->last != V90M_CAUSE_NONE) CHECK(rc->last_ms + 1 >= (unsigned)(cl.rt_ms >= 0 ? cl.rt_ms : cl.stop_ms)
+        /* (noise into the answerer: its resync, then, the line worse, its drop:
+         * the caller's last began at the second stop, 0.8.0 re-review) */
+        if (rc->last != V90M_CAUSE_NONE && what != NOISE) CHECK(rc->last_ms + 1 >= (unsigned)(cl.rt_ms >= 0 ? cl.rt_ms : cl.stop_ms)
                                                && rc->last_ms <= (unsigned)(cl.rt_ms >= 0 ? cl.rt_ms : cl.stop_ms) + 1);
+        if (rc->last != V90M_CAUSE_NONE && what == NOISE) CHECK(rc->last_ms + 1 >= (unsigned)cl.stop_ms);
         if (ra->last != V90M_CAUSE_NONE && what != NOISE)
             CHECK(ra->last_ms + 1 >= (unsigned)(an.rt_ms >= 0 ? an.rt_ms : an.stop_ms)
                   && ra->last_ms <= (unsigned)(an.rt_ms >= 0 ? an.rt_ms : an.stop_ms) + 1);
@@ -178,11 +181,13 @@ int main(void)
     CHECK_EQ_I(a.reneg_ours, 0); CHECK_EQ_I(a.reneg_far, 1); CHECK_EQ_I(a.last, V90M_CAUSE_FAR);
     CHECK_EQ_I(c.retrain_ours + c.retrain_far + a.retrain_ours + a.retrain_far, 0);
 
-    /* the line noisier into the answerer: its rate_down, ours for its
+    /* the line noisier into the answerer: its resync, then its rate_down, ours for its
      * receiver's errors; the far end's at the caller */
     call("V.34", v34, V90M_CONN_V34, NOISE, 140, &c, &a);
     CHECK(a.reneg_ours >= 1); CHECK_EQ_I(a.reneg_far, 0); CHECK_EQ_I(a.last, V90M_CAUSE_RX_ERRORS);
-    CHECK_EQ_I(c.reneg_ours, 0); CHECK_EQ_I(c.reneg_far, a.reneg_ours); CHECK_EQ_I(c.last, V90M_CAUSE_FAR);
+    /* (the answerer's resync and the drop its undecodable B1 brought are one
+     * stop of its data, one renegotiation there; two at the caller) */
+    CHECK_EQ_I(c.reneg_ours, 0); CHECK(c.reneg_far >= a.reneg_ours && c.reneg_far <= a.reneg_ours + 1); CHECK_EQ_I(c.last, V90M_CAUSE_FAR);
     CHECK_EQ_I(c.retrain_ours + c.retrain_far + a.retrain_ours + a.retrain_far, 0);
 
     /* v90m_retrain: the host's, the far end's on the other end */

@@ -60,6 +60,29 @@
  * starts the retrain at the best agreed rate. No MNP link within 15 s ends
  * the call with ANS_END_HST_FAILED; no back carrier for 5 s in data mode,
  * ANS_END_LOST. Not heard within W: V.22bis or V.21 as without HST.
+ * V.23 (V8_MOD_V23, and V8_MOD_V23HD with ANS_V23_OPT_HALF in v23_opts;
+ * not in the API's defaults): chosen by V.8 (V.23 duplex, or half duplex),
+ * or for a caller without V.8: at once after ANSam when it is the only
+ * legacy modulation offered, else where the others' waits end and the call
+ * would end (after V.21's 20 s, or V.22's 30 s when V.21 is not offered):
+ * V.23 never shortens them. ANS_V23 runs modem/v23 in u.v23: our forward
+ * channel at mark from the start (or the backward one, ANS_V23_OPT_REV),
+ * the caller's carrier at mark held 200 ms (750 ms when it is the forward
+ * channel: over a V.25 calling tone's burst) before data; ANS_END_FAILED if
+ * none comes in 30 s, ANS_END_LOST once it has been gone 400 ms in data
+ * mode. Half duplex is in data mode at once, connected when the caller is
+ * heard (after V.8 at once), turned round by v23_rts; as a fallback it
+ * starts no turn before the caller is heard (modem/v23.h).
+ * HST through the XID (ANS_MODE_HST_XID too): a V.22bis call at 2400
+ * reports HST_LINK_XID to the endpoint from the CONNECTED sample (a zeroed
+ * mailbox in u.hst: V.22bis keeps its own storage); the endpoint's commit
+ * (the caller's DM after our USR set, or its carrier lost for
+ * HST_XID_CD_MS) is ANS_HST through ans_start_hst_xid: our V.22bis carrier
+ * off, HST_XID_GAP_MS of silence, the Courier's short training at 9600,
+ * the agreed back lane; connected throughout (retraining from the commit
+ * to the lane's lock), then as above with no post-LA retrain. A caller's
+ * carrier lost while our set is offered and nothing is decided is not
+ * ANS_END_LOST.
  * One sample in, one sample out. The data interface is a bit pump: getbit is
  * called for every transmitted line bit, putbit for every received one, once
  * the connection is up. Characters travel start-stop framed in that bit stream
@@ -69,6 +92,7 @@
 #include "v8ans.h"
 #include "v22bis.h"
 #include "v21.h"
+#include "v23.h"
 #include "tonedet.h"
 #include "async.h"
 #include "p2d.h"
@@ -109,6 +133,9 @@ typedef enum {
     ANS_HST,             /* HST: from the detection on (u.hst), data mode included */
     ANS_QC,              /* V.92 short Phase 1 after the caller's QC1a (u.qc): QCA1d, QTS,
                             ANSpcm, TONEq (modem/qcd); then ANS_P2, or ANSam and ANS_V8 again */
+    ANS_V23,             /* V.23 (u.v23, modem/v23): by default the 1200 bit/s forward channel
+                            (1300/2100 Hz) out, the 75 bit/s backward channel (390/450 Hz)
+                            in; or the other way round, or half duplex */
     ANS_NPHASES          /* the number of phases (not a phase): a new one goes above */
 } ans_phase;
 
@@ -152,6 +179,39 @@ typedef enum {
 /* with ANS_MODE_V92: a caller's V.92 QC1a is not taken (V.8 as in 0.7.3,
  * the QC1a ignored): V90M_OPT_NO_QC */
 #define ANS_MODE_NO_QC 0x8000000u
+/* with ANS_MODE_X2: our upstream lost in x2 data mode starts our retrain
+ * (spec X1, V90M_OPT_X2_SERVER_RETRAIN), in place of the end */
+#define ANS_MODE_X2_SERVER_RT 0x40000000u
+/* with ANS_MODE_X2: x2 offered on an A-law line too (spec X4,
+ * V90M_OPT_X2_ALAW): INFO0a bit 21, Phase 2 in A-law, x2d's octets XOR 0x2A */
+#define ANS_MODE_X2_ALAW 0x20000000u
+/* answer_cfg.k56_opts (0.8.0; a field of their own, not modes' bits: the
+ * free high bits of modes belong to other options), each experimental,
+ * with ANS_MODE_K56: */
+#define ANS_K56_OPT_REAL        0x01u   /* the real-server training profile (k56tx_prof_real,
+                                           spec K3): V90M_OPT_K56_REAL */
+#define ANS_K56_OPT_V1_NO_TRN1B 0x02u   /* with ANS_MODE_K56_V1: a version-1 MS gets no TRN1B
+                                           (spec K6): V90M_OPT_K56_V1_NO_TRN1B */
+#define ANS_K56_OPT_ALAW        0x04u   /* K56flex offered on an A-law line too (spec K7), through
+                                           Phase 2 and the training: V90M_OPT_K56_ALAW */
+#define ANS_K56_OPT_58_60       0x08u   /* rate codes 14 and 15 served (our own tables, 0.8.0
+                                           calling plan C7): V90M_OPT_K56_58_60 */
+/* with ANS_MODE_HST and ANS_MODE_HST_LINKED: HST started through the V.42
+ * XID on a V.22bis call (V90M_OPT_HST_XID; ans_hst.c ans_start_hst_xid) */
+#define ANS_MODE_HST_XID 0x10000000u
+/* with V8_MOD_V34: V.34 without 3429 symbols a second, as before 0.8.0
+ * (V90M_OPT_V34_NO_3429, 0.8.0 F19): our INFO0a says neither 3429 nor that
+ * we may send it, and Phase 2 chooses among 2400, 3000 and 3200 */
+#define ANS_MODE_V34_NO_3429 0x80000000u
+/* V.23 (with V8_MOD_V23 or V8_MOD_V23HD, the V.8 bits that offer it) */
+#define ANS_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
+/* answer_cfg.v23_opts (a field of its own, as k56_opts): half duplex, the
+ * forward channel both ways turned round by v23_rts (offered in V.8 as V.23
+ * half duplex); the calling end sends the forward channel and we the
+ * backward one (both ends must say so); the forward channel in mode 1 */
+#define ANS_V23_OPT_HALF 0x01u
+#define ANS_V23_OPT_REV  0x02u
+#define ANS_V23_OPT_600  0x04u
 
 #define ANS_MOD_NONE   0
 #define ANS_MOD_V21    1
@@ -166,6 +226,7 @@ typedef enum {
 #define ANS_MOD_X2     10    /* x2: PCM downstream, V.34 upstream */
 #define ANS_MOD_K56    11    /* K56flex: PCM downstream, V.34 upstream */
 #define ANS_MOD_HST    12    /* HST: a fast forward channel, a 450 / 300 bit/s back channel */
+#define ANS_MOD_V23    13    /* V.23: 1200 bit/s forward (tx), 75 bit/s backward (rx) */
 
 /* why a call ended (answer_t.end, answer_end): set where it fails */
 enum {
@@ -191,9 +252,15 @@ typedef struct {
     v22_putbit_fn putbit;
     void         *user;
     /* bench settings; 0 in both is how it always was */
-    int           rx_linear; /* the receive samples are not companded (a codec run in 16-bit
+    uint8_t       rx_linear; /* (0 or 1) the receive samples are not companded (a codec run in 16-bit
                                 linear, answer_tick_lin): V.92 then designs the upstream
                                 constellation without the G.711 quantiser's share of the noise */
+    uint8_t       k56_shift; /* K56flex: our first data symbol this many symbols past the
+                                grid of 24, 0..23 (k56tx_set_shift; spec K2, experimental).
+                                (rx_linear, this and k56_opts share the int rx_linear was:
+                                answer_t keeps its size, 0.8.0) */
+    uint8_t       k56_opts;  /* ANS_K56_OPT_*: K56flex's experimental options */
+    uint8_t       v23_opts;  /* ANS_V23_OPT_*: V.23's way (the fourth octet of that int) */
     int           max_tx_code; /* INFO0d bits 33:37, the most power the caller may ask our
                                 downstream to have: -0.5 dBm0 less 0.5 dB per step, 1..31;
                                 0 = the default, ANS_MAX_TX_CODE (-12 dBm0) */
@@ -234,7 +301,7 @@ typedef struct {
      * others; V.22 and V.21, which may follow it, keep their own storage).
      * u.qc: short Phase 1 of V.92's Quick Connect, during ANS_QC only
      * (after V.8, before Phase 2: none of the others is in use then). */
-    union { v32_t v32; v92d_t v92; x2d_t x2; v8bis_t v8b; k56d_t k56; hst_t hst; qcd_t qc; } u;
+    union { v32_t v32; v92d_t v92; x2d_t x2; v8bis_t v8b; k56d_t k56; hst_t hst; qcd_t qc; v23_t v23; } u;
     v32_aadet_t aadet;       /* 1800 Hz from the caller while the answer tone runs */
     v21mod_t   fmod;
     int        bpos;         /* the place in bpf */
@@ -259,11 +326,18 @@ typedef struct {
     int        pcm_up;       /* PCM upstream is on offer: bit 70 of the next INFO1d. Cleared
                                 for the rest of the call when a V.92 start-up failed or the
                                 line did not carry the lowest PCM upstream rate */
-    int        v92_data;     /* this V.92 engine has reached data mode */
+    int16_t    v92_data;     /* this V.92 engine has reached data mode */
+    uint8_t    rd_gone;      /* ANS_RD_* (0.8.0): our renegotiation's Rd that no answer met (with
+                                v92_data and rd_spare, the int that was v92_data: answer_t keeps
+                                its size) */
+    uint8_t    rd_spare;
     uint8_t    pcm;          /* the codeword of this sample while V.90 runs */
     /* x2 and K56flex: flags of one octet each, so that the API's modem can
      * hold its HST endpoint's address without growing (v90m_mem_size) */
-    uint8_t    x2_offered;   /* ANS_MODE_X2 with V.34, on a mu-law line */
+    uint8_t    x2_offered;   /* x2's flags. ANS_X2_OFFERED: ANS_MODE_X2 with V.34, on a mu-law
+                                line (or on an A-law line with ANS_MODE_X2_ALAW);
+                                ANS_X2_UP31200: answer_x2_up31200;
+                                ANS_X2_STARTED: the marker came, u.x2 is x2d's */
     uint8_t    k56_offered;  /* ANS_MODE_K56 with V.34, on a mu-law line: ANS_V8BIS first */
     uint8_t    k56;          /* K56flex's V.8bis, ANS_K56_* below: ANS_K56_AGREED when the
                                 client's MS carried the K56flex block and we sent ACK(1)
@@ -284,13 +358,39 @@ typedef struct {
                                    V8B_RES_V8) and asked for ACK(1): we sent it */
 #define ANS_K56_AGREED_OF(a) (((a)->k56 & ANS_K56_AGREED) != 0)
 
+/* answer_t.rd_gone (0.8.0): V.90 or V.92 retrained once for an Rd of ours
+ * that no S (Ru) answered (modem/p34d.h P34_RD_*). Until that retrain's
+ * Phase 2 is done, its failure is the caller gone (ANS_END_LOST, reported
+ * where the Rd went unanswered); a second such Rd in the call ends it */
+#define ANS_RD_PENDING 0x01u    /* that retrain is under way, its Phase 2 not done */
+#define ANS_RD_SPENT   0x02u    /* this call has had it */
+
+/* answer_t.x2_offered */
+#define ANS_X2_OFFERED 0x01u    /* x2 offered in this call (x2_offer) */
+#define ANS_X2_STARTED 0x02u    /* the client's marker came: u.x2 is x2d's (ans_start_x2) */
+#define ANS_X2_UP31200 0x04u    /* our record lets the client send 31200 (answer_x2_up31200) */
+
 /* the HST engine shares the union and fits in it (the spec's "HST pump":
  * no growth of answer_t) */
 typedef char hst_size_check[sizeof(hst_t) <= sizeof(v92d_t) ? 1 : -1];
 /* and so does short Phase 1's */
 typedef char qcd_size_check[sizeof(qcd_t) <= sizeof(v92d_t) ? 1 : -1];
+/* and so does V.23's (u.v23, from ANS_V23 on: after V.8 or the legacy
+ * waits, none of the others) */
+typedef char v23_size_check[sizeof(v23_t) <= sizeof(v92d_t) ? 1 : -1];
+/* and x2's, with its retrain (0.8.0, spec X1: x2rt's DPSK, probe and
+ * state): no growth of answer_t */
+typedef char x2d_size_check[sizeof(x2d_t) <= sizeof(v92d_t) ? 1 : -1];
+/* and K56flex's engine, which 0.8.0 grows (spec K1-K8): within the union,
+ * answer_t does not grow */
+typedef char k56d_size_check[sizeof(k56d_t) <= sizeof(v92d_t) ? 1 : -1];
 
 void    answer_init(answer_t *a, const answer_cfg *cfg);
+/* x2 (0.8.0, V90M_OPT_X2_UP31200): on, our record lets the client send
+ * N 13, 31200 (F37C); off, the default, N 12, 28800 (F33C), as 0.7.x.
+ * Before the first tick; an option of its own (x2's flags), not an
+ * ANS_MODE bit */
+void    answer_x2_up31200(answer_t *a, int on);
 /* The same modem at the G.711 interface: one received codeword in, one out
  * (law from the V.90 configuration, mu-law by default). This is the interface
  * to use with a codec: V.90 needs its exact codewords on the line. The linear
@@ -337,6 +437,13 @@ int     answer_snr_db10(const answer_t *a);
 /* Round-trip delay of the connection as the handshake measured it, in
  * samples; -1 where the modulation does not measure one. */
 int     answer_rtd(const answer_t *a);
+/* Our receiver's SNR when our last MP was made (V.34: v34dx.snr_db10; V.90:
+ * p34d.snr_db10, at the end of TRN2d), 0.1 dB, 0..600; -1 for the other
+ * modulations or none yet (v90m_get_mp_snr; 0.8.0) */
+int     answer_mp_snr_db10(const answer_t *a);
+/* V.34 data mode or a rate renegotiation: the echo cancellers (v34dx_echo).
+ * Returns 0, or -1 otherwise. */
+int     answer_v34_echo(const answer_t *a, v34dx_echo_t *e);
 /* V.92, V.90 or V.34 data mode: start a retrain. Returns 0, or -1. */
 int     answer_retrain(answer_t *a);
 /* 1 while the modem carries user data in both directions: connected, not

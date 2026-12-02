@@ -82,6 +82,9 @@ void dpskrx_expect(dpskrx_t *r, int payload_bits);
  * not, in any hunter, so (expect - payload_bits + 1) bits late: an expected
  * frame that any hunter receives clean always wins. */
 void dpskrx_expect_also(dpskrx_t *r, int payload_bits);
+/* 1 when a frame hunter's last n bits (n <= 120) were all ones: INFOMARKS
+ * (V.90 8.2.3.3, binary ones on the DPSK modulator) for n bits */
+int  dpskrx_ones(const dpskrx_t *r, int n);
 int  dpskrx_tick(dpskrx_t *r, int16_t x);
 /* received carrier level, RMS in 16-bit sample units */
 int  dpskrx_level(const dpskrx_t *r);

@@ -24,10 +24,10 @@ The host suite:
   internals renamed `v90m__i_*`) and the compiler's helpers;
 - `check-version`: the Makefile's `VERSION` is the header's
   `V90M_VERSION_*`, README's "This is X" and the `.so` names of
-  [getting-started.md](getting-started.md) (`version: 0.7.7 everywhere`);
+  [getting-started.md](getting-started.md) (`version: 0.8.0 everywhere`);
 - `check-soname`: the shared library's SONAME is
   `libv90modem.so.MAJOR.MINOR` while MAJOR is 0 (`soname:
-  libv90modem.so.0.7`);
+  libv90modem.so.0.8`);
 - `check-headers`: every header under `api/`, `modem/`, `v34/`, `v90/`,
   `v92/`, `v32/`, `v42/` and `include/` compiles alone with only `-I. -Iinclude`
   (each includes what it uses, by a path relative to itself);
@@ -48,6 +48,46 @@ downstream as an analogue modem's A/D has it) and `test/v90link.h` (a
 whole line between the library's analogue and digital modems). They may
 use knowledge a real modem does not have: they are a test reference, not
 code to ship (`DESIGN.md`, 5).
+
+## A packet bearer's faults
+
+`sim/impair` puts a packet bearer between two modems: a jitter buffer with
+lost, late and duplicated packets, clock slips and jerks, lateness spikes
+re-timed past a threshold, underruns and re-centres, and named profiles of
+real gear (`impair_profile`: `ht802v2`, `audiocodes`, `drift+100`, ...).
+`test/callpair.h` runs two of this library's modems through the public API
+over it, each sending the O.150 2^15 - 1 sequence through its bit pump and
+checking the other's with `sim/bert` (a checker that finds the sequence by
+itself and counts each wrong bit once). In `make check`:
+`test_impair` (the faults and the checker themselves), `test_rideout`
+(10 to 60 ms of fill in data mode, every modulation, either end) and
+`test_bearer` (each profile through 60 s of data mode). Outside it, being
+long: `make bearer-soak` (900 s a profile) and `make ber-long` (10^6 bits
+each way over noise, echo and a clock offset, never losing lock). What they
+show is in [limits.md](limits.md), "A packet bearer's faults".
+
+From 0.8.0 (line E): the profiles name what they stand for
+(`docs/history/bearer-facts.md`; `drift+-60`, `drift+20`, `ht802v2-step:N`
+added, `test_impair` checks their slip counts); `test_v90arx_robust`
+holds 10 to 60 ms of fill on a 2 km line with the fill on the network side
+(`test/v90link.h` `dfill`) and checks that no window of a live downstream
+looks like fill; `test_v34dx` and `test_p34` renegotiate back up after a
+drop; edge_no_flap holds a line wandering under the up-step's threshold
+(no flap possible there), and burst_flap (a burst that crosses both
+thresholds every 12 s) makes the grace double to 60 s and bounds the
+up-steps; `test_slips` plays late packets 6 to 15 s apart (20 and 40 ms,
+120 s) to V.34 and V.90's upstream and checks the bits against 0.7.7's
+and the rate back within 25 s of each fall, and the restore after a drop
+(the far end's renegotiation, the grace); `test_p34` frames_rd checks that
+nothing is delivered from a frames event to the new B1; `test_answer_x2` and `test_answer_k56`
+shift the client's upstream by a late packet in data mode (x2 retrains,
+K56flex ends); `test_data_end` covers a caller gone after an unanswered
+Rd (one retrain, then lost).
+
+`tools/ab-run.sh A B` compares two builds on the same faults: each trial
+(`build/bearer-trial MOD PROFILE SEED`) on both, alternately, then the pass
+rates, the trials that differ and McNemar's exact p (`git:REF` for a base
+built from `git archive`).
 
 ## `make verify` and `make verify-phase`
 
@@ -72,7 +112,7 @@ FAILED` and the end of each failed stage's log (`build/verify/log/`):
 under `../toolchains`), `RECS` the recordings.
 
 **Golden files.** `test/golden/out/<dir>/<program>.txt` holds what each
-test program printed (178 programs), filtered by `tools/out-filter.sh` (no
+test program printed (181 programs), filtered by `tools/out-filter.sh` (no
 CPU or wall time, no structure sizes). `make golden` runs `make check` and
 compares; `make golden-record` writes them. The rule: a golden file is
 re-recorded only when a change explains it, and the commit lists each
@@ -83,9 +123,9 @@ program's own golden file is not a re-record.
 **The replay proof** (`tools/replay-proof.sh`, `make replay-proof`). The
 106 recordings of real calls (private, never in the repository: `RECS`,
 their names and hashes in `test/golden/recordings.sha256`) go through
-`v90m-replay` in seven flag sets (none, `-9`, `-x`, `-x -9`, `-k`, `-k -9`,
-`-H`; the V.92 ones with `-Q`, as the calls were answered without Quick
-Connect): 742 runs, whose trace, decided bits and exit code are hashed against
+`v90m-replay` in eight flag sets (none, `-9`, `-x`, `-x -9`, `-k`, `-k -9`,
+`-H`, `-H -X`; the V.92 ones with `-Q`, as the calls were answered without Quick
+Connect): 848 runs, whose trace, decided bits and exit code are hashed against
 `test/golden/replay.sha256`. `check` compares (and stops at once on a set
 the manifest has no lines for), `record` writes the manifest, `diff REF`
 replays with this tree and with the tool built from a git REF and prints
@@ -97,7 +137,11 @@ rule on real callers: each of the 105 recordings whose caller sent CM or AA
 gives exactly its `base` trace, bits and exit code under `-H`; the one
 whose caller sent neither (`v21a`, V.21 forced) meets the HST wait, and
 its report says no back channel was detected (a detection there would be a
-detector bug).
+detector bug). The `hstx` set (`-H -X`: HST through the V.42 XID offered
+too, 0.8.0) is the same rule for `V90M_OPT_HST_XID`: each of the 106 gives
+exactly its `hst` trace, bits and exit code (none of them is a V.22bis call
+at 2400, so none reaches the XID state; a caller whose XID had no USR set
+would be declined and answered as with `-H`).
 `V90M_NO_RECS=1` skips it (the CI has no recordings).
 
 **Split programs.** On ARM the slowest programs (`SPLIT_TESTS` in the
@@ -389,6 +433,54 @@ deliberately a second copy). All of them are in `make check`:
 - Memory pins: the sizes of 0.7.3 hold on x86-64 and on ARMv5 and ARMv7
   (`api_test_api`).
 
+## HST through the V.42 XID: its checks
+
+`V90M_OPT_HST_XID` (0.8.0) is checked against a simulated Courier,
+`sim/hstxid`, written from the recording report and V.42 (never from
+`v42/` or the HST pump): `sim/v42xid`, its V.42 stage at bit level (ODP,
+ADP, the recorded XID command with the USR "HST" set, DM or SABME, a small
+LAPM data phase), on `sim/callpeer`'s V.8 and V.22bis, then `sim/hstcall`
+in its `xid_start` mode. `test_hstxid` checks that caller;
+`v42/test_lapm_hst`, `v42/test_mnp_xid` and `v42/test_ec_xid` the set, MNP
+with no LR and the endpoint's commit; `test_ans_hstxid` the modem's switch
+(our V.22bis off, 935 ms, the Courier's training, the agreed lane);
+`api/test_answer_hst_xid_1..3` the whole call through the API (the event
+order, the caller's 0x35 / 0x36 / 0x37, a reversal, 300 bit/s back, the
+callers that stay in LAPM, a caller without V.8, block sizes);
+`api/test_answer_hst_4`'s `legacy_unchanged` runs a second time with the
+option on. The replay proof's `hstx` set holds it to `hst` on every real
+caller.
+
+**Local acceptance: the public Courier recording.** A Courier V.Everything
+calling a Courier I-Modem, published on YouTube (two clips, "US Robotics
+Courier HST" and "After Connecting"), cut to the replay format as
+`hst-call.rec` (sha256
+`02145b0f9837ef23eb593f44e359ffb7d43cf6436d7495368cb3be042b2f17c6`; its
+linear cut `hst-call.lin.rec`
+`7df3cf2d84e17e320f68df8b8a4693b9fe5472b5aea9735fc0767dabce97a6ea`).
+It is third-party audio: it stays out of the repository, and only its
+hashes are here. Not part of `make check`. Check the hash, then
+
+```
+v90m-replay -s 7040 -H -X -F hst-call.rec
+```
+
+and read the `hst-xid:` lines in the recording's time. Expected (and seen
+at 0.8.0's line A):
+
+- our XID response carries `FF FF 03 48 53 54 C0 02 07 7C F1 01 06`
+  (5580 ms);
+- the commit at the caller's DM, 5.815 s (+-20 ms), trigger the DM;
+- our last V.22bis sample at most 100 ms after it (5817 ms);
+- our first AB 935 +-10 ms after that (6752 ms), segments 72 / 8 / 4 / 189;
+- the back lane at 450 bit/s locked before 7.300 s (7117 ms);
+- the caller's LA `05 00 08` the first MNP frame taken (7390 ms);
+- its LN 0x35 and 0x36 (N(SA) 1) carried out (12000, 14400), 0x37 not.
+
+From our switch on the replay is open-loop on our transmit side (the
+caller was trained by the real answerer, not by us); what it says of our
+receiver holds.
+
 ## Recorded calls and the replay tool
 
 `v90m-replay` (`make replay`, installed by `make install`) plays a
@@ -396,18 +488,21 @@ recorded call into the answering modem and reports what it made of it,
 phase by phase:
 
 ```
-v90m-replay [-a] [-9] [-Q] [-x] [-k] [-B] [-H] [-M] [-F] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
+v90m-replay [-a] [-V] [-9] [-Q] [-x] [-k] [-B] [-H] [-W] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
 ```
 
 | | |
 |---|---|
 | `-a` | A-law line (mu-law otherwise) |
+| `-V` | V.90 not offered (V.34 and below) |
 | `-9` | V.92 offered (PCM upstream up to 48000 bit/s unless `-u`) |
 | `-Q` | with `-9`: a caller's V.92 QC1a not taken (`V90M_OPT_NO_QC`), V.8 as 0.7.3 answered; the replay proof's and the fixtures' V.92 runs use it (a U.S. Robotics 5686 sends a QC1a) |
 | `-x` | x2 offered (`V90M_MOD_X2`) |
 | `-k` | K56flex offered (`V90M_MOD_K56`): V.8bis first; the recording is lined up with our answer tone after it |
 | `-B` | Bell 103 and Bell 212A offered too (`V90M_MOD_BELL103`, `V90M_MOD_BELL212A`), as a host may offer them (nsdiald's sidecar: `bell103`, `bell212`); without them a caller without V.8 hears no 2225 Hz from us 4 s into the V.22 wait |
 | `-H` | HST offered (`V90M_MOD_HST`) and the V.42 endpoint linked for it (MNP on, `v90m_ec_link_hst` before the first sample, the rates and the line's stops passed on as `docs/error-control.md` says): a caller without CM or AA meets the HST wait, and the report ends with `HST:` lines (the wait and what the detector heard, our forward training's segments and codes, the back receivers' locks, the rates and MNP's agreed rates, the reversals, the end). A caller with CM or AA gets exactly the report it gets without `-H` |
+| `-X` | with `-H`: HST through the V.42 XID offered too (`V90M_OPT_HST_XID`): a V.22bis caller at 2400 whose XID carries the USR "HST" set gets ours and switches to HST on its DM. With `-F`, `hst-xid:` lines follow the report, each with its time in ms from the file's start: our XID response's octets, the commit and its trigger, our last V.22bis sample, our first AB symbol and each forward segment with its symbols, the back lane's first lock, every MNP frame taken (type, N(R) or N(SA), code) and every rate change carried out. A caller whose XID has no such set gets exactly the report of `-H` |
+| `-W` | the host was linear both ways (`v90m_process_linear`), the line G.711 beyond it, as audiosocket-modem is behind Asterisk's AudioSocket: a linear receive recording only (`V90DLIN1`), whose sent codewords are what reached the line; with `-s 0` for a recording that begins as the call is answered |
 | `-M` | in data mode transmit mark only (binary 1) in place of what the V.42 endpoint sends: "differs in 0" then proves the recording modem sent nothing but mark |
 | `-F` | print the caller's V.42 frames, found in the bits the V.42 endpoint receives: a line each with the time, length, address, control, type (`SABME`, `UA`, `I N(S) N(R)`, `RR`, `XID`, ...) and whether its FCS (16 or 32 bits) held; their count at the end |
 | `-u`, `-d BPS` | upstream / downstream rate ceilings |

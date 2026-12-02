@@ -14,6 +14,7 @@ static void p2_cfg(const v34orig_t *o, p2call_cfg *c)
     c->io_delay = o->cfg.io_delay > 0 ? o->cfg.io_delay : 0;
     c->sr_mask = o->cfg.sr_mask;
     c->max_rate = o->cfg.max_rx_rate;
+    c->k56_off = o->cfg.k56_off;
 }
 
 void v34orig_init(v34orig_t *o, const v34orig_cfg *cfg)

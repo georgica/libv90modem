@@ -127,6 +127,13 @@ typedef struct {
     int ln_nsa_fixed;    /* HST: V(SA) does not step on an LNA, so every LN goes with the
                             first's N(SA) (1), a new attention told only by its code, as a
                             Courier sent 0x35, 0x36 and 0x37 (hst-facts.md `Rate changes`, [REC]) */
+    int xid_start;       /* HST started by a V.42 XID (the report, [REC]): connected at init with
+                            no LR, the HST profile on (c0_flags, c0_rates), the streamlined
+                            layouts both ways, V(S) = V(R) = V(SA) = V(RA) = 1, framing 3, k and
+                            N401 as configured (8, 64); idle flags from the start; its first frame
+                            LA `05 00 08`, no earlier than lr_delay_ms */
+    int idle_la_ms;      /* data phase: with nothing sent for this long, its last LA again (0: off;
+                            a Courier's 1850 ms when idle [REC]) */
 } mnp_peer_cfg;
 
 enum { MNPP_IDLE = 0, MNPP_CONNECTED, MNPP_DISCONNECTED };
@@ -234,6 +241,8 @@ typedef struct {
     int t401_f;                   /* data phase T401 from the formula, 0 none */
     int resets;                   /* destructive breaks that reset the link */
     int tx_frames, rx_frames;
+    int idle_t;                   /* ms since the last frame we sent (idle_la_ms) */
+    uint32_t last_frame_ms;       /* now_ms when the last frame was put on the line */
 } mnppeer_t;
 
 void   mnppeer_init(mnppeer_t *p, const mnp_peer_cfg *c);

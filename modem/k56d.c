@@ -14,6 +14,7 @@
 #define TR(...) ((void)0)
 #endif
 #include "k56d.h"
+#include "k56tab.h"
 #include "clock.h"
 #include "p2ans.h"
 #include "../v90/v90_pcm.h"
@@ -23,6 +24,8 @@
 #define SYM_RATE       3200     /* the upstream's ("Phase 2"; p2ans flags INFO1a at 3200 only) */
 #define TRN_KNOWN      512      /* symbols of the client's TRN used as a known reference (as p34d) */
 #define E_ONES         20
+#define JP_LATE        (24 + 22)  /* J' ends at most this many bits after the last J (K4) */
+#define JP_GRID_LATE   (3 * 24)   /* ... or on the J24's grid, at most this many */
 #define MP_MASK        0x3fff   /* our MP's rate mask ("Phase 4": D-Modem's server's) */
 
 /* our echo canceller trains on our TRN1A to TRN1C, while the client is
@@ -47,7 +50,11 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     memset(d, 0, sizeof *d);
     d->cfg = *cfg;
     if (d->cfg.echo_delay > K56D_MAX_ECHO_DELAY) d->cfg.echo_delay = K56D_MAX_ECHO_DELAY;
-    k56tx_init(&d->tx);
+    k56tx_init_prof(&d->tx, cfg->real ? (cfg->no_trn1b ? &k56tx_prof_real_v1 : &k56tx_prof_real)
+                                      : cfg->no_trn1b ? &k56tx_prof_sm56_v1 : &k56tx_prof_sm56);
+    k56tx_set_shift(&d->tx, cfg->shift);
+    k56tx_set_law(&d->tx, cfg->alaw != 0);
+    d->sil = cfg->alaw ? 0xd5 : 0xff;
     ec_init(&d->ec); d->ec_mu = -1;
     ecdly_init(&d->ecd, d->cfg.echo_delay < 0 ? 0 : d->cfg.echo_delay);
     ecdly_near(&d->ecd, d->cfg.rtd);
@@ -57,8 +64,12 @@ int k56d_init(k56d_t *d, const k56d_cfg *cfg)
     qamrx_init(&d->up.rx, SYM_RATE, d->car_num, d->car_den);
     d->rxmode = RX_OFF;
     d->t_mark = CLK_NONE;
+    d->e_at = CLK_NONE;
+    d->md_until = CLK_NONE;
+    d->js_at = CLK_NONE;
     d->state = K56D_TRAIN1;
-    if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0) { end(d, K56D_ERR_CFG); return -1; }
+    if (d->cfg.rtd < 0 || d->cfg.max_up_rate < 0 || d->cfg.max_down_rate < 0
+        || d->cfg.shift < 0 || d->cfg.shift > 23 || d->cfg.md_ms < 0) { end(d, K56D_ERR_CFG); return -1; }
     return 0;
 }
 
@@ -92,21 +103,37 @@ static void up_cfg(v34_cfg_t *c, int rate, int hyp)
  * most its rate_ca and our max_up_rate, that we receive */
 static int pick_up_rate(k56d_t *d, const v34_mp_t *m)
 {
-    int n;
+    int n, line;
+    /* what the line gives the upstream, by V.34's and V.90's own rule
+     * (v34up_rate_n: 9 dB and 3 dB a bit per symbol), measured on the
+     * client's TRN and MP under the echo of our TRN2B, as data mode will
+     * have it (0.8.0: before, the highest rate of its mask, whatever the
+     * line; a rate a few dB above what the line gave lost a trellis error
+     * event's worth of bits now and then, at some alignments of our data
+     * against its upstream and not others) */
+    line = v34up_rate_n(v34up_snr_db10(d->up.rx.mse), SYM_RATE);
+    if (line < 2) line = 2;
+    d->line_n = (uint8_t)(line > 14 ? 14 : line);
     for (n = 14; n >= 1; n--) {
         v34_cfg_t c;
         if (!((m->rates >> (n - 1)) & 1) || n > m->max_ca) continue;
         if (d->cfg.max_up_rate && n * 2400 > d->cfg.max_up_rate) continue;
+        if (n > line) continue;
         up_cfg(&c, n * 2400, 0);
         if (v34_params_init(&d->up.par, &c) == 0) return n * 2400;   /* (set again at its E) */
     }
     return 0;
 }
 
-/* the downstream rate code: the client's, our ceiling's, 13 at most */
+/* the downstream rate code: the client's, our ceiling's, 13 at most (15
+ * with our own 58000 / 60000, where they exist behind the client's pad) */
 static int pick_rate(const k56d_t *d, int asked)
 {
     int r = asked > 13 ? 13 : asked;
+    if (d->cfg.ours58_60 && asked > 13 && !d->cfg.alaw) {
+        r = asked > K56_NRATES_OURS ? K56_NRATES_OURS : asked;
+        while (r > 13 && !k56_bios_any(r, d->pad)) r--;
+    }
     if (d->cfg.max_down_rate > 0) {
         int cap = (d->cfg.max_down_rate - 30000) / 2000;
         if (cap < 1) cap = 1;           /* below 32000: 32000, the lowest there is */
@@ -147,6 +174,8 @@ static void on_mp(k56d_t *d, const v34_mp_t *m)
     d->mp.rates = MP_MASK;
     d->mp.asym = 1;
     k56tx_data(&d->tx, d->rate, d->pad, d->rbs, d->cfg.getbit, d->cfg.user);
+    /* spec K1: our MP' until its E + K56D_E_HOLD (k56d_tick) */
+    k56tx_hold_mpa(&d->tx);
     k56tx_set_mp(&d->tx, &d->mp);
 }
 
@@ -189,9 +218,18 @@ static void j_bit(k56d_t *d, int bit)
     d->jsr = (d->jsr >> 1) | ((uint32_t)bit << 31); d->jbits++;
     w = (uint16_t)(d->jsr >> 16);
     if (d->got_j) {
-        if (d->jbits - d->j_at < 24) return;
-        if (w == word16(v34_j16)) { d->j_at = d->jbits; return; }
-        if (w == word16(v34_jprime) && (d->jbits - d->j_at) % 24 == 0) {
+        int32_t dist = d->jbits - d->j_at;
+        if (dist >= 24 && w == word16(v34_j16)) { d->j_at = d->jbits; return; }
+        /* J' where its 16 bits break the J24's repetition, at a symbol
+         * boundary: 24 bits after the last J, or (spec K4: the MT5634MU's
+         * came one symbol off) any even count from 16 to JP_LATE; an odd
+         * one is not a symbol's. Also on the J24's own grid, a multiple of
+         * 24 up to JP_GRID_LATE: one or two J words between (a J word hit
+         * by noise just before J', which 0.7.6 survived). Beyond that the
+         * J24 has ended without a J': nothing after it (its 16-point TRN on
+         * our 4 points) is taken for one */
+        if (w == word16(v34_jprime) && dist >= 16 && !(dist & 1)
+            && (dist <= JP_LATE || (dist % 24 == 0 && dist <= JP_GRID_LATE))) {
             /* TRN, MP, MP' and E on the 16 points our Js asked for */
             TR("K56D %.3f J'\n", d->now / 8000.0);
             d->got_jp = 1;
@@ -235,9 +273,15 @@ static void seq_bit(k56d_t *d, int bit)
     }
     int sync = seqhunt_bit(&d->sh, bit);
     if (bit) {
-        /* inside an MP a start bit breaks every run at 17 */
-        if (d->sh.ones == E_ONES && d->got_mp && !d->got_e) {
+        /* inside an MP a start bit breaks every run at 17. Only with its
+         * signal there (as v34up_watch's loss rule): the decisions on a
+         * silent line, descrambled, make 20 ones now and then (a client
+         * gone silent before its E took one for E on 2 of 16 noise seeds,
+         * 0.8.0's seed sweep) */
+        if (d->sh.ones == E_ONES && d->got_mp && !d->got_e
+            && d->up.zpw >= (int64_t)QRX_REF * QRX_REF / 8) {
             d->got_e = 1;
+            d->e_at = d->now;
             TR("K56D %.3f E\n", d->now / 8000.0);
             rx_begin_data(d);
         }
@@ -275,6 +319,7 @@ static void reneg_begin(k56d_t *d)
     d->tx_ready = 0;
     tonedet_init(&d->tone_b, TONEDET_1200);                     /* its tone B here too: a retrain */
     d->got_mp = d->got_e = 0; d->cand_ok = 0;
+    d->e_at = CLK_NONE;
     d->fn = d->sh.ones = 0;
     sres_resume(&d->sres);
     d->rxmode = RX_SRES;
@@ -437,7 +482,7 @@ static void rx_symbol(k56d_t *d)
     case RX_P4: {
         /* 16-point decisions (as x2d): the equaliser learns only from
          * decisions close to a point */
-        unsigned bits = v34up_dec16(u, 1);
+        unsigned bits = v34up_dec16(u, V34UP_GATE_LOCK);
         for (k = 0; k < 4 && d->rxmode == RX_P4; k++) seq_bit(d, (int)((bits >> k) & 1));
         break;
     }
@@ -466,12 +511,27 @@ static void rx_symbol(k56d_t *d)
         if (d->catchup) flags = QRX_CARRIER | QRX_TIMING | QRX_DENSE;
         qamrx_update(r, dr, di, flags, 13);
         /* nothing being received in data mode ends the call: we never
-         * retrain (decision 14); so out of step with the client's frames
-         * (V34UP_FRAMES) the call goes on as before 0.7.7 (docs/limits.md,
-         * "A packet bearer's faults") */
+         * retrain (decision 14). Out of step with the client's frames
+         * (V34UP_FRAMES, 0.7.7's watch): the upstream would stay garbled
+         * for the rest of the call, so that ends it too (0.8.0, owner's
+         * decision D-E2: V90M_END_LOST, K56D_ERR_FRAMES in the diagnostics) */
         {
             int ev = v34up_watch(u, d->state == K56D_DATA, 0);
-            if (ev != V34UP_NONE && ev != V34UP_FRAMES) end(d, K56D_ERR_CARRIER);
+            if (ev == V34UP_FRAMES) { end(d, K56D_ERR_FRAMES); return; }
+            else if (ev != V34UP_NONE) { end(d, K56D_ERR_CARRIER); return; }
+        }
+        /* a deaf upstream (0.8.0 follow-up; x2d's watch, decision D-F2):
+         * the error over the rate's limit for K56D_DEAF_S in a row of data
+         * mode. A one-sample slip of the bearer leaves this receiver out of
+         * lock (the error 2 to 20 times the limit), unseen by the frame
+         * watch (no whole symbol moved) and far short of dead, for the rest
+         * of the call (test_line_events: 120 s): we neither retrain nor
+         * renegotiate (decisions 13, 14), so it ends, as D-E2 ends a call
+         * out of step with the frames */
+        if (d->state == K56D_DATA && u->rx_ready && r->mse > u->mse_limit) {
+            if (++d->deaf > K56D_DEAF_S * SYM_RATE) { d->deaf = 0; end(d, K56D_ERR_DEAF); return; }
+        } else {
+            d->deaf = 0;
         }
         break;
     }
@@ -498,8 +558,29 @@ static void ec_schedule(k56d_t *d, int16_t rxs)
  * boundary, and the event came SDET_DELAY samples after it (as x2d) */
 static void wait_s(k56d_t *d, int16_t x)
 {
+    int ev;
     (void)qamrx_tick(&d->up.rx, x);             /* input level for the AGC */
-    if (!sdet_tick(&d->sdet, x)) return;
+    ev = sdet_tick(&d->sdet, x);
+    /* an MD announced (spec K4, V.34 11.3.1.2): its first S and S-bar,
+     * then MD, then S and S-bar again; PP follows the second. Nothing in
+     * MD (the maker's) is taken for S until it has run */
+    if (d->md_until != CLK_NONE) {
+        if (clk_diff(d->now, d->md_until) < 0) return;
+        d->md_until = CLK_NONE;
+        sdet_init(&d->sdet, SYM_RATE, d->car_num, d->car_den);
+        d->sdet.div = 16;
+        return;
+    }
+    if (!ev) return;
+    /* our Js held open (cfg.real): it ends K56D_JS_HOLD on (spec K3) */
+    k56tx_js_end(&d->tx, K56D_JS_HOLD);
+    if (d->cfg.md_ms > 0 && !d->md_seen) {
+        d->md_seen = 1;
+        d->md_until = d->now + (uint32_t)MS(d->cfg.md_ms);
+        d->t_mark = d->now;                     /* K56D_T_S from here: the second S */
+        TR("K56D %.3f S (MD %d ms next)\n", d->now / 8000.0, d->cfg.md_ms);
+        return;
+    }
     v34up_sync_pp(&d->up, &d->sdet, SYM_RATE);
     v34trn_init(&d->up.ref, V34T_GPC);
     d->rxmode = RX_KNOWN;
@@ -515,7 +596,7 @@ static uint8_t retrain(k56d_t *d)
     d->tx_ready = d->up.rx_ready = 0;
     d->rxmode = RX_IDLE;
     enter(d, K56D_RETRAIN);
-    return 0xff;
+    return d->sil;
 }
 
 uint8_t k56d_tick(k56d_t *d, int16_t rxs)
@@ -525,11 +606,15 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
     k56tx_seg seg;
 
     d->now++; d->t++;
-    if (d->state == K56D_ENDED || d->state == K56D_RETRAIN) return 0xff;
+    if (d->state == K56D_ENDED || d->state == K56D_RETRAIN) return d->sil;
+    /* spec K1: our MP' ends (on the grid: k56tx) K56D_E_HOLD after its E;
+     * no E: K56D_T_E ends the call, MP' still going */
+    if (d->tx.mpa_hold && d->got_e && d->e_at != CLK_NONE && clk_diff(d->now, d->e_at) >= K56D_E_HOLD)
+        k56tx_release_mpa(&d->tx);
     seg = k56tx_segment(&d->tx);
     octet = k56tx_tick(&d->tx);
     /* the echo of this octet begins ecd.delay samples from now */
-    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(0, octet));
+    ecdly_put(&d->ecd, (int16_t)v90_octet_linear(d->cfg.alaw != 0, octet));
     x = ec_tick(&d->ec, ecdly_ref(&d->ecd, 0), rxs, d->ec_mu);
     ecdly_next(&d->ecd);
 
@@ -546,7 +631,7 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
         wait_s(d, x);
     } else {
         if (v34up_tick(&d->up, x, d->rxmode == RX_DATA)) rx_symbol(d);
-        if (d->state == K56D_ENDED) return 0xff;
+        if (d->state == K56D_ENDED) return d->sil;
         if (d->rxmode == RX_DATA && d->state != K56D_TRAIN2) {
             /* its S from its data's first symbol on (B1, and its data before
              * ours has begun): else S would be decoded as data until heard.
@@ -562,6 +647,12 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
 
     switch (d->state) {
     case K56D_TRAIN1:
+        /* an open Js (cfg.real) is bounded: no S within K56D_T_JS */
+        if (seg == K56TX_JS && d->js_at == CLK_NONE) d->js_at = d->now;
+        if (seg == K56TX_JS && d->rxmode == RX_WAIT_S && clk_diff(d->now, d->js_at) > MS(K56D_T_JS)) {
+            end(d, K56D_ERR_NO_S);
+            break;
+        }
         if (seg == K56TX_SIL2) {
             if (d->rxmode == RX_WAIT_S) d->t_mark = d->now;   /* K56D_T_S from the end of our Js */
             enter(d, K56D_WAIT_J);
@@ -573,6 +664,9 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
             /* a pad code we have no levels for (Ruling F3: refused here,
              * k56tx_got_j would only keep silence 2 going) */
             if (pad > 2) { end(d, K56D_ERR_J); break; }
+            /* A-law: training levels at 0 dB only (spec K7: MICA has no
+             * A-law 3 / 6 dB training lists) */
+            if (d->cfg.alaw && pad != 0) { end(d, K56D_ERR_LAW); break; }
             d->pad = pad; d->rbs = (uint8_t)(d->j_octet & 0x3f);
             k56tx_got_j(&d->tx, d->j_octet);
             d->t_mark = CLK_NONE;
@@ -624,5 +718,5 @@ uint8_t k56d_tick(k56d_t *d, int16_t rxs)
     default:
         break;
     }
-    return d->state == K56D_ENDED ? 0xff : octet;
+    return d->state == K56D_ENDED ? d->sil : octet;
 }

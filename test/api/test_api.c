@@ -29,8 +29,8 @@ static void test_cfg(void)
     static uint8_t buf[1 << 20] __attribute__((aligned(16)));
 
     /* the version: the library's string, the header's numbers, and the two agree */
-    CHECK(strcmp(v90m_version(), "0.7.7") == 0);
-    CHECK_EQ_I(V90M_VERSION_MAJOR * 10000 + V90M_VERSION_MINOR * 100 + V90M_VERSION_PATCH, 707);
+    CHECK(strcmp(v90m_version(), "0.8.0") == 0);
+    CHECK_EQ_I(V90M_VERSION_MAJOR * 10000 + V90M_VERSION_MINOR * 100 + V90M_VERSION_PATCH, 800);
     {
         char hv[32];
         snprintf(hv, sizeof hv, "%d.%d.%d", V90M_VERSION_MAJOR, V90M_VERSION_MINOR, V90M_VERSION_PATCH);
@@ -88,8 +88,8 @@ static void test_cfg(void)
     v90m_destroy(m);
     v90m_cfg_default(&c); c.role = V90M_ROLE_ORIGINATE;     /* not in the calling defaults either */
     CHECK(!(c.modulations & (V90M_MOD_BELL103 | V90M_MOD_BELL212A)));
-    /* x2: answering only, with V.34, and not in the defaults; its numbers
-     * appended to the enums */
+    /* x2: with V.34 (either role since 0.8.0), and not in the defaults;
+     * its numbers appended to the enums */
     CHECK_EQ_I(V90M_MOD_X2, 0x0100);
     CHECK_EQ_I(V90M_CONN_X2, 10);
     CHECK_EQ_I(V90M_END_X2_FAILED, V90M_END_RETRAIN_FAILED + 1);
@@ -101,10 +101,11 @@ static void test_cfg(void)
     c.modulations = V90M_MOD_X2 | V90M_MOD_V90 | V90M_MOD_V21;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
-    c.modulations = V90M_MOD_X2 | V90M_MOD_V34;             /* the calling role has no x2 */
+    c.modulations = V90M_MOD_X2 | V90M_MOD_V34;             /* calling: x2's client (0.8.0) */
     c.role = V90M_ROLE_ORIGINATE;
     err = 99; m = v90m_create(&c, &err);
-    CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
+    CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
+    v90m_destroy(m);
     c.role = V90M_ROLE_ANSWER;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
@@ -113,8 +114,8 @@ static void test_cfg(void)
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
     v90m_destroy(m);
-    /* K56flex: answering only, with V.34, not in the defaults; its numbers
-     * appended */
+    /* K56flex: with V.34 (either role since 0.8.0), not in the defaults;
+     * its numbers appended */
     CHECK_EQ_I(V90M_MOD_K56, 0x0200);
     CHECK_EQ_I(V90M_CONN_K56FLEX, V90M_CONN_X2 + 1);
     CHECK_EQ_I(V90M_END_K56_FAILED, V90M_END_X2_FAILED + 1);
@@ -128,10 +129,11 @@ static void test_cfg(void)
     c.modulations = V90M_MOD_K56 | V90M_MOD_V90 | V90M_MOD_V21;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
-    c.modulations = V90M_MOD_K56 | V90M_MOD_V34;                        /* the calling role has none */
+    c.modulations = V90M_MOD_K56 | V90M_MOD_V34;                        /* calling: its client (0.8.0) */
     c.role = V90M_ROLE_ORIGINATE;
     err = 99; m = v90m_create(&c, &err);
-    CHECK(m == NULL); CHECK_EQ_I(err, V90M_ENOTSUP);
+    CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
+    v90m_destroy(m);
     c.role = V90M_ROLE_ANSWER;
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
@@ -176,7 +178,7 @@ static void test_cfg(void)
     err = 99; m = v90m_create(&c, &err);
     CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
     v90m_destroy(m);
-    c.role = V90M_ROLE_ANSWER; c.modulations = 0x0800;
+    c.role = V90M_ROLE_ANSWER; c.modulations = 0x1000;
     m = v90m_create(&c, &err);
     CHECK(m == NULL); CHECK_EQ_I(err, V90M_EINVAL);
     c.role = V90M_ROLE_ANSWER; c.modulations = 0x8000;
@@ -215,30 +217,31 @@ static void test_cfg(void)
          * by construction (no pin), so that every target prints the same
          * count of checks */
 #if defined(__x86_64__)
-        size_t expect = 106352, was = 118824;
+        size_t expect = 106568, was = 118824;
 #elif defined(__arm__)
-        size_t expect = 106048, was = 118512;
+        /* 0.8.0 (F15): ARMv5 uClibc and ARMv7 musl under qemu, CI's armv7hf */
+        size_t expect = 106256, was = 118512;
 #else
         size_t expect = v90m_mem_size(), was = expect + 12000;
 #endif
-        CHECK(v90m_mem_size() == expect);
+        CHECK_EQ_I((int)v90m_mem_size(), (int)expect);   /* (prints the size on a mismatch) */
         CHECK(v90m_mem_size() <= was - 12000);
     }
     /* the public structs whose size the header promises to keep (API-T1),
      * pinned by the widths of their types, not by the CPU: v90m_cfg holds
-     * pointers (56 with 32-bit ones, 80 with 64-bit), v90m_ec_status size_t
+     * pointers (60 with 32-bit ones, 80 with 64-bit), v90m_ec_status size_t
      * and unsigned long counters (208 with both of 32 bits, 296 with both of
      * 64; LLP64, as Win64, 224 by its layout, not run). The rest are the
      * same everywhere */
     CHECK_EQ_I(sizeof(v90m_state), 36); CHECK_EQ_I(sizeof(v90m_stats), 36);
-    CHECK_EQ_I(sizeof(v90m_diag), 16); CHECK_EQ_I(sizeof(v90m_v34_cap), 12);
-    CHECK_EQ_I(sizeof(v90m_restarts), 32); CHECK_EQ_I(sizeof(v90m_k56), 20);
+    CHECK_EQ_I(sizeof(v90m_diag), 20); CHECK_EQ_I(sizeof(v90m_v34_cap), 12);
+    CHECK_EQ_I(sizeof(v90m_restarts), 32); CHECK_EQ_I(sizeof(v90m_k56), 36);
     CHECK_EQ_I(sizeof(v90m_data_end), 48); CHECK_EQ_I(sizeof(v90m_negotiation), 28);
     CHECK_EQ_I(sizeof(v90m_qc), 40);
 #if UINTPTR_MAX == 0xFFFFFFFFu
-    CHECK_EQ_I(sizeof(v90m_cfg), 56);
+    CHECK_EQ_I(sizeof(v90m_cfg), 64);
 #else
-    CHECK_EQ_I(sizeof(v90m_cfg), 80);
+    CHECK_EQ_I(sizeof(v90m_cfg), 88);
 #endif
     CHECK_EQ_I(sizeof(v90m_ec_cfg), 136);
 #if ULONG_MAX == 0xFFFFFFFFu && SIZE_MAX == 0xFFFFFFFFu
@@ -284,7 +287,7 @@ static void test_errors(void)
         bad = c; bad.max_down_bps = -1;    CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.max_up_bps = -1;      CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.echo_delay = -2;      CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
-        bad = c; bad.modulations |= 0x800; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);   /* 0x100 is x2, 0x200 K56flex, 0x400 HST now */
+        bad = c; bad.modulations |= 0x1000; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);   /* 0x100 is x2, 0x200 K56flex, 0x400 HST, 0x800 V.23 now */
         /* the V.34 transmit cap (opt-in): an option bit, not a modulation */
         bad = c; bad.modulations = V90M_OPT_V34_TX_CAP; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.modulations |= V90M_OPT_V34_TX_CAP;
@@ -299,7 +302,30 @@ static void test_errors(void)
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         bad.role = V90M_ROLE_ORIGINATE; bad.modulations = V90M_MOD_V34 | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1;
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
-        bad = c; bad.modulations |= 0x80000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        /* 0x80000 is V90M_OPT_HST_XID (0.8.0), 0x100000 NO_QC, 0x200000
+         * NEG_EVENTS, 0x400000 to 0x10000000 0.8.0's x2 and K56flex options
+         * (0x10000000 V90M_OPT_K56_58_60), 0x20000000 and 0x40000000 V.23's,
+         * 0x80000000 V90M_OPT_V34_NO_3429 (0.8.0 F19): every bit from 16 up is
+         * an option; 0x1000 to 0x8000, above the modulations, are nothing */
+        CHECK_EQ_I(V90M_OPT_HST_XID, 0x80000);
+        CHECK_EQ_I(V90M_OPT_V34_NO_3429, 0x80000000u);
+        bad = c; bad.modulations |= 0x1000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.modulations |= 0x8000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.modulations |= V90M_OPT_V34_NO_3429; m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+        /* V90M_OPT_K56_ALAW (0.8.0, spec K7): taken by an A-law answerer */
+        if (c.role == V90M_ROLE_ANSWER) {
+            v90m_t *k;
+            bad = c; bad.modulations |= V90M_MOD_K56 | V90M_OPT_K56_ALAW; bad.alaw = 1;
+            k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
+        }
+        /* k56_shift (0.8.0, spec K2): 0 .. 23 */
+        bad = c; bad.k56_shift = -1;       CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.k56_shift = 24;       CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        {
+            v90m_t *k;
+            bad = c; bad.k56_shift = 0;    k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
+            bad = c; bad.k56_shift = 23;   k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
+        }
 
         m = v90m_init(mem.b, sizeof mem.b, &c, &err);
         CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
@@ -1412,7 +1438,7 @@ static void test_k56(void)
            sx.modulation, sx.tx_bps, sx.rx_bps, sx.snr_db10 / 10.0, sx.rtd, sx.echo_delay, rt, (int)st.end);
     CHECK(data_at > 0);
     CHECK_EQ_I(sx.modulation, V90M_CONN_K56FLEX);
-    CHECK_EQ_I(sx.tx_bps, 32000); CHECK_EQ_I(sx.rx_bps, 31200);
+    CHECK_EQ_I(sx.tx_bps, 32000); CHECK(sx.rx_bps >= 24000 && sx.rx_bps <= 31200);   /* what the line gave (0.8.0) */
     CHECK(sx.snr_db10 > 200); CHECK(sx.rtd > 0); CHECK(sx.echo_delay >= 0);
     CHECK_EQ_I(rt, V90M_ESTATE);
     CHECK_EQ_I(st.end, V90M_END_CLEARDOWN_OURS); CHECK_EQ_I(st.used_v8, 1);
@@ -1454,11 +1480,14 @@ static void k56_ver_call(int vers, unsigned opts, v90m_k56 *k, v90m_conn *conn)
     if (!m) return;
     k56call_default(&kc, 3000);
     kc.rate = 1; kc.vers = vers;
+    if (opts & V90M_OPT_K56_REAL) kc.prof = &k56tx_prof_real;
+    if ((opts & V90M_OPT_K56_V1_NO_TRN1B) && vers == 1) kc.prof = &k56tx_prof_sm56_v1;
     kc.getbit = ones_get; kc.putbit = bits_put;
     k56call_init(&kc_, &kc);
     memset(down, 0xff, sizeof down);
     v90m_get_k56(m, k);                                 /* before V.8bis has ended: all 0 */
     CHECK(k->offered == 0 && k->exchanged == 0 && k->chosen == 0 && k->declined == 0 && k->agreed == 0);
+    CHECK(k->profile == 0 && k->law == 0 && k->trn1b == 0 && k->js_words == 0);
     for (n = 0; n < 8000L * 30; n++) {
         int16_t s;
         v90m_process_g711(m, &rx, &tx, 1);
@@ -1480,28 +1509,39 @@ static void k56_ver_call(int vers, unsigned opts, v90m_k56 *k, v90m_conn *conn)
         CHECK_EQ_I(v90m_reset(m, &c), V90M_OK);
         v90m_get_k56(m, &z);
         CHECK(z.offered == 0 && z.exchanged == 0 && z.chosen == 0 && z.declined == 0 && z.agreed == 0);
+        CHECK(z.profile == 0 && z.law == 0 && z.trn1b == 0 && z.js_words == 0);
     }
     v90m_destroy(m);
 }
 
 static void test_k56_versions(void)
 {
-    static const struct { int vers; unsigned opts; int offered, exchanged, chosen, declined, agreed; v90m_conn conn; const char *what; } t[] = {
-        { 0, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x43" },
-        { 3, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "versions 1 and 2, our CL 0x43" },
-        { 1, 0, 3, 1, 1, 1, 0, V90M_CONN_V34, "version 1 alone, our CL 0x43" },
-        { 1, V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, our CL 0x42" },
-        { 0, V90M_OPT_K56_V2_ONLY, 2, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x42" },
-        { 1, V90M_OPT_K56_V1, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX, "version 1 alone, V90M_OPT_K56_V1" },
-        { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, both options" },
+    /* (0.8.0: profile and trn1b, and js_words: 4 for SM56's profile, more
+     * for the real one; law 0 in each) */
+    static const struct { int vers; unsigned opts; int offered, exchanged, chosen, declined, agreed; v90m_conn conn; const char *what;
+                          int profile, trn1b, js_words; } t[] = {
+        { 0, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x43", 0, 1, 4 },
+        { 3, 0, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "versions 1 and 2, our CL 0x43", 0, 1, 4 },
+        { 1, 0, 3, 1, 1, 1, 0, V90M_CONN_V34, "version 1 alone, our CL 0x43", 0, 0, 0 },
+        { 1, V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, our CL 0x42", 0, 0, 0 },
+        { 0, V90M_OPT_K56_V2_ONLY, 2, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, our CL 0x42", 0, 1, 4 },
+        { 1, V90M_OPT_K56_V1, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX, "version 1 alone, V90M_OPT_K56_V1", 0, 1, 4 },
+        { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V2_ONLY, 2, 0, 0, 0, 0, V90M_CONN_V34, "version 1 alone, both options", 0, 0, 0 },
+        { 0, V90M_OPT_K56_REAL, 3, 1, 2, 0, 1, V90M_CONN_K56FLEX, "SM56, V90M_OPT_K56_REAL", 1, 1, -1 },
+        { 1, V90M_OPT_K56_V1 | V90M_OPT_K56_V1_NO_TRN1B, 3, 1, 1, 0, 1, V90M_CONN_K56FLEX,
+          "version 1 alone, V90M_OPT_K56_V1 and _V1_NO_TRN1B", 0, 0, 4 },
     };
     v90m_k56 k;
     unsigned j;
     for (j = 0; j < sizeof t / sizeof t[0]; j++) {
         v90m_conn mod;
         k56_ver_call(t[j].vers, t[j].opts, &k, &mod);
-        printf("  API K56flex versions, %s: offered %d, exchanged %d, chosen %d, declined %d, agreed %d; %s\n",
-               t[j].what, k.offered, k.exchanged, k.chosen, k.declined, k.agreed, v90m_conn_name(mod));
+        printf("  API K56flex versions, %s: offered %d, exchanged %d, chosen %d, declined %d, agreed %d; %s;"
+               " profile %d, law %d, trn1b %d, js_words %d\n",
+               t[j].what, k.offered, k.exchanged, k.chosen, k.declined, k.agreed, v90m_conn_name(mod),
+               k.profile, k.law, k.trn1b, k.js_words);
+        CHECK_EQ_I(k.profile, t[j].profile); CHECK_EQ_I(k.trn1b, t[j].trn1b); CHECK_EQ_I(k.law, 0);
+        if (t[j].js_words >= 0) CHECK_EQ_I(k.js_words, t[j].js_words); else CHECK(k.js_words > 4);
         CHECK_EQ_I(k.offered, t[j].offered); CHECK_EQ_I(k.exchanged, t[j].exchanged); CHECK_EQ_I(k.chosen, t[j].chosen);
         CHECK_EQ_I(k.declined, t[j].declined); CHECK_EQ_I(k.agreed, t[j].agreed);
         CHECK_EQ_I(mod, t[j].conn);
@@ -1513,6 +1553,7 @@ static void test_k56_versions(void)
         m = v90m_create(&c, &err);
         memset(&k, 0x55, sizeof k); v90m_get_k56(m, &k);
         CHECK(k.offered == 0 && k.exchanged == 0 && k.chosen == 0 && k.declined == 0 && k.agreed == 0);
+        CHECK(k.profile == 0 && k.law == 0 && k.trn1b == 0 && k.js_words == 0);
         memset(&k, 0x55, sizeof k); v90m_get_k56(NULL, &k);           /* NULL: nothing */
         CHECK_EQ_I(k.offered, 0x55555555); v90m_get_k56(m, NULL);
         v90m_destroy(m);
@@ -2315,7 +2356,7 @@ static void test_cfg_ranges(void)
         case 23: eb.lapm.v44_p1_rx = 255; break;
         case 24: eb.lapm.v44_p2_tx = 31; break;
         case 25: eb.lapm.v44_p2_rx = 256; break;
-        case 26: eb.lapm.v44_p3_tx = 4097; break;
+        case 26: eb.lapm.v44_p3_tx = 8193; break;   /* 4097 before 0.8.0 (MNP-C4) */
         case 27: eb.lapm.v44_p3_rx = 511; break;
         case 28: eb.lapm.t401_ms = 0; break;
         case 29: eb.lapm.n400 = 0; break;
@@ -2334,7 +2375,7 @@ static void test_cfg_ranges(void)
     /* the edges themselves are fine */
     eb = ec; eb.lapm.v42bis_p1 = 2048; eb.lapm.v42bis_p2 = 250; eb.lapm.k_tx = 32; eb.lapm.k_rx = 127;
     eb.lapm.n401_tx = eb.lapm.n401_rx = 256; eb.establish_ms = 0; eb.t400_ms = 0;
-    eb.lapm.v44_p1_tx = 2048; eb.lapm.v44_p3_rx = 4096; eb.lapm.v44_p2_tx = 255;
+    eb.lapm.v44_p1_tx = 2048; eb.lapm.v44_p3_rx = 8192; eb.lapm.v44_p2_tx = 255;
     if (e) CHECK_EQ_I(v90m_ec_reset(e, &eb), V90M_OK);
     eb = ec; eb.lapm.v42bis_p1 = 512; eb.lapm.v42bis_p2 = 6; eb.lapm.k_tx = 1; eb.lapm.n401_tx = 1;
     eb.lapm.v44_p1_rx = 256; eb.lapm.v44_p2_rx = 32; eb.lapm.v44_p3_tx = 512; eb.lapm.t401_ms = 1; eb.lapm.n400 = 1;
@@ -2442,9 +2483,10 @@ static void test_ec_mnp_cfg(void)
         /* pinned as v90m_mem_size is (x86-64 and 32-bit ARM; elsewhere the
          * check holds by construction, so every target counts the same) */
 #if defined(__x86_64__)
-        size_t expect = 50448;
+        size_t expect = 54640;
 #elif defined(__arm__)
-        size_t expect = 50200;
+        /* 0.8.0 (F15), V.44's 8192 history: ARMv5, ARMv7 and CI's armv7hf */
+        size_t expect = 54396;
 #else
         size_t expect = v90m_ec_mem_size();
 #endif
@@ -2505,6 +2547,34 @@ static void test_ec_link_hst(void)
     v90m_destroy(o);
 }
 
+
+/* ---- V90M_OPT_HST_XID and v90m_ec_get_hst_info (0.8.0) ---- */
+static void test_opt_hst_xid(void)
+{
+    v90m_cfg c; v90m_t *m; v90m_ec_cfg ec; v90m_ec_t *e; v90m_hst_info i; int err;
+    v90m_cfg_default(&c); c.modulations |= V90M_MOD_HST | V90M_OPT_HST_XID;
+    m = v90m_create(&c, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+    /* without V90M_MOD_HST it changes nothing (test_answer_hst_xid's xid_no_mod_hst) */
+    v90m_cfg_default(&c); c.modulations |= V90M_OPT_HST_XID;
+    m = v90m_create(&c, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+    /* calling: ignored */
+    v90m_cfg_default(&c); c.role = V90M_ROLE_ORIGINATE; c.modulations = V90M_MOD_V22 | V90M_MOD_V21 | V90M_OPT_HST_XID;
+    m = v90m_create(&c, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
+    v90m_ec_cfg_default(&ec, 0); ec.mnp.enable = 1;
+    e = v90m_ec_create(&ec, &err); CHECK(e != NULL);
+    CHECK_EQ_I(v90m_ec_get_hst_info(NULL, &i), V90M_EINVAL);
+    CHECK_EQ_I(v90m_ec_get_hst_info(e, NULL), V90M_EINVAL);
+    memset(&i, 0x55, sizeof i);
+    CHECK_EQ_I(v90m_ec_get_hst_info(e, &i), V90M_OK);
+    CHECK_EQ_I(i.via, V90M_HST_VIA_NONE);
+    CHECK_EQ_I(i.their_flags, -1); CHECK_EQ_I(i.their_rates, -1); CHECK_EQ_I(i.their_f1, -1);
+    CHECK_EQ_I(i.our_flags, -1); CHECK_EQ_I(i.our_rates, -1); CHECK_EQ_I(i.our_f1, -1);
+    CHECK_EQ_I(i.trigger, V90M_HST_BY_NONE);
+    v90m_ec_destroy(e);
+    printf("opt_hst_xid: answering with and without V90M_MOD_HST, calling (ignored): OK; a fresh endpoint's "
+           "HST info: via %d, values -1, trigger %d\n", i.via, i.trigger);
+}
+
 int main(void)
 {
     test_cfg();
@@ -2532,5 +2602,6 @@ int main(void)
     test_cfg_ranges();
     test_ec_mnp_cfg();
     test_ec_link_hst();
+    test_opt_hst_xid();
     T_REPORT("api");
 }

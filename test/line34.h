@@ -25,7 +25,11 @@ typedef struct {
     int io_delay;               /* delay of the answer modem's own sample path to the line
                                    terminals (a driver's buffers) */
     double echo_c;              /* caller's hybrid */
+    double far_c;               /* the caller: its echo from the answer side's hybrid, a round
+                                   trip late (the caller on a packet network, 0.8.0 F8) */
     double far_a;               /* answer side: echo from the far hybrid, a round trip late */
+    int far_lag;                /* ... and this many samples later again (0 = right at the hybrid; an
+                                   ATA's response peaks near the round trip the modems measure) */
     double noise;               /* RMS at each receiver */
     double ppm;                 /* the caller's clock against ours */
     double foff_ca, foff_ac;    /* frequency offset of each direction, Hz */
@@ -94,6 +98,8 @@ static int16_t line34_step(line34_t *l, line34_tick_fn atick, void *am, line34_t
     l->la[l->pos] = a_line;
     /* towards the caller */
     v = l34_at(l->la, l->pos, c->io_delay + c->d_ac);
+    if (c->far_c != 0)
+        v += c->far_c * (0.7 * l34_at(l->lc, l->pos, c->d_ca + c->d_ac + 1) + 0.4 * l34_at(l->lc, l->pos, c->d_ca + c->d_ac + 4));
     v = l34_shift(l->ha, &l->pha, c->foff_ac, v);
     v = c->gain * l34_fir(c->loop, c->nloop, l->za[0], v);
     v += c->noise * rng_gauss(&l->rng);
@@ -118,8 +124,8 @@ static int16_t line34_step(line34_t *l, line34_tick_fn atick, void *am, line34_t
     if (l->n >= c->mute_ca_from && l->n < c->mute_ca_to) v = 0;
     v += c->echo_a * (0.6 * l34_at(l->la, l->pos, c->io_delay) + 0.5 * l34_at(l->la, l->pos, c->io_delay + 2)
                       - 0.3 * l34_at(l->la, l->pos, c->io_delay + 6));
-    v += c->far_a * (0.7 * l34_at(l->la, l->pos, c->io_delay + c->d_ac + c->d_ca + 1)
-                     + 0.4 * l34_at(l->la, l->pos, c->io_delay + c->d_ac + c->d_ca + 4));
+    v += c->far_a * (0.7 * l34_at(l->la, l->pos, c->io_delay + c->d_ac + c->d_ca + c->far_lag + 1)
+                     + 0.4 * l34_at(l->la, l->pos, c->io_delay + c->d_ac + c->d_ca + c->far_lag + 4));
     v += c->noise * rng_gauss(&l->rng);
     if (c->click_at > 0 && l->n >= c->click_at && l->n < c->click_at + 6) v = (l->n - c->click_at) & 1 ? -32124.0 : 32124.0;
     l->arx = (int16_t)l34_codec(c->rx_lin ? 0 : c->law, v);

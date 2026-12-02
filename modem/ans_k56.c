@@ -37,6 +37,9 @@ static int16_t tick_v8bis(answer_t *a, int16_t rx)
     /* nor V.92's Quick Connect: a K56flex client is not a V.92 caller
      * (qc-facts.md "Readings" 1) */
     if (ANS_K56_AGREED_OF(a)) { a->v8.x2_offer = 0; v8ans_offer_qc(&a->v8, 0); }
+    /* V.92 9.2.4.2: a QC2a during our CRe, our short Phase 1 with QCA2d
+     * (u.qc takes u.v8b's place: the values go by copy) */
+    if (res == V8B_RES_QC2A) { ans_start_qc2(a, b->qc_wxyz, b->qc_lapm); return tx; }
     ans_enter(a, ANS_V8); a->t = 0;
     return tx;
 }
@@ -57,6 +60,14 @@ void ans_start_k56(answer_t *a)
     c.echo_delay = a->echo_delay;
     c.hi_carrier = a->v34.p2.info1a.hi_carrier;
     c.max_up_rate = a->max_up; c.max_down_rate = a->max_down;
+    c.shift = a->cfg.k56_shift;
+    c.alaw = a->p2cfg.alaw;
+    c.md_ms = a->v34.p2.md_len * 35;
+    c.real = (a->cfg.k56_opts & ANS_K56_OPT_REAL) != 0;
+    c.ours58_60 = (a->cfg.k56_opts & ANS_K56_OPT_58_60) != 0;
+    /* spec K6: no TRN1B when the MS selected version 1, with both options */
+    c.no_trn1b = (a->cfg.modes & ANS_MODE_K56_V1) && (a->cfg.k56_opts & ANS_K56_OPT_V1_NO_TRN1B)
+                 && ((a->k56 & ANS_K56_VER_MASK) >> ANS_K56_VER_SHIFT) == 1;
     c.getbit = a->cfg.getbit; c.putbit = a->cfg.putbit; c.user = a->cfg.user;
     ans_enter(a, ANS_K56); a->t = 0; a->pcm = 0xff;
     if (a->v34.p2.sym_rate != 3200 || k56d_init(&a->u.k56, &c) != 0) ans_fail(a, ANS_END_K56_FAILED);
@@ -67,7 +78,7 @@ static int16_t tick_k56(answer_t *a, int16_t rx)
     k56d_t *d = &a->u.k56;
     int16_t tx;
     a->pcm = k56d_tick(d, rx);
-    tx = (int16_t)v90_octet_linear(0, a->pcm);
+    tx = (int16_t)v90_octet_linear(a->p2cfg.alaw, a->pcm);
     if (d->state == K56D_ENDED) {
         /* past the point of no return (k56 design, decision 7): a
          * start-up or a renegotiation that did not reach data mode is
@@ -75,7 +86,8 @@ static int16_t tick_k56(answer_t *a, int16_t rx)
          * cleardown and the client's (an MP with rate 0) end it */
         ans_fail(a, d->error == K56D_ERR_HANGUP ? ANS_END_CLEARDOWN_OURS
                     : d->error == K56D_ERR_CLEARDOWN ? ANS_END_CLEARDOWN_FAR     /* its renegotiation MP, rate 0 */
-                    : a->connected && d->error == K56D_ERR_CARRIER ? ANS_END_LOST : ANS_END_K56_FAILED);
+                    : a->connected && (d->error == K56D_ERR_CARRIER || d->error == K56D_ERR_FRAMES || d->error == K56D_ERR_DEAF) ? ANS_END_LOST
+                    : ANS_END_K56_FAILED);
         tx = 0;
     } else if (d->state == K56D_RETRAIN) {
         /* its tone B in data mode or in its renegotiation (decision 14):
@@ -131,7 +143,8 @@ static int16_t tick_k56rt(answer_t *a, int16_t rx)
             c.io_delay = a->v34.cfg.io_delay > 0 ? a->v34.cfg.io_delay : 0;
             c.sr_mask = a->v34.cfg.sr_mask;
             c.max_rate = a->v34.cfg.max_rx_rate;
-            c.k56 = 1;
+            c.k56 = (a->p2cfg.alaw ? 2 : 1)         /* 2: A-law (spec K7) */
+                    | P2N_K56_KEEP;                 /* 3200 baud when it asks for K56flex again */
             p2ans_init_retrain(&a->v34.p2, &c, &a->v34.info0c);
         }
         return 0;

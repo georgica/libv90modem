@@ -6,7 +6,8 @@
  * the first K' are the shell index (bit 0 first), shifted left by L - n on
  * a robbed-bit line so that its range is K bits; V.34's shell mapper (9.4,
  * M rings of the rate and pad) gives the rings of symbols 0..7. Then for
- * each symbol: a sign bit (1 positive) unless it is a shaping symbol, then
+ * each symbol: a sign bit (1 positive; 1 negative after k56enc_set_line's
+ * sign_neg, A-law's) unless it is a shaping symbol, then
  * q = u - 1 bits, the low bits of the point within its ring (bit 0 forced
  * to 0 and not sent on a robbed symbol). Ring to group by k56_ring, point
  * g << q | bits to magnitude index m by k56_bios; the octet 0xff - m
@@ -44,6 +45,8 @@ typedef struct {
     uint8_t        n6;      /* robbed symbols in 6 (5 counted as 6) */
     uint8_t        frame;   /* place in the 3-frame cycle, 0..2 */
     uint8_t        shape;   /* data symbols since the last shaping one, 0..r-1 */
+    uint8_t        alaw;    /* k56enc_set_line: the octets A-law codes */
+    uint8_t        sneg;    /* ... a data sign bit 1 sends a negative level */
 } k56enc_t;
 
 /* rate code 1..13 (R = 30000 + 2000 rate), pad 0..2 (none, 3 dB, 6 dB),
@@ -51,6 +54,15 @@ typedef struct {
  * running sum 0, shaping counter 0. An invalid rate or pad gives an
  * encoder that takes no bits and sends zeros (0xff). */
 void k56enc_init(k56enc_t *e, int rate, int pad, uint8_t rbs);
+
+/* spec K7 (0.8.0): after k56enc_init, the line. alaw: the octets are the
+ * A-law codes of the same magnitude indices ((0x80 if positive | m) ^
+ * 0x55), and the shaping signs follow a running sum of their A-law values
+ * (A-law tables' facts: our mu-law tables are index for index MICA's A-law
+ * ones). sign_neg: a data sign bit of 1 sends a negative level (MICA's
+ * sense, a real server's; 0, k56enc_init's: 1 positive, SM56's as D-Modem
+ * read it). unframe reads with the same. */
+void k56enc_set_line(k56enc_t *e, int alaw, int sign_neg);
 
 /* the bits the next frame takes: R / 1000, less on a robbed-bit line */
 int k56enc_bits(const k56enc_t *e);

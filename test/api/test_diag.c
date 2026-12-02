@@ -35,7 +35,7 @@ static void test_names(void)
     static const char *seen[DG_NFAM * 100];
     static const char *const ph[] = { "none", "tone", "v8", "phase2", "phase3", "phase4", "train", "data" };
     static const char *const cn[] = { "none", "V.21", "V.22", "V.22bis", "V.90", "V.34", "V.32bis", "V.92",
-                                      "Bell 103", "Bell 212A", "x2", "K56flex", "HST" };
+                                      "Bell 103", "Bell 212A", "x2", "K56flex", "HST", "V.23" };
     int f, k, j, total = 0;
     CHECK(strcmp(v90m_err_name(0), "none") == 0);
     CHECK(strcmp(v90m_err_name(-1), "?") == 0);
@@ -66,7 +66,7 @@ static void test_names(void)
     CHECK(strcmp(v90m_phase_name((v90m_phase)8), "?") == 0);
     CHECK(strcmp(v90m_phase_name((v90m_phase)-1), "?") == 0);
     for (k = 0; k < (int)(sizeof cn / sizeof cn[0]); k++) CHECK(strcmp(v90m_conn_name((v90m_conn)k), cn[k]) == 0);
-    CHECK(strcmp(v90m_conn_name((v90m_conn)13), "?") == 0);
+    CHECK(strcmp(v90m_conn_name((v90m_conn)14), "?") == 0);
     CHECK(strcmp(v90m_conn_name((v90m_conn)-1), "?") == 0);
 }
 
@@ -345,6 +345,10 @@ static void test_connected(void)
     CHECK(!startup_failed(&a.s, &a.d)); CHECK(!startup_failed(&c.s, &c.d));
     CHECK_EQ_I(a.d.phase, V90M_PHASE_DATA); CHECK_EQ_I(a.d.selected, V90M_CONN_V90);
     CHECK_EQ_I(c.d.phase, V90M_PHASE_DATA); CHECK_EQ_I(c.d.selected, V90M_CONN_V90);
+    /* (0.8.0) the answerer's Sd phase against the caller's Ja: logged;
+     * the caller's -1 */
+    printf("    sd_phase48: answerer %d, caller %d\n", a.d.sd_phase48, c.d.sd_phase48);
+    CHECK(a.d.sd_phase48 >= 0 && a.d.sd_phase48 < 48); CHECK_EQ_I(c.d.sd_phase48, -1);
 
     /* a retrain after data mode into a line gone silent: lost, not a
      * failed start-up */

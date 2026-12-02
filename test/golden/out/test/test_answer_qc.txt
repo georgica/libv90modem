@@ -24,6 +24,12 @@ late_toneq
 too_late
   ANSam again 16000 samples after QCA1d's end; JM, Phase 2; flags 0x8B
   too_late                       V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+toneq_echo_0.7
+  toneq_echo_0.7                 echo 0.7: TONEq at 197 ms, taken 2975 samples after QCA1d
+  toneq_echo_0.7                 V.92: 50666 bit/s down, 29333 bit/s up; 152000 / 88000 bits, 0 / 0 bad
+toneq_echo_1.0
+  toneq_echo_1.0                 echo 1.0: TONEq at 197 ms, taken 2975 samples after QCA1d
+  toneq_echo_1.0                 V.92: 50666 bit/s down, 26666 bit/s up; 152000 / 80000 bits, 0 / 0 bad
 alaw
   alaw                           QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 610 samples after ANSpcm
   alaw                           INFO0d bit 26 1, full Phase 2; connected 7.762 s after answering
@@ -81,13 +87,34 @@ k56_no_crd
   k56_no_crd                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
 k56_ms_v8
   k56_ms_v8                      QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 4.969 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
-  k56_ms_v8                      ACK(1) received (0x14), k56 0x82, ANSam from 3.464 s
+  k56_ms_v8                      ACK(1) received (0x14), k56 0x82, ANSam from 3.459 s
   k56_ms_v8                      V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
 k56_ms_v8_rev2
   k56_ms_v8_rev2                 QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 4.969 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
-  k56_ms_v8_rev2                 ACK(1) received (0x14), k56 0x82, ANSam from 3.470 s
+  k56_ms_v8_rev2                 ACK(1) received (0x14), k56 0x82, ANSam from 3.466 s
   k56_ms_v8_rev2                 V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
 k56_agreed
   k56 0x27, QC1a heard (0xA4) and not taken, the CM's JM
   k56_agreed                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
-test_answer_qc: 691 checks, 0 failures
+qc2a_after_cre
+  qc2a_after_cre                 QCA2d 2D E2 heard by the caller, QTS at 1.218 s, TONEq at 197 ms
+  qc2a_after_cre                 V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_k56_both
+  qc2a_k56_both                  QCA2d 2D E2 heard by the caller, QTS at 1.485 s, TONEq at 197 ms
+  qc2a_k56_both                  V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_no_qc
+  qc2a_no_qc                     QC2a heard, not taken (Quick Connect off); V.8
+  qc2a_no_qc                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_then_qc1a
+  QCA2d, no TONEq, ANSam; QC1a and CM: QCA1d 0x87, TONEq at 197 ms, flags 0xCF
+  qc2a_then_qc1a                 V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_onhold
+  QC2a WXYZ 1111: heard, not taken (on hold); V.8
+  qc2a_onhold                    V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_echo_6
+  CRe's echo -6 dB: QC2a taken (QCA2d, Quick Connect); V.92 data
+  qc2a_echo_6                    V.92: 50666 bit/s down, 32000 bit/s up; 152000 / 96000 bits, 0 / 0 bad
+qc2a_echo_10
+  CRe's echo -10 dB: QC2a taken (QCA2d, Quick Connect); V.92 data
+  qc2a_echo_10                   V.92: 50666 bit/s down, 34666 bit/s up; 152000 / 104000 bits, 0 / 0 bad
+test_answer_qc: 820 checks, 0 failures

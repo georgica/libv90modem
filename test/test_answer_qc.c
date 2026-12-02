@@ -14,6 +14,8 @@
  *   - Review Focus 2: no TONEq, a caller deaf to QCA1d (its CM's 980 Hz
  *     marks are not TONEq), TONEq late (1.90 s: taken) and too late (2.10
  *     s): ANSam again 2 s after QCA1d, V.8, V.92 data;
+ *   - ANS-B2: TONEq under the echo of our ANSpcm at 0.7 and 1.0 (it was
+ *     missed there before 0.8.0): taken, V.92 data;
  *   - v92_off and ANS_MODE_NO_QC: the QC1a heard, not taken, JM;
  *   - k56_clears_qc: an agreed K56flex client is never offered QC;
  *   - short Phase 2 (9.4.1): Table 18 with DIL N = 0 (and sooner to data
@@ -31,7 +33,13 @@
  *     21 89 80 80 81 c2 and the revision-1 11 89 ...: ACK(1) received,
  *     ANS_K56_MS_V8, ANSam, QC, V.92 data); k56_agreed (SM56's MS, then
  *     QC1a and CM: K56flex agreed, QC not offered, the QC1a heard and
- *     ignored, the CM's JM).
+ *     ignored, the CM's JM);
+ *   - V.92 9.2.4.2 (0.8.0 F9): qc2a_after_cre (QC2a answers our CRe: QCA2d,
+ *     short Phase 1, V.92 data), qc2a_k56_both (with an NS block after its
+ *     identification field: still QC), qc2a_no_qc (Quick Connect off: V.8),
+ *     qc2a_then_qc1a (no TONEq after QCA2d: ANSam, then its QC1a and CM get
+ *     Quick Connect, 9.2.4.3 and 9.2.4.1), qc2a_onhold (WXYZ 1111: not
+ *     taken), qc2a_echo_6 / _10 (under the echo of our CRe: recorded).
  * Times are samples at our port (our tick index); the caller's (C.*_at)
  * are its own, 2 later for what we send (PORT). */
 #include <stdio.h>
@@ -83,9 +91,12 @@ typedef struct {
     unsigned modes; int alaw;
     int lapm, pcm_up, deaf, no_toneq, toneq_delay_ms;
     int no_qc;                      /* the caller sends no QC1a */
+    double echo;                    /* the hybrid's echo (linear gain; 0: 0.1) */
     int short_p2, t19, sr, hi;      /* INFO0a bit 27; Table 19's INFO1a, its bits 34:36, 33 */
     int dil_n, mute_pcm, no_rev;    /* the caller's DIL-segments; faults */
     const uint8_t *bis; int nbis;   /* its V.8bis MS (sent on our CRe); NULL: CRe ignored */
+    const uint8_t *qc2a; int nqc2a; /* its QC2a after our CRe's first 50 ms (needs bis) */
+    int qc2a_no_tq;                 /* no TONEq after QCA2d (then QC1a and CM, unless no_qc) */
 } qscen;
 
 /* what the run saw, by tick (-1 not seen) */
@@ -124,8 +135,10 @@ static void start(const qscen *s)
     cc.short_t19 = s->t19; cc.short_sr = s->sr; cc.short_hi = s->hi; cc.short_no_rev = s->no_rev;
     cc.dil_n = s->dil_n; cc.mute_pcm = s->mute_pcm;
     cc.qc_deaf = s->deaf; cc.qc_no_toneq = s->no_toneq; cc.toneq_delay_ms = s->toneq_delay_ms;
-    cc.echo_gain = 0.1; cc.echo_delay = 21;
+    cc.echo_gain = s->echo > 0 ? s->echo : 0.1; cc.echo_delay = 21;
     cc.v8bis_ms = s->bis; cc.v8bis_ms_len = s->nbis;
+    cc.v8bis_qc2a = s->qc2a; cc.v8bis_qc2a_len = s->nqc2a;
+    cc.qc2a_no_toneq = s->qc2a_no_tq;
     cc.getbit = p_get; cc.putbit = p_put; cc.user = &UC;
     v92call_init(&C, &cc);
     atx = v90_pcm_octet(s->alaw, 0, 1); now = 0;
@@ -348,6 +361,24 @@ static void late_toneq(void)
 }
 
 /* not taken: the QC1a heard, the CM's JM */
+/* ANS-B2 (audit R8): TONEq under the hybrid's echo of our ANSpcm at a
+ * linear gain of 0.7 (3 dB down) and 1.0, which hid it before 0.8.0 (the
+ * call fell back to V.8): taken in short Phase 1, no fallback, V.92 data */
+static void toneq_echo(const char *name, double echo)
+{
+    qscen s;
+    printf("%s\n", name);
+    scen(&s, V92); s.echo = echo;
+    start(&s);
+    CHECK_EQ_I(to_data(30000), 1);
+    CHECK_EQ_I(W.back, -1);
+    CHECK(W.toneq > W.qca_last);
+    CHECK_EQ_I(C.qc_fallbacks, 0);
+    CHECK(tq_ms() > 0 && tq_ms() <= 2000);
+    printf("  %-30s echo %.1f: TONEq at %d ms, taken %ld samples after QCA1d\n", name, echo, tq_ms(), W.toneq - W.qca_last);
+    data_ok(name, ANS_MOD_V92);
+}
+
 static void not_taken(const char *name, unsigned modes, int mod)
 {
     qscen s;
@@ -608,6 +639,118 @@ static void k56_agreed(void)
     data_ok("k56_agreed", ANS_MOD_V92);
 }
 
+/* V.92 9.2.4.2 (0.8.0 F9): K56flex offered, so V.8bis and our CRe first;
+ * the caller answers it with QC2a (Table 3: octet 0 type 1011 and revision
+ * 0100 in the order sent, 0x2D; WXYZ 0101 and P 1, 0x2A), written here, not
+ * by the library. qc2a_after_cre: CRe stopped, QCA2d (Table 14: LM 01, P
+ * 1: 0x2D 0xE2) on V.21(L), 75 ms, QTS, ANSpcm, TONEq, V.92 data; the
+ * record as for a QC1a of the same WXYZ and P (oct 0xA4). k56_both: the
+ * same QC2a with a K56flex NS block after its identification field: QC
+ * ([OURS]: K56flex is agreed only through CL and MS, which a QC2a ends
+ * before). qc2a_no_qc: Quick Connect off: heard, not taken, V.8 and V.92
+ * data as for a caller whose CRd never came. (qc2a_absent is k56_no_crd.) */
+static void qc2a_case(const char *name, int ns, int qc_off)
+{
+    static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
+    static const uint8_t qc2a[2] = { 0x2D, 0x2A };
+    static const uint8_t qc2a_ns[12] = { 0x2D, 0x2A, 0x09, 0xb5, 0x02, 0x00, 0x94, 0x81, 0x81, 0x02, 0x47, 0xe0 };
+    qscen s;
+    printf("%s\n", name);
+    scen(&s, V92 | ANS_MODE_K56 | (qc_off ? ANS_MODE_NO_QC : 0)); s.no_qc = 1;
+    s.bis = ms_any; s.nbis = 6;
+    s.qc2a = ns ? qc2a_ns : qc2a; s.nqc2a = ns ? 12 : 2;
+    start(&s);
+    CHECK_EQ_I(A.phase, ANS_V8BIS);
+    CHECK_EQ_I(to_data(30000), 1);
+    CHECK_EQ_I(A.k56, 0);                           /* no CL: nothing agreed */
+    CHECK_EQ_I(A.v8.qc.oct, 0xA4);
+    if (!qc_off) {
+        CHECK(W.hand > 0);
+        CHECK_EQ_I(C.qca2d[0], 0x2D); CHECK_EQ_I(C.qca2d[1], 0xE2);
+        CHECK_EQ_I(C.qca1d, 0);
+        CHECK_EQ_I(A.v8.qc.flags, ALLF);
+        CHECK(tq_ms() > 0 && tq_ms() <= 2000);
+        CHECK_EQ_I(C.qts_ok, 1); CHECK_EQ_I(C.anspcm_ok, 1);
+        CHECK_EQ_I(A.v8.selected, 0); CHECK_EQ_I(A.used_v8, 0);
+        printf("  %-30s QCA2d %02X %02X heard by the caller, QTS at %.3f s, TONEq at %d ms\n",
+               name, C.qca2d[0], C.qca2d[1], W.qts / 8000.0, tq_ms());
+    } else {
+        CHECK_EQ_I(W.hand, -1); CHECK_EQ_I(C.qca2d[0], 0);
+        CHECK_EQ_I(A.v8.qc.flags, V8A_QC_HEARD);
+        CHECK_EQ_I(A.v8.selected, V8_SEL_V90);
+        printf("  %-30s QC2a heard, not taken (Quick Connect off); V.8\n", name);
+    }
+    CHECK_EQ_I(A.phase, ANS_V92);
+    data_ok(name, ANS_MOD_V92);
+}
+
+/* 9.2.4.3 after QCA2d: no TONEq in 2 s, ANSam and on per 9.2.4.1, where a
+ * QC1a is taken: the caller's QC1a and CM then get Quick Connect (QCA1d,
+ * TONEq, V.92 data). Before the F9 review the offer was dropped at the
+ * fall-back (v8ans_restart_ansam) and the QC1a was not taken */
+static void qc2a_then_qc1a(void)
+{
+    static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
+    static const uint8_t qc2a[2] = { 0x2D, 0x2A };
+    qscen s;
+    printf("qc2a_then_qc1a\n");
+    scen(&s, V92 | ANS_MODE_K56);
+    s.bis = ms_any; s.nbis = 6; s.qc2a = qc2a; s.nqc2a = 2; s.qc2a_no_tq = 1;
+    start(&s);
+    CHECK_EQ_I(to_data(40000), 1);
+    CHECK_EQ_I(C.qca2d[0], 0x2D);
+    CHECK_EQ_I(C.qc_fallbacks, 1);
+    CHECK_EQ_I(C.qca1d, 0x87);                      /* then QCA1d: the QC1a taken */
+    CHECK(A.v8.qc.flags & V8A_QC_FALLBACK);
+    CHECK((A.v8.qc.flags & ALLF) == ALLF);
+    CHECK_EQ_I(A.v8.selected, V8_SEL_V90);            /* as in qc_full: the QC1a path's */
+    printf("  QCA2d, no TONEq, ANSam; QC1a and CM: QCA1d 0x%02X, TONEq at %d ms, flags 0x%02X\n",
+           C.qca1d, tq_ms(), A.v8.qc.flags);
+    CHECK_EQ_I(A.phase, ANS_V92);
+    data_ok("qc2a_then_qc1a", ANS_MOD_V92);
+}
+
+/* QC2a asking for modem-on-hold's cleardown (WXYZ 1111): heard, not taken
+ * (as a QC1a's, qc-facts.md "Readings" 2), V.8 */
+static void qc2a_onhold(void)
+{
+    static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
+    static const uint8_t qc2a[2] = { 0x2D, 0x2F };
+    qscen s;
+    printf("qc2a_onhold\n");
+    scen(&s, V92 | ANS_MODE_K56); s.no_qc = 1;
+    s.bis = ms_any; s.nbis = 6; s.qc2a = qc2a; s.nqc2a = 2;
+    start(&s);
+    CHECK_EQ_I(to_data(30000), 1);
+    CHECK_EQ_I(W.hand, -1); CHECK_EQ_I(C.qca2d[0], 0);
+    CHECK_EQ_I(A.v8.qc.flags, V8A_QC_HEARD);
+    CHECK(A.v8.qc.aux & V8A_QCX_ONHOLD);
+    CHECK_EQ_I(A.v8.selected, V8_SEL_V90);
+    printf("  QC2a WXYZ 1111: heard, not taken (on hold); V.8\n");
+    CHECK_EQ_I(A.phase, ANS_V92);
+    data_ok("qc2a_onhold", ANS_MOD_V92);
+}
+
+/* QC2a under the hybrid's echo of our CRe (linear 0.5 and 0.316: -6 and
+ * -10 dB): recorded, not required; a QC2a missed is safe (the call goes on
+ * through V.8bis or V.8) */
+static void qc2a_echo(double echo)
+{
+    static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
+    static const uint8_t qc2a[2] = { 0x2D, 0x2A };
+    qscen s;
+    int ok;
+    printf("qc2a_echo_%.0f\n", -20 * log10(echo));
+    scen(&s, V92 | ANS_MODE_K56); s.no_qc = 1; s.echo = echo;
+    s.bis = ms_any; s.nbis = 6; s.qc2a = qc2a; s.nqc2a = 2;
+    start(&s);
+    ok = to_data(30000);
+    CHECK_EQ_I(ok, 1);
+    printf("  CRe's echo %.0f dB: QC2a %s; %s\n", 20 * log10(echo), W.hand > 0 ? "taken (QCA2d, Quick Connect)" : "missed",
+           ok ? "V.92 data" : "no data");
+    if (ok) data_ok(echo > 0.4 ? "qc2a_echo_6" : "qc2a_echo_10", ANS_MOD_V92);
+}
+
 int main(void)
 {
     qc_full(0);
@@ -618,6 +761,8 @@ int main(void)
     fallback("deaf", 1, 0, 0);
     late_toneq();
     fallback("too_late", 0, 0, 2100 - 1416 / 8);
+    toneq_echo("toneq_echo_0.7", 0.7);
+    toneq_echo("toneq_echo_1.0", 1.0);
     qc_full(1);
     not_taken("v92_off", BASE, ANS_MOD_V90);
     not_taken("no_qc_option", V92 | ANS_MODE_NO_QC, ANS_MOD_V92);
@@ -639,6 +784,13 @@ int main(void)
         k56_ms_v8("k56_ms_v8", bm1);
         k56_ms_v8("k56_ms_v8_rev2", bm);
         k56_agreed();
+        qc2a_case("qc2a_after_cre", 0, 0);
+        qc2a_case("qc2a_k56_both", 1, 0);
+        qc2a_case("qc2a_no_qc", 0, 1);
+        qc2a_then_qc1a();
+        qc2a_onhold();
+        qc2a_echo(0.5);
+        qc2a_echo(0.316);
     }
     T_REPORT("test_answer_qc");
 }

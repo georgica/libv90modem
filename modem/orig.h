@@ -60,6 +60,17 @@
  * no 2400 bit/s, no retrain. Bell 103: 300 bit/s FSK, mark 1270 / space 1070
  * Hz out, 2225 / 2025 Hz in, start-stop as V.21.
  *
+ * V.23 (V8_MOD_V23, or V8_MOD_V23HD with ORIG_V23_OPT_HALF in v23_opts):
+ * after V.8's V.23 (duplex or half duplex), or after ANS when V.23 is on
+ * offer: the answerer's mark held 300 ms (1300 Hz; 390 Hz with
+ * ORIG_V23_OPT_REV, where we send forward), or, half duplex, ANS gone 100
+ * ms with nothing else on offer (else at LEGACY_MS, which would otherwise
+ * end the call; then no turn of ours before the answerer is heard).
+ * ORIG_V23 runs modem/v23 in e.v23: silent until the answerer's carrier
+ * has held mark 450 ms, then ours; data 200 ms later. ORIG_END_NO_CARRIER
+ * if that takes over 20 s, ORIG_END_LOST once the carrier has been gone
+ * 400 ms in data mode; half duplex as modem/v23.h says.
+ *
  * Data: a bit pump, as in modem/answer.h. V.21 carries start-stop characters
  * (handed on as start, 8 data, stop bits); V.22bis, V.32bis and V.34 a
  * synchronous stream. One sample in, one sample out, fixed point, no allocation. */
@@ -68,9 +79,13 @@
 #include "v8orig.h"
 #include "v22bis.h"
 #include "v21.h"
+#include "v23.h"
 #include "async.h"
 #include "v34orig.h"
 #include "v90a.h"
+#include "x2c.h"
+#include "k56c.h"
+#include "v8bis.h"
 #include "belltone.h"
 #include "tonedet.h"
 #include "../v32/v32.h"
@@ -85,7 +100,12 @@ typedef enum {
     ORIG_V32,         /* V.32bis / V.32, start-up and data */
     ORIG_V34,         /* V.34, Phase 2 to data mode, its retrains included */
     ORIG_V90,         /* V.90 analogue modem, Phase 2 to data mode */
-    ORIG_BELL         /* only Bell offered, ANSam or ANS heard: silent, waiting for a Bell answerer */
+    ORIG_BELL,        /* only Bell offered, ANSam or ANS heard: silent, waiting for a Bell answerer */
+    ORIG_V23,         /* V.23 (e.v23, modem/v23): by default the 75 bit/s backward channel
+                         (390/450 Hz) out, the 1200 bit/s forward channel (1300/2100 Hz)
+                         in; or the other way round, or half duplex */
+    ORIG_X2,          /* the x2 client (modem/x2c), from the server's L1 on */
+    ORIG_K56          /* the K56flex client (modem/k56c), from the server's flagged INFO1a on */
 } orig_phase;
 
 /* the modulation of a connection: the numbers of ANS_MOD_* (modem/answer.h) */
@@ -99,6 +119,9 @@ typedef enum {
 #define ORIG_MOD_V92    7     /* PCM both ways (V.92 with PCM upstream) */
 #define ORIG_MOD_BELL103  8   /* 300 bit/s FSK on Bell 103's tones, in ORIG_V21 */
 #define ORIG_MOD_BELL212A 9   /* 1200 bit/s, in ORIG_V22: V.22 begun on the Bell answer tone */
+#define ORIG_MOD_X2      10   /* x2: PCM downstream (received), V.34 upstream (sent) */
+#define ORIG_MOD_K56     11   /* K56flex: the same */
+#define ORIG_MOD_V23     13   /* V.23: by default 75 bit/s backward (tx), 1200 bit/s forward (rx) */
 
 /* orig_cfg.modes: V.90 as the analogue modem, next to the V8_MOD_* bits
  * (the number of ANS_MODE_V90) */
@@ -110,6 +133,23 @@ typedef enum {
  * ANS_MODE_BELL103 and ANS_MODE_BELL212A): see the header */
 #define ORIG_MODE_BELL103  0x40000u
 #define ORIG_MODE_BELL212A 0x80000u
+/* ... and the analogue (client) sides of x2 and K56flex, V.34 their
+ * upstream (the numbers of ANS_MODE_X2 and ANS_MODE_K56) */
+#define ORIG_MODE_X2       0x100000u
+#define ORIG_MODE_K56      0x200000u
+/* orig_cfg.opts, beside X2C_OPT_* (0x1, 0x2) and K56C_OPT_* (0x10 ..
+ * 0x100): V.34 without 3429 symbols a second, as before 0.8.0
+ * (V90M_OPT_V34_NO_3429, 0.8.0 F19): our INFO0c says neither 3429 nor
+ * that we may send it, and INFO1c projects nothing for it */
+#define ORIG_OPT_V34_NO_3429 0x10000u
+/* orig_cfg.v23_opts (a field of its own: the high bits of modes are
+ * other options), the numbers of ANS_V23_OPT_*, with V8_MOD_V23 or
+ * V8_MOD_V23HD:
+ * half duplex; the calling end sends the forward channel; mode 1 */
+#define ORIG_V23_OPT_HALF 0x01u
+#define ORIG_V23_OPT_REV  0x02u
+#define ORIG_V23_OPT_600  0x04u
+#define ORIG_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
 
 /* why a call ended (orig_t.end) */
 #define ORIG_END_NONE       0
@@ -126,6 +166,10 @@ typedef enum {
                                    retrain that failed (its Phase 2, or past V34O_RT_P2_MS
                                    in it; its Phases 3 and 4, the carrier lost in them
                                    included) */
+#define ORIG_END_X2_FAILED  9   /* x2: the server took our marker, and the start-up did not
+                                   reach data mode (no way back to V.34 after the marker) */
+#define ORIG_END_K56_FAILED 10  /* K56flex: the server flagged INFO1a, and the start-up did not
+                                   reach data mode */
 
 typedef struct {
     int           level;     /* transmit RMS, 16-bit sample units */
@@ -133,11 +177,14 @@ typedef struct {
     int           send_ci;   /* CI before the answer tone (V.8 7.1) */
     int           max_bps;   /* V.32bis rate ceiling, bit/s; 0 = none */
     int           max_tx_bps, max_rx_bps;   /* V.34 ceilings, what we send / receive, bit/s; 0 = none */
-    int           echo_delay;   /* V.34: samples from a sample handed out until its echo starts
+    int           echo_delay;   /* V.34, V.90: samples from a sample handed out until its echo starts
                                    back (a driver's buffering); -1 = find it in training */
     int           law;       /* V.34 and V.90's upstream: 1 mu-law, 2 A-law when what we send
                                 passes a G.711 codec (only codec values are sent), 0 linear */
     int           v90_table1; /* tests only: V.90 ignores what its DIL measured (Table 1 levels) */
+    unsigned      opts;      /* X2C_OPT_* and K56C_OPT_* (from the V90M_OPT_* of a calling meaning) */
+    uint8_t       v23_opts;  /* ORIG_V23_OPT_*: V.23's way (in the padding before getbit on
+                                64-bit hosts) */
     v22_getbit_fn getbit;
     v22_putbit_fn putbit;
     void         *user;
@@ -148,6 +195,10 @@ typedef struct {
     orig_phase phase;
     int32_t    t;            /* samples in this phase (saturates) */
     int        used_v8;      /* the answerer spoke V.8 */
+    int        x2_ran;       /* the x2 client ran in this call (its state stays in e.x2) */
+    /* K56flex offered (on this line); V.8bis's outcome (V8R_RES_*, 0 while
+     * it runs), the version our MS selected; the client ran */
+    int        k56_on, k56_res, k56_ver, k56_ran;
     v8orig_t   v8;
     /* the engine after V.8, by phase: one at a time, so they share memory
      * (each start_* initialises its own). ORIG_LEGACY (Annex A) runs the
@@ -156,6 +207,10 @@ typedef struct {
         struct { v22bis_t v22; v32_t v32; } leg;   /* ORIG_LEGACY, ORIG_V22, ORIG_V32 */
         v34orig_t v34;                             /* ORIG_V34 */
         v90a_t    v90;                             /* ORIG_V90 */
+        x2c_t     x2;                              /* ORIG_X2 */
+        v8bisr_t  k56r;                            /* ORIG_V8 with K56flex offered: V.8bis */
+        k56c_t    k56;                             /* ORIG_K56 */
+        v23_t     v23;                             /* ORIG_V23 */
     } e;
     v21mod_t   fmod; v21demod_t fdem; arx_t uart;
     int        fbit; int32_t cd_run; int64_t cd_thresh;
@@ -172,8 +227,11 @@ typedef struct {
     int32_t    tc;           /* A.2.1.2: samples since the unscrambled binary 1 was first heard (-1: not) */
     /* Bell */
     belltone_t btone;        /* the Bell answer tone, 2225 Hz */
-    tonedet_t  t2100;        /* ORIG_BELL: 2100 Hz (ANSam, ANS), which is no Bell 103 carrier */
-    int32_t    bell_run;     /* ORIG_BELL: samples of a carrier in the Bell 103 answer channel that is not 2100 Hz */
+    tonedet_t  t2100;        /* ORIG_BELL: 2100 Hz (ANSam, ANS), which is no Bell 103 carrier;
+                                ORIG_LEGACY with V.23 on offer: the V.23 answerer's mark (1300 Hz,
+                                or 390 Hz with ORIG_V23_OPT_REV), or (half duplex) ANS, 2100 Hz */
+    int32_t    bell_run;     /* ORIG_BELL: samples of a carrier in the Bell 103 answer channel that
+                                is not 2100 Hz; ORIG_LEGACY, V.23 half duplex: samples since ANS */
     int        fsk_mod;      /* ORIG_V21: ORIG_MOD_V21 or ORIG_MOD_BELL103 */
     int        via_bell;     /* ORIG_V22: begun on the Bell answer tone (Bell 212A) */
     int        b212_failed;  /* a Bell 212A start got no answer: Bell 103 from now on */
@@ -188,11 +246,17 @@ typedef struct {
     int        rt_seen, rt_ours_seen, rt_ours, v22_why;
     uint32_t   v22_at;       /* ... and where it began (ev's clock) */
 } orig_t;
+/* V.23's engine shares the union with the others, and fits in it */
+typedef char orig_v23_size_check[sizeof(v23_t) <= sizeof(v90a_t) ? 1 : -1];
 
 void    orig_init(orig_t *o, const orig_cfg *cfg);
 int16_t orig_tick(orig_t *o, int16_t rx);
 /* 1 while user data moves both ways: connected and not retraining */
 int     orig_moving(const orig_t *o);
+/* the host's fill (v90m_line_gap) in the sample given next (1) or not (0):
+ * the V.90 / V.92 downstream's fill watch (v90arx_fill_host); the other
+ * receivers ride a fill out by themselves */
+void    orig_line_fill(orig_t *o, int on);
 /* the receiver's signal to error ratio in data mode, 0.1 dB (0..600), as
  * answer_snr_db10; -1 where there is none (V.21) */
 int     orig_snr_db10(const orig_t *o);
@@ -219,5 +283,8 @@ int     orig_cleardown(orig_t *o);
 /* V.32bis: the round trip measured in the start-up (NT less the answerer's
  * 64 T); V.34: Phase 2's RTDEc. Samples; -1 where there is none */
 int     orig_rtd(const orig_t *o);
+/* V.34: our receiver's SNR when our last MP was made (v34dx.snr_db10), 0.1 dB,
+ * 0..600; -1 otherwise (v90m_get_mp_snr; 0.8.0) */
+int     orig_mp_snr_db10(const orig_t *o);
 
 #endif

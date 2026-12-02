@@ -78,6 +78,8 @@ void v92call_init(v92call_t *c, const v92call_cfg *cfg)
     c->qts_at = c->toneq_on = c->toneq_off = c->anspcm_end_at = c->info0d_at = -1;
     for (k = 0; k < 4; k++) c->sd_at[k] = -1;
     if (cfg->v8bis_ms && cfg->v8bis_ms_len > 0) v8bisc_init(&c->bis, cfg->v8bis_ms, cfg->v8bis_ms_len, c->cfg.level);
+    if (cfg->v8bis_ms && cfg->v8bis_ms_len > 0 && cfg->v8bis_qc2a && cfg->v8bis_qc2a_len > 0)
+        v8bisc_qc2a(&c->bis, cfg->v8bis_qc2a, cfg->v8bis_qc2a_len);
     if (cfg->qc) {
         uint8_t bits[QCA_QC1A_BITS];
         int n = qca_qc1a_bits(cfg->qc_wxyz, cfg->qc_lapm, bits);
@@ -114,6 +116,16 @@ static void qc_fallback(v92call_t *c)
     v8call_init(&c->v8, 8000, (int16_t)c->cfg.level, &cm);
     c->v8.state = V8C_CM;
     c->qc_on = 0;
+    if (c->qc_via2 && c->cfg.qc) {
+        /* after QCA2d's short Phase 1 (0.8.0 F9): the digital modem goes on
+         * per 9.2.4.1, so QC1a then CM, QCA1d listened for (9.2.1.1) */
+        uint8_t bits[QCA_QC1A_BITS];
+        int n = qca_qc1a_bits(c->cfg.qc_wxyz, c->cfg.qc_lapm, bits);
+        v8call_prefix(&c->v8, bits, n);
+        qca_rx_init(&c->qrx);
+        c->qc_on = 1;
+    }
+    c->qc_via2 = 0;
     c->qc_fallbacks++;
     c->info0d_at = -1;
     if (c->toneq_on >= 0 && c->toneq_off < 0) c->toneq_off = c->n;
@@ -123,7 +135,9 @@ static void qc_fallback(v92call_t *c)
 /* VCL_QC: one octet of the digital modem's, one sample of ours */
 static double qc_tick(v92call_t *c, uint8_t o, int16_t x)
 {
-    int alaw = c->cfg.alaw, lm = qca_lm(c->qca1d), u = qca_uqts_ucode(c->cfg.qc_wxyz);
+    /* LM: QCA1d's, or QCA2d's bits 8 (L) and 9 (M) (V.92 Table 14) */
+    int alaw = c->cfg.alaw, u = qca_uqts_ucode(c->cfg.qc_wxyz);
+    int lm = c->qc_via2 ? (c->qca2d[1] & 1) * 2 + ((c->qca2d[1] >> 1) & 1) : qca_lm(c->qca1d);
     long start = c->cfg.toneq_delay_ms > 0 ? (long)c->cfg.toneq_delay_ms * 8 : 160;
     double out = 0;
     switch (c->qs) {
@@ -144,7 +158,7 @@ static double qc_tick(v92call_t *c, uint8_t o, int16_t x)
     case QS_ANSPCM:
         if (o == qca_anspcm_octet(alaw, lm, c->qt) && c->qt < 4L * 8000) {
             c->qt++;
-            if (!c->cfg.qc_no_toneq && c->qt >= start) {
+            if (!c->cfg.qc_no_toneq && !(c->cfg.qc2a_no_toneq && c->qc_via2) && c->qt >= start) {
                 if (c->toneq_on < 0) c->toneq_on = c->n;
                 out = c->cfg.level * cos(c->tph);
                 c->tph += TWO_PI * 980.0 / 8000.0;
@@ -316,6 +330,7 @@ static uint8_t tick(v92call_t *c, uint8_t ds_octet)
         if (c->qc_on && c->v8.state == V8C_CM && qca_rx_tick(&c->qrx, x)) {
             /* 9.2.1.1: QCA1d, CM stops at once, without completing its octet */
             c->qca1d = c->qrx.oct;
+            c->qc_via2 = 0;
             c->qc_on = 0;
             if (!c->cfg.qc_deaf) {
                 c->stage = VCL_QC; c->qs = QS_WAIT; c->qt = 0; ansam_reset(c);
@@ -326,6 +341,15 @@ static uint8_t tick(v92call_t *c, uint8_t ds_octet)
         if (c->cfg.v8bis_ms && c->cfg.v8bis_ms_len > 0) {
             c->bis_out = v8bisc_tick(&c->bis, x);
             c->v8bis_got = v8bisc_got(&c->bis);
+            if (v8bisc_qca2d(&c->bis) && !c->qca2d[0] && !c->cfg.qc_deaf) {
+                /* 9.2.1.2: QCA2d, short Phase 1 as after QCA1d (9.2.1.3) */
+                c->qca2d[0] = c->bis.qca2d[0]; c->qca2d[1] = c->bis.qca2d[1];
+                c->qc_via2 = 1;
+                c->qc_on = 0;
+                c->stage = VCL_QC; c->qs = QS_WAIT; c->qt = 0; ansam_reset(c);
+                c->ctx = 0;
+                break;
+            }
         }
         if (v8call_tick(&c->v8, x, &o) == V8C_DONE) {
             if (c->v8.got_jm && v8_selected(&c->v8.jm) == V8_SEL_V90) {

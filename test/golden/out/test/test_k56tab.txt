@@ -1,1 +1,7 @@
-test_k56tab: 3838 checks, 0 failures
+  58000 bit/s behind pad 0: 88 points, 4 .. 122
+  58000 bit/s behind pad 1: 88 points, 1 .. 118
+  58000 bit/s behind pad 2: 88 points, 3 .. 124
+  60000 bit/s behind pad 0: 104 points, 2 .. 124
+  60000 bit/s behind pad 1: no constellation
+  60000 bit/s behind pad 2: 104 points, 1 .. 127
+test_k56tab: 4920 checks, 0 failures

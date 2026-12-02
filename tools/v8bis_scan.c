@@ -16,7 +16,8 @@
  * frame receiver, over the whole recording. Each frame with a good FCS is
  * printed with its time, channel, type and octet count; an MS also with
  * "K56flex block" (v8bis_ms_is_k56) or "for V.8" (v8bis_ms_v8: 1, or 2 when
- * it asks for ACK(1)). Nothing else of the call is printed. Exits 0, 2 on a
+ * it asks for ACK(1)); a QC2a (V.92 Table 3, 0.8.0) also with "QC2a".
+ * Nothing else of the call is printed. Exits 0, 2 on a
  * file it cannot read. Host tool, not installed. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,6 +79,7 @@ static int scan(const char *name, int high, int *frames)
             else printf(", MS (other)");
             hits += v8 == 2;
         }
+        { int w, p; if (v8bis_qc2a_parse(o, n, &w, &p)) printf(", QC2a (WXYZ %d, P %d; V.92 9.2.4.2, 0.8.0)", w, p); }
         printf("\n");
     }
     return hits;
