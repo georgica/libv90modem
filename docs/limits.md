@@ -91,19 +91,29 @@ Each item names where it is recorded.
   that cannot run away, or spectral shaping, V.90 Appendix I) is a design
   item after the audit. (`docs/history/audit-0.6.md`, T21.9.)
 
-- **The V.92 answering side's own rate drop in data mode comes late, and
-  may not hold.** Two watches ask for it. The modulus decoder's flagged
-  frames (4 or more in each of two seconds) seldom do: it flags few of the
-  frames noise spoils (11 to 33 in 10 s with a third of the bits wrong, on
-  the simulator). From 0.8.0 the decisions' watch also does: fewer than
-  9/16 of the decisions within a quarter of the spacing of their point, in
-  5 of 16 windows of 64 ms (a caller on the simulator: 98 %, the recorded
-  calls' data mode no window under 69 %; noise alone: half). A line that
-  spoils fewer decisions than that still gets no drop. When a drop comes,
-  the new design still takes the noise floor measured at the start-up, so
-  on a line that stays noisy the lower rate can fail B1u and the call
-  retrains without PCM upstream. A rate renegotiation the caller starts
-  is not affected. (`docs/history/audit-0.6.md`, T21.10; in part.)
+- **The V.92 answering side's own rate drop in data mode** (T21.10, done
+  in 0.8.0; simulation only). Three watches ask for it. The modulus
+  decoder's flagged frames (4 or more in each of two seconds) seldom do:
+  it flags few of the frames noise spoils (11 to 33 in 10 s with a third
+  of the bits wrong, on the simulator). The decisions' watch does: fewer
+  than 9/16 of the decisions within a quarter of the spacing of their
+  point in 5 of 16 windows of 64 ms (a caller on the simulator: 98 %;
+  noise alone: half), and, from 0.8.0's finish, fewer than 13/16 in 8 of
+  16 windows (the simulator's lines at the rates they train to: 14 or 15
+  of 16; noise 5 dB up: 11 to 13, a bit in 700 to 11000 wrong; 10 dB up:
+  7 to 13, 2 to 41 % wrong), a drop of 4000 bit/s; not at the lowest
+  rate, where a drop would be a retrain. None of the 848 replays of the
+  recorded calls asks for one. The drop's design takes the noise the
+  decisions showed over the last half second when that is more than the
+  start-up's, so the lower rate holds: noise up 10 dB from RMS 50 had a
+  drop 6.2 s late, then B1u failed and the call retrained to V.90 at
+  28800; now the drop comes 0.5 s after the rise and data moves again 3.0
+  s later at 26666 with PCM upstream, the upstream clean. A line that
+  stays just over 13/16 with a few errors still gets no drop, and our side
+  never asks for the rate back up once the line is good again (a
+  renegotiation the caller starts designs afresh, with no ceiling of ours).
+  A rate renegotiation the caller starts is otherwise not affected.
+  (`docs/history/audit-0.6.md`, T21.10; `test_answer_v92` case 12.)
 
 - **Clicks on the line in data mode** (the upstream QAM receiver: V.34,
   V.90 answering, x2, K56flex). The receiver's AGC gain is set once, when

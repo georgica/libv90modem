@@ -26,10 +26,10 @@
   19 the caller's Tone A             mu-law shape 0 noise 3  : state 11 err 0, data after 3173 ms, up 40000 bit/s (LC 39, K 60, 4G 72, 192 taps, delay 116), down 50666, up 95520 bits 1007 bad, down 123690 bits 0 bad, tx power 0.42, peak at -0.05 T
   19b the caller's Tone A, guard 1 dB above mu-law shape 0 noise 3  : state 11 err 0, data after 3173 ms, up 40000 bit/s (LC 39, K 60, 4G 72, 192 taps, delay 116), down 50666, up 95520 bits 1000 bad, down 123690 bits 0 bad, tx power 0.42, peak at -0.05 T
   20 we retrain                      mu-law shape 0 noise 3  : state 11 err 0, data after 3173 ms, up 40000 bit/s (LC 39, K 60, 4G 72, 192 taps, delay 116), down 50666, up 93060 bits 0 bad, down 120536 bits 0 bad, tx power 0.42, peak at -0.05 T
-  36 the noise rises in data mode, twice mu-law shape 0 noise 3  : state 9 err 0, data after 3173 ms, up 40000 bit/s (LC 39, K 60, 4G 71, 192 taps, delay 116), down 50666, up 687984 bits 22215 bad, down 981616 bits 0 bad, tx power 0.20, peak at -0.05 T
+  36 the noise rises in data mode, twice mu-law shape 0 noise 3  : state 9 err 0, data after 3173 ms, up 38666 bit/s (LC 38, K 58, 4G 71, 192 taps, delay 116), down 50666, up 674396 bits 9593 bad, down 969114 bits 0 bad, tx power 0.77, peak at -0.05 T
     drop 1: at 40000 bit/s, ceiling 36000
     drop 2: at 36000 bit/s, ceiling 32000
-    the caller's renegotiation after them: ceiling 0, 40000 bit/s
+    the caller's renegotiation after them: ceiling 0, 38666 bit/s
   22 echo 60 samples late, not told  mu-law shape 0 noise 3  : state 9 err 0, data after 3266 ms, up 32000 bit/s (LC 23, K 48, 4G 71, 192 taps, delay 116), down 50666, up 183456 bits 0 bad, down 293170 bits 0 bad, tx power 0.85, peak at -0.05 T
   23 A-law, echo 400 late, not told  A-law  shape 1 noise 3  : state 9 err 0, data after 3761 ms, up 38666 bit/s (LC 38, K 58, 4G 79, 192 taps, delay 114), down 50666, up 202536 bits 0 bad, down 268128 bits 0 bad, tx power 0.45, peak at -0.05 T
   24 the caller falls silent         mu-law shape 0 noise 3  : state 12 err 11, data after 3173 ms, up 40000 bit/s (LC 39, K 60, 4G 72, 192 taps, delay 116), down 50666, up 93600 bits 0 bad, down 146034 bits 0 bad, tx power 0.42, peak at -0.05 T

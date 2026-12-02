@@ -147,6 +147,19 @@ to them; docs/limits.md "A packet bearer's faults"):
   thresholds every 12 s for 300 s: the grace reaches 60 s, 6 drops and 6
   up-steps (`test_v34dx` burst_flap).
 
+Changed, behaviour (the finish lane's audit §6 items):
+- V.92 (answering, PCM upstream): our rate drop in data mode comes sooner
+  and holds (T21.10). Fewer than 13/16 of the decisions near their points
+  in 8 of the last 16 windows of 64 ms asks for a drop of 4000 bit/s (not
+  at the lowest rate), before the 9/16 watch would; and the drop's design
+  takes the noise of the last half second of data mode when that is more
+  than the start-up's. Noise up 10 dB in data (simulation): the drop 0.5 s
+  after the rise and data again with PCM upstream, the upstream clean
+  (before: 6.2 s late, then B1u failed and the call retrained to V.90; or,
+  from RMS 40, 29 % of the bits wrong for 19.5 s). Up 5 dB: one drop of
+  4000 bit/s (before: none, a bit in 3000 wrong). Steady lines, and every
+  recorded call in the replay proof: no drop.
+
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
 below says what 0.7.5 did, 0.7.6 and 0.7.7 did the same: 0.7.6's two fixes

@@ -533,10 +533,10 @@ int main(int argc, char **argv)
     /* ---- the line gets worse in data mode: our own rate renegotiations ---- */
     if (WANT(11)) {
         /* the noise rises twice (each time back to what it was once the
-         * drop has begun: the design does not see the noise of data mode);
-         * each time the decoder's bad frames bring a renegotiation of ours
-         * whose design may go no higher than one step (4000 bit/s) below
-         * the rate then in use */
+         * drop has begun; since T21.10 the drop's design takes the noise
+         * data mode measured before it); each time a watch brings a
+         * renegotiation of ours whose design may go no higher than one step
+         * (4000 bit/s) below the rate then in use */
         int n;
         base(&s, "36 the noise rises in data mode, twice", 0, 0, 3, 0);
         s.burst_ms[0] = 4500; s.burst_ms[1] = 15000; s.burst = 90;

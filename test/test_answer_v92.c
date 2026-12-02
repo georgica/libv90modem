@@ -142,6 +142,44 @@ static void scen(scen_t *s, unsigned modes, int alaw, int c_v92, int c_pcm)
     s->modes = modes; s->alaw = alaw; s->c_v92 = c_v92; s->c_pcm = c_pcm; s->echo_delay = -1;
 }
 
+/* T21.10 (0.8.0 finish F5): a V.92 caller on a line with noise of RMS nz at
+ * the codec, its upstream noise raised by rise_db 2 s into data mode, then
+ * secs of line. What came of it: the rate before, the first drop of ours
+ * (s after the rise, -1 none) and data moving again after it (-1 never),
+ * our drops, the rate, and the upstream's bits checked from 2 s after data
+ * moved again (or over the last 3 s when there was no drop) */
+typedef struct { int up0, up1, drops, retrains, pcm_up, phase; double drop_s, back_s; long n, bad; } rise_t;
+static void noise_rise(double nz, double rise_db, int secs, rise_t *o)
+{
+    scen_t s;
+    long t, t0, back = -1, chk = -1;
+    int drops0;
+    memset(o, 0, sizeof *o);
+    o->drop_s = o->back_s = -1;
+    scen(&s, V92, 0, 1, 1);
+    s.noise = nz;
+    start(&s);
+    if (!to_data(30000)) { failed_why(); CHECK(0); return; }
+    run(8000L * 2);
+    o->up0 = A.rx_bitrate; drops0 = A.u.v92.rate_drops;
+    C.vch.cfg.noise = nz * pow(10.0, rise_db / 20);
+    t0 = now;
+    for (t = 0; t < 8000L * secs && A.phase != ANS_FAILED; t += 8) {
+        run(8);
+        if (o->drop_s < 0 && A.phase == ANS_V92 && A.u.v92.rate_drops > drops0) o->drop_s = (now - t0) / 8000.0;
+        if (o->drop_s >= 0 && back < 0 && moving()) { back = now; o->back_s = (now - t0) / 8000.0; }
+        if (chk < 0 && ((back >= 0 && now >= back + 16000) || (o->drop_s < 0 && t >= 8000L * (secs - 3)))) {
+            chk = now; UA.n = UA.bad = 0;
+        }
+    }
+    o->drops = A.phase == ANS_V92 ? A.u.v92.rate_drops - drops0 : -1;
+    o->up1 = A.rx_bitrate; o->retrains = A.retrains; o->pcm_up = A.pcm_up; o->phase = (int)A.phase;
+    o->n = chk < 0 ? 0 : UA.n; o->bad = chk < 0 ? 0 : UA.bad;
+    printf("  noise RMS %.0f, +%.0f dB 2 s into data: %d bit/s up, then drop at %.2f s, data again at %.2f s;"
+           " %d drop(s), %d retrain(s), phase %d, PCM upstream %d, %d bit/s up; %ld bits %ld bad after\n",
+           nz, rise_db, o->up0, o->drop_s, o->back_s, o->drops, o->retrains, o->phase, o->pcm_up, o->up1, o->n, o->bad);
+}
+
 int main(void)
 {
     scen_t s;
@@ -449,6 +487,53 @@ int main(void)
                 if (!v) CHECK_EQ_I(A.u.v92.dec.bad_frames, 0);
             }
         far_d = 0;
+    }
+
+    /* ---- 12. T21.10 (0.8.0 finish F5): our rate drop in data mode. Before,
+     * the decisions' watch asked for it only below 9/16 of the decisions
+     * near their points (in 5 of 16 windows), and its design took the noise
+     * measured at the start-up: a drop came late or not at all, and the
+     * lower rate could fail B1u, a retrain to V.90 then. Now the design
+     * takes the noise of the last 2 s of data mode, and fewer than 13/16 in
+     * 8 of 16 windows asks for a drop of one step (4000 bit/s) first.
+     *   - drop_noise_rise: +10 dB (RMS 50 to 158; before: the drop 6.2 s
+     *     after the rise, then B1u failed, V.90 at 28800): a drop within
+     *     3 s, data again with PCM upstream, no retrain, the upstream clean;
+     *     and +10 dB from RMS 40 (before: 29 % of the bits wrong until a
+     *     drop 19.5 s later);
+     *   - drop_mild: +5 dB from RMS 60 (before: no drop, a bit in 3000
+     *     wrong): one drop of one step, then no other;
+     *   - no drop on steady lines of RMS 20, 60 and 100 (at the rates they
+     *     train to) ---- */
+    {
+        rise_t o;
+#ifndef TEST_SHORT
+        noise_rise(50, 10, 20, &o);
+        CHECK(o.drop_s >= 0 && o.drop_s <= 3.0);
+        CHECK(o.back_s > o.drop_s); CHECK_EQ_I(o.retrains, 0);
+        CHECK_EQ_I(o.phase, ANS_V92); CHECK_EQ_I(o.pcm_up, 1); CHECK(o.up1 < o.up0);
+        CHECK(o.n > 8000L * 3 * o.up1 / 8000 / 2); CHECK(o.bad <= 7);
+#endif
+        noise_rise(40, 10, 20, &o);
+        CHECK(o.drop_s >= 0 && o.drop_s <= 3.0);
+        CHECK(o.back_s > o.drop_s); CHECK_EQ_I(o.retrains, 0);
+        CHECK_EQ_I(o.phase, ANS_V92); CHECK_EQ_I(o.pcm_up, 1); CHECK(o.up1 < o.up0);
+        CHECK(o.bad <= 7);
+        noise_rise(60, 5, 20, &o);
+        CHECK_EQ_I(o.drops, 1); CHECK(o.back_s > o.drop_s); CHECK_EQ_I(o.retrains, 0);
+        CHECK_EQ_I(o.phase, ANS_V92); CHECK_EQ_I(o.pcm_up, 1);
+        CHECK(o.up1 < o.up0 && o.up1 >= o.up0 - 4000);
+        CHECK(o.bad <= 7);
+#ifndef TEST_SHORT
+        {
+            static const double nz[3] = { 20, 60, 100 };
+            int k;
+            for (k = 0; k < 3; k++) {
+                noise_rise(nz[k], 0, 20, &o);
+                CHECK_EQ_I(o.drops, 0); CHECK_EQ_I(o.retrains, 0); CHECK_EQ_I(o.bad, 0);
+            }
+        }
+#endif
     }
 
     T_REPORT("answer_v92");
