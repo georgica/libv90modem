@@ -9189,8 +9189,11 @@ V.90 and V.90 A-law). One multiply and an average a sample, int32.
 - Tests: test_qamrx click_hot_line (-9 dBm0: a full-scale click 0 of 6
   samples blanked, now 6) and level_rise (+8 dB in data: 13 real samples
   blanked in the third second, now 0), steady and -6 dBm0 lines (as
-  before); test_answer_v34 click_hot_line (a caller at -9.1 dBm0 at S, the
-  click 1 s into data: 129 bits lost, now 72; the usual line's 85). The
+  before); test_answer_v34 click_hot_line (a caller at -9.7 dBm0 at S, the
+  click 9 s into data: 114 bits lost before, now 80; the usual line's 85;
+  first written at -9.1 dBm0 with the click 1 s in, which passed on the
+  click's timing: the data runs 1.3 to 1.4 dB over S's level there, so the
+  protection ends near -9.2 dBm0 at S, a data-mode level of -7.8). The
   existing click tests (V.34, V.90, x2, K56flex): outcomes and outputs
   identical.
 - Golden: test_qamrx, test_answer_v34 (the new lines); test_p34 "the caller
@@ -9203,9 +9206,11 @@ V.90 and V.90 A-law). One multiply and an average a sample, int32.
   41040 bits and the exit code identical. Re-recorded those 8 lines; 840
   runs identical. Bench 19 identical; ubsan clean.
 - Cost: the blank is on every data-mode sample of the four receivers:
-  x2 +0.16 %, v90 +0.30 %, v34 +0.24 %, k56 +0.35 % over F20; k56 then
-  stood +1.30 % over its stored count (F20 had it at +0.94 %) and is
-  re-stored (31523576 -> 31932607), the rest within 1 %.
+  x2 +0.16 %, v90 +0.30 %, v34 +0.24 %, k56 +0.35 % over F20 (about 14
+  instructions a sample). k56 stood +1.30 % over its stored count, and
+  only the +0.35 % is F4's: the other ~0.92 % was a debt left when 1a43d88
+  re-stored v34 and v90 (for line E and PR #22) and not k56 (F20 had it at
+  +0.94 %). It is re-stored (31523576 -> 31932607), the rest within 1 %.
 
 ## v080 F13: the V.34 receiver's burst at 35 dB, measured (2026-12-02)
 

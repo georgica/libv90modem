@@ -544,11 +544,12 @@ Changed, the upstream QAM receiver (answering V.34, V.90, x2, K56flex; the
 - The click threshold in data mode follows the line's data-mode level (an
   average over about a second of the samples it lets through), starting
   from the level at S as before, and stops at 28672: a full-scale click
-  is now blanked on a line at -9 dBm0 too (before, on none louder than
-  about -12 dBm0 at S: 129 bits lost to one click in `test_answer_v34`'s
-  `click_hot_line`, now 72), and a line that grows 8 dB louder in data
-  mode no longer has its real peaks blanked. Lines louder than about -7.8
-  dBm0, whose own peaks reach full scale, are not blanked at all, as before.
+  is now blanked on a line at -9.7 dBm0 at S too (before, on none louder than
+  about -12 dBm0 at S: 114 bits lost to one click 9 s into data mode in
+  `test_answer_v34`'s `click_hot_line`, now 80), and a line that grows 8 dB louder in data
+  mode no longer has its real peaks blanked. Lines whose data-mode level is above about -7.8
+  dBm0 (about -9.2 dBm0 at S on a typical line), whose own peaks reach full
+  scale, are not blanked at all, as before.
   `v90m_mem_size()` grows by 8 octets a receiver.
 
 Fixed:

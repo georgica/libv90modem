@@ -122,25 +122,31 @@ int main(void)
     }
 
     /* click_hot_line (0.8.0 F4): the same click on a line whose caller
-     * reaches us at about -9 dBm0 (the line's loss taken off, 6.6 dB of gain
-     * in its place). The threshold, 18 dB over the line's level, stood past
-     * full scale and let the click in (129 bits lost against 85 there); it
-     * is now blanked: no more lost than at the line's usual level (16 bits
-     * of slack), and the call goes on with its upstream clean from 2 s
-     * after the click, at its rate */
-    g_gain = 2.15;
+     * reaches us at about -9.7 dBm0 at S (the line's loss taken off, 6 dB of
+     * gain in its place), the click 9 s into data mode, once the level the
+     * threshold follows has settled. The threshold, 18 dB over the line's
+     * level at S, stood past full scale and let the click in (129 bits lost
+     * against 85 there); it is now blanked: no more lost than at the line's
+     * usual level (16 bits of slack), and the call goes on with its upstream
+     * clean from 2 s after the click, at its rate. The click is late on
+     * purpose: the data runs 1.3 to 1.4 dB over S's level here, and the
+     * protection ends at a data-mode level of about -7.8 dBm0 (about -9.2
+     * at S on this line); near that edge a click is blanked or not by when
+     * it comes, and no assertion may depend on that */
+    g_gain = 2.0;
     start(ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21, 0, 0);
     CHECK_EQ_I(to_data(25000), 1);
     {
         long bad2, n2;
         int rate = A.rx_bitrate;
         double rms;
+        run(8000L * 8);
         L.c.click_at = L.n + 8000;
         run(8000L * 3);
         rms = 2048.0 * 256 / A.v34.dx.up.rx.gain;     /* (the level the AGC took at S) */
         bad2 = UA.bad; n2 = UA.n;
         run(8000L * 4);
-        printf("  V.34 caller at %.1f dBm0, a click 1 s into data mode: %ld bits %ld bad from it, %ld bits %ld bad from 2 s after it;"
+        printf("  V.34 caller at %.1f dBm0, a click 9 s into data mode: %ld bits %ld bad from it, %ld bits %ld bad from 2 s after it;"
                " up %d -> %d, %d retrains; end %d\n", 20 * log10(rms / 15770.0), UA.n, UA.bad, UA.n - n2, UA.bad - bad2,
                rate, A.rx_bitrate, A.retrains, answer_end(&A));
         CHECK(rms > 4500);

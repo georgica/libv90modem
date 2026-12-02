@@ -110,15 +110,17 @@ Each item names where it is recorded.
   the far end's S is detected, and is not changed in data mode. A data-mode
   sample is blanked when it exceeds the lower of 8 times (18 dB) the input
   RMS and 28672, so a click costs the bits around it and nothing more; on
-  a line louder than about -7.8 dBm0 (RMS 6411), whose own data peaks
-  reach full scale, nothing is blanked. The RMS starts at what S measured
+  a line whose data-mode level is above about -7.8 dBm0 (RMS 6411; about
+  -9.2 dBm0 at S on a typical line, whose data runs 1.3 to 1.4 dB over S),
+  whose own data peaks reach full scale, nothing is blanked (as before
+  0.8.0 F4). The RMS starts at what S measured
   and follows data mode's own level (0.8.0 F4: an average over about a second of the samples not
-  blanked), so a full-scale click is blanked on a line at -9 dBm0 too
+  blanked), so a full-scale click is blanked on a line at -9.7 dBm0 at S too
   (`test_answer_v34`, `click_hot_line`), and a level 8 dB above S's has
   no real peak blanked once 2 s have passed (`test_qamrx`, `level_rise`).
   Tested with a 0.75 ms full-scale click in simulation, and on a recorded
   x2 call with the click added. Not covered: a click under that threshold;
-  a click on a line louder than -7.8 dBm0; a line under that whose data
+  a click on a line whose data-mode level is above -7.8 dBm0; a line under that whose data
   peaks pass 28672 has those peaks blanked; a level that rises by 18 dB
   or more at once has many of its samples blanked until the average, which its
   quieter samples still raise, has followed (untested). The echo

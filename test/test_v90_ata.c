@@ -63,6 +63,7 @@ int main(void)
         CHECK(orig_moving(&l->org) && answer_moving(&l->ans));
         CHECK(up >= 9600);
         CHECK(up <= granted);
+        if (erl[i] >= 10) CHECK_EQ_I(up, granted);    /* no under-pick at ERL 10 and 15 (19200, 21600) */
         CHECK(l->up.got - u0 > (int64_t)up * 4);
         CHECK_EQ_I(l->up.fails - uf0, 0);
         CHECK_EQ_I(l->down.fails - df0, 0);
