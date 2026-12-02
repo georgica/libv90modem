@@ -8858,3 +8858,285 @@ Plan Task F9, after the calling lane's C5 (merged in int-080 c0a910c).
   qc2a_echo_6 / _10 (the hybrid's echo at 0.5 and 0.316 of our level,
   over CRe as over everything): QC2a taken both times, V.92 data
   (recorded, not required: a miss would be safe).
+
+## v080 E1: base re-measured; the bearer facts (2026-12-01)
+
+Line E (bearer robustness) starts on 6b0467f, the 0.8.0 integration
+(lines A to D merged with main / 0.7.7), branch `080-e`. Gates on the base
+(x86-64): make check, golden 193 identical, replay proof 848 runs identical
+(742 + the hstx sets), bench hashes 19 identical, check-headers and
+check-diag-names clean.
+
+Line D's matrices again, on this base (there is no line D review):
+- `api/test_rideout` (128 cases): V.32bis held 32; V.22bis held 30,
+  recovered 2; V.34 held 16, recovered 16; V.90 held 12, recovered 20;
+  GARBLED 0, LOST 0 everywhere. The 14 V.34 / V.90 late-packet cases that
+  line D listed as XFAIL (Bug A) recover by 0.7.7's frame watch; the merge
+  emptied the list, so none shows as an unexpected pass.
+- `api/test_bearer` (60 s, share delivered right; LOST = call ended):
+
+  | profile | V.32bis | V.22bis | V.34 | V.90 |
+  |---|---|---|---|---|
+  | clean | 99.9 | 99.9 | 99.9 | 99.9 |
+  | loss | 99.7 | 99.3 | 99.8 | LOST at 50 s (Bug B) |
+  | late | 99.3 | 95.7 | 96.6, 16800/14400 | LOST at 50 s |
+  | dup | 99.8 | 99.3 | 49.9 | LOST at 50 s |
+  | drift+100 | LOST at 31 s | 40.5 | no start-up | no start-up |
+  | drift-100 | 64.5 | 30.2 | 10.9 | no start-up |
+  | ht802v2 | 99.8 | 99.7 | 86.5 | 87.1 |
+  | audiocodes | 99.8 | 99.7 | 83.8 | 75.3 |
+
+- `make bearer-soak` (900 s): V.34 late 47.5, dup 62.6 (stuck at 16800 up),
+  drift-100 LOST at 78 s, ht802v2-sntp 99.2, audiocodes 65.4; V.90 loss,
+  late and dup LOST at 50 s, audiocodes LOST at 208 s, ht802v2-sntp 97.0;
+  V.32bis drift-100 73.8; V.22bis drift +-100 35.1 / 33.3.
+- `make ber-long`: 56 checks, every modulation both ways >= 10^6 bits, 0
+  errors.
+
+Line E's acceptance list is what still fails: V.90 `loss`, `late`, `dup`
+(Bug B; `late` is a shift, E11's), and the `drift+-100` rows.
+
+The Rd-without-S regression reproduces on the base: `api/test_v34align`
+"V.90 answerer hears 3000 ms noise" ends LOST (`V90M_STOP_SIGNAL` in
+`reneg_mp`, 6087 ms into our renegotiation; the caller never registered
+it). On 0.7.7 that call recovered.
+
+`docs/history/bearer-facts.md` is new: each fact the bearer model rests on,
+tagged [REC], [DOC], [FIELD] or [GUESS]. No measured HT802v2 clock offset
+or step size exists; the 40-sample SNTP jerk and the +-100 ppm slip rate
+are guesses (D-E3: +-100 ppm is the stress bound).
+
+## v080 E3: Rd without S, one retrain before "caller gone" (2026-12-01)
+
+The 0.7.7 merge regression (audit 2's S-M2 rule): answering V.90 ended a
+call whose renegotiation's Rd no S answered by 9.6.1's 6 s, taking the
+caller for gone. A caller still there whose S, or our Rd, noise had hidden
+was dropped with it: `api/test_v34align` "V.90 answerer hears 3000 ms
+noise" ended LOST (`signal` in `reneg_mp`, 6087 ms into our
+renegotiation).
+
+Now (p34d, and v92d for V.92, which had the same rule): at that time, the
+receiver still on the caller's data and the signal there, we retrain once
+(cause `rx_lost`; `rd_unanswered` = P34_RD_RETRAIN). The answerer marks
+the call (answer_t.rd_gone): if that retrain's Phase 2 fails, nobody is
+there and the call ends `V90M_END_LOST`, reported where the Rd went
+unanswered (`v90m_data_end`: `signal` in `reneg_mp`; V.92 no report),
+never `RETRAIN_FAILED`. A later start-up of the call carries P34_RD_SPENT:
+a second unanswered Rd ends the call at once; so does silence at the time
+limit. No struct grows: the new bytes come out of ints used as flags.
+
+- `test_v34align` noise case: recovered (1/1 retrain `rx_lost`, the
+  caller back; last 2 s error free); V.90 noise: recovered 2, LOST 0.
+- `test_data_end`: the caller gone with noise or a reorder tone ends LOST
+  17.2 s after it went (was 7.1 s; bound 28 s = 7.1 + 70 ms + Phase 2's
+  20 s), one retrain, ours, `rx_lost`; V.92 18.4 / 18.7 s (was 8.3 /
+  8.7). New: noise for 5 s then silence ends LOST at 5.5 s, no retrain
+  (V.90 and V.92).
+- `test_p34` cases 39-42: the engine retrains (WHY_RX_LOST) at 7.1 s; new
+  case 43: with P34_RD_SPENT it fails P34_ERR_CARRIER at 7.1 s, silent.
+- Replay proof: x2r1, x2r3 and x2r4 (a real x2 client, answered as V.90 in
+  the base, v92, k56, k56-v92, hst, hstx sets, and in x2 / x2-v92 where
+  x2 is not taken) moved: at the recording's end our unanswered Rd now
+  begins a retrain where the call ended. Re-recorded.
+
+## v080 E2: Bug B, the V.90 calling receiver rides out comfort noise (2026-12-01)
+
+Line D's Bug B: the calling V.90 / V.92 receiver held a bearer's hole of
+zeros but retrained on 10 ms of comfort noise at -50 dBm0. v90arx gets a
+fill watch, armed by v90a in data mode only: a window of the last 16
+samples whose power is 18 dB under the data's level (a slow average over
+what was not fill) is fill. While the fill is in the equaliser's span and
+its decisions in the feedback line (DFF + NB samples after the last low
+window), nothing adapts (equaliser, estimate, timing loop, the gate, the
+step normalisation) and no error is counted (mse, the line watch's
+frames). The fill's own symbols (an all-low window ending 15 to 31
+samples before the newest) feed back 0 and are 0 in the estimate's span:
+what was sent there is near nothing, and the slicer's decisions of noise
+otherwise ran the feedback line away after the fill. Past 500 ms the
+watch lets go (a lost line: the signal watch ends the call as before).
+
+- `api/test_rideout`: V.90 held 16 / recovered 16 (was 12 / 20); every
+  lost packet, zero or noise, either end, held. Lost packets must now be
+  held, not recovered, by every modulation.
+- `api/test_bearer`: V.90 `loss` up, 99.8 % (was LOST at 50 s), off
+  XLOST; `dup` and `late` shift the stream (E11), still lost.
+- `test_v90arx_robust` 4-6 (new, on test/v90link with the fill on the
+  network side, before the far codec and the loop): no window of a live
+  downstream within 7 dB of the threshold (18 cases); 10 to 60 ms of zero
+  or comfort noise on the 2 km line held, no retrain; 600 ms of comfort
+  noise ends the call at 601 ms (the signal watch), no hang.
+- On a grid of band-limited lines (0.5 / 2 / 4 km, pads, robbed bit,
+  0 / +30 / -60 ppm; 144 holes) the base retrained after 90, E2 after 36;
+  each remaining one is the feedback line running away after the fill
+  (finish F3); 7 zero-fill cases the base held now retrain (limits.md).
+
+## v080 E4: V.34 and the V.90 upstream renegotiate back up (2026-12-01)
+
+Audit §6's "raising renegotiation ceilings back up", owner's decision
+D-E4 (on by default). v34dx (V.34, either role) and p34d (answering
+V.90's V.34 upstream) only ever lowered their receive ceilings: a drop
+for a passing noise burst, or a slip, stayed for the rest of the call
+(line D: a 900 s V.34 call at 4800 after a dup every 15 s).
+
+Now, after a drop of ours, in data mode with nothing else wrong, each
+symbol asks whether the line is good for a higher rate by Phase 4's own
+rule (v34up_rate_n of the data-mode SNR). After 5 s of that, our last
+renegotiation at least the grace old (10 s; doubled each time an up-step
+is followed by a drop within it, to 60 s; an up-step since the last drop
+needs no grace before the next), we renegotiate (start_reneg_tx /
+start_rd) with the ceiling raised, no higher than the rate the drop came
+from. An up-step the far end does not take is not asked again. The
+hysteresis against the drop is the watch's 4.5 dB slack. reneg_limits /
+reneg_limit still only lower, inside a renegotiation the far end began.
+State: grace, flags and the count live in bytes carved out of existing
+flag ints (no struct grows).
+
+- `test_v34dx` up_after_drop (36, 26 for 5 s, 36 dB): the answerer
+  26400 -> 14400 -> 26400, 11.4 s after the line recovered; the caller
+  28800 -> 16800 -> 26400 in 16.8 s (data mode's own measure sits about
+  1 dB under Phase 4's 4-point TRN: one step under is accepted).
+  edge_no_flap: after a drop, 300 s at 0.5 +- 1 dB above the up-step's
+  threshold: 1 up-step.
+- `test_p34` case 44, the same line for V.90's upstream: 28800 -> 16800
+  -> 26400 in 11.4 s, no upstream error after it.
+
+## v080 E10a: the frame watch renegotiates, it does not retrain (2026-12-01; 0.7.8 candidate)
+
+The controller's priority (2026-12-01): line D's bearer test under 0.7.7's
+frame watch kept every call up but delivered less (dup 96.6 -> 49.9 %, 6
+retrains from 0; audiocodes 100 -> 83.8; late 100 -> 96.6), where a rate
+drop's renegotiation had kept data flowing. Those figures divide by the
+rates at the end, which a drop lowers: the bits checked say more.
+
+v34dx and p34d now answer `V34UP_FRAMES` with a renegotiation of ours at
+the same ceilings (DX_RN_FRAMES / P34_RN_FRAMES: cause `rx_frames`;
+v34dx_reneg_cev and answer_reneg_cev also say `ours` for an up-step of
+E4), not a retrain: its B1 restarts the decoder in step. test_bearer,
+bits checked both ways in 60 s (0.7.7 integration -> now): dup 1.73 M ->
+2.19 M, retrains 6 -> 2; late 1.81 M -> 2.14 M, 4 -> 2; ht802v2 2.99 M ->
+3.03 M, 2 -> 0; audiocodes 2.90 M -> 3.17 M, 2 -> 0; drift-100 as before.
+test_v34align: every late and jerk case still recovered.
+
+Tried and dropped: letting the error watch's first firing renegotiate at
+the same rate (a shift makes the decisions wrong before the frame watch,
+which needs two 1.3 s windows, can tell), with or without asking the frame
+watch's partial window: it kept dup at 28800 but turned drift-100 into a
+lost call (renegotiations whose B1 met a slip, retrains to the limit), or
+lost its gain when the far end's renegotiation 3 s later reset the clock.
+The target (dup >= 96 %, no retrain) needs the decoder realigned in place,
+E10's own work; the 2 retrains left are B1s that met the next shift.
+
+## v080 E6: x2 acts on 0.7.7's rx_frames (2026-12-01)
+
+0.7.7's frame watch only detected an x2 or K56flex upstream out of step
+with the client's frames; the call went on garbled.
+
+- x2 (D-E1): `V34UP_FRAMES` in `X2D_DATA` begins our retrain (spec X1,
+  cause `rx_frames`) whatever `cfg.server_rt` says. `test_answer_x2`
+  x2_frames_late (a 20 ms late packet on the upstream 5 s into data):
+  one retrain of ours, data again 10.5 s after the packet, the upstream's
+  counter words locked and clean; x2_frames_clean: 30 s clean and at the
+  upstream's 27 dB, 3 noise sequences each: no retrain of ours.
+
+## v080 E7: K56flex ends the call on rx_frames (2026-12-01)
+
+- K56flex (D-E2 (a)): we never retrain (decision 14); the call ends
+  `V90M_END_LOST` with `K56D_ERR_FRAMES` (appended; its name in the
+  diagnostics). `test_answer_k56` k56_frames_late: the end 2.53 s after
+  the late packet; k56_frames_clean: 30 s, no end.
+
+## v080 E8: slip profiles tied to the facts (2026-12-01)
+
+`sim/impair` profiles `drift+60`, `drift-60` (the literature's usual
+worst), `drift+20` (near the one live path) and `ht802v2-step[:N]` (one
+clock step of N samples, nsdiald's model); every profile's comment tagged
+from `bearer-facts.md` ("The model and what it stands for"). No HT802v2
+figure exists (D-E3: +-100 ppm is the stress bound). `test_impair`: each
+drift profile's slips over 60 s within one of ppm x 480000 / 10^6
+(drift+-100 48/47, +-60 28, +20 9); a step moves the stream by exactly N,
+once, for +-1, 8, 40, 160.
+
+## v080 E12: CALL-B2's watch, one table lookup a symbol (2026-12-01)
+
+Audit 2's final review, Minor 1: v92d's base_step and on_watch each looked
+up the decision's constellation (cidx[i % 12]) again through v92_lc and
+v92_point, and on_bad counted the 16 windows' bits every tick. Now the row
+(points and LC) is looked up once a symbol and passed to both, and the
+count of windows off the points is made once as a window closes and kept
+in on_win's bits 27:31. Byte-identical: every golden, the replay proof
+and the bench hashes the same.
+
+## v080 E14: pins for a CX93001-like caller's choices (2026-12-01)
+
+From a field analysis of a Conexant CX93001-like caller (owner,
+2026-12-01): our pair with each end asking the other for the low carrier,
+pre-emphasis filter index 1, the minimum constellation, the non-linear
+encoder and 16-point TRN / MP / E together, at 2400, 3000 and 3200 baud
+(the rates v34dx does): data both ways at 21600 / 28800 / 31200, no error,
+5-symbol E. Pins, not fixes: our transmitter was checked against V.34.
+
+## v080 E15: the status after a retrain or renegotiation (2026-12-01)
+
+Two values the per-call status overwrote (owner, from a field analysis):
+- the round trip: a retrain's Phase 2 that had not measured it read 0
+  (c82568ab: 0 where Phase 2 had measured 3041 samples). answer_rtd and
+  orig_rtd now say "not known" for 0, and the status keeps the last
+  measured.
+- the SNR: `v90m_stats.snr_db10` is what the receiver measures now (a call
+  read 5.7 dB where its MP had been built on 36.6 dB). New, ABI-additive:
+  `v90m_get_mp_snr`, the SNR our last MP was built on (answering V.34 and
+  V.90, calling V.34; -1 otherwise); the header and docs/api.md say which
+  is which. `test_v34align`'s noise cases print both and check the round
+  trip kept; `test_data_end` checks the MP's SNR after the caller-gone
+  retrain.
+
+## v080 E13: line E's figures, limits and what is left (2026-12-01)
+
+Done: E1 (base, facts), E3 (Rd without S retrains once), E2 (comfort
+noise held), E4 (renegotiate back up), E10a (the frame watch renegotiates
+and restores the ceiling; the controller's priority, 0.7.8 candidates
+db05cb1 and a64af93), E6 (x2 retrains on rx_frames), E7 (K56flex ends),
+E8 (slip profiles), E12 (CALL-B2 watch, byte-identical), E14 (pins), E15
+(status round trip and the MP's SNR).
+
+Not done:
+- E5 (x2's upstream capped by the line): the client takes its ceiling
+  from our record, sent after its MP; capping our pick alone desynchronises
+  the two ends, and a record with another up_n than 12 / 13 is outside the
+  facts (our simulated client refuses it). Measured bursts on the base:
+  31200 at 33 dB, 28800 at 30 dB. Needs a facts decision.
+- E9 to E11 (sample slips handled in place) and E10 proper (a shift
+  realigned in place, the controller's >= 96 % on dup): L-sized work;
+  the controller's ruling keeps E10 proper in line E for 0.8.0.
+
+make bearer-soak on the final tree (900 s, bits checked; base 6b0467f ->
+line E): V.34 late 25.7 M -> 32.9 M, dup 25.8 M -> 35.3 M, audiocodes
+35.4 M -> 38.4 M; V.90 loss LOST at 50 s -> up the whole call (66.1 M);
+V.90 late and dup still lost (a PCM shift, E11), drift rows as before.
+make ber-long: 56 checks, 0 failures.
+
+Since then (the controller's review, 2026-12-01): the x2 Phase 4 gate
+(ad3d67a: a slip in the client's MP held; in its MP' / E still
+X2D_ERR_NO_E, docs/limits.md); the A/B runs (16 seeds: E2 28 -> 36 of 160
+pass, B better, p = 0.008; E4 36 -> 35, no difference shown; the 7
+zero-fill cells E2 regressed: 26 -> 42 retrains of 112, ledger); and the
+fix round b625269 (I1-I5, M1-M3, M5, M8; ledger). Its cost on the soak
+(900 s, bits checked, fc2a44b -> b625269): V.34 late 32.9 M -> 28.5 M,
+dup 35.3 M -> 33.1 M, audiocodes 38.4 M -> 37.1 M; I4 (the restore held
+inside the grace) is the cause: the soak after I1-I4 alone gave the same
+figures. 0.7.8's port (no up-steps; the far end's renegotiation after a
+drop restores the ceiling too) does better on the same harness: late
+38.8 M, dup 39.8 M, audiocodes 40.4 M.
+
+Then the production review of 0.7.8's port (C1, I1-I3, M1, M3; the
+ledger): slips some seconds apart had parked V.34 and V.90's upstream at
+4800 bit/s (the error watch's drop read off each slip, the restore timed
+from the last renegotiation). Now the error watch's first answer is a
+renegotiation at the same ceilings (a slip?), the drop only if the error
+stays or its B1 fails; the grace runs from t_rate; a frames
+renegotiation restores one step; a hold bit keeps out-of-step bits from
+putbit and data mode from coming back on the old B1. New test_slips
+(6-15 s, 20 and 40 ms, 120 s; 0.7.7 -> now, V.34 0.16-1.66 M ->
+2.62-3.15 M bits, never below the start's rate) and test_p34 frames_rd's
+zero-delivery check. Soak (900 s): late 44.0 M, dup 42.3 M, audiocodes
+43.7 M (0.7.8 as now: 44.1, 42.3, 43.1).

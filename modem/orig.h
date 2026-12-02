@@ -274,5 +274,8 @@ int     orig_cleardown(orig_t *o);
 /* V.32bis: the round trip measured in the start-up (NT less the answerer's
  * 64 T); V.34: Phase 2's RTDEc. Samples; -1 where there is none */
 int     orig_rtd(const orig_t *o);
+/* V.34: our receiver's SNR when our last MP was made (v34dx.snr_db10), 0.1 dB,
+ * 0..600; -1 otherwise (v90m_get_mp_snr; 0.8.0) */
+int     orig_mp_snr_db10(const orig_t *o);
 
 #endif

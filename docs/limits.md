@@ -257,12 +257,22 @@ each way with no error, no lock lost, no retrain.
   at -50 dBm0, either end hearing it): V.32bis, V.22bis and V.34 hold the
   carrier, never retrain, and lose only the gap's bits; so does V.90's
   upstream. The report that started this (another softmodem's V.32bis
-  dropped its carrier on one 20 ms frame) does not apply here. **V.90's
-  downstream (the calling modem) retrains on comfort noise**: zero fill is
-  held, but 10 ms of noise at -50 dBm0 brings a retrain, some 7.3 s without
-  data. A lost packet every 15 s then gives three retrains a minute, and
-  the call ends at the retrain limit after some 50 s of data (`test_bearer`,
-  V.90 `loss`; duplicated and late packets the same).
+  dropped its carrier on one 20 ms frame) does not apply here. V.90's
+  downstream (the calling modem) retrained on comfort noise before 0.8.0's
+  line E2 (10 ms of noise at -50 dBm0 brought a retrain, some 7.3 s without
+  data; a lost packet every 15 s ended the call at the retrain limit after
+  some 50 s). It now holds comfort noise as zero fill: every lost packet
+  of `test_rideout` held, `test_bearer` V.90 `loss` up (99.8 %). The fill
+  watch (modem/v90arx.h, `v90arx_fill`) takes a 16-sample window 18 dB
+  under the data's level for fill; no window of a live downstream came
+  closer than 7 dB to that (28000 to 56000, pads of 0, 3 and 6 dB, a
+  robbed bit). **Limit**: on a band-limited line (sim/dschan, a 0.5 to 4
+  km loop, pads, clock offsets; 144 cases of 10 to 60 ms) the receiver
+  still retrains after 36 of them (22 of 72 with comfort noise, 14 of 72
+  with zeros; before E2: 72 and 18): the decision feedback runs away from
+  the first symbols after the fill (finish F3's runaway), and 7 zero-fill
+  cases the earlier code held now retrain. Duplicated and late packets
+  shift the PCM stream: still a retrain each (E11).
 - **A late packet played late** (the fill inserted and the stream that much
   later: a jitter buffer that ran dry and then plays the late packet; the
   case of the report): V.32bis holds (at 60 ms a few re-locks of the data);
@@ -274,9 +284,11 @@ each way with no error, no lock lost, no retrain.
   is 32 symbols at 3200 baud: the equaliser and the trellis see nothing
   wrong, only the count of mapping and data frames is off. Since 0.7.7's
   frame watch (above; [v34/README.md](../v34/README.md),
-  "Resynchronisation") all 14 recover by a retrain (cause `rx_frames`), and
+  "Resynchronisation") all 14 recover (cause `rx_frames`: a retrain in
+  0.7.7, a renegotiation at the same rates from 0.8.0), and
   `test_rideout` lists none as expected to fail. x2 and K56flex share the
-  receiver and its watch but do not retrain on it: they go on as before.
+  receiver and its watch: from 0.8.0 x2 retrains on it (E6); K56flex ends
+  the call, `V90M_END_LOST` (E7).
   V.90's PCM downstream retrains instead, and recovers.
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
   size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
@@ -288,9 +300,30 @@ each way with no error, no lock lost, no retrain.
   holds; V.22bis about 2.9 s before its receiver is back in step, no
   retrain; V.34 and V.90's upstream are not back within a second, and the
   error watch renegotiates down by the error then (28800 to 14400 or 16800
-  after one slip). **V.34 never goes back up**: a duplicated packet every
-  15 s left a 900 s call at 4800 bit/s (V.90's calling receiver has an
-  upshift; V.34 has none).
+  after one slip). Before 0.8.0 V.34 never went back up (a duplicated
+  packet every 15 s left a 900 s call at 4800 bit/s); from 0.8.0's line E4
+  V.34 and V.90's upstream renegotiate back up once the line is good again
+  (Phase 4's rule for 5 s, a grace of 10 s doubling on a flap).
+- **A whole-packet shift** (a late or repeated packet; V.34 and V.90's
+  upstream): 0.7.7's frame watch retrained; from 0.8.0 a renegotiation at
+  the same rates. The error watch, quicker than the frame watch, is first
+  answered by one too (a slip, not a drop; review C1), so slips leave the
+  rate alone (`test_slips`, late packets 6 to 15 s apart, 120 s: never
+  below the start's rate; `test_bearer`, 60 s, bits checked: dup 1.73 M ->
+  2.72 M, late 1.81 M -> 3.14 M; `make bearer-soak`, 900 s: dup 25.8 M ->
+  45.5 M, late 25.7 M -> 46.3 M). The cost: a line that really got worse
+  drops some 2 s later than before, after one renegotiation; a sample
+  slip every 1.25 s (100 ppm as slips) now holds 503 s (0.7.7: 78 s).
+  Each shift still costs about half a second of data in both
+  directions; the decoder is not yet realigned in place (line E's E10, for
+  0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
+  retrains). V.90's PCM downstream retrains on a shift (E11, not done).
+- **A slip during x2 or K56flex's Phase 4.** One in the client's MP (its
+  first 2 s) is held (`V34UP_GATE_LOCK`: the carrier and timing loops
+  decide on the quadrant out of lock). One in the client's MP' or E, which
+  follow within tens of ms, ends x2's start-up `X2D_ERR_NO_E` (15 and
+  40 samples, `test_answer_x2`; K56flex's is not tested); the caller
+  dials again.
 - **+-100 ppm as slips** (a sample every 1.25 s): V.32bis 64 to 74 % of
   the data right, some retrains, and with +100 ppm from the start of the
   call lost after 31 s; V.22bis retrains every 4 s or so (about 35 % right);
@@ -302,10 +335,10 @@ each way with no error, no lock lost, no retrain.
 
 For a host: these say what the usual advice says, now with figures: a
 fixed jitter buffer, no packet loss concealment or comfort noise, no
-voice activity detection, no adaptive playout. The fix worth making first,
-now that the V.34 receiver notices it is out of step with its frames
-(0.7.7): a V.90 calling receiver that holds through comfort noise as it
-holds through silence.
+voice activity detection, no adaptive playout. Since 0.8.0 the V.90
+calling receiver holds through comfort noise as through silence (E2); what
+is left is the sample slip (line E9 to E11: not done in 0.8.0's line E so
+far) and the shift realigned in place.
 
 ## Data across a rate renegotiation or cleardown (no error control)
 

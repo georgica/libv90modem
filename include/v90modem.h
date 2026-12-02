@@ -27,7 +27,7 @@
  * What a callback may do to the modem that calls it: v90m_retrain,
  * v90m_cleardown, v90m_get_state, v90m_get_stats, v90m_get_diag,
  * v90m_get_v34_cap, v90m_get_restarts, v90m_get_k56, v90m_get_qc,
- * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_status (and anything on another object: every v90m_ec_* and
+ * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_status, v90m_get_mp_snr (and anything on another object: every v90m_ec_* and
  * v90m_async_* function).
  * v90m_reset returns V90M_ESTATE and changes nothing. v90m_destroy takes effect at the end of
  * the sample under way: no event after it, the rest of the block is
@@ -635,13 +635,19 @@ typedef struct {
     v90m_conn  modulation;
     int        tx_bps, rx_bps;
     int        snr_db10;        /* receiver signal to error, 0.1 dB, 0..600; -1 = none.
+                                   What the receiver measures now (data mode's decisions):
+                                   not the figure the rate was chosen from, which is
+                                   v90m_get_mp_snr's (0.8.0); a line gone bad, or a
+                                   receiver out of step, reads low here.
                                    While connected, the engine's figure, in a retrain too;
                                    where it has none, the last measured while data moved.
                                    After the end of the call, that last value; -1 only if
                                    none was measured this call. Until v90m_reset */
     int        rtd;             /* round-trip delay measured in the handshake, samples; -1 = none
                                    (answering: V.34, V.90, V.92, x2, K56flex; calling: V.32bis,
-                                   V.34, V.90, V.92); live or kept as snr_db10 is */
+                                   V.34, V.90, V.92); live or kept as snr_db10 is. From 0.8.0
+                                   a retrain's Phase 2 that has not measured it leaves the
+                                   last measured (it read 0) */
     int        echo_delay;      /* answering V.90 / V.92 / x2 / K56flex: in use (configured
                                    or measured) by the engine running now, during a retrain
                                    or after the end the call's; samples; -1 = none, and
@@ -655,6 +661,16 @@ typedef struct {
     unsigned   reversals;       /* (appended) HST: channel reversals, this call; 0 otherwise */
 } v90m_stats;
 void     v90m_get_stats(const v90m_t *m, v90m_stats *st);
+/* (0.8.0) Our receiver's signal to error as the start-up made our MP, the
+ * figure our receive rate was first chosen from: 0.1 dB, 0..600; -1 = none.
+ * Answering V.34 and V.90 (V.90: the upstream, measured at the end of the
+ * start-up's TRN2d), calling V.34; -1 for the other modulations. Start-up
+ * only: a rate renegotiation does not change it (its own measure only
+ * lowers its ceiling). Through a retrain's Phase 2 it is the last
+ * start-up's; from the retrain's Phase 3 -1 until that start-up's MP. Kept
+ * after the end until v90m_reset. Cheap.
+ * (v90m_stats keeps its size: a function of its own) */
+int      v90m_get_mp_snr(const v90m_t *m);
 
 /* Start-up diagnostics (added in 0.6.1): how far the call got, what it
  * chose, and why it ended, in either role, in one place; for a log line
@@ -808,7 +824,9 @@ typedef enum {
                                out of step with the far end's data frames (V.34's
                                and V.90's upstream: the stream moved by whole
                                symbols, a late packet played late or a clock jerk
-                               on a packet bearer), as a retrain. (Its name
+                               on a packet bearer): 0.7.7 retrained; from 0.8.0 a
+                               renegotiation at the same rates (its B1 puts the
+                               frames back), x2 retrains, K56flex ends. (Its name
                                "rx_frames" has nothing to do with V.42's frame
                                counter v90m_ec_status.rx_frames.) */
 } v90m_cause;
@@ -971,7 +989,8 @@ typedef enum {
     V90M_STOP_SIGNAL,           /* our receiver's signal watch: the far signal out of its
                                    equaliser 12 dB or more under its nominal for half a
                                    second (P34_ERR_CARRIER, DX_ERR_CARRIER); answering V.90
-                                   from 0.8.0 also: our renegotiation's Rd answered by no S
+                                   from 0.8.0 also: our renegotiation's Rd answered by no S,
+                                   and the one retrain that follows failing in its Phase 2
                                    (stage V90M_STAGE_RENEG_MP: the caller gone, noise or a
                                    tone in its place) */
     V90M_STOP_B1,               /* the far end's B1 more than one bit in eight wrong, in a

@@ -220,6 +220,33 @@ int main(void)
         report(name[k]);
     }
 
+    /* ---- E14 (0.8.0; a field analysis of a Conexant CX93001-like caller):
+     * our pair, each end asking the other for the low carrier, pre-emphasis
+     * filter index 1, the minimum constellation (no expanded shaping), the
+     * non-linear encoder and 16-point TRN / MP / E, all together, at every
+     * symbol rate it does (2400, 3000, 3200). Our transmitter was checked against V.34: these are pins,
+     * not fixes. Data both ways, no error, each end transmitting what was
+     * asked ---- */
+    for (k = 0; k < 6; k++) {
+        if (k != 0 && k != 3 && k != 4) continue;
+        mkcfg(&a, &c, k, 0, 0, &CLEAN);
+        a.tx_preemph = c.tx_preemph = 1;
+        a.ask_16pt = c.ask_16pt = 1;
+        a.ask_nonlinear = c.ask_nonlinear = 1;
+        a.ask_shaping = c.ask_shaping = 0;
+        pair_init(&a, &c, &CLEAN);
+        if (!pair_to_data(8000)) { printf("  E14 at %d baud: no data mode\n", a.sym_rate); CHECK(0); continue; }
+        CHECK_EQ_I(P.a.tx_count[DXS_E], 5); CHECK_EQ_I(P.c.tx_count[DXS_E], 5);
+        CHECK_EQ_I(P.a.tpar.cfg.nonlinear, 1); CHECK_EQ_I(P.c.tpar.cfg.nonlinear, 1);
+        CHECK_EQ_I(P.a.tpar.cfg.expanded, 0); CHECK_EQ_I(P.c.tpar.cfg.expanded, 0);
+        sinks_reset();
+        pair_run(8000L * 4);
+        CHECK_EQ_I(P.a.state, DX_DATA); CHECK_EQ_I(P.c.state, DX_DATA);
+        CHECK(P.ua.sink.n > 3 * P.a.rx_rate); CHECK(P.uc.sink.n > 3 * P.a.tx_rate);
+        CHECK_EQ_I(P.ua.sink.errs, 0); CHECK_EQ_I(P.uc.sink.errs, 0);
+        report("E14: low carrier, filter 1, min. constellation, non-linear, 16-pt");
+    }
+
     /* ---- our own path delayed by a driver and not known; a far echo a round trip late ---- */
     {
         lc = CLEAN; lc.echo_a_delay = 160;
@@ -399,6 +426,107 @@ int main(void)
         CHECK_EQ_I(P.a.state, DX_DATA);
         CHECK(P.ua.sink.errs * 100000 <= P.ua.sink.n); CHECK_EQ_I(P.uc.sink.errs, 0);
         printf("  noise rises to -27 dB in data mode: %d renegotiation(s) of our own;", P.a.rate_drops); report("");
+    }
+    /* ---- up_after_drop (0.8.0, audit §6): the line at 36 dB, 26 dB for
+     * 5 s (our receiver's error drops the rate), then 36 dB again: within
+     * 20 s of the recovery we renegotiate back up, to the rate of before
+     * or one step under it. Each end's receiver in turn ---- */
+    for (k = 0; k < 2; k++) {
+        v34dx_t *me = k ? &P.c : &P.a;
+        double *nz;
+        int before, low;
+        long t_rec, t_up = -1;
+        mkcfg(&a, &c, 4, 1, 0, &CLEAN);
+        pair_init(&a, &c, &CLEAN);
+        nz = k ? &P.line.c.noise_c : &P.line.c.noise_a;
+        *nz = 1500.0 / pow(10, 36 / 20.0);
+        CHECK_EQ_I(pair_to_data(8000), 1); pair_run(8000L * 2);
+        before = me->rx_rate;
+        *nz = 1500.0 / pow(10, 26 / 20.0);
+        pair_run(8000L * 5);
+        low = me->rx_rate;
+        *nz = 1500.0 / pow(10, 36 / 20.0);
+        t_rec = P.n;
+        while (P.n < t_rec + 8000L * 25) {
+            pair_run(80);
+            if (t_up < 0 && me->rx_rate >= before - 2400 && me->rx_rate > low && me->state == DX_DATA) t_up = P.n;
+        }
+        sinks_reset(); pair_run(8000L * 2);
+        printf("  up_after_drop, the %s hearing: %d bit/s, at 26 dB %d (drops %d), back at %d bit/s %.1f s after the line"
+               " recovered; renegotiations %d\n", k ? "caller" : "answerer", before, low, me->rate_drops, me->rx_rate,
+               t_up < 0 ? -1.0 : (t_up - t_rec) / 8000.0, me->n_reneg);
+        /* back to the rate of before, or one step under it: data mode's own
+         * measure of the line can sit a dB under Phase 4's (4-point TRN) */
+        CHECK(low < before); CHECK(me->rx_rate >= before - 2400 && me->rx_rate > low);
+        CHECK(t_up >= 0 && t_up - t_rec <= 8000L * 20);
+        CHECK_EQ_I(me->state, DX_DATA);
+        CHECK_EQ_I(P.ua.sink.errs, 0); CHECK_EQ_I(P.uc.sink.errs, 0);
+    }
+    /* ---- edge_no_flap (Review Focus 3): after a drop, the answerer's line
+     * 0.5 dB above where the up-step to its old rate is taken (Phase 4's
+     * rule for 31200 at 3200 baud), wandering +-1 dB (a 40 s period), for
+     * 300 s: at most 2 up-steps. (The line stays above where it drops, so
+     * this cannot flap: it checks the up-step's side alone; burst_flap
+     * below crosses both) ---- */
+    {
+        double edge = V34UP_SNR0_DB10 / 10.0 + 3.0 * 31200 / 3200;
+        int ups = 0, last_rate;
+        long end;
+        mkcfg(&a, &c, 4, 1, 0, &CLEAN);
+        pair_init(&a, &c, &CLEAN);
+        P.line.c.noise_a = 0;           /* 31200 */
+        CHECK_EQ_I(pair_to_data(8000), 1);
+        /* one drop first, so that up-steps may follow */
+        P.line.c.noise_a = 1500.0 / pow(10, 24 / 20.0);
+        pair_run(8000L * 4);
+        last_rate = P.a.rx_rate;
+        end = P.n + 8000L * 300;
+        while (P.n < end) {
+            double snr = edge + 0.5 + sin(6.283185307179586 * (double)P.n / (8000.0 * 40));
+            P.line.c.noise_a = 1500.0 / pow(10, snr / 20.0);
+            pair_run(80);
+            if (P.a.state == DX_DATA && P.a.rx_rate > last_rate) ups++;
+            if (P.a.state == DX_DATA) last_rate = P.a.rx_rate;
+        }
+        printf("  edge_no_flap: the up-step to 31200 at %.2f dB; 300 s at %.2f +- 1 dB: %d up-step(s), %d drops, grace %d s, %d bit/s\n",
+               edge, edge + 0.5, ups, P.a.rate_drops, P.a.up_grace, P.a.rx_rate);
+        CHECK(ups <= 2);
+    }
+    /* ---- burst_flap (line E review I3): the answerer's line 0.5 dB above
+     * the up-step's threshold for 31200 with a 3 s burst at 20 dB (under
+     * where it drops) every 12 s, for 300 s: each burst drops the rate,
+     * and an up-step a burst follows within the grace doubles it, to 60 s.
+     * The grace reaches 60 s; the up-steps are bounded by it (each needs 5
+     * s of good line and the grace since the last drop): at most 8 in
+     * 300 s; and our renegotiations (drops, up-steps; a turned-down
+     * up-step doubles the grace too, review I2) at most 14 (measured: 6 and
+     * 6, against 25 bursts) ---- */
+    {
+        double good = V34UP_SNR0_DB10 / 10.0 + 3.0 * 31200 / 3200 + 0.5;
+        int ups = 0, last_rate, max_grace = 0, bursts = 0;
+        long end, t0;
+        mkcfg(&a, &c, 4, 1, 0, &CLEAN);
+        pair_init(&a, &c, &CLEAN);
+        CHECK_EQ_I(pair_to_data(8000), 1);
+        last_rate = P.a.rx_rate;
+        t0 = P.n; end = P.n + 8000L * 300;
+        while (P.n < end) {
+            long ms = (P.n - t0) / 8;
+            int burst = ms % 12000 < 3000;
+            if (ms % 12000 == 0 && P.n - t0 == ms * 8) bursts++;
+            P.line.c.noise_a = 1500.0 / pow(10, (burst ? 20 : good) / 20.0);
+            pair_run(80);
+            if (P.a.state == DX_DATA && P.a.rx_rate > last_rate) ups++;
+            if (P.a.state == DX_DATA) last_rate = P.a.rx_rate;
+            if (P.a.up_grace > max_grace) max_grace = P.a.up_grace;
+        }
+        printf("  burst_flap: 300 s, a 3 s burst at 20 dB every 12 s (%d): %d drops, %d up-steps, grace %d s (most %d),"
+               " our renegotiations %d (all %d), state %d\n", bursts, P.a.rate_drops, ups, P.a.up_grace, max_grace,
+               P.a.rate_drops + ups, P.a.n_reneg, (int)P.a.state);
+        CHECK_EQ_I(P.a.state, DX_DATA);
+        CHECK_EQ_I(max_grace, 60);
+        CHECK(ups <= 8);
+        CHECK(P.a.rate_drops + ups <= 14);
     }
     /* ---- the far modem renegotiates (to lower our transmit, as an Agere
      * caller behind a FRITZ!Box did, 2026-11-28) just as our receiver's line

@@ -28,7 +28,8 @@ int16_t v34dx_trace_tx(int16_t y);
 #define T_FAR_J_MS     2800     /* 11.3.2.1.1 / 11.3.2.2.2, plus two round trips */
 #define T_PHASE4_MS    2500     /* 11.4.2.1.2 / 11.4.2.2.2, plus three round trips */
 #define T_RENEG_S_MS   300      /* S heard but no S-bar: answer with S all the same */
-#define T_RENEG_MS     6000
+#define T_RENEG_MS     2500     /* 11.6.2: a renegotiation's S-bar to E within 2500 ms + 2 round
+                                   trips (review M8; was a flat 6000) */
 #define CLEAR_MPS      6        /* MP sequences of a cleardown before we go silent regardless */
 /* is the line still good enough for the rate? (as p34d; v34up.h) */
 #define Q_MARGIN_DB10  30
@@ -78,9 +79,27 @@ static void neg_reset(v34dx_t *p)
 
 int v34dx_init(v34dx_t *p, const v34dx_cfg *cfg)
 {
-    int k, i, samples;
+    int k, i, samples, best = 0, grace = V34DX_UP_GRACE_MS / 1000;
+    /* a retrain of a call that has been in data mode (this engine, ended
+     * DX_RETRAIN, is the call's last): the best of its receive rate and
+     * the rate a drop of ours came from. A Phase 4 below it is booked as a
+     * drop from it, so that up-steps and restores may bring it back (a
+     * retrain measured during a slip parked the rate for the rest of the
+     * call: 0.8.0 re-review) */
+    if (p->state == DX_RETRAIN) {
+        best = p->rx_rate / 2400;
+        if ((p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > best) best = p->up_flags >> 4;
+        /* and the grace against flapping as it stood, doubled when our own
+         * up-step brought the retrain (its B1 undecodable): a retrain per
+         * up-step, each re-arming a 10 s grace, ended a call RETRAIN_FAILED
+         * (0.8.0 re-review of 0cee445) */
+        if (p->up_grace > grace) grace = p->up_grace;
+        if (p->in_reneg && (p->up_flags & DX_UP_LAST)) grace = grace >= 30 ? 60 : 2 * grace;
+    }
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
+    p->up_grace = (uint8_t)grace;
+    if (best > 0) p->up_flags = (uint8_t)(((best > 15 ? 15 : best) << 4) | DX_UP_DROPPED);  /* (up_watch: nothing while the rate is up there) */
     if (v34mod_init(&p->mod, cfg->sym_rate, cfg->tx_car_num, cfg->tx_car_den, cfg->tx_preemph,
                     cfg->level, cfg->tx_pwr_red) != 0 || cfg->rx_car_den <= 0) {
         p->state = DX_FAILED; p->error = DX_ERR_CFG;
@@ -371,6 +390,7 @@ static void rx_begin_data(v34dx_t *p)
     c.scrambler = (uint8_t)far_poly(p);
     for (k = 0; k < 3; k++) { c.h[k][0] = p->cfg.ask_h[k][0]; c.h[k][1] = p->cfg.ask_h[k][1]; }
     if (v34up_data_begin(&p->up, &c, put_data, p) != 0) { fail(p, DX_ERR_RATE); return; }
+    p->up_flags = (uint8_t)(p->up_flags & ~DX_HOLD);  /* B1 next: data again (review I1) */
     p->rxmode = RX_DATA;
     p->rx_starts++;
     p->seq_mp = 0;
@@ -400,6 +420,25 @@ static void start_reneg_tx(v34dx_t *p)
     p->t_neg = p->now; enter(p, DX_P4_TRN);
 }
 
+/* our receive ceiling moved by our own hand (a drop, an up-step, a
+ * restore): the grace runs from now (t_rate, units of 8192 samples) */
+static void rate_moved(v34dx_t *p) { p->t_rate = (uint16_t)(p->now >> 13); }
+/* units of 1.024 s since t_rate (16 bits: wraps after 18.6 h, when an
+ * old move reads young once: one raise waits a grace more) */
+static uint32_t rate_age(v34dx_t const *p) { return (uint16_t)((uint16_t)(p->now >> 13) - p->t_rate); }
+
+/* may our ceiling go up again: an up-step or restore since our last drop
+ * (the next one needs no grace), or the grace run since our ceiling last
+ * moved (grace_run). A renegotiation for the frames does not restart it: slips some
+ * seconds apart would hold the rate down for the rest of the call (0.8.0
+ * review C1) */
+static int grace_run(const v34dx_t *p)
+{
+    uint32_t units = rate_age(p);
+    return units * 1024u >= 1000u * p->up_grace;
+}
+static int may_raise(const v34dx_t *p) { return (p->up_flags & DX_UP_LAST) || grace_run(p); }
+
 /* A rate renegotiation's MP: our receive ceiling no higher than what our
  * receiver makes of the far end's own TRN and MP there (4-point, as Phase
  * 4's measure), when our receiver is on them by the end of our TRN (always
@@ -410,22 +449,83 @@ static void start_reneg_tx(v34dx_t *p)
  * offered from Phase 4, which nothing could decode (2026-11-28). */
 static void reneg_limits(v34dx_t *p)
 {
-    if (p->rxmode == RX_SEQ) {
+    /* not in our renegotiation at the same ceilings (for the frames, or the
+     * error watch's first answer): the receiver's smoothed error still holds
+     * the slipped decoder's, and would lower the rate the slip never
+     * touched; a line really worse shows as its B1 undecodable or the error
+     * watch again, the drop (review: C1 / I2) */
+    if (p->rxmode == RX_SEQ && !(p->up_flags & DX_RN_FRAMES) && !(p->up_flags2 & DX_RESYNC)) {
         int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);
-        if (n < p->line_n) p->line_n = n;
+        if (n < p->line_n) {
+            /* an up-step of ours that our own measure turns down: the line
+             * was not as good as data mode said. A flap, as an up-step a drop
+             * follows, when it gains nothing (a partial one is progress): the
+             * grace doubles (to 60 s) and the next up-step waits
+             * it out (line E review I2: it was asked again every few seconds) */
+            if ((p->up_flags & DX_UP_LAST) && n <= p->rx_rate / 2400) {
+                p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
+                p->up_flags = (uint8_t)(p->up_flags & ~DX_UP_LAST);
+            }
+            p->line_n = n;
+        }
     }
     set_mp_limits(p, 0);
 }
 
 /* the receiver's error has been above what the rate needs for a second */
-static void rate_down(v34dx_t *p)
+/* one_step: when the measure leaves nothing, a step down, not a retrain (the B1 of a renegotiation
+ * undecodable: the receiver's error may be a slip's, not the line's) */
+static void rate_down(v34dx_t *p, int one_step)
 {
     int n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse) - Q_MARGIN_DB10, p->cfg.sym_rate), cur = p->rx_rate / 2400;
     if (n >= cur) n = cur - 1;
+    /* (one_step: the measure says nothing is left, the error a slip's, it
+     * may be: a step under the B1 that failed, not a retrain) */
+    if (one_step && n < (p->cfg.sym_rate == 2400 ? 1 : 2)) n = (cur < p->line_n ? cur : p->line_n) - 1;
     if (n < (p->cfg.sym_rate == 2400 ? 1 : 2)) { retrain(p, WHY_RX_ERRORS); return; }
+    /* an up-step of ours that a drop followed within the grace: the line
+     * sits on the edge; wait twice as long before the next one (60 s at
+     * most). t_rate is the up-step's or restore's */
+    if ((p->up_flags & DX_UP_LAST) && !grace_run(p))
+        p->up_grace = (uint8_t)(p->up_grace >= 30 ? 60 : 2 * p->up_grace);
+    /* the rate this drop came from: up-steps go no higher (bits 4:7) */
+    if (!(p->up_flags & DX_UP_DROPPED) || cur > (p->up_flags >> 4)) p->up_flags = (uint8_t)((cur > 15 ? 15 : cur) << 4);
+    p->up_flags = (uint8_t)((p->up_flags & 0xF0u) | DX_UP_DROPPED);
+    p->up_good = 0;
     p->line_n = n;
     set_mp_limits(p, 0);
     p->rate_drops++;
+    rate_moved(p);
+    start_reneg_tx(p);
+}
+
+/* In data mode, a symbol with no event: is the line good again for a
+ * higher receive rate than a drop of ours left (v34dx.h, V34DX_UP_SYMS)? */
+static void up_watch(v34dx_t *p)
+{
+    int cur = p->rx_rate / 2400, from = p->up_flags >> 4, n;
+    int top = p->cfg.peer_1664 ? 14 : 12;
+    if (!(p->up_flags & DX_UP_DROPPED) || p->clearing || p->far_clear) return;
+    /* an up-step the far end did not take (its MP, or the renegotiation's
+     * own measure): nothing more to ask for */
+    if ((p->up_flags & DX_UP_LAST) && cur < p->line_n) {
+        from = cur; p->up_flags = (uint8_t)((from << 4) | DX_UP_DROPPED);
+    }
+    if (p->cfg.max_rx_rate && from > p->cfg.max_rx_rate / 2400) from = p->cfg.max_rx_rate / 2400;
+    if (from > top) from = top;
+    /* the grace runs from our last drop (t_rate); an up-step since leaves the next to
+     * the 5 s of good error alone */
+    if (cur >= from || !may_raise(p)) {
+        p->up_good = 0; return;
+    }
+    n = v34up_rate_n(v34up_snr_db10(p->up.rx.mse), p->cfg.sym_rate);   /* Phase 4's own rule */
+    if (n <= cur) { p->up_good = 0; return; }
+    if (++p->up_good < V34DX_UP_SYMS(p->cfg.sym_rate)) return;
+    p->up_good = 0;
+    p->line_n = n > from ? from : n;
+    p->up_flags = (uint8_t)((from << 4) | DX_UP_DROPPED | DX_UP_LAST);
+    rate_moved(p);
+    set_mp_limits(p, 0);
     start_reneg_tx(p);
 }
 
@@ -441,7 +541,45 @@ static void s_heard(v34dx_t *p)
     reneg_begin(p);
     sres_resume(&p->sres);
     p->rxmode = RX_SRES;
+    /* the far end renegotiating after a drop of ours: often the same
+     * event, a bearer's shift its frame watch caught some seconds after
+     * our error watch dropped (0.7.7 retrained there, back to Phase 4's
+     * rate): the ceiling the drop came from, which reneg_limits caps by
+     * what our receiver makes of the far end's TRN (always measured when
+     * the far end began it). As an up-step: one our measure turns down, or
+     * a drop soon after, doubles the grace (as 0.7.8; the controller's
+     * ruling, line E: 0.8.0 not worse than 0.7.8) */
+    if (p->state == DX_DATA && (p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > p->line_n) {
+        p->line_n = p->up_flags >> 4; set_mp_limits(p, 0);
+        p->up_flags |= DX_UP_LAST; rate_moved(p);
+    }
     if (p->state == DX_DATA) enter(p, DX_RN_S);
+}
+
+/* Out of step with the far end's frames (0.7.7's watch, V34UP_FRAMES), or
+ * an error a slip brought (V34UP_SLOW with v34_rx_frames_suspect): a
+ * renegotiation of ours at the same ceilings (11.6), whose B1 starts the
+ * decoder in step again (0.7.7 retrained, 11.5: several seconds without
+ * data where this costs about half of one). Nothing the decoder makes
+ * until that B1 is delivered (DX_HOLD). And, as a retrain's Phase 4 would,
+ * our ceiling back towards the rate a drop of ours came from: one step
+ * (0.8.0 review I2: nothing measures it here unless the round trip is
+ * short; the far end's renegotiation, which is measured, may restore it
+ * whole, s_heard), and as an up-step would, only once the grace since our
+ * ceiling last moved has run, or after an up-step or restore since the
+ * drop (may_raise; review C1: the grace from t_rate, not from the last
+ * renegotiation, which every slip would restart). A restore counts as an
+ * up-step: a drop within the grace after it doubles the grace. */
+static void frames_reneg(v34dx_t *p, int resync)
+{
+    if ((p->up_flags & DX_UP_DROPPED) && (p->up_flags >> 4) > p->line_n && may_raise(p)) {
+        p->line_n++; set_mp_limits(p, 0);
+        p->up_flags |= DX_UP_LAST; rate_moved(p);
+    }
+    if (resync) p->up_flags2 = (uint8_t)((p->up_flags2 & 0x0Cu) | DX_RESYNC);
+    else { p->up_flags |= DX_RN_FRAMES; p->up_flags2 = 0; }
+    p->up_flags |= DX_HOLD; v34up_hold(&p->up);
+    start_reneg_tx(p);
 }
 
 /* ---- echo: delay search and training during the TRN of Phase 3 ---- */
@@ -533,16 +671,61 @@ static void rx_symbol(v34dx_t *p)
             printf("          V.34 B1 good: %d errors in %d bits, mse %d\n", (int)p->up.vrx.b1_errors, (int)p->up.vrx.b1_bits, (int)r->mse);
 #endif
         switch (ev) {
-        /* B1 that cannot be decoded: in a renegotiation the call was up, and
-         * a retrain may save it (the far end goes on in data mode, and hung
-         * up only once our carrier stopped) */
-        case V34UP_B1_BAD: if (p->in_reneg) retrain(p, WHY_RX_ERRORS); else fail(p, DX_ERR_B1); break;
+        /* B1 that cannot be decoded: in a renegotiation the call was up (the
+         * far end goes on in data mode, and hung up only once our carrier
+         * stopped) */
+        case V34UP_B1_BAD:
+            /* the B1 of a renegotiation undecodable: a worse line, or a slip
+             * in it. Our own renegotiation (not an up-step's, nor the far
+             * end's: a retrain, as before): the drop now, a step under the
+             * B1 that failed, which renegotiates again; the B1 it brings
+             * awaited (DX_HOLD, v34up_hold: the old B1 is not read again). A
+             * retrain, as before, was the far more fragile answer on a
+             * slipping bearer (0.8.0 line E with PR #22); rate_down retrains
+             * when there is no lower rate */
+            if (p->in_reneg && !(p->stop_note & DX_NOTE_FAR) && (!(p->up_flags & DX_UP_LAST) || (p->up_flags & DX_RN_FRAMES) || (p->up_flags2 & DX_RESYNC))) {
+                /* (in_reneg 0 first: the drop is a renegotiation of its own,
+                 * begun afresh, neg_reset) */
+                p->in_reneg = 0; p->up_flags2 = 0; rate_down(p, 1); p->up_flags |= DX_HOLD; v34up_hold(&p->up);
+            }
+            else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);    /* (the far end's, or our up-step's) */
+            else fail(p, DX_ERR_B1);
+            break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
-        case V34UP_SLOW:   rate_down(p); break;
+        /* the error watch: the error above what the rate needs for a
+         * second. A slip of the bearer does that too: the decoder out of
+         * step with the far encoder's frames makes wrong decisions about a
+         * second before the frame watch can tell (it needs two windows,
+         * some 2.6 s), and a drop read off it, slips some seconds apart,
+         * held the rate down for good (0.8.0 review C1; a whole-frame slip
+         * may not show in the frame watch at all). So the alarm is answered
+         * first by a renegotiation at the same ceilings, as for the frames
+         * (its B1 puts a slipped decoder back in step), and the drop comes
+         * when that did not help (below). A frame watch that already
+         * counted a window out of step says slip whenever. Cost on a line
+         * that got worse: one renegotiation, the drop some 2 s later */
+        case V34UP_SLOW:
+            if (v34_rx_frames_suspect(&p->up.vrx)) frames_reneg(p, 0);
+            else {
+                /* the alarm soon after data mode came back from a resync of
+                 * ours: within DX_RESYNC_MS, the resync did not help (a worse
+                 * line); within DX_RS_GAP_MS, DX_RS_RUN times running, alarms
+                 * that keep coming back: a worse line too. Otherwise (after a
+                 * start-up, a retrain, a renegotiation for the frames or a far
+                 * one, or long after a resync) the resync first: it is what a
+                 * slip needs, and the drop would be read off a slipped decoder */
+                unsigned run = (p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
+                if (((p->up_flags2 & DX_RS_ENTRY) && (int64_t)p->t < MS(DX_RESYNC_MS)) || run >= DX_RS_RUN) rate_down(p, 0);
+                else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
+            }
+            break;
         case V34UP_LOST:   fail(p, DX_ERR_CARRIER); break;
-        /* out of step with the far end's frames: a retrain (11.5) starts
-         * them again with B1 */
-        case V34UP_FRAMES: retrain(p, WHY_RX_FRAMES); break;
+        /* out of step with the far end's frames (0.7.7's watch) */
+        case V34UP_FRAMES: frames_reneg(p, 0); break;
+        /* nothing wrong: is the line good again for more? (0.8.0) */
+        case V34UP_NONE:
+            if (p->state == DX_DATA && !p->in_reneg) up_watch(p);
+            break;
         default: break;
         }
         break;
@@ -665,10 +848,13 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
     case DX_P4_MP:
     case DX_P4_E:
         /* 11.4.2.x.2: E (and here B1 too) within 2500 ms and three round trips */
-        lim = p->in_reneg ? MS(T_RENEG_MS) : MS(T_PHASE4_MS) + 3 * p->cfg.rtd;
+        lim = p->in_reneg ? MS(T_RENEG_MS) + 2 * p->cfg.rtd : MS(T_PHASE4_MS) + 3 * p->cfg.rtd;
         if (clk_diff(p->now, p->t_neg) > lim) {
             /* our cleardown's time-out ends it as itself, not as a retrain */
-            if (p->clearing) fail(p, DX_ERR_HANGUP); else retrain(p, 1);
+            /* (our renegotiation for the frames: cause rx_frames, as 0.7.7's
+             * retrain; line E review I1) */
+            if (p->clearing) fail(p, DX_ERR_HANGUP);
+            else retrain(p, p->in_reneg && (p->up_flags & DX_RN_FRAMES) ? WHY_RX_FRAMES : 1);
             break;
         }
         if (p->state == DX_P4_TRN) {
@@ -682,6 +868,9 @@ int16_t v34dx_tick(v34dx_t *p, int16_t rxs)
         } else if (p->tx_ready && p->up.rx_ready) {
             if (p->in_reneg) p->n_reneg++;
             p->in_reneg = 0;
+            p->up_flags = (uint8_t)(p->up_flags & ~DX_RN_FRAMES);
+            /* (after a resync: when, for the error watch's next alarm) */
+            p->up_flags2 = (uint8_t)((p->up_flags2 & DX_RESYNC) ? (DX_RS_ENTRY | (p->up_flags2 & 0x0Cu)) : 0u);
             enter(p, DX_DATA);
         }
         break;

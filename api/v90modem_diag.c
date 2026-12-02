@@ -47,7 +47,7 @@ static const char *const x2d_names[] = {
 static const char *const k56d_names[] = {
     N(K56D_ERR_CFG), N(K56D_ERR_NO_S), N(K56D_ERR_NO_J), N(K56D_ERR_J), N(K56D_ERR_NO_MP), N(K56D_ERR_RATE),
     N(K56D_ERR_NO_E), N(K56D_ERR_B1), N(K56D_ERR_CARRIER), N(K56D_ERR_RENEG), N(K56D_ERR_CLEARDOWN),
-    N(K56D_ERR_HANGUP), N(K56D_ERR_LAW)
+    N(K56D_ERR_HANGUP), N(K56D_ERR_LAW), N(K56D_ERR_FRAMES)
 };
 static const char *const p2l_names[] = { N(P2L_ERR_INFO0), N(P2L_ERR_REV), N(P2L_ERR_INFO1A), N(P2L_ERR_NO_RATE) };
 static const char *const v34o_names[] = {
@@ -666,6 +666,14 @@ void diag_data_end_answer(const answer_t *a, const diag_track_t *t, int code, v9
     const v34ans_t *v = &a->v34;
     switch (t->iphase) {
     case ANS_P2: case ANS_RETRAIN:      /* a retrain's Phase 2: V.90's (also after V.34 from INFO1a) */
+        /* (0.8.0) the retrain our unanswered Rd began, failed: the caller
+         * gone, reported where the Rd went unanswered (V.92: no report) */
+        if (end == V90M_END_LOST && (a->rd_gone & ANS_RD_PENDING)) {
+            if (a->modulation != ANS_MOD_V90) return;
+            p34_stage(&a->p34, e);
+            e->check = V90M_STOP_SIGNAL;
+            return;
+        }
         in_retrain(e, V90M_PHASE_PHASE2);
         break;
     case ANS_P3: case ANS_V90:          /* V.90: a retrain's Phases 3 and 4, data mode */

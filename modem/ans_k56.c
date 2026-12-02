@@ -86,7 +86,8 @@ static int16_t tick_k56(answer_t *a, int16_t rx)
          * cleardown and the client's (an MP with rate 0) end it */
         ans_fail(a, d->error == K56D_ERR_HANGUP ? ANS_END_CLEARDOWN_OURS
                     : d->error == K56D_ERR_CLEARDOWN ? ANS_END_CLEARDOWN_FAR     /* its renegotiation MP, rate 0 */
-                    : a->connected && d->error == K56D_ERR_CARRIER ? ANS_END_LOST : ANS_END_K56_FAILED);
+                    : a->connected && (d->error == K56D_ERR_CARRIER || d->error == K56D_ERR_FRAMES) ? ANS_END_LOST
+                    : ANS_END_K56_FAILED);
         tx = 0;
     } else if (d->state == K56D_RETRAIN) {
         /* its tone B in data mode or in its renegotiation (decision 14):

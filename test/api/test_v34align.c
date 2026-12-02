@@ -24,10 +24,12 @@
  *   clean   60 s of data with noise and echo at each end and no fault: no
  *           restart at all, no error;
  *   noise   the far signal gone, white noise at about -20 dBm0 in its
- *           place for 3 s, then 20 s on: whatever the modem does (V.34
- *           retrains; answering V.90 from 0.8.0 may end the call, its
- *           renegotiation's Rd answered by no S taken for the caller
- *           gone, V90M_STOP_SIGNAL), not a restart for the frames.
+ *           place for 3 s, then the far signal again and 20 s on: the
+ *           call up and data again, the last 2 s error free, not a
+ *           restart for the frames. (Answering V.90: our renegotiation's
+ *           Rd that the noise hid from us retrains once before the caller
+ *           is taken for gone, 0.8.0 line E3; between the 0.7.7 merge
+ *           and E3 that call was ended, V90M_STOP_SIGNAL.)
  * Each case prints the hearing end's share of wrong bits during the run
  * after the fault and in the last 2 s (bits the checker could not lock on
  * counted as wrong), each end's renegotiations / retrains and the cause of
@@ -165,7 +167,19 @@ static void one(int mi, int hears, int form, int ms, int fill)
         pass = verdict == HELD && ra.retrain_ours + ra.reneg_ours + rb.retrain_ours + rb.reneg_ours == 0;
         break;
     case NOISE:
-        pass = !fr;
+        /* the far end came back: the call up and recovered; and the
+         * hearing end's status after its retrain or renegotiation keeps
+         * the round trip Phase 2 measured (0.8.0, E15: it read 0), its
+         * SNR now apart from the one its last MP was built on */
+        pass = !fr && (verdict == HELD || verdict == RECOVERED);
+        {
+            v90m_stats st; int mp;
+            v90m_get_stats(e->m, &st); mp = v90m_get_mp_snr(e->m);
+            printf("      its status: round trip %d samples, SNR %d.%d dB; its last MP's SNR %d.%d dB\n", st.rtd,
+                   st.snr_db10 / 10, st.snr_db10 % 10, mp / 10, mp < 0 ? 0 : mp % 10);
+            if (st.rtd <= 0) pass = 0;
+            if (hears == 0 && mp <= 0) pass = 0;      /* (the answerer: V.34 and V.90 report it) */
+        }
         break;
     }
     if (!pass) printf("      FAILED\n");

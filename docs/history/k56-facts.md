@@ -934,6 +934,14 @@ asking 15 of an answerer without the option: 56000.
   retrains it ends the call; the retrain's time limit is 30 s. [RE: D-Modem, code `k56_step`, `k56_fail`; notes 5].
 - No K56flex cleardown is known; V.42's DISC comes first in practice. [RE: D-Modem: not covered]; the design's decision 15.
 
+- Out of step with the client's frames `[OURS]` (0.8.0 line E7, owner's
+  decision D-E2): we still never retrain (decision 14: SM56 misreads a
+  server's Tone A and recovers only after a time-out and Phase 2). Our
+  receiver out of step with the client's frames in data mode (0.7.7's
+  watch, `V34UP_FRAMES`) ends the call, `V90M_END_LOST` with
+  `K56D_ERR_FRAMES`: an honest end beats a call the host thinks is up. No
+  K56flex client has completed a call with us yet, so a server retrain
+  could only have been proved against SM56.
 ## Real-server lengths (0.8.0)
 
 - Three real servers agree, and differ from SM56's unused transmitter: TRN1C

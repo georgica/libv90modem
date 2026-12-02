@@ -557,21 +557,31 @@ exactly as in 0.7.3.
   was:
   - V.90: the receiver's error starts a renegotiation of ours within
     about a second; no S answers its Rd, and when V.90 9.6.1's time for it
-    runs out (6 s) the call ends, `V90M_END_LOST` (`v90m_data_end`:
-    `signal` in `reneg_mp`), about 7.1 s after the caller went
-    (simulation: noise of RMS 700 to 20000, a reorder tone; under 700 the
-    signal watch ends it first).
+    runs out (6 s) we retrain, once (cause `rx_lost`). Nobody answers its
+    Phase 2 either, and the call ends `V90M_END_LOST` (`v90m_data_end`:
+    `signal` in `reneg_mp`, where the Rd went unanswered; `v90m_diag`
+    names the Phase 2 failure), about 17.2 s after the caller went
+    (simulation: noise of RMS 1000, a reorder tone). The bound is 0.7.7's
+    7.1 s plus the retrain's 70 ms of silence and Phase 2's whole limit
+    (20 s): 28 s. If the line falls silent first, the signal watch ends
+    the call at once, with no retrain (noise for 5 s, then silence: 5.5 s).
   - V.92: what the decoder decides no longer sits on the constellation's
     points (the decisions' watch, [limits.md](limits.md)); that starts a
     rate drop, a renegotiation of ours; no Ru answers its Rd, and when its
-    time runs out (8 s) the call ends, `V90M_END_LOST`, about 8.3 s after
-    the caller went (8.7 s with a reorder tone; simulation, noise of any
-    RMS the carrier watch does not take for silence).
+    time runs out (8 s) we retrain once, as V.90; its Phase 2 fails and
+    the call ends `V90M_END_LOST`, about 18.4 s after the caller went
+    (18.7 s with a reorder tone; simulation).
 
-  9.6.1 (V.92 9.8) asks for a retrain there; a caller that never answered
-  our Rd is not there to answer one, as the calling side's renegotiation
-  that runs out. A caller that answers and then stalls is retrained, as
-  the text says. An upstream with no lower rate to drop to (V.90 at 4800
+  9.6.1 (V.92 9.8) asks for a retrain there, and 0.8.0 does it once a
+  call: noise may have hidden our Rd from a caller that is still there
+  (`test_v34align`'s 3 s of noise: the caller comes back through that
+  retrain), and that retrain's Phase 2 tells it from a caller that has
+  gone. Between the 0.7.7 merge and 0.8.0's line E such a call was ended
+  at the time limit. A second Rd unanswered in the same call, or silence
+  when the time runs out, ends it at once (`V90M_END_LOST`). The retrain is
+  never followed by a failed-retrain end (`V90M_END_RETRAIN_FAILED`) when
+  its Phase 2 hears nobody: the call was lost. A caller that answers and
+  then stalls is retrained, as the text says. An upstream with no lower rate to drop to (V.90 at 4800
   bit/s, V.92 under 28000) retrains at once, and that retrain's Phase 2
   ends the call (`V90M_END_RETRAIN_FAILED`). Before 0.8.0 such a call
   stayed up.

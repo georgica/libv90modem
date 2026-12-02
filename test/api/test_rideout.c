@@ -101,7 +101,10 @@ static void one(int mi, int hears, int form, int ms, int fill)
     snprintf(key, sizeof key, "%s/%s/%s/%d/%s", m->name, hears ? "caller" : "answerer", form == LOST ? "lost" : "late", ms,
              fill ? "noise" : "zero");
     xf = is_xfail(key);
-    pass = verdict == HELD || verdict == RECOVERED;
+    /* a lost packet (no shift) is held by every modulation, with no
+     * restart: zero fill or comfort noise alike (0.8.0 line E2: V.90's
+     * calling receiver took comfort noise for a lost line and retrained) */
+    pass = form == LOST ? verdict == HELD : verdict == HELD || verdict == RECOVERED;
     tally[mi][verdict]++;
 
     printf("  %-7s %-8s hears %2d ms %s, %-4s: data stopped %ldx (longest %ld ms), retrains %u, renegotiations %u;"

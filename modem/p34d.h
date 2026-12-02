@@ -94,6 +94,39 @@ enum {
 #define P34_STOPPED_RX 0x0200       /* our receiver was delivering data (the caller's B1 passed) */
 #define P34_NOTE_FAR   0x0400       /* the caller's S began the renegotiation under way */
 
+/* p34d_t.rd_unanswered (0.8.0): a renegotiation of ours whose Rd no S
+ * answered by 9.6.1's time, our receiver still on the caller's data and
+ * its signal there. A caller that missed our Rd (noise over its S) is still
+ * there; one that hung up is not. So the first time we retrain
+ * (P34_RD_RETRAIN, cause WHY_RX_LOST: the answerer takes a failure of that
+ * retrain's Phase 2 for the caller gone, V90M_END_LOST). The answerer sets
+ * P34_RD_SPENT in the engine of a later start-up of the same call: a
+ * second Rd unanswered ends the call (P34_ERR_CARRIER), no second retrain.
+ * Silence at that time (our signal watch counting) ends it at once */
+#define P34_RD_RETRAIN 1
+#define P34_RD_SPENT   2
+
+/* Renegotiating the upstream back up (0.8.0, audit §6), as v34dx (its
+ * V34DX_UP_*): after a drop of ours (rate_down), the receiver's error good
+ * for a higher rate by TRN2d's own rule (v34up_rate_n) for P34_UP_SYMS
+ * (5 s), and our last Rd at least the grace old, our Rd with that ceiling
+ * (mp.max_rate), no higher than the rate the drop came from. reneg_limit
+ * still only lowers it within a renegotiation the caller began */
+#define P34_UP_GRACE_MS 10000
+#define P34_RESYNC_MS 2500          /* as v34dx's DX_RESYNC_MS */
+#define P34_UP_SYMS(sym_rate) (5 * (sym_rate))
+#define P34_UP_DROPPED 0x01
+#define P34_UP_LAST    0x02
+#define P34_RN_FRAMES  0x04     /* our Rd under way is for the frames (0.7.7's watch): a renegotiation
+                                   at the same ceiling, where 0.7.7 retrained (as v34dx's DX_RN_FRAMES) */
+#define P34_RS_ENTRY   0x02     /* as v34dx's DX_RS_ENTRY (DX_RS_RUN, DX_RS_GAP_MS) */
+#define P34_RS_RUN     3
+#define P34_RS_GAP_MS  5000
+#define P34_RESYNC     0x01     /* up_flags2: our Rd under way is the error watch's first answer,
+                                   at the same ceiling (as v34dx's DX_RESYNC) */
+#define P34_HOLD       0x08     /* nothing decoded goes to putbit (v34up_hold): from a renegotiation for the frames
+                                   to its B1 (upstream_start clears it; 0.8.0 review I1, as v34dx's) */
+
 #define P34_MAX_ECHO_DELAY 1919  /* the longest echo delay that can be given */
 #define P34_FBUF 2720       /* longest sequence (DIL descriptor) plus a next frame sync */
 
@@ -132,7 +165,10 @@ typedef struct {
     uint8_t    fbuf[P34_FBUF];
     int        fn;                  /* bits collected, 0 = hunting for a frame sync */
     seqhunt_t  sh;                  /* run of ones */
-    int        want_cp;             /* 0: DIL descriptor, 1: CP sequences */
+    int16_t    want_cp;             /* 0: DIL descriptor, 1: CP sequences */
+    int16_t    up_good;             /* renegotiating back up (0.8.0, as v34dx's): symbols in a row with the
+                                       line good for a higher upstream rate (with want_cp: the int
+                                       that was want_cp) */
     int        got_cpt, got_cp, got_cp_ack, got_e;
     int        got_cps, got_cps_ack;    /* CP with the request for silence (bit 30) */
     int32_t    snr_db10;            /* upstream slicer SNR when CPt arrived, 0.1 dB */
@@ -141,10 +177,22 @@ typedef struct {
     uint16_t   peer_up_rates;       /* CP bits 36:48 */
     /* data mode */
     int        b1_left;             /* symbols of B1 still to come, <0 = not started */
-    int        tx_ready;
+    int16_t    tx_ready;
+    uint8_t    up_grace;            /* ... s since our last Rd before an up-step (P34_UP_GRACE_MS, doubled
+                                       after each up-step a drop followed within it, to 60 s) */
+    uint8_t    up_flags;            /* P34_UP_*, and in bits 4:7 the upstream rate a drop of ours came
+                                       from, units of 2400 bit/s (with tx_ready and up_grace: the
+                                       int that was tx_ready) */
     int        down_rate, up_rate;  /* bit/s */
-    int        in_reneg;            /* a rate renegotiation is under way */
-    int        clearing;            /* ... of ours, to send MP with drn = 0 */
+    int16_t    in_reneg;            /* a rate renegotiation is under way */
+    uint16_t   t_rate;              /* when our upstream ceiling last moved by our own hand (a drop, an
+                                       up-step, a restore), units of 8192 samples (as v34dx's; 0.8.0
+                                       review C1; with in_reneg: the int that was in_reneg) */
+    int16_t    clearing;            /* ... of ours, to send MP with drn = 0 */
+    uint8_t    rd_unanswered;       /* P34_RD_*: our Rd that no S answered (0.8.0; with clearing
+                                       and up_flags2, the int that was clearing: p34d_t keeps its
+                                       size) */
+    uint8_t    up_flags2;           /* P34_RESYNC (0.8.0 review C1; was rd_spare) */
     tonedet_t  tone_a;              /* Tone A (2400 Hz) watch */
     int16_t    retrain_ours;        /* P34_RETRAIN: we asked for it, why (WHY_* of callev.h; 0 the caller's) */
     int16_t    stop_note;           /* for v90m_get_data_end: P34_NOTE_FAR while the renegotiation under

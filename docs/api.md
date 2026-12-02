@@ -16,7 +16,7 @@ inside `v90m_process_*()` on the calling thread.
 What a callback may do to the modem that calls it: `v90m_retrain`,
 `v90m_cleardown`, `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 `v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`,
-`v90m_get_data_end`, `v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
+`v90m_get_data_end`, `v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status`, `v90m_get_mp_snr` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
 `v90m_reset` returns `V90M_ESTATE` and changes nothing. `v90m_destroy`
 takes effect at the end of the sample under way: no event after it, the
 rest of the block is silence (linear 0, mu-law 0xFF, A-law 0xD5), the
@@ -283,6 +283,19 @@ it with `V90M_END_CLEARDOWN_FAR` once its carrier goes (2 s at most).
 `v90m_stats` grew in 0.7.0 (`reversals`, appended): rebuild against the
 new header. The V.34 transmit cap's status is `v90m_get_v34_cap` (below).
 
+`int v90m_get_mp_snr(const v90m_t *m)` (added in 0.8.0): our receiver's
+signal to error as the start-up made our MP, the figure our receive rate was
+first chosen from; 0.1 dB, 0..600; -1 = none (modulations other than answering
+V.34 and V.90 and calling V.34; before the first MP; `m` NULL). Start-up only:
+a renegotiation does not change it; through a retrain's Phase 2 the last
+start-up's, from its Phase 3 -1 until that start-up's MP. `snr_db10`
+above is what the receiver measures now, in data mode: after a retrain or
+renegotiation, or on a line gone bad, it can read far lower than what the
+rate was built on (a call read 5.7 dB where its MP was built on 36.6 dB).
+Kept until `v90m_reset`; a function of its own, so that `v90m_stats` keeps
+its size. From 0.8.0 `rtd` keeps the last measured round trip through a
+retrain's Phase 2 that has not measured one (it read 0).
+
 ## Start-up diagnostics
 
 Added in 0.6.1. `void v90m_get_diag(const v90m_t *m, v90m_diag *d)`: how
@@ -414,10 +427,10 @@ after the end until `v90m_reset`. A struct and a function of their own, as
 | `V90M_CAUSE_NONE` (0, `none`) | none yet |
 | `V90M_CAUSE_FAR` (`far`) | the far modem began it |
 | `V90M_CAUSE_OURS` (`ours`) | ours: a step of a start-up, retrain or renegotiation failed or ran out of time (Phase 2's own retrains, a time limit of Phases 3 and 4 or of a renegotiation, a failed V.92 start-up, a calling V.90's failed Phase 3, 4 or renegotiation), HST's training after MNP's agreement and its upshifts, the calling V.90 / V.92 receiver's watch taking the rate back up once the line is good again, or an engine that says no more |
-| `V90M_CAUSE_RX_ERRORS` (`rx_errors`) | ours: our receiver's errors too many for the rate. V.34 and answering V.90: the rate drop (a renegotiation, or a retrain with no lower rate; the only renegotiation of ours these begin); V.92's upstream drop; the calling V.90 / V.92 receiver's watch (a renegotiation down, or a retrain); V.32bis's; HST's frame errors (our 0x2R one rate lower) |
+| `V90M_CAUSE_RX_ERRORS` (`rx_errors`) | ours: our receiver's errors too many for the rate. V.34 and answering V.90: the rate drop (a renegotiation, or a retrain with no lower rate), and from 0.8.0 the error watch's first answer to a possible slip, a renegotiation at the same rates before any drop; V.92's upstream drop; the calling V.90 / V.92 receiver's watch (a renegotiation down, or a retrain); V.32bis's; HST's frame errors (our 0x2R one rate lower) |
 | `V90M_CAUSE_RX_LOST` (`rx_lost`) | ours: our receiver lost the far end's data or signal (V.34's and answering V.90's dead receiver; HST holding back: the receiver out of data, or the forward carrier gone) |
 | `V90M_CAUSE_HOST` (`host`) | ours: `v90m_retrain` |
-| `V90M_CAUSE_RX_FRAMES` (`rx_frames`; added in 0.7.7) | ours: our V.34 receiver found itself out of step with the far end's data frames, and retrained (V.34 in either role, and answering V.90's V.34 upstream). The stream moved by whole symbols: on a packet bearer, a late packet played after the fill that took its place, or a clock jerk (Grandstream HT802v2's hourly SNTP sync). Before 0.7.7 such a call went on with 5 to 40 % of its bits wrong. The evidence that it does not fire otherwise is simulation (v34/README.md, "Resynchronisation"): a host should log it. The name has nothing to do with V.42's frame counter `v90m_ec_status.rx_frames` |
+| `V90M_CAUSE_RX_FRAMES` (`rx_frames`; added in 0.7.7) | ours: our V.34 receiver found itself out of step with the far end's data frames (V.34 in either role, and answering V.90's V.34 upstream): 0.7.7 retrained; from 0.8.0 a renegotiation at the same rates (`last_retrain` 0), whose B1 puts the frames back in about a second; x2 retrains on it and K56flex ends the call (0.8.0). The stream moved by whole symbols: on a packet bearer, a late packet played after the fill that took its place, or a clock jerk (Grandstream HT802v2's hourly SNTP sync). Before 0.7.7 such a call went on with 5 to 40 % of its bits wrong. The evidence that it does not fire otherwise is simulation (v34/README.md, "Resynchronisation"): a host should log it. The name has nothing to do with V.42's frame counter `v90m_ec_status.rx_frames` |
 
 V.22bis's retrains are counted calling only (answering, `v90m_stats.retrains`
 has none either). The far end's and the host's counts stop at 65535 (where
@@ -575,7 +588,7 @@ if (x.check != V90M_STOP_NONE)
 | | |
 |---|---|
 | `V90M_STOP_NONE` (0, `none`) | no report |
-| `V90M_STOP_SIGNAL` (`signal`) | our receiver's signal watch: the far signal 12 dB or more under its nominal for half a second (`P34_ERR_CARRIER`, `DX_ERR_CARRIER`: `V90M_END_LOST`). Answering V.90, from 0.8.0, also a renegotiation of ours whose Rd no S answered in V.90 9.6.1's time (`P34_ERR_CARRIER` in `V90M_STAGE_RENEG_MP`, `level_db10` not low): the caller has gone and the line brings noise or a tone in its place (docs/answering.md, "When the caller hangs up") |
+| `V90M_STOP_SIGNAL` (`signal`) | our receiver's signal watch: the far signal 12 dB or more under its nominal for half a second (`P34_ERR_CARRIER`, `DX_ERR_CARRIER`: `V90M_END_LOST`). Answering V.90, from 0.8.0, also a renegotiation of ours whose Rd no S answered in V.90 9.6.1's time, and the one retrain that follows it (cause `rx_lost`) failing in its Phase 2 (`V90M_STAGE_RENEG_MP`, `level_db10` not low; `v90m_diag` names the Phase 2 failure, or `P34_ERR_CARRIER` for a second such Rd in the call): the caller has gone and the line brings noise or a tone in its place (docs/answering.md, "When the caller hangs up") |
 | `V90M_STOP_B1` (`b1`) | the far end's B1 more than one bit in eight wrong, in a start-up's Phase 4. In a renegotiation that is a retrain of ours from 0.7.5 on (0.7.4 ended the call there, as lost) |
 | `V90M_STOP_RATE` (`rate`) | no data signalling rate in common, or one that cannot be set up |
 | `V90M_STOP_CLEARDOWN_FAR` (`cleardown_far`) | the far modem cleared down (a renegotiation's MP exchange whose MP carries no rate) |

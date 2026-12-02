@@ -59,7 +59,8 @@ unsigned v34up_dec16(v34up_t *u, int gate_eq)
              * loop's frequency away for good, and the client's MP' and E
              * were never decoded (K56flex: K56D_ERR_NO_E). In lock, as
              * before (the quadrant's centre is a noisy detector there).
-             * K56flex only (0.7.8): x2d (gate_eq 1) is as it was */
+             * K56flex (0.7.8) and x2d (0.8.0, line E: the same receiver, the
+             * same runaway after a slip in the client's MP) */
             if (gate_eq == V34UP_GATE_LOCK && r->mse >= V34UP_LOCK_MSE) {
                 dr = r->zr < 0 ? -2 * lev : 2 * lev;
                 di = r->zi < 0 ? -2 * lev : 2 * lev;
@@ -93,6 +94,7 @@ int v34up_data_begin(v34up_t *u, const v34_cfg_t *c, v34_putbit_fn put, void *us
     u->mse_limit = 65536 >> (d / 30);
     u->mse_limit -= u->mse_limit * (d % 30) / 60;
     u->q_bad = u->q_dead = 0;
+    u->rx.c_hold = -1; u->rx.glide = 0;     /* QRX_GLIDE: the new data mode's centroid */
     u->quiet = 0;
     return 0;
 }
@@ -108,9 +110,19 @@ int v34up_data(v34up_t *u, int watch_dead, int watch_slow)
     v34_rx_put(&u->vrx, in, &tent);
     sent = u->par.cfg.nonlinear ? v34_nl_encode(&u->par, tent) : tent;
     v34up_scale_out(u, sent, &dr, &di);
-    /* QRX_SURE (its limit set with the gain, sure_set): not before B1 has
-     * passed, the loop is still settling from training */
-    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE | (u->rx_ready ? QRX_SURE : 0), 13);
+    /* QRX_SURE (its limit set with the gain, sure_set): half the points' spacing:
+     * near the cell's edge, so more likely the wrong cell than noise. Not
+     * before B1 has passed: the loop is still settling from training. Nor
+     * once the error has been over the rate's limit for V34UP_SURE_QBAD
+     * symbols in a row: the carrier is then out of lock, not hit (a
+     * whole-symbol shift of a bearer turns it by f_c x the shift, every
+     * point in the wrong cell), and with only sure points steering it
+     * the loop would never pull back in (0.8.0 line E, with PR #22). And
+     * only with the error watch on (watch_slow), whose count is that gate:
+     * x2d keeps it off, and its upstream stayed garbled after a late
+     * packet, no retrain (0.8.0 re-review of 0cee445) */
+    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE
+                 | (u->rx_ready && watch_slow && u->q_bad < V34UP_SURE_QBAD ? QRX_SURE : 0), 13);
     if (v34up_b1_in(u)) {
         if (u->vrx.b1_errors * 8 > u->vrx.b1_bits) return V34UP_B1_BAD;
         u->rx_ready = 1;

@@ -226,7 +226,9 @@ What Phase 1's fixes cost: V.92 answering's watch on its upstream decisions
 (CALL-B2, 3f364e0) +0.52 M a second (cd7b1d3, the official count:
 28 419 791 without 3f364e0's v92/ change, 28 942 352 with it); the HST back receivers and detector
 +0.02 M, between 0.7.5 and Phase 1's end (not split further). Nothing else
-moved by more than the benches' run-to-run noise.
+moved by more than the benches' run-to-run noise. (0.8.0 line E12: one table
+lookup a symbol and on_bad counted as a window closes win back 0.06 M of
+the 0.52 M, qprof: v92a 28 966 352 -> 28 901 744; the target was 0.35 M.)
 
 The counters. `tools/qprof` (qemu's `-d in_asm,exec,nochain`, block sizes
 times executions) gives the official count (`-one-insn-per-tb -d

@@ -184,7 +184,7 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
     /* V.92 9.1: Phase 1 is that of V.90, and V.8 cannot say V.92 (the NOTE
      * there; Table 5/V.8 has one bit for "V.90 or V.92 digital modem"), so
      * nothing above depends on ANS_MODE_V92. Phase 2 says it. */
-    a->v92_both = 0; a->v92_data = 0;
+    a->v92_both = 0; a->v92_data = 0; a->rd_gone = 0;
     memset(&a->ev, 0, sizeof a->ev);
     a->pcm_up = local.has_pcm && (cfg->modes & ANS_MODE_V92) != 0;
     /* V.92 Quick Connect is part of V.92 (a QC1a taken: 9.2.4.1);
@@ -330,9 +330,16 @@ int answer_snr_db10(const answer_t *a)
 int answer_rtd(const answer_t *a)
 {
     const ans_scheme_t *m;
+    int v;
     if (!a->connected) return -1;
     m = mod_scheme(a->modulation);
-    return m && m->rtd ? m->rtd(a) : -1;
+    if (!m || !m->rtd) return -1;
+    /* 0: not measured (a retrain's Phase 2 that has not, or does not,
+     * measure it): unknown, so that the status keeps the last measured
+     * (0.8.0, E15: a call read 0 after a retrain where Phase 2 had
+     * measured 3041 samples) */
+    v = m->rtd(a);
+    return v > 0 ? v : -1;
 }
 
 int answer_cleardown(answer_t *a) { return a->s->cleardown ? a->s->cleardown(a) : -1; }
@@ -351,7 +358,9 @@ int answer_reneg_cev(const answer_t *a)
 {
     switch (a->phase) {
     case ANS_V90:   /* the caller's S heard (P34_RENEG_S), else our Rd: rate_down's */
-        return a->p34.state == P34_RENEG_S ? CEV_FAR : CEV_OF(WHY_RX_ERRORS);
+        return a->p34.state == P34_RENEG_S ? CEV_FAR : (a->p34.up_flags & P34_RN_FRAMES) ? CEV_FRAMES
+             : (a->p34.up_flags2 & P34_RESYNC) ? CEV_OF(WHY_RX_ERRORS)
+             : (a->p34.up_flags & P34_UP_LAST) ? CEV_OF(WHY_OURS) : CEV_OF(WHY_RX_ERRORS);
     case ANS_V92:   /* its Ru, our Rd asked for, or ours to drop the upstream */
         return a->u.v92.reneg_ours == 0 ? CEV_FAR : a->u.v92.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);
     case ANS_V34:   /* the caller's S heard (DX_RN_S), else ours: rate_down's */
@@ -404,4 +413,11 @@ int answer_hst_decided(const answer_t *a)
      * fall-back does not undo it) */
     if ((a->v8.qc.flags & V8A_QC_HEARD) && (a->v8.qc.flags & V8A_QC_ACCEPTED)) return 1;
     return a->phase != ANS_V8 && a->phase != ANS_V8BIS;
+}
+
+int answer_mp_snr_db10(const answer_t *a)
+{
+    int v = a->modulation == ANS_MOD_V90 ? (int)a->p34.snr_db10
+          : a->modulation == ANS_MOD_V34 ? (int)a->v34.dx.snr_db10 : 0;
+    return v <= 0 ? -1 : v > 600 ? 600 : v;
 }

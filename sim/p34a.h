@@ -29,6 +29,8 @@ typedef struct {
     int Kt, Mt;             /* CPt: K and points per constellation */
     int Kd, Md, sr_d, ld_d; /* CP */
     uint16_t up_rates;      /* CP bits 36:48 */
+    int ignore_rd;          /* a caller that never answers the digital modem's Rd in data mode
+                               (tests: our renegotiation goes unanswered; 0.8.0) */
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;

@@ -108,6 +108,9 @@ typedef struct {
     p2d_t p2; p34d_t p34; int dstate;  /* 0 Phase 2, 1 p34d, 2 dead, 3 v92d */
     v92d_t v92d;
     int dmute;                      /* the digital modem's output silenced (a test's doing) */
+    double dfill;                   /* > 0: in its place, comfort noise of this RMS on the network side
+                                       (a packet bearer's fill, before the far codec and the loop) */
+    rng_t dfill_rng;
     int d_rt_wait;                  /* d_retrain: samples of silence before its Phase 2 */
     int d_v92_data, d_pcm_up;       /* d_retrain: v92d reached data mode; PCM upstream offered */
     int d_retrains;                 /* d_retrain: retrains of the digital modem */
@@ -272,6 +275,7 @@ static uint8_t vl_src(void *ctx)
         } else out = v90_pcm_octet(alaw, 0, 1);
     }
     if (l->dmute) out = v90_pcm_octet(alaw, 0, 1);
+    if (l->dfill > 0) out = pcm_encode(alaw, (int16_t)floor(rng_gauss(&l->dfill_rng) * l->dfill + 0.5));
     return out;
 }
 

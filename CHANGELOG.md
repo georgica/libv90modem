@@ -16,9 +16,9 @@ rule): `v90m_cfg` gains `k56_shift` after `send_ci` (a hole on 64-bit hosts:
 80 octets there unchanged; 32-bit ARM 56 -> 60; `user` moves);
 `v90m_k56` appends four fields (20 -> 36);
 `v90m_diag` appends `sd_phase48` (16 -> 20). `v90m_mem_size()` is
-106352 on x86-64 (0.7.7: 106320) and 106064 on 32-bit ARM (106016), with
-32 octets for the V.34 data receiver's timing and carrier state (PR #22,
-Will Sowerbutts);
+106368 on x86-64 (0.7.7: 106320; 32 octets for the V.34 data receiver's
+timing and carrier state, PR #22, Will Sowerbutts, and 16 for line E's slip
+handling); the 32-bit ARM figure is to be measured (F15 pins it);
 `V90M_MEM_SIZE` 110592. The V.42 endpoint's state grows for HST through
 the XID: `v90m_ec_mem_size()` is 50536 on x86-64 (0.7.6: 50448) and 50288
 on 32-bit ARM (50200), within `V90M_EC_MEM_SIZE` (51200); a host that
@@ -27,6 +27,125 @@ unaffected. Other additions are ABI-additive over 0.7.7 (whose sizes are
 0.7.6's). 0.7.7's frame watch (below) is in, with its cause
 `V90M_CAUSE_RX_FRAMES` at its released value; x2 and K56flex still only
 detect it (no retrain on `rx_frames`, x2's own retrains notwithstanding).
+
+Bearer robustness (line E: the modems ride out what a packet bearer does
+to them; docs/limits.md "A packet bearer's faults"):
+- Answering V.90 and V.92: a renegotiation of ours whose Rd no S (V.92:
+  Ru) answers by V.90 9.6.1's time retrains once (cause `rx_lost`) before
+  the caller is taken for gone. Between the 0.7.7 merge and this change a
+  caller still there, whose answer noise had hidden, was dropped about 6 s
+  in (`V90M_STOP_SIGNAL`, `reneg_mp`; `test_v34align`'s 3 s of noise): it
+  now comes back through the retrain. A caller that has gone still ends
+  `V90M_END_LOST` with `v90m_data_end` `signal` in `reneg_mp` (never
+  `V90M_END_RETRAIN_FAILED`), now when the retrain's Phase 2 fails: about
+  17.2 s after it went (V.92 18.4 s), within 28 s, where it was 7.1 s
+  (8.3 s). Silence at that time, or a second unanswered Rd in the call,
+  ends it at once. `v90m_get_restarts` shows the one retrain, ours,
+  `rx_lost`.
+- Calling V.90 (and V.92): comfort noise in a packet bearer's hole is held
+  as a hole of zeros was (line D's Bug B). A fill watch in the downstream
+  receiver (v90arx) takes a window of 16 samples 18 dB under the data's
+  level for fill: no adaptation of the equaliser, the estimate or the
+  timing loop, no error counted by the line watch, until the fill has left
+  the equaliser's span and the feedback line; the fill's symbols feed back
+  nothing. Before, 10 ms of comfort noise at -50 dBm0 brought a retrain
+  (some 7.3 s without data); a packet lost every 15 s ended the call at
+  the retrain limit after about 50 s (`test_bearer` V.90 `loss`: now up,
+  99.8 % delivered). A fill longer than 500 ms is a lost line, as before.
+  Repeated or late packets (a shift of the PCM stream) still retrain.
+- V.34 (both roles) and answering V.90's V.34 upstream renegotiate back up
+  (audit §6; owner's decision D-E4: on by default). After a rate drop of
+  ours, once our receiver's error has been good for a higher rate by
+  Phase 4's own rule (TRN's: 9 dB and 3 dB a bit per symbol) for 5 s and
+  our last renegotiation is at least the grace old (10 s, doubled after
+  each up-step a drop followed within it, at most 60 s), we renegotiate
+  with the higher ceiling, no higher than the rate the drop came from. A
+  far end that does not take it is not asked again. The ceilings are
+  still only lowered inside a renegotiation the far end began. A line
+  36 dB, 26 dB for 5 s, 36 dB again: back at 26400 (V.34 answerer, from
+  14400) 11.4 s after the line recovered, the V.34 caller at 26400 (from
+  16800; 28800 before) in 16.8 s, V.90's upstream at 26400 (from 16800;
+  28800) in 11.4 s; a line within 1 dB of an up-step's threshold for 300 s
+  gives one up-step. Each up-step is a renegotiation of ours
+  (`v90m_restarts`). The calling V.90 side's own up-steps
+  are unchanged.
+- V.34 (either role) and answering V.90's V.34 upstream: out of step with
+  the far end's frames (0.7.7's watch, cause `rx_frames`), a renegotiation
+  at the same rates, whose B1 puts the decoder back in step, where 0.7.7
+  retrained (several seconds without data). Line D's bearer profiles
+  (`test_bearer`, 60 s, bits checked both ways; 0.7.7's integration ->
+  now): `dup` 1.73 M -> 2.19 M (retrains 6 -> 2), `late` 1.81 M -> 2.14 M
+  (4 -> 2), `ht802v2` 2.99 M -> 3.03 M (2 -> 0), `audiocodes` 2.90 M ->
+  3.17 M (2 -> 0). Every late packet and clock jerk of `test_v34align` is
+  still caught and recovered. Not the controller's target (dup >= 96 % with
+  no retrain): each shift still costs a renegotiation of both directions;
+  that needs the decoder realigned in place (E10).
+- x2 (answering): our receiver out of step with the client's frames in
+  data mode (0.7.7's watch, cause `rx_frames`) starts our retrain (spec
+  X1), whatever `V90M_OPT_X2_SERVER_RETRAIN` says (owner's decision D-E1);
+  before, the upstream stayed garbled to the end of the call. A 20 ms late
+  packet 5 s into data: data again 10.5 s later, the upstream clean. 30 s
+  of clean data, or at the upstream's 27 dB: no retrain.
+- K56flex (answering): out of step with the client's frames in data mode,
+  the call ends `V90M_END_LOST` (`K56D_ERR_FRAMES`, appended to the
+  diagnostics' names; owner's decision D-E2): we never retrain (decision
+  14), and the upstream would stay garbled. A 20 ms late packet: the end
+  2.5 s after it.
+- `v90m_get_mp_snr` (new, ABI-additive): our receiver's SNR when we built
+  our last MP, the figure our receive rate was chosen from (answering V.34
+  and V.90, calling V.34; -1 otherwise). `v90m_stats.snr_db10` is what the
+  receiver measures now, which after a retrain or a renegotiation, or on a
+  line gone bad, can read far lower (a call read 5.7 dB where its MP was
+  built on 36.6 dB); the header now says so.
+- `v90m_stats.rtd`: a retrain's Phase 2 that has not measured the round
+  trip no longer reads 0; the last measured stays (a call read 0 where
+  Phase 2 had measured 3041 samples).
+- A renegotiation of ours that gets no answer retrains at the spec's
+  time: V.34 2500 ms + 2 round trips (11.6.2; was 6 s), answering V.90
+  5000 ms + 2 round trips (9.6.1; was 6 s).
+- Answering V.90 and V.92: the one retrain for an unanswered Rd a call
+  gets is given back after a minute of data.
+- `v90m_get_mp_snr` is the start-up's figure: a renegotiation does not
+  change it; during a retrain's Phase 2 it is the last start-up's, then
+  -1 until the new MP (the header said "the last MP").
+- A bearer's slip no longer lowers the rate (the production review of
+  0.7.8's port). The error watch reads the out-of-step decoder's errors
+  about a second after a slip, before the frame watch can tell (two
+  windows, 2.6 s), and dropped the rate; the restore that followed was
+  timed from the last renegotiation, which every slip restarted, so slips
+  6 to 8 s apart held a call at 4800 bit/s. Now the error watch's alarm is
+  answered first by a renegotiation at the same ceilings (its B1 puts a
+  slipped decoder back in step; cause `rx_errors`); the drop follows when
+  the alarm comes again within 2.5 s of that renegotiation's data, or 3
+  times running within 5 s of each, or when its B1 cannot be decoded. A
+  retrain's start-up below the rate the call had before counts as a drop
+  from it (a retrain measured during a slip had held the rate down for
+  the rest of the call). The grace before a rate goes back
+  up runs from the last time our ceiling moved (a drop, an up-step, a
+  restore), not from the last renegotiation. A renegotiation for the
+  frames raises the ceiling one step back towards a drop's rate (nothing
+  measures it there); the far end's renegotiation after a drop of ours
+  restores it whole, capped by what our receiver measures of its
+  training. Cost on a line that really got worse: one renegotiation, and
+  the drop some 2 s later. `test_slips` (late packets 6 to 15 s apart, 20
+  and 40 ms, clean line, 120 s; bits checked at the answerer, 0.7.7 ->
+  now): V.34 0.16-1.66 M -> 2.62-3.15 M, V.90's upstream 0.53-1.58 M ->
+  2.63-3.16 M, never below the start's rate, no retrain (0.7.7 retrained
+  on each and lost some of these calls). `make bearer-soak` (900 s, V.34):
+  late 25.7 M -> 46.3 M, dup 25.8 M -> 45.5 M, AudioCodes 35.4 M ->
+  48.8 M (0.7.8's port, as reviewed: 38.8, 39.8, 40.4); a sample slip
+  every 1.25 s (drift-100) holds 503 s (0.7.7: 78 s).
+- Nothing our receiver decodes from a renegotiation for the frames (or
+  the error watch's first answer) to its B1 reaches `putbit`, and data
+  mode comes back only on that B1 (it came back on the old one's count, so
+  a caller that ignored our Rd looped through it).
+- Our renegotiation for the frames that the caller never answers
+  retrains with cause `rx_frames`, as 0.7.7 did, every time (before, a
+  caller that ignored it met the caller-gone rule at its second slip).
+  An up-step our own measure turns down, gaining nothing, doubles the
+  grace (it was asked again every few seconds). A burst crossing both
+  thresholds every 12 s for 300 s: the grace reaches 60 s, 6 drops and 6
+  up-steps (`test_v34dx` burst_flap).
 
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
@@ -366,8 +485,12 @@ Fixed, answering K56flex:
   decoded, and the call ended `K56D_ERR_NO_E`. When a decision is far from
   every point and the receiver's MSE is -18 dB or worse, the carrier and
   timing loops now take the quadrant's centre in place of the 16-point
-  decision (`V34UP_GATE_LOCK`, K56flex's receiver only: x2's is as it
-  was). In lock, and on a line without a slip, nothing changes.
+  decision (`V34UP_GATE_LOCK`; x2's Phase 4 receiver too, line E, which
+  had the same weakness). On a clean line nothing changes; on a noisy
+  line, whose MSE passes -18 dB, decisions move a little (x2 at 23 dB,
+  already about half wrong: 687372 to 736796 bad bits of 1.48 M; at 27
+  dB 89 to 98 bad bits). A slip in the client's MP' or E (x2) still ends
+  the call (docs/limits.md).
 - A K56flex retrain whose INFO1c flags K56flex again keeps 3200 baud
   (`P2N_K56_KEEP`, set by the retrain only). A slip during its L1 / L2
   made the probing measure the line at 10 dB, 2400 baud was chosen, INFO1a
@@ -397,7 +520,8 @@ Fixed:
   as gone (`P34_ERR_CARRIER`, `v90m_data_end`: `signal` in `reneg_mp`) in
   place of 9.6.1's retrain, which nothing would answer (docs/answering.md,
   "When the caller hangs up"). A caller that answers with S and then stalls
-  is still retrained.
+  is still retrained. (Line E, above, puts one retrain before that end:
+  about 17.2 s now.)
 - Answering V.92: the same, about 8.3 s after the caller went (8.7 s with
   a reorder tone); the call stayed up before, its carrier watch hearing a
   signal and the decoder flagging nothing. A new watch on the upstream

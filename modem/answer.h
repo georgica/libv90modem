@@ -322,7 +322,11 @@ typedef struct {
     int        pcm_up;       /* PCM upstream is on offer: bit 70 of the next INFO1d. Cleared
                                 for the rest of the call when a V.92 start-up failed or the
                                 line did not carry the lowest PCM upstream rate */
-    int        v92_data;     /* this V.92 engine has reached data mode */
+    int16_t    v92_data;     /* this V.92 engine has reached data mode */
+    uint8_t    rd_gone;      /* ANS_RD_* (0.8.0): our renegotiation's Rd that no answer met (with
+                                v92_data and rd_spare, the int that was v92_data: answer_t keeps
+                                its size) */
+    uint8_t    rd_spare;
     uint8_t    pcm;          /* the codeword of this sample while V.90 runs */
     /* x2 and K56flex: flags of one octet each, so that the API's modem can
      * hold its HST endpoint's address without growing (v90m_mem_size) */
@@ -349,6 +353,13 @@ typedef struct {
 #define ANS_K56_MS_V8    0x80u  /* the client's MS left the modulation to V.8 (v8bis_ms_v8,
                                    V8B_RES_V8) and asked for ACK(1): we sent it */
 #define ANS_K56_AGREED_OF(a) (((a)->k56 & ANS_K56_AGREED) != 0)
+
+/* answer_t.rd_gone (0.8.0): V.90 or V.92 retrained once for an Rd of ours
+ * that no S (Ru) answered (modem/p34d.h P34_RD_*). Until that retrain's
+ * Phase 2 is done, its failure is the caller gone (ANS_END_LOST, reported
+ * where the Rd went unanswered); a second such Rd in the call ends it */
+#define ANS_RD_PENDING 0x01u    /* that retrain is under way, its Phase 2 not done */
+#define ANS_RD_SPENT   0x02u    /* this call has had it */
 
 /* answer_t.x2_offered */
 #define ANS_X2_OFFERED 0x01u    /* x2 offered in this call (x2_offer) */
@@ -422,6 +433,10 @@ int     answer_snr_db10(const answer_t *a);
 /* Round-trip delay of the connection as the handshake measured it, in
  * samples; -1 where the modulation does not measure one. */
 int     answer_rtd(const answer_t *a);
+/* Our receiver's SNR when our last MP was made (V.34: v34dx.snr_db10; V.90:
+ * p34d.snr_db10, at the end of TRN2d), 0.1 dB, 0..600; -1 for the other
+ * modulations or none yet (v90m_get_mp_snr; 0.8.0) */
+int     answer_mp_snr_db10(const answer_t *a);
 /* V.92, V.90 or V.34 data mode: start a retrain. Returns 0, or -1. */
 int     answer_retrain(answer_t *a);
 /* 1 while the modem carries user data in both directions: connected, not

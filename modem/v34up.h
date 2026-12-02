@@ -32,6 +32,7 @@
 #define V34UP_BAD_SYMS   3200   /* for about a second */
 #define V34UP_DEAD_MSE   (65536 / 8)    /* -9 dB: nothing is being received */
 #define V34UP_LOSS_SYMS  1600   /* about half a second without signal */
+#define V34UP_SURE_QBAD  64    /* QRX_SURE off after this many symbols in a row over the limit */
 
 /* what the receiver's error says of the line, in dB x 10 */
 static inline int32_t v34up_snr_db10(int32_t mse)
@@ -101,6 +102,18 @@ static inline int v34up_tick(v34up_t *u, int16_t x, int data)
 static inline int v34up_b1_in(const v34up_t *u)
 {
     return !u->rx_ready && u->vrx.b1_bits >= u->par.map.N;
+}
+
+/* Nothing the decoder makes from now on is data until a new B1 passes
+ * (v34up_data_begin, then B1): rx_ready off, and the old B1's count gone
+ * so that v34up_b1_in does not put it back on the next symbol (nor read
+ * the old B1 as bad again). For a renegotiation that realigns a decoder
+ * out of step (0.8.0 review I1); also no S flush (v34up_s_flush) */
+static inline void v34up_hold(v34up_t *u)
+{
+    u->rx_ready = 0;
+    u->vrx.b1_bits = 0; u->vrx.b1_errors = 0;
+    u->rx.c_hold = -1; u->rx.glide = 0;     /* QRX_GLIDE: the centroid taken again after it */
 }
 
 /* Data mode's scaling: the equaliser's output (QRX_REF units) to the

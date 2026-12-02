@@ -61,16 +61,23 @@ static void show(const char *who, const v90m_t *m, v90m_data_end *d)
            d->far_ask_bps, d->our_rx_bps, d->snr_db10 / 10.0, d->level_db10 / 10.0, d->quiet_ms);
 }
 
-enum { EV_SILENCE, EV_CLEAR_ANSWERER, EV_CLEAR_CALLER, EV_RETRAIN_SILENCE, EV_NOISE, EV_REORDER, EV_NOISY };
+enum { EV_SILENCE, EV_CLEAR_ANSWERER, EV_CLEAR_CALLER, EV_RETRAIN_SILENCE, EV_NOISE, EV_REORDER, EV_NOISY,
+       EV_GONE_SILENT_AFTER_RD };
 
 /* what the answerer hears once the caller has gone (EV_NOISE, EV_REORDER):
  * noise of RMS 1000 (about -24 dBm0), or a reorder tone, 480 and 620 Hz of
  * RMS 1000 each, 0.25 s on and 0.25 s off; n counts from the event. And a
  * caller still there on a line gone noisy (EV_NOISY): its signal and noise
- * of RMS 30 (more than V.92's PCM upstream at its rate stands) */
+ * of RMS 30 (more than V.92's PCM upstream at its rate stands). And the
+ * caller gone, that noise for 5 s (our Rd goes out in it), then silence
+ * (EV_GONE_SILENT_AFTER_RD) */
 static uint32_t lcg;
 static int16_t gone_line(int what, long n, int16_t caller)
 {
+    if (what == EV_GONE_SILENT_AFTER_RD) {
+        if (n >= 8000L * 5) return 0;
+        what = EV_NOISE;
+    }
     if (what == EV_NOISE || what == EV_NOISY) {
         int32_t s = 0; int i;
         for (i = 0; i < 12; i++) { lcg = lcg * 1664525u + 1013904223u; s += (int32_t)(lcg >> 16) - 32768; }
@@ -83,6 +90,9 @@ static int16_t gone_line(int what, long n, int16_t caller)
 
 static long gone_ms;        /* the answerer's end, ms after the event */
 static v90m_end an_end;
+static v90m_restarts an_rs; /* the answerer's restarts as the run ended */
+static v90m_stats an_st;    /* ... its status, and the SNR its last MP was built on (E15) */
+static int an_mp_snr;
 
 /* the call to data mode in conn; one event 1 s into it; then until both
  * ends have ended (at most 60 s). While data moves, neither end reports */
@@ -99,6 +109,7 @@ static void call(const char *name, unsigned mods, v90m_conn conn, int what, v90m
            : what == EV_CLEAR_ANSWERER ? "the answerer clears down" : what == EV_CLEAR_CALLER ? "the caller clears down"
            : what == EV_NOISE ? "the caller gone, noise in its place" : what == EV_REORDER ? "the caller gone, a reorder tone"
            : what == EV_NOISY ? "the caller there, the line noisy"
+           : what == EV_GONE_SILENT_AFTER_RD ? "the caller gone, noise for 5 s, then silence"
            : "the answerer retrains into a line gone silent");
     lcg = 12345u; gone_ms = -1;
     if (cl.m && an.m) {
@@ -133,7 +144,14 @@ static void call(const char *name, unsigned mods, v90m_conn conn, int what, v90m
         }
         CHECK(fired); CHECK(none_while);
         an_end = s2.end;
-        if (what == EV_NOISE || what == EV_REORDER) printf("    the answerer ended %ld ms after the caller went\n", gone_ms);
+        v90m_get_restarts(an.m, &an_rs);
+        v90m_get_stats(an.m, &an_st); an_mp_snr = v90m_get_mp_snr(an.m);
+        if (what == EV_NOISE || what == EV_REORDER || what == EV_GONE_SILENT_AFTER_RD)
+            printf("    the answerer ended %ld ms after the caller went; retrains %u of ours (last %s), %u the caller's\n",
+                   gone_ms, an_rs.retrain_ours, v90m_cause_name(an_rs.last), an_rs.retrain_far);
+        if (what == EV_NOISE || what == EV_REORDER)
+            printf("    its status after the end: round trip %d samples, SNR %.1f dB; the SNR its last MP was built on %.1f dB\n",
+                   an_st.rtd, an_st.snr_db10 / 10.0, an_mp_snr / 10.0);
         if (what == EV_NOISY) {
             v90m_stats st; v90m_get_stats(an.m, &st);
             printf("    the answerer after %ld s: modulation %d, moving %d, %d bit/s up; retrains %u, renegotiations %u\n",
@@ -190,23 +208,44 @@ int main(void)
     CHECK_EQ_I(a.retrain_phase, V90M_PHASE_PHASE2);
 
     /* the caller gone, noise or a reorder tone in its place: our receiver's
-     * error begins our renegotiation, nothing answers our Rd, and 9.6.1's
-     * time ends it as lost (in the MP of our renegotiation) */
+     * error begins our renegotiation, nothing answers our Rd, and at 9.6.1's
+     * time we retrain once (0.8.0: a caller still there whose S we missed
+     * comes back that way). Its Phase 2 fails, nobody being there: a lost
+     * call, reported where it was found (in the MP of our renegotiation,
+     * our receiver's signal), never a failed retrain. The bound: 0.7.7's
+     * end (about 7.1 s after the caller went) plus the retrain's 70 ms of
+     * silence and Phase 2's whole limit (P2D_EXCHANGE_MS, 20 s): 28 s. One
+     * retrain, ours, rx_lost; never a loop of them */
     {
         int w;
         for (w = EV_NOISE; w <= EV_REORDER; w++) {
             call("V.90", v90, V90M_CONN_V90, w, &c, &a);
-            CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 8000);
+            CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 28000);
             CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(a.stage, V90M_STAGE_RENEG_MP);
-            CHECK_EQ_I(a.reneg_far, 0); CHECK(a.reneg_ms > 6000 && a.reneg_ms < 7000);
+            CHECK_EQ_I(a.reneg_far, 0); CHECK(a.reneg_ms > 5000 && a.reneg_ms < 6500);   /* 9.6.1: 5000 ms + 2 RTD (review M8) */
+            CHECK_EQ_I(an_rs.retrain_ours, 1); CHECK_EQ_I(an_rs.retrain_far, 0);
+            CHECK_EQ_I(an_rs.last, V90M_CAUSE_RX_LOST); CHECK_EQ_I(an_rs.last_retrain, 1);
+            /* the status after a retrain (0.8.0, E15): the round trip Phase 2
+             * measured, not 0; the SNR the last MP was built on, apart */
+            CHECK(an_st.rtd > 0); CHECK(an_mp_snr > 200);
         }
+        /* the caller gone, its noise gone silent 5 s later (before 9.6.1's
+         * time): our receiver's signal watch ends the call at once, with no
+         * retrain and no wait for one */
+        call("V.90", v90, V90M_CONN_V90, EV_GONE_SILENT_AFTER_RD, &c, &a);
+        CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 5000 && gone_ms < 6000);
+        CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(an_rs.retrain_ours, 0);
         /* V.92: the decoder's decisions no longer on the points start our
-         * renegotiation, and nothing answers its Rd with Ru */
+         * renegotiation, nothing answers its Rd with Ru: the same rule, one
+         * retrain, then lost (V.92: no report) */
         for (w = EV_NOISE; w <= EV_REORDER; w++) {
             call("V.92", V90M_MOD_V92 | v90, V90M_CONN_V92, w, &c, &a);
-            CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 11000);
+            CHECK_EQ_I(an_end, V90M_END_LOST); CHECK(gone_ms > 0 && gone_ms < 31000);
             CHECK(is_none(&a));
+            CHECK_EQ_I(an_rs.retrain_ours, 1); CHECK_EQ_I(an_rs.last, V90M_CAUSE_RX_LOST);
         }
+        call("V.92", V90M_MOD_V92 | v90, V90M_CONN_V92, EV_GONE_SILENT_AFTER_RD, &c, &a);
+        CHECK_EQ_I(an_end, V90M_END_LOST); CHECK_EQ_I(an_rs.retrain_ours, 0);
         /* and no lost call while the caller is there: the noisy line drops
          * the rate, or retrains, and the call goes on (to the 60 s end of
          * the run) */

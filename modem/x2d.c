@@ -372,8 +372,11 @@ static void rx_symbol(x2d_t *d)
     case RX_P4: {
         /* 16-point decisions. The 4-point part of TRN lands between them
          * (its points are the 16-point signal's power, not its inner ring):
-         * the equaliser learns only from decisions close to a point */
-        unsigned bits = v34up_dec16(&d->up, 1);
+         * the equaliser learns only from decisions close to a point; out of
+         * lock (a packet bearer's slip during the client's MP to its E) the
+         * carrier and timing loops pull in on the quadrants alone (k56d's gate,
+         * 0.8.0) */
+        unsigned bits = v34up_dec16(&d->up, V34UP_GATE_LOCK);
         for (k = 0; k < 4 && d->rxmode == RX_P4; k++) seq_bit(d, (int)((bits >> k) & 1));
         break;
     }
@@ -388,12 +391,15 @@ static void rx_symbol(x2d_t *d)
         /* a rate change's B1 that cannot be decoded: the call was up, so
          * our retrain (as V.34's since 0.7.5); the start-up's ends it. Our
          * upstream lost: our retrain with cfg.server_rt, else the end. Out
-         * of step with the client's frames (V34UP_FRAMES, 0.7.7's watch):
-         * detected only, no retrain of ours, and the call goes on as before
-         * 0.7.7 (docs/limits.md, "A packet bearer's faults") */
+         * of step with the client's frames (V34UP_FRAMES, 0.7.7's watch)
+         * in data mode: our retrain, whatever cfg.server_rt says (0.8.0,
+         * owner's decision D-E1: an upstream out of step stays garbled for
+         * the rest of the call; spec X1's retrain, X2D_RT_MAX as for any) */
         if (ev == V34UP_B1_BAD) {
             if (d->state == X2D_RENEG) rt_begin(d, 1, WHY_RX_ERRORS); else end(d, X2D_ERR_B1);
-        } else if (ev != V34UP_NONE && ev != V34UP_FRAMES) {
+        } else if (ev == V34UP_FRAMES) {
+            if (d->state == X2D_DATA) rt_begin(d, 1, WHY_RX_FRAMES);
+        } else if (ev != V34UP_NONE) {
             if (d->cfg.server_rt && d->state == X2D_DATA) rt_begin(d, 1, WHY_RX_LOST); else end(d, X2D_ERR_CARRIER);
         }
         break;

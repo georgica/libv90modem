@@ -840,8 +840,9 @@ int orig_retrain(orig_t *o)
 
 int orig_rtd(const orig_t *o)
 {
-    if (o->phase == ORIG_V34) return o->connected ? o->e.v34.p2.rtd : -1;
-    if (o->phase == ORIG_V90) return o->connected ? o->e.v90.p2.rtd : -1;     /* RTDEa */
+    /* (0: not measured, as answer_rtd: a retrain's Phase 2 not done) */
+    if (o->phase == ORIG_V34) return o->connected && o->e.v34.p2.rtd > 0 ? o->e.v34.p2.rtd : -1;
+    if (o->phase == ORIG_V90) return o->connected && o->e.v90.p2.rtd > 0 ? o->e.v90.p2.rtd : -1;     /* RTDEa */
     if (o->phase == ORIG_X2) return o->connected ? o->e.x2.cfg.rtd : -1;
     if (o->phase != ORIG_V32 || !o->connected || o->e.leg.v32.nt <= 0) return -1;
     return o->e.leg.v32.nt - 64 * 10 / 3;
@@ -860,3 +861,9 @@ int orig_cleardown(orig_t *o)
     return o->phase == ORIG_V34 && o->connected ? v34orig_cleardown(&o->e.v34) : -1;
 }
 
+
+int orig_mp_snr_db10(const orig_t *o)
+{
+    int v = o->phase == ORIG_V34 ? (int)o->e.v34.dx.snr_db10 : 0;
+    return v <= 0 ? -1 : v > 600 ? 600 : v;
+}
