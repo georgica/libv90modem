@@ -219,13 +219,12 @@ static void test_cfg(void)
 #if defined(__x86_64__)
         size_t expect = 106568, was = 118824;
 #elif defined(__arm__)
-        /* 0.7.7's 106016 + 0.8.0's growth: not measured yet; CI's figure
-         * replaces this one (F15 step 3) */
-        size_t expect = 106064, was = 118512;
+        /* 0.8.0 (F15): ARMv5 uClibc and ARMv7 musl under qemu, CI's armv7hf */
+        size_t expect = 106256, was = 118512;
 #else
         size_t expect = v90m_mem_size(), was = expect + 12000;
 #endif
-        CHECK(v90m_mem_size() == expect);
+        CHECK_EQ_I((int)v90m_mem_size(), (int)expect);   /* (prints the size on a mismatch) */
         CHECK(v90m_mem_size() <= was - 12000);
     }
     /* the public structs whose size the header promises to keep (API-T1),
@@ -2486,9 +2485,8 @@ static void test_ec_mnp_cfg(void)
 #if defined(__x86_64__)
         size_t expect = 54640;
 #elif defined(__arm__)
-        /* not measured since V.44's 8192 history: CI's figure replaces
-         * this one (F15 step 3) */
-        size_t expect = 50288;
+        /* 0.8.0 (F15), V.44's 8192 history: ARMv5, ARMv7 and CI's armv7hf */
+        size_t expect = 54396;
 #else
         size_t expect = v90m_ec_mem_size();
 #endif

@@ -70,9 +70,9 @@ at the same rates (see below).
 Memory (measured at 0.8.0 F15; 0.7.7 in brackets): `v90m_mem_size()` is
 106568 on x86-64 (106320) and 106092 on i386 (105860);
 `v90m_ec_mem_size()` is 54640 (50448) and 54396 (50196), V.44's history to
-8192 octets being 4192 of it; `v90m_async_mem_size()` 1064, unchanged. The
-32-bit ARM figures are CI's, pinned when it reports them (0.7.7: 106016 and
-50200). The bounds in the header, `V90M_MEM_SIZE` (108 KiB, 110592) and
+8192 octets being 4192 of it; `v90m_async_mem_size()` 1064, unchanged. On
+32-bit ARM (ARMv5 and ARMv7, and CI's armv7hf) they are 106256 (106016) and
+54396 (50200). The bounds in the header, `V90M_MEM_SIZE` (108 KiB, 110592) and
 `V90M_EC_MEM_SIZE` (56 KiB, 57344), hold with room (4024 and 2704 octets on
 x86-64): a host that sizes
 its memory from them or from the functions is unaffected. The engines'
