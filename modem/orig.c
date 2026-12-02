@@ -129,7 +129,7 @@ static void start_v90(orig_t *o)
     memset(&c, 0, sizeof c);
     c.level = o->cfg.level;
     c.law = o->cfg.law;
-    c.echo_delay = o->cfg.echo_delay > 0 ? o->cfg.echo_delay : 0;
+    c.echo_delay = o->cfg.echo_delay;  /* (-1: measured in Phase 3) */
     c.max_tx_bps = o->cfg.max_tx_bps; c.max_rx_bps = o->cfg.max_rx_bps;
     c.table1 = o->cfg.v90_table1;
     c.v92 = (o->cfg.modes & ORIG_MODE_V92) != 0;    /* PCM upstream if the answerer offers it */

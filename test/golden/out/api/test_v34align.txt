@@ -78,9 +78,9 @@ v34align: the V.34 receivers out of step with their frames after a late packet o
   V.90 caller   hears 60 ms noise lost : wrong   0.5 % in the 12 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.90 answerer hears  0 ms -     clean: wrong   0.0 % in the 60 s after,   0.0 % in the last 2 s; data stopped 0x; answerer 0/0 - none, caller 0/0 - none; 0 for the frames -> held
   V.90 answerer hears 3000 ms -     noise: wrong  13.2 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 1/1 retrain rx_lost, caller 1/1 retrain far; 0 for the frames -> recovered
-      its status: round trip 322 samples, SNR 37.7 dB; its last MP's SNR 37.0 dB
-  V.90 caller   hears 3000 ms -     noise: wrong   2.8 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
-      its status: round trip 322 samples, SNR 42.9 dB; its last MP's SNR 0.0 dB
+      its status: round trip 322 samples, SNR 36.6 dB; its last MP's SNR 37.0 dB
+  V.90 caller   hears 3000 ms -     noise: wrong   2.6 % in the 20 s after,   0.0 % in the last 2 s; data stopped 2x; answerer 0/1 retrain far, caller 0/1 retrain rx_errors; 0 for the frames -> recovered
+      its status: round trip 322 samples, SNR 42.7 dB; its last MP's SNR 0.0 dB
   V.34 lost : held 16, recovered 0, GARBLED 0, LOST 0
   V.34 late : held 0, recovered 16, GARBLED 0, LOST 0
   V.34 jerk-: held 0, recovered 2, GARBLED 0, LOST 0

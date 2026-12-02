@@ -172,7 +172,7 @@ typedef struct {
     int           send_ci;   /* CI before the answer tone (V.8 7.1) */
     int           max_bps;   /* V.32bis rate ceiling, bit/s; 0 = none */
     int           max_tx_bps, max_rx_bps;   /* V.34 ceilings, what we send / receive, bit/s; 0 = none */
-    int           echo_delay;   /* V.34: samples from a sample handed out until its echo starts
+    int           echo_delay;   /* V.34, V.90: samples from a sample handed out until its echo starts
                                    back (a driver's buffering); -1 = find it in training */
     int           law;       /* V.34 and V.90's upstream: 1 mu-law, 2 A-law when what we send
                                 passes a G.711 codec (only codec values are sent), 0 linear */

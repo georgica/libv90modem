@@ -22,7 +22,7 @@ void v90a__end(v90a_t *a, int err)
 static void p2_cfg(const v90a_t *a, p2call_cfg *pc)
 {
     memset(pc, 0, sizeof *pc);
-    pc->level = a->cfg.level; pc->io_delay = a->cfg.echo_delay;
+    pc->level = a->cfg.level; pc->io_delay = a->cfg.echo_delay > 0 ? a->cfg.echo_delay : 0;
     pc->uinfo = a->cfg.uinfo; pc->md_len = a->cfg.md_len;
     pc->max_rate = a->cfg.max_rx_bps;
     pc->v92 = a->cfg.v92;
@@ -37,8 +37,9 @@ void v90a_init(v90a_t *a, const v90a_cfg *cfg)
     if (a->cfg.md_len <= 0) a->cfg.md_len = 22;
     if (a->cfg.md_len > 127) a->cfg.md_len = 127;
     if (a->cfg.z_q4 <= 0) a->cfg.z_q4 = V90A_Z_CP;
-    if (a->cfg.echo_delay < 0) a->cfg.echo_delay = 0;
-    if (a->cfg.echo_delay >= V90A_ECDL) a->cfg.echo_delay = V90A_ECDL - 1;
+    if (a->cfg.echo_delay < 0) a->cfg.echo_delay = -1;
+    if (a->cfg.echo_delay > V90A_MAX_ECHO_DELAY) a->cfg.echo_delay = V90A_MAX_ECHO_DELAY;
+    ecdly_init(&a->ecd, a->cfg.echo_delay);         /* (-1: 0 until measured) */
     a->max_rx0 = a->cfg.max_rx_bps;
     p2_cfg(a, &pc);
     p2call_init_v90(&a->p2, &pc);
@@ -48,6 +49,82 @@ void v90a_init(v90a_t *a, const v90a_cfg *cfg)
     a->t_ri = a->t_ribar = a->t_mp = a->t_ed = a->t_data = CLK_NONE;
     a->dil_m0 = a->dil_end = a->ri_m0 = a->ribar_m0 = a->m_trn2d = a->m_b1d = -1;
     a->t_su = a->t_jp = a->t_cpt = a->t_suvd = CLK_NONE;
+}
+
+/* ---- the echo's delay and the canceller's training (v90a.h) ---- */
+
+/* learn from sample at of the training signal until the echo of its end is
+ * back: full step for a quarter of that, then 2^-2, then 2^-4 (as on MD) */
+static void ec_learn(v90a_t *a, int32_t at)
+{
+    a->ecm = 1; a->ecm_at = at; a->ecm_end = a->ecm_len + a->ecd.delay;
+    a->erle_rx = a->erle_res = 0;
+}
+
+int v90a__ec_begin(v90a_t *a, int32_t len)
+{
+    a->ecm = 0; a->ecm_srch = 0;
+    /* given as 0, the training's echo comes with it: the caller's own
+     * schedule. -1 with a training signal too short for the search near us
+     * and a quarter of it to learn on: the same, the delay as it is */
+    if (a->cfg.echo_delay == 0 || (a->cfg.echo_delay < 0 && ECDLY_SAMPLES + len / 4 > len)) return 0;
+    a->ecm_n = 0; a->ecm_len = len;
+    v90arx_ec(&a->rx, -1);              /* (the receiver is fresh: its canceller empty until it learns) */
+    if (a->cfg.echo_delay > 0) {
+        ec_learn(a, a->ecd.delay);      /* given: from when the echo of the training begins */
+    } else {
+        /* -1: it learns at once on the delay as it is (0: a near hybrid's
+         * echo, the usual one), while the search near us looks */
+        ecdly_restart(&a->ecd);
+        a->ecd.base = 0; a->ecd.floor = 0;
+        a->ecm_srch = 1; a->ecm_delay = a->ecd.delay;
+        ec_learn(a, 1);
+    }
+    return 1;
+}
+
+/* the delay the canceller learns on moves: afresh from the next sample */
+static void ec_move(v90a_t *a, int32_t n)
+{
+    ec_init(&a->rx.ec);
+    v90arx_ec(&a->rx, -1);
+    ec_learn(a, n + 1);
+}
+
+/* one sample of the training signal (after ecdly_next); rx as received */
+static void ec_train(v90a_t *a, int16_t rx)
+{
+    int32_t n = ++a->ecm_n, q;
+    if (a->ecm_srch == 1 && ecdly_measure(&a->ecd, n, rx, 1)) {
+        int32_t base = ecdly_near_base(a->p2.rtd), far_at = n > base ? n : base;
+        a->ecm_srch = 0;
+        if (a->ecd.delay != a->ecm_delay) ec_move(a, n);
+        /* Phase 2's round trip past the search near us: the line's hybrid
+         * may be that far (we are on a packet network). Searched for there
+         * while the canceller learns on the delay found near us; the
+         * stronger peak of the two is the echo it takes. (Not when that
+         * search's window would reach past the training signal) */
+        if (base > 0 && far_at + ECDLY_SAMPLES <= a->ecm_len) {
+            a->ecm_best = a->ecd.best; a->ecm_delay = a->ecd.delay;
+            ecdly_restart(&a->ecd);
+            ecdly_near(&a->ecd, a->p2.rtd);
+            a->ecm_srch = 2; a->ecm_far_at = far_at;
+        }
+    } else if (a->ecm_srch == 2 && n > a->ecm_far_at && ecdly_measure(&a->ecd, n - a->ecm_far_at, rx, 1)) {
+        a->ecm_srch = 0;
+        if (a->ecd.best > a->ecm_best) ec_move(a, n);
+        else a->ecd.delay = a->ecm_delay;
+    }
+    if (a->ecm != 1) return;
+    q = (a->ecm_end - a->ecm_at) / 4;
+    if (n == a->ecm_at) v90arx_ec(&a->rx, 0);
+    else if (n == a->ecm_at + q) v90arx_ec(&a->rx, 2);
+    else if (n == a->ecm_at + 2 * q) v90arx_ec(&a->rx, 4);
+    else if (n >= a->ecm_end) {
+        v90arx_ec(&a->rx, -1);
+        a->erle_db10 = probe_db10(a->erle_rx + 1, a->erle_res + 1);
+        a->ecm = 2;
+    }
 }
 
 static int16_t tick(v90a_t *a, int16_t rx)
@@ -105,21 +182,23 @@ static int16_t tick(v90a_t *a, int16_t rx)
         v = (int32_t)(a->md_rng >> 16) - 32768;
         y += (int32_t)(((int64_t)v * a->cfg.level) / 18919);
         mu = a->md_samples < q ? 0 : a->md_samples < 2 * q ? 2 : 4;
-        if (a->md_samples == 0 || a->md_samples == q || a->md_samples == 2 * q) v90arx_ec(&a->rx, mu);
+        if (!a->ecm && (a->md_samples == 0 || a->md_samples == q || a->md_samples == 2 * q)) v90arx_ec(&a->rx, mu);
         a->md_samples++;
     }
     if (y > 32767) y = 32767;
     if (y < -32768) y = -32768;
     if (a->cfg.law) y = v90_octet_linear(a->cfg.law == 2, pcm_encode(a->cfg.law == 2, (int16_t)y));
-    a->ecdl[a->ecpos] = (int16_t)y;
-    ref = a->ecdl[(a->ecpos - a->cfg.echo_delay) & (V90A_ECDL - 1)];
-    a->ecpos = (a->ecpos + 1) & (V90A_ECDL - 1);
+    ecdly_put(&a->ecd, (int16_t)y);
+    ref = ecdly_ref(&a->ecd, 0);
+    ecdly_next(&a->ecd);
+    if (a->ecm == 1) ec_train(a, rx);
     /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
     v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
     nd = v90arx_tick(&a->rx, rx, ref);
     /* the digital modem's retrain: Tone B for more than 50 ms (9.5.2.2 / 9.7.2.2) */
     if (tonedet_tick(&a->tone_b, a->rx.eout)) a->rt_due = 2;
-    if ((a->md_on && a->md_samples > a->md_total * 3 / 4) || (a->ec_len > 0 && a->ec_n > a->ec_len * 3 / 4)) {
+    if (a->ecm ? a->ecm == 1 && a->ecm_n - a->ecm_at > (a->ecm_end - a->ecm_at) * 3 / 4
+               : (a->md_on && a->md_samples > a->md_total * 3 / 4) || (a->ec_len > 0 && a->ec_n > a->ec_len * 3 / 4)) {
         a->erle_rx += (int64_t)rx * rx;
         a->erle_res += (int64_t)a->rx.eout * a->rx.eout;
     }

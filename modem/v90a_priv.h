@@ -82,6 +82,10 @@ static inline unsigned fr_bit(const v90a_t *a, int i) { return (unsigned)(a->fr[
 
 /* modem/v90a.c */
 void    v90a__end(v90a_t *a, int err);
+/* the training signal (MD, TRN1u) of len samples begins: 1 when v90a.c
+ * schedules the canceller (echo_delay given more than 0, or -1 and measured
+ * on it), 0 when the caller does, as for echo_delay 0 */
+int     v90a__ec_begin(v90a_t *a, int32_t len);
 /* modem/v90a_up90.c */
 void    v90a__start_p3(v90a_t *a);                  /* Phase 2 is over (V.92: v90a__start_p3_v92) */
 void    v90a__load_bits(v90a_t *a, const uint8_t *bits, int n);   /* the sequence to send */

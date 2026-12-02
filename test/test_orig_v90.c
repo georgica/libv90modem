@@ -66,6 +66,25 @@ static void run(const row_t *r, uint32_t seed, res_t *o)
     o->ok = orig_moving(&l->org) && answer_moving(&l->ans);
 }
 
+static void eprint(const char *name, const vl_echo_t *o)
+{
+    printf("  %-44s %6d %6d  delay %4d, main tap at %4d (the line's %4d)  %8" PRId64 " %3" PRId64 "  %8" PRId64 " %3" PRId64 "\n",
+           name, o->down, o->up, o->delay, o->at, o->truth, o->bd, o->fd, o->bu, o->fu);
+}
+
+/* measured: data mode, every bit right, the echo's main tap where the line
+ * has it */
+static void measured_ok(const vl_echo_t *m)
+{
+    CHECK(m->ok);
+    CHECK_EQ_I(m->mod, ORIG_MOD_V90);
+    CHECK(m->at >= m->truth - 2 && m->at <= m->truth + 2);
+    CHECK(m->bd > (int64_t)m->down * 2);
+    CHECK(m->bu > (int64_t)m->up * 2);
+    CHECK_EQ_I(m->fd, 0);
+    CHECK_EQ_I(m->fu, 0);
+}
+
 int main(void)
 {
     static const row_t R[] = {
@@ -113,6 +132,58 @@ int main(void)
      * errors (or connect lower) */
     for (i = 0; i < NR; i++)
         if (R[i].table1) CHECK(O[i].fd > 0 || !O[i].ok || O[i].down < O[i - 1].down);
+
+    /* ---- echo_voip (0.8.0 F8, 0.6.0 queue 12): our echo's delay not given
+     * (echo_delay -1, the API's default), measured in Phase 3 on MD as the
+     * answering side measures its own. Before, -1 was taken as 0 and nothing
+     * was measured: an echo past the canceller's 12 ms was not cancelled.
+     *   - the caller on a packet network (the Cisco IOS FXS case of
+     *     2026-11-23): the line's hybrid a 302 ms round trip away, 19.5 dB
+     *     down, nothing near (found by the search near Phase 2's round
+     *     trip); and 100 ms away (by the search near us: the round trip is
+     *     inside it). Measured: the echo's main tap where the canceller has
+     *     it within 2 samples of where the line has it, data mode, every bit
+     *     right. Given as 0 (the old -1), the start-up fails: no Sd-bar heard
+     *     over the echo;
+     *   - our echo near (16 dB down), 300 ms more of round trip on the
+     *     network side: the search near us finds it, and the one near the
+     *     round trip leaves the canceller on it; over four seeds the
+     *     downstream at least what the true delay given (0) gives (one seed
+     *     alone goes a step either way) ---- */
+    printf("our echo's delay measured (echo_delay -1), 3 s of data\n");
+    printf("  %-46s %6s %6s  %-46s %8s %3s  %8s %3s\n", "line", "down", "up", "echo", "bits dn", "bad", "bits up", "bad");
+    {
+        static const double voip[2] = { 151, 50 };
+        vl_cfg c;
+        vl_echo_t m, g;
+        int32_t sm = 0, sg = 0;
+        uint32_t seed;
+        memset(&c, 0, sizeof c);
+        c.loop_km = 2; c.noise_dbm0 = -75; c.ppm = 20; c.phase = 0.4;
+        c.up_loss_db = 6; c.up_noise_dbm0 = -70; c.full = 1; c.caller_orig = 1; c.seed = 9;
+        c.echo_db = -19.5;
+        for (i = 0; i < 2; i++) {
+            char name[64];
+            c.voip_ms = voip[i];
+            snprintf(name, sizeof name, "echo %d ms, 19.5 dB down, nothing near", (int)(2 * voip[i]));
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m); eprint(name, &m);
+            vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given as 0", &g);
+            measured_ok(&m);
+            CHECK(!g.ok);
+        }
+        c.voip_ms = 0; c.net_ms = 150; c.echo_db = -16;
+        for (seed = 1; seed <= 4; seed++) {
+            c.seed = seed;
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m);
+            eprint(seed == 1 ? "echo near, round trip 300 ms longer" : "  ... another seed", &m);
+            vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given (0)", &g);
+            measured_ok(&m);
+            CHECK(g.ok);
+            sm += m.down; sg += g.down;
+        }
+        printf("  downstream over the four seeds: measured %d, given %d\n", (int)sm, (int)sg);
+        CHECK(sm >= sg);
+    }
 
     printf("ending a call\n");
     {

@@ -109,11 +109,20 @@ modem to its echo starting back: the driver's buffering, both ways. It is
   near it finds that echo), so both are cancelled; its reach is about
   500 ms.
 - Calling V.34: -1 has it found in training (`modem/orig.h`).
-- Calling V.90 / V.92: in this version the value is used as a fixed delay
-  of the canceller's reference (a delay line of 512 samples, so 0 to 511);
-  -1 is taken as 0 (`modem/orig.c`, `modem/v90a.c`). Set it to the
-  driver's delay when it is known. `v90m_stats.echo_delay` is always -1
-  when calling.
+- Calling V.90 / V.92 (0.8.0): with -1 the distance is measured in every
+  start-up's Phase 3, on MD (V.92's PCM upstream: TRN1u), as answering
+  measures its own (`modem/v90a.h`). The canceller learns on 0 at once
+  while the search covers 0 to 160 ms; with Phase 2's round trip over 128
+  ms a second search covers the round trip less 128 ms to the round trip
+  plus 32 ms, where the line's hybrid is when the caller is on a packet
+  network (a 302 ms round trip through a Cisco IOS FXS port: test_orig_v90,
+  test_orig_v92). There is one canceller: it takes the stronger of the two
+  peaks, and moves (learning afresh) only when that is not where it already
+  is, so a near echo on a long round trip stays cancelled. The reach is
+  about 3510 samples (439 ms), as answering's. A given value is used as
+  it is, up to 1919; but a given value over about 200 samples fails
+  Phase 2 (see [limits.md](limits.md)). `v90m_stats.echo_delay` is still
+  -1 when calling.
 
 ## Levels and ceilings
 

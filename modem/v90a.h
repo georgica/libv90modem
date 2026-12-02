@@ -45,7 +45,21 @@
  * 10.1.3.5) and the digital modem is silent through it, so it is white noise
  * at the transmit level, the only wideband signal the analogue modem sends
  * while the downstream is silent (L1 / L2 is a comb of 25 lines). INFO1a
- * asks for md_len x 35 ms of it.
+ * asks for md_len x 35 ms of it. (V.92's PCM upstream: TRN1u, the same way.)
+ *
+ * The canceller's reference is what we sent echo_delay samples ago
+ * (modem/ecdly). Given as 0, the canceller learns through the training
+ * signal as above; given more, from when its echo begins until the echo of
+ * its end is back. -1: measured in every start-up's Phase 3 on the training
+ * signal, as the answering side measures its own. The canceller learns at
+ * once on the delay as it is (0), while the search near us (0 to 160 ms)
+ * looks and, when Phase 2's round trip is past that, the one near the round
+ * trip (a far hybrid's echo: we are on a packet network and the line's
+ * hybrid is a round trip away, as through a Cisco IOS FXS port at 302 ms).
+ * There is one canceller: the stronger peak of the two is the echo it takes,
+ * and a found delay other than the one it learns on has it learn afresh
+ * there, until the echo of the training signal's end is back. A training
+ * signal too short for the search leaves the delay at 0.
  *
  * One linear sample in, one out, 8 kHz on our own clock (A/D and D/A share
  * it). Fixed-point, no allocation. */
@@ -70,8 +84,10 @@
 #include "pcmtx.h"
 #include "v92aseq.h"
 #include "tonedet.h"
+#include "ecdly.h"
 
-#define V90A_ECDL 512               /* echo canceller reference delay line */
+#define V90A_MAX_ECHO_DELAY 1919    /* the longest echo_delay that can be given (as answering's
+                                       V92D_MAX_ECHO_DELAY); a measured one reaches further */
 
 typedef int  (*v90a_getbit_fn)(void *user);
 typedef void (*v90a_putbit_fn)(void *user, int bit);
@@ -83,7 +99,8 @@ typedef struct {
     int uinfo;                      /* INFO1a UINFO; 0 = 90 (even: a robbed bit leaves it alone) */
     int md_len;                     /* MD, 35 ms units; 0 = 22 (770 ms) */
     int echo_delay;                 /* samples from a sample handed out until its echo starts
-                                       back (a driver's buffering), 0..V90A_ECDL - 1 */
+                                       back (a driver's buffering), 0..V90A_MAX_ECHO_DELAY;
+                                       -1: measured (see top) */
     int max_tx_bps, max_rx_bps;     /* ceilings: upstream, downstream; 0 = none */
     int z_q4;                       /* CP: least distance between points / noise sigma, Q4;
                                        0 = 12 (V90A_Z_CP) */
@@ -140,7 +157,16 @@ typedef struct {
     p2call_t   p2;
     /* ---- receive ---- */
     v90arx_t   rx; int rx_on;
-    int16_t    ecdl[V90A_ECDL]; int ecpos;
+    ecdly_t    ecd;                 /* what we sent; ecd.delay the echo delay in use */
+    int        ecm;                 /* the canceller's training (v90a.c): 0 as MD / TRN1u schedule it
+                                       (echo_delay 0), 1 learning, 2 done */
+    int        ecm_srch;            /* echo_delay -1, while it learns: 1 the search near us, 2 the
+                                       one near the round trip, 0 none (any more) */
+    int32_t    ecm_n, ecm_len;      /* samples of the training signal so far; its length */
+    int32_t    ecm_at, ecm_end;     /* the learning: its first sample, its end */
+    int32_t    ecm_far_at;          /* the far search: its sample 0 */
+    int64_t    ecm_best; int ecm_delay;            /* the near search's peak; the delay it found
+                                                      (before it, the delay in use) */
     int        ds;                  /* downstream sub-state (v90a_priv.h) */
     int        alaw;                /* the downstream's law (INFO0d bit 39) */
     /* Jd, Jd' */

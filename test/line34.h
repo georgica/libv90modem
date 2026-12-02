@@ -25,6 +25,8 @@ typedef struct {
     int io_delay;               /* delay of the answer modem's own sample path to the line
                                    terminals (a driver's buffers) */
     double echo_c;              /* caller's hybrid */
+    double far_c;               /* the caller: its echo from the answer side's hybrid, a round
+                                   trip late (the caller on a packet network, 0.8.0 F8) */
     double far_a;               /* answer side: echo from the far hybrid, a round trip late */
     int far_lag;                /* ... and this many samples later again (0 = right at the hybrid; an
                                    ATA's response peaks near the round trip the modems measure) */
@@ -96,6 +98,8 @@ static int16_t line34_step(line34_t *l, line34_tick_fn atick, void *am, line34_t
     l->la[l->pos] = a_line;
     /* towards the caller */
     v = l34_at(l->la, l->pos, c->io_delay + c->d_ac);
+    if (c->far_c != 0)
+        v += c->far_c * (0.7 * l34_at(l->lc, l->pos, c->d_ca + c->d_ac + 1) + 0.4 * l34_at(l->lc, l->pos, c->d_ca + c->d_ac + 4));
     v = l34_shift(l->ha, &l->pha, c->foff_ac, v);
     v = c->gain * l34_fir(c->loop, c->nloop, l->za[0], v);
     v += c->noise * rng_gauss(&l->rng);
