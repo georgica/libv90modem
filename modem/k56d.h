@@ -59,6 +59,8 @@
 #define K56D_MAX_ECHO_DELAY 1919    /* the longest echo delay that can be given (as p34d) */
 #define K56D_FBUF 192               /* an MP (88 bits) and a next frame sync */
 #define K56D_RING 192               /* B1 (one data frame) and the Viterbi's delay, symbols */
+#define K56D_SYM_RATE 3200          /* the client's upstream, and no other ("Phase 2": p2ans
+                                       flags INFO1a at 3200 only); v90m_get_status reports it */
 #define K56D_DRAIN 2                /* catchup: its S came while catching up */
 
 /* time limits, ms (each under 10 s) */

@@ -21,7 +21,7 @@
 
 #define MS(ms) ((int32_t)(ms) * 8)
 
-#define SYM_RATE       3200     /* the upstream's ("Phase 2"; p2ans flags INFO1a at 3200 only) */
+#define SYM_RATE       K56D_SYM_RATE    /* the upstream's (k56d.h) */
 #define TRN_KNOWN      512      /* symbols of the client's TRN used as a known reference (as p34d) */
 #define E_ONES         20
 #define JP_LATE        (24 + 22)  /* J' ends at most this many bits after the last J (K4) */

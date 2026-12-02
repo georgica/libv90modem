@@ -1213,7 +1213,27 @@ typedef struct {
     v90m_data_end    data_end;
     v90m_negotiation negotiation;
     v90m_line_events line;          /* the host's line events (v90m_line_gap ...) */
-    /* appended only, from here on */
+    /* appended only, from here on. The symbol rates (0.8.1) come first;
+     * 0.9.0 stage 1's v90m_echo (the link supervisor, #23) goes after
+     * them, and anything later after that. */
+    int              pad_080;       /* always 0. 0.8.0's struct ends here (line, at 348 on
+                                       a 64-bit host, padded to its sizeof 352; 344 on
+                                       32-bit): this takes that padding, so that every
+                                       member after it starts at or past every 0.8.0
+                                       library's sizeof. A program tells a library that
+                                       knows a member by the return value: at least the
+                                       member's offset plus its size */
+    /* the data mode's symbols a second, in force or last reached (as
+     * state.tx_bps; set at data mode, held through a retrain until data
+     * mode is back): a V.34 direction 2400, 2743, 2800, 3000, 3200 or 3429
+     * (V.34 Table 1; this modem uses 2400, 3000, 3200, 3429), a PCM
+     * direction (V.90, V.92, x2 or K56flex) 8000; 0 before data mode and
+     * in every other modulation (V.32bis, V.22bis, V.21, V.23, HST). tx is
+     * what we send, rx what we receive: answering V.90, x2 or K56flex tx
+     * 8000 and rx the caller's V.34 upstream, calling the other way round;
+     * V.92 with PCM upstream 8000 both ways */
+    int              tx_sym_rate;
+    int              rx_sym_rate;
 } v90m_status;
 int      v90m_get_status(const v90m_t *m, v90m_status *s, size_t size);
 
