@@ -13,10 +13,15 @@ slips: repeated late packets heard by the answerer, and its rate
       last: answerer reneg rx_errors, caller reneg far
   V.34 irregular seed 5: dropped no, back 14.9 s after falling; restores for the frames 0 (more than a step 0); checked 6799989, wrong 1478; answerer reneg 30/0 retrain 1/0, caller reneg 0/31 retrain 0/1; below 28800: 29.7 s (longest 14.9 s), at the end 28800; delivered while stopped 14100
       last: answerer reneg rx_errors, caller reneg far
-  V.34 noise 1.5 s every 7 s: checked 2730119, wrong 0; answerer reneg 9/0 retrain 0/0, caller reneg 0/14 retrain 0/0; below 28800: 190.3 s (longest 68.0 s), at the end 14400; delivered while stopped 7020
+  V.34 noise 1500 ms every 7000 ms: checked 2730119, wrong 0; answerer reneg 9/0 retrain 0/0, caller reneg 0/14 retrain 0/0; below 28800: 190.3 s (longest 68.0 s), at the end 14400; delivered while stopped 7020
+      last: answerer reneg rx_errors, caller reneg far
+  V.34 noise 1500 ms every 6800 ms: checked 2409247, wrong 0; answerer reneg 9/0 retrain 4/0, caller reneg 0/14 retrain 0/4; below 28800: 188.3 s (longest 72.3 s), at the end 14400; delivered while stopped 6984
+      last: answerer reneg rx_errors, caller reneg far
+  V.34 noise 1800 ms every 7000 ms: checked 2414916, wrong 0; answerer reneg 9/0 retrain 4/0, caller reneg 0/14 retrain 0/4; below 28800: 187.8 s (longest 74.4 s), at the end 14400; delivered while stopped 7020
       last: answerer reneg rx_errors, caller reneg far
   V.34 retrain in a burst: data again at 12000 bit/s, at the end 21600; checked 3602628, wrong 0; answerer reneg 1/0 retrain 1/0, caller reneg 0/1 retrain 0/1; below 28800: 172.1 s (longest 172.1 s), at the end 21600; delivered while stopped 1470
       last: answerer reneg ours, caller reneg far
+      its SNR now 29.1 dB, which supports 19200 bit/s
   V.34 slips  6 s / 20 ms: checked 2755719, wrong 1634; answerer reneg 20/0 retrain 0/0, caller reneg 0/20 retrain 0/0; below 28800: 0.0 s (longest 0.0 s), at the end 28800; delivered while stopped 0
       last: answerer reneg rx_frames, caller reneg far
   V.34 slips  6 s / 40 ms: checked 2633889, wrong 794; answerer reneg 20/0 retrain 0/0, caller reneg 0/20 retrain 0/0; below 28800: 0.0 s (longest 0.0 s), at the end 28800; delivered while stopped 144
@@ -55,10 +60,15 @@ slips: repeated late packets heard by the answerer, and its rate
       last: answerer reneg rx_errors, caller reneg far
   V.90 irregular seed 5: dropped no, back 15.1 s after falling; restores for the frames 1 (more than a step 0); checked 6842979, wrong 3450; answerer reneg 30/0 retrain 1/0, caller reneg 0/31 retrain 0/1; below 28800: 15.1 s (longest 15.1 s), at the end 28800; delivered while stopped 2082
       last: answerer reneg rx_errors, caller reneg far
-  V.90 noise 1.5 s every 7 s: checked 2719162, wrong 0; answerer reneg 9/0 retrain 0/0, caller reneg 0/14 retrain 0/0; below 28800: 190.1 s (longest 68.0 s), at the end 14400; delivered while stopped 4392
+  V.90 noise 1500 ms every 7000 ms: checked 2719162, wrong 0; answerer reneg 9/0 retrain 0/0, caller reneg 0/14 retrain 0/0; below 28800: 190.1 s (longest 68.0 s), at the end 14400; delivered while stopped 4392
       last: answerer reneg rx_errors, caller reneg far
+  V.90 noise 1500 ms every 6800 ms: checked 2052934, wrong 0; answerer reneg 5/0 retrain 4/0, caller reneg 0/6 retrain 0/4; below 28800: 198.0 s (longest 198.0 s), at the end 12000; delivered while stopped 3852
+      last: answerer retrain rx_errors, caller retrain far
+  V.90 noise 1800 ms every 7000 ms: checked 2253292, wrong 0; answerer reneg 5/0 retrain 4/0, caller reneg 0/6 retrain 0/4; below 28800: 198.0 s (longest 198.0 s), at the end 12000; delivered while stopped 4212
+      last: answerer retrain rx_errors, caller retrain far
   V.90 retrain in a burst: data again at 12000 bit/s, at the end 26400; checked 4318274, wrong 0; answerer reneg 1/0 retrain 1/0, caller reneg 0/1 retrain 0/1; below 28800: 169.4 s (longest 169.4 s), at the end 26400; delivered while stopped 900
       last: answerer reneg ours, caller reneg far
+      its SNR now 34.7 dB, which supports 26400 bit/s
   V.90 slips  6 s / 20 ms: checked 2721026, wrong 1879; answerer reneg 20/0 retrain 0/0, caller reneg 0/20 retrain 0/0; below 28800: 0.0 s (longest 0.0 s), at the end 28800; delivered while stopped 432
       last: answerer reneg rx_frames, caller reneg far
   V.90 slips  6 s / 40 ms: checked 2647770, wrong 509; answerer reneg 20/0 retrain 0/0, caller reneg 0/20 retrain 0/0; below 28800: 0.0 s (longest 0.0 s), at the end 28800; delivered while stopped 216
@@ -83,4 +93,4 @@ slips: repeated late packets heard by the answerer, and its rate
       last: answerer reneg rx_errors, caller reneg far
   V.90 slips 15 s / 40 ms: checked 3129206, wrong 324; answerer reneg 8/0 retrain 0/0, caller reneg 0/8 retrain 0/0; below 28800: 0.0 s (longest 0.0 s), at the end 28800; delivered while stopped 0
       last: answerer reneg rx_errors, caller reneg far
-slips: 147 checks, 0 failures
+slips: 157 checks, 0 failures
