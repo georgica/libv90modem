@@ -119,7 +119,7 @@ jobs:
           sudo apt-get install -y gcc-arm-linux-gnueabi libc6-dev-armel-cross qemu-user-static
       - name: No soft-float helpers or allocation in the core (one share)
         if: matrix.share == 1
-        run: make check-fixed ARM_CC=arm-linux-gnueabi-gcc BUILD=build/fixed
+        run: make check-fixed FIXED_CC=arm-linux-gnueabi-gcc BUILD=build/fixed
       - name: make check-arm
         # armel: ARMv5T, soft float, like the ARM926 the library was measured on
         run: PAR_SHARD=${{ matrix.share }}/3 make -j"$(nproc)" check-arm ARM_CC=arm-linux-gnueabi-gcc QEMU=qemu-arm-static PAR="$(nproc)"
