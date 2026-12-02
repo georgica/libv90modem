@@ -26,5 +26,17 @@ modem sends shows it: the same transmit hash from `make bench-v90`, and
 only when the change explains it, and the commit says which and why
 (`docs/testing.md`; `make verify` runs all of this at once).
 
+## Branches and releases
+
+**Send pull requests to `main`.** `main` is where the next minor release (now 0.8.0) is built. New features, new API and anything that changes behaviour land there first, under the CHANGELOG's "Unreleased" section.
+
+**Patch releases come from a branch per release.** Each patch release (0.7.6, 0.7.7, 0.7.8) has a branch named after it (`v076`, `v077`, `v078`). Each one is cut from the previous release's tag, not from `main`, so it carries only that release's fixes. You don't need to target these branches. If your fix matters for people on the current release, say so in the pull request: the maintainers decide whether it goes into the next patch and backport it themselves, keeping your authorship.
+
+**What a patch release may change.** A patch release keeps the library's ABI: the same SONAME (`libv90modem.so.0.7`), no existing struct changes size, and any new API is added only (a new function, a new event at the end of the enum, a new option bit off by default). A minor release may change the ABI and the SONAME (0.8.0 becomes `.so.0.8`).
+
+**Planned work is tracked in issues.** Larger work (for example #23, the link supervisor for 0.9.0) has an issue with its plan. Check there, or open one, before starting something big, so work isn't duplicated.
+
+**Releases.** Each release is a tag (`vX.Y.Z`) and a GitHub release with a source tarball, `libv90modem-X.Y.Z.tar.gz`, attached. Hosts that pin a version should pin that tarball's sha256, not GitHub's generated archive.
+
 By contributing you agree that your contribution is licensed under
 GPL-2.0-only, like the rest of the library.
