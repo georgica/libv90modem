@@ -117,11 +117,13 @@ modem to its echo starting back: the driver's buffering, both ways. It is
   plus 32 ms, where the line's hybrid is when the caller is on a packet
   network (a 302 ms round trip through a Cisco IOS FXS port: test_orig_v90,
   test_orig_v92). There is one canceller: it takes the stronger of the two
-  peaks, and moves (learning afresh) only when that is not where it already
-  is, so a near echo on a long round trip stays cancelled. The reach is
-  about 3510 samples (439 ms), as answering's. A given value is used as
-  it is, up to 1919; but a given value over about 200 samples fails
-  Phase 2 (see [limits.md](limits.md)). `v90m_stats.echo_delay` is still
+  peaks if it clears the noise (a correlation coefficient of 5/16, five
+  times its spread with no echo: a line with no echo keeps 0), and moves
+  (learning afresh) only when that is not where it already is, so a near
+  echo on a long round trip stays cancelled. The reach is about 3510
+  samples (439 ms), as answering's. A given value is used as it is, up to
+  1919; but a given value over about 200 samples (203 fails) fails Phase 2
+  with `P2L_ERR_INFO1A` (see [limits.md](limits.md)). `v90m_stats.echo_delay` is still
   -1 when calling.
 
 ## Levels and ceilings

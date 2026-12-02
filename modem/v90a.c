@@ -2,6 +2,7 @@
  * the rest is in v90a_up90.c, v90a_up92.c, v90a_down.c, v90a_watch.c. */
 #include <string.h>
 #include "v90a_priv.h"
+#include "fixmath.h"
 
 /* the call ends with err (V90A_ERR_*) */
 void v90a__end(v90a_t *a, int err)
@@ -91,6 +92,29 @@ static void ec_move(v90a_t *a, int32_t n)
     ec_learn(a, n + 1);
 }
 
+/* A search's peak is an echo only when it clears the noise: its
+ * correlation coefficient (the peak over the root of the window's energy
+ * times that of what we sent against it) at least 5/16. Over the 256
+ * samples of the window, with what we sent white (MD, TRN1u) and nothing of
+ * it in what came back, each lag's coefficient has a standard deviation of
+ * 1/16; 5/16 is five of them, which one of the 1280 lags reaches by chance
+ * (Gaussian, independent lags) about once in 1400 searches, the largest
+ * being about 4/16. Seen in test_orig_v90 / v92: no echo, 3.0/16 to
+ * 4.4/16 over 15 searches; the echoes (19.5 and 16 dB down, behind a 2 km
+ * loop) 9.0/16 to 9.7/16. Without it a line with no echo moved the
+ * canceller to a lag of noise (140 to 1253) */
+static int ec_clear(const ecdly_t *d)
+{
+    uint64_t ew = 0, eh = 0;
+    int i, at = d->s_pos - ECDLY_WIN - d->best_lag;     /* (as ecdly.c's search) */
+    for (i = 0; i < ECDLY_WIN; i++) {
+        int32_t h = d->hist[(at + i) & (ECDLY_HIST - 1)];
+        ew += (uint64_t)((int32_t)d->win[i] * d->win[i]);
+        eh += (uint64_t)(h * h);
+    }
+    return 16 * d->best > 5 * (int64_t)isqrt_u64(ew) * isqrt_u64(eh);
+}
+
 /* one sample of the training signal (after ecdly_next); rx as received */
 static void ec_train(v90a_t *a, int16_t rx)
 {
@@ -98,7 +122,8 @@ static void ec_train(v90a_t *a, int16_t rx)
     if (a->ecm_srch == 1 && ecdly_measure(&a->ecd, n, rx, 1)) {
         int32_t base = ecdly_near_base(a->p2.rtd), far_at = n > base ? n : base;
         a->ecm_srch = 0;
-        if (a->ecd.delay != a->ecm_delay) ec_move(a, n);
+        if (!ec_clear(&a->ecd)) a->ecd.delay = a->ecm_delay;   /* no echo near us */
+        else if (a->ecd.delay != a->ecm_delay) ec_move(a, n);
         /* Phase 2's round trip past the search near us: the line's hybrid
          * may be that far (we are on a packet network). Searched for there
          * while the canceller learns on the delay found near us; the
@@ -112,7 +137,7 @@ static void ec_train(v90a_t *a, int16_t rx)
         }
     } else if (a->ecm_srch == 2 && n > a->ecm_far_at && ecdly_measure(&a->ecd, n - a->ecm_far_at, rx, 1)) {
         a->ecm_srch = 0;
-        if (a->ecd.best > a->ecm_best) ec_move(a, n);
+        if (a->ecd.best > a->ecm_best && ec_clear(&a->ecd)) ec_move(a, n);
         else a->ecd.delay = a->ecm_delay;
     }
     if (a->ecm != 1) return;

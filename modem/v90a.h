@@ -56,9 +56,9 @@
  * looks and, when Phase 2's round trip is past that, the one near the round
  * trip (a far hybrid's echo: we are on a packet network and the line's
  * hybrid is a round trip away, as through a Cisco IOS FXS port at 302 ms).
- * There is one canceller: the stronger peak of the two is the echo it takes,
- * and a found delay other than the one it learns on has it learn afresh
- * there, until the echo of the training signal's end is back. A training
+ * There is one canceller: the stronger peak of the two is the echo it takes
+ * when it clears the noise (v90a.c, ec_clear; else the delay stays), and a
+ * found delay other than the one it learns on has it learn afresh there, until the echo of the training signal's end is back. A training
  * signal too short for the search leaves the delay at 0.
  *
  * One linear sample in, one out, 8 kHz on our own clock (A/D and D/A share

@@ -48,7 +48,7 @@ slips: repeated late packets heard by the answerer, and its rate
       last: answerer reneg rx_errors, caller reneg far
   V.90 one: checked 321549, wrong 182; answerer reneg 1/0 retrain 0/0, caller reneg 0/1 retrain 0/0; below 28800: 0.0 s (longest 0.0 s), at the end 28800; delivered while stopped 0
       last: answerer reneg rx_frames, caller reneg far
-  V.90 far: dropped to yes, back 7.5 s after the caller's burst began; checked 463112, wrong 0; answerer reneg 1/0 retrain 0/1, caller reneg 0/2 retrain 1/0; below 28800: 11.5 s (longest 11.5 s), at the end 31200; delivered while stopped 72
+  V.90 far: dropped to yes, back 7.5 s after the caller's burst began; checked 433082, wrong 0; answerer reneg 1/0 retrain 0/1, caller reneg 0/2 retrain 1/0; below 28800: 11.5 s (longest 11.5 s), at the end 28800; delivered while stopped 72
       last: answerer retrain far, caller retrain rx_errors
   V.90 burst, slips 15 s: dropped yes, back 12.7 s after falling; restores for the frames 0 (more than a step 0); checked 1735128, wrong 631; answerer reneg 7/0 retrain 0/0, caller reneg 0/8 retrain 0/0; below 28800: 14.7 s (longest 14.7 s), at the end 28800; delivered while stopped 1668
       last: answerer reneg rx_errors, caller reneg far

@@ -98,8 +98,9 @@ static void measured_ok(const vl_echo_t *m)
  * (test_orig_v90 has the whole story). which 0: the caller on a packet
  * network, the line's hybrid 302 and 100 ms away, 19.5 dB down, nothing near
  * (given as 0, the old -1: no start-up); 1: our echo near, 16 dB down, 300 ms
- * more of round trip on the network side, over four seeds the downstream at
- * least what the true delay given (0) gives */
+ * more of round trip on the network side, on each of four seeds the
+ * downstream within a step of what the true delay given (0) gives; and no
+ * echo at all on that line: the delay stays 0 */
 static void echo_voip(int which)
 {
     vl_cfg c;
@@ -123,7 +124,6 @@ static void echo_voip(int which)
             CHECK(!g.ok);
         }
     } else {
-        int32_t sm = 0, sg = 0;
         uint32_t seed;
         c.net_ms = 150; c.echo_db = -16;
         for (seed = 1; seed <= 4; seed++) {
@@ -133,10 +133,16 @@ static void echo_voip(int which)
             vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given (0)", &g);
             measured_ok(&m);
             CHECK(g.ok);
-            sm += m.down; sg += g.down;
+            CHECK(m.down >= g.down - 1333);         /* (a step: 8000 / 6 bit/s) */
         }
-        printf("  downstream over the four seeds: measured %d, given %d\n", (int)sm, (int)sg);
-        CHECK(sm >= sg);
+        c.echo_db = -200;
+        for (seed = 1; seed <= 4; seed++) {
+            c.seed = seed;
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m);
+            eprint(seed == 1 ? "no echo, round trip 300 ms longer" : "  ... another seed", &m);
+            CHECK(m.ok); CHECK_EQ_I(m.mod, ORIG_MOD_V92); CHECK_EQ_I(m.delay, 0);
+            CHECK_EQ_I(m.fd, 0); CHECK_EQ_I(m.fu, 0);
+        }
     }
 }
 

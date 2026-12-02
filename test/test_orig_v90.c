@@ -147,16 +147,19 @@ int main(void)
      *     over the echo;
      *   - our echo near (16 dB down), 300 ms more of round trip on the
      *     network side: the search near us finds it, and the one near the
-     *     round trip leaves the canceller on it; over four seeds the
-     *     downstream at least what the true delay given (0) gives (one seed
-     *     alone goes a step either way) ---- */
+     *     round trip leaves the canceller on it; on each of four seeds the
+     *     downstream within one rate step of what the true delay given (0)
+     *     gives (from seed to seed either is a step or two above the other:
+     *     over 16 seeds their sums were equal);
+     *   - no echo at all, the same long round trip: neither search's peak
+     *     clears the noise, the delay stays 0 (before, it moved to a lag of
+     *     noise, 140 to 1253) ---- */
     printf("our echo's delay measured (echo_delay -1), 3 s of data\n");
     printf("  %-46s %6s %6s  %-46s %8s %3s  %8s %3s\n", "line", "down", "up", "echo", "bits dn", "bad", "bits up", "bad");
     {
         static const double voip[2] = { 151, 50 };
         vl_cfg c;
         vl_echo_t m, g;
-        int32_t sm = 0, sg = 0;
         uint32_t seed;
         memset(&c, 0, sizeof c);
         c.loop_km = 2; c.noise_dbm0 = -75; c.ppm = 20; c.phase = 0.4;
@@ -179,10 +182,16 @@ int main(void)
             vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given (0)", &g);
             measured_ok(&m);
             CHECK(g.ok);
-            sm += m.down; sg += g.down;
+            CHECK(m.down >= g.down - 1333);         /* (a step: 8000 / 6 bit/s) */
         }
-        printf("  downstream over the four seeds: measured %d, given %d\n", (int)sm, (int)sg);
-        CHECK(sm >= sg);
+        c.echo_db = -200;
+        for (seed = 1; seed <= 4; seed++) {
+            c.seed = seed;
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m);
+            eprint(seed == 1 ? "no echo, round trip 300 ms longer" : "  ... another seed", &m);
+            CHECK(m.ok); CHECK_EQ_I(m.delay, 0);
+            CHECK_EQ_I(m.fd, 0); CHECK_EQ_I(m.fu, 0);
+        }
     }
 
     printf("ending a call\n");
