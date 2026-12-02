@@ -402,6 +402,19 @@ static void rx_symbol(x2d_t *d)
         } else if (ev != V34UP_NONE) {
             if (d->cfg.server_rt && d->state == X2D_DATA) rt_begin(d, 1, WHY_RX_LOST); else end(d, X2D_ERR_CARRIER);
         }
+        /* a deaf upstream (0.8.0, owner's decision D-F2): the error over
+         * the rate's limit (what V.34's watch takes for a rate too high)
+         * for X2D_DEAF_S seconds in a row of data mode is our retrain, at
+         * most X2D_RT_MAX a call, then the end (X2D_ERR_RETRAINS). Before,
+         * RMS 92 noise (some 23 dB) left the call up with 46 % of the
+         * upstream bits wrong for as long as it lasted. x2 at its cleanest
+         * point (27 dB) is over the limit three quarters of the time, for
+         * at most a quarter of a second in a row (test_answer_x2, case 8) */
+        if (d->state == X2D_DATA && d->up.rx_ready && d->up.rx.mse > d->up.mse_limit) {
+            if (++d->deaf > X2D_DEAF_S * d->sym_rate) { d->deaf = 0; rt_begin(d, 1, WHY_RX_ERRORS); }
+        } else {
+            d->deaf = 0;
+        }
         break;
     }
 

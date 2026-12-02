@@ -788,6 +788,19 @@ Our runs:
   `x2_frames_late`: a 20 ms late packet, data again 10.5 s later); no
   x2 recording has a slip, and the emulated Courier's bridge cannot shift
   its upstream.
+- Our retrain on a deaf upstream `[OURS]` (0.8.0 finish F12, owner's
+  decision D-F2, revisiting 0.6.0's "no watchdog"): in data mode, the
+  upstream receiver's error over the rate's limit (v34up's `mse_limit`,
+  V.34's "rate too high") for 5 s in a row (`X2D_DEAF_S`) begins this
+  retrain of ours, cause `rx_errors`; past the two a call, the end
+  (`X2D_ERR_RETRAINS`). No source says what a real server does here; the
+  facts above say only that a server may retrain. Simulation only
+  `[our run: test_answer_x2 case 8, 2026-12-01]`: noise RMS 92 (some 23
+  dB, 46 % of the upstream bits wrong for 60 s before) retrains 5.0 s
+  into data mode, again 5 s into the next, and ends 15 s of deaf data mode
+  in all; at RMS 68 (27 dB, the cleanest point) the error is over the
+  limit 74 % of the time but never for more than 0.26 s in a row: no
+  retrain, and none in any other case of the file.
 ## Our record F37C on the emulated Courier (0.8.0 Task 9)
 
 `[our run: courier-emu 186d653 403, 2026-11-30; the tree with F37C as its

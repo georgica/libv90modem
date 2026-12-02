@@ -110,12 +110,21 @@ Each item names where it is recorded.
   the click. Post-audit item: make the threshold track the data-mode level.
   Also not covered: an impulse during training (training is not blanked, since some of its own
   peaks are that loud); and bursts of clicks. There is no watch that ends
-  an x2 or K56flex call whose upstream stays deaf. Measured by mse alone, a
+  a K56flex call whose upstream stays deaf. Measured by mse alone, a
   line deafened by a click looks the same as a clean low-SNR line (Task 20,
-  `docs/history/audit-0.6.md`).
-- **x2 on a noisy line can stay up with most upstream bits wrong.** In the
-  noise test (RMS 92) an x2 call stays up for 60 s with about 46% of the
-  upstream bits wrong and no end code. There is no watchdog, by ruling.
+  `docs/history/audit-0.6.md`); x2's deaf watchdog (below) asks for 5 s of
+  it in a row.
+- **x2 on a noisy line retrains, then ends** (0.8.0, owner's decision
+  D-F2; before, by the 0.6.0 ruling, there was no watchdog). In the noise
+  test (RMS 92, some 23 dB) the call stayed up for 60 s with about 46 % of
+  the upstream bits wrong and no end code. Now the upstream receiver's
+  error over the rate's limit for 5 s in a row of data mode is our retrain
+  (cause `rx_errors`), and past the two retrains a call the end
+  (`V90M_END_RETRAIN_FAILED`): 15 s of deaf data mode in that test. The
+  retrain asks for the same upstream rate (the client's MP chooses it), so
+  it helps only a line whose noise has gone. A line between that and
+  x2's cleanest point (27 dB, whose error is over the limit three quarters
+  of the time but never for more than 0.26 s in a row) is not measured.
 
 - **The calling V.34 modem behind a long round trip** gets less
   downstream: in `test/test_v34dx.c`'s far-echo case (the answer side with
@@ -1432,10 +1441,10 @@ Every wait of a call is bounded, and every end of a call has an end code
   to 0.5.0 the V.34 receiver stopped after 58 to 62 hours of data mode and
   the V.90 calling receiver after 74.6 hours. A host that keeps calling
   `v90m_process_*` after `V90M_EV_ENDED` meets no overflow either.
-- **What is not bounded, by ruling:** an x2 call whose upstream decodes
-  badly but holds its carrier stays up (no watchdog on x2's error rate,
-  above); V.42 with T403 off (the default) does not notice a silent peer
-  while nothing is unacknowledged: the modem's loss of carrier does. MNP
+- **What is not bounded, by ruling:** V.42 with T403 off (the default)
+  does not notice a silent peer while nothing is unacknowledged: the
+  modem's loss of carrier does (an x2 call whose upstream decodes badly
+  but holds its carrier is bounded since 0.8.0: its deaf watchdog, above). MNP
   has no inactivity timer at all: with nothing outstanding it sends an LA
   every 3 s (T404) to a silent far end for ever, and with LTs outstanding
   a far end that answers each T401 with N(k) 0 holds them for ever; the
