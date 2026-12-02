@@ -68,4 +68,5 @@
   renegotiated at 3429: rx 31200 -> 19200 -> 28800, tx -> 21600, no errors
   retrained: 3429 sym/s, 28800 / 28800 bit/s, no errors
   calling: renegotiated to 16800 and retrained at 3429, 28800 / 31200 bit/s
-test_v34_3429: 1169 checks, 0 failures
+  noise bursts 1 s in 2.5 s, 15 dB down, 88 s: from 31200 bit/s, 2 drops, at most 5 renegotiations between two; in data, 4800 bit/s
+test_v34_3429: 1174 checks, 0 failures

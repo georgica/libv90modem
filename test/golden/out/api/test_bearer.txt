@@ -42,7 +42,7 @@ bearer: a packet bearer's faults through 60 s of data mode, both directions
       faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.34    drift+100    up after 60 s of data; rates 14400/12000; data stopped 20x, retrains 8, renegotiations 20; 359647 bits checked, 0 wrong, 479922 unchecked, 40 lock losses; 22.7 % delivered right
       faults A->B: lost 0, late 0, dup 0, slips 54/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 54/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
-  V.34    drift-100    up after 60 s of data; rates 4800/4800; data stopped 6x, retrains 2, renegotiations 4; 493124 bits checked, 92 wrong, 154955 unchecked, 80 lock losses; 85.5 % delivered right
+  V.34    drift-100    up after 60 s of data; rates 4800/4800; data stopped 12x, retrains 2, renegotiations 12; 458412 bits checked, 44 wrong, 230583 unchecked, 76 lock losses; 79.5 % delivered right
       faults A->B: lost 0, late 0, dup 0, slips 0/54, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/54, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.34    ht802v2      up after 60 s of data; rates 31200/28800; data stopped 4x, retrains 0, renegotiations 4; 3450025 bits checked, 0 wrong, 105414 unchecked, 6 lock losses; 95.8 % delivered right
       faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0
