@@ -43,15 +43,15 @@
     -240: 207 of 215793 bits wrong (the slip's: 433), restarts 0, stops 0, up; within the slip
     +480: 1045 of 214955 bits wrong (the slip's: 865), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
     -480: 207 of 215793 bits wrong (the slip's: 865), restarts 0, stops 0, up; within the slip
-  V.34, answerer hearing (28800 bit/s received):
-      +1: 28731 of 390813 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-      -1: 28673 of 390727 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-     +40: 36090 of 383452 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-     -40: 24197 of 395813 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +240: 47020 of 371527 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -240: 31870 of 388273 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +480: 12007 of 403863 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -480: 12924 of 406645 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+  V.34, answerer hearing (31200 bit/s received):
+      +1: 28985 of 425651 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 28850 of 425712 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 29133 of 425357 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 29139 of 425424 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 28992 of 423896 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 29201 of 425435 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 29074 of 422140 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 28907 of 425728 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
   V.90, answerer hearing (28800 bit/s received):
       +1: 28659 of 389805 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
       -1: 28672 of 389936 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
