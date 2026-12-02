@@ -9,7 +9,7 @@
 #                                 the burst counts summed per mode, step,
 #                                 SNR and echo in OUT/summary.txt
 #
-#   MODES="p34 v34"  SNRS="33 34 35 36 37 38 39"  ECHOS="20 26 32"
+#   MODES="p34 v34" (v3429: v34 at 3429 symbols a second, 0.8.0 F19)  SNRS="33 34 35 36 37 38 39"  ECHOS="20 26 32"
 #   ALIGNS="0 1 2 3 4 5"  SEEDS=16  STEPS="0 1"  JOBS=nproc
 #
 # Host only, a development tool: not part of check. Each cell is 4 s of

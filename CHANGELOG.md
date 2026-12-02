@@ -29,6 +29,48 @@ unaffected. Other additions are ABI-additive over 0.7.7 (whose sizes are
 `V90M_CAUSE_RX_FRAMES` at its released value; x2 and K56flex still only
 detect it (no retrain on `rx_frames`, x2's own retrains notwithstanding).
 
+Added, either role: V.34 at 3429 symbols a second, 33600 bit/s (0.8.0
+F19, owner's addition of 2026-12-01; on by default). BinModem's report:
+our server never allowed 33.6k, as it offered V.34 at 2400, 3000 and 3200
+only, 31200 at most. Now:
+- Our INFO0 (INFO0a answering, INFO0c calling) says that 3429 is supported
+  and that our transmitter may send it (V.34 Table 14 bits 14 and 19).
+  Phase 2 takes 3429 when the far modem's INFO0 says the same and the
+  probing favours it (the projected rates of the two directions together,
+  as for the other symbol rates); its one carrier is 4/7 of it (1959 Hz,
+  Table 2). Calling, INFO1c projects the answerer's rate at 3429 too, with
+  its carrier and pre-emphasis filter. The MPs offer up to 33600 (with the
+  far modem's 1664-point bit); renegotiation and retrains as at the other
+  symbol rates.
+- The modulator has the pulse (three symbols in seven samples) and the ten
+  pre-emphasis filters at 3429; every timing at 3429 (the receiver's
+  interpolation step, the carriers, S's detector, the pulse's delay) is
+  worked out from 24000 / 7 exactly (`modem/v34sr.h`): the rounded 3429
+  would be 125 ppm off.
+- `V90M_OPT_V34_NO_3429` (0x80000000, either role, off by default): no
+  3429, the call as 0.7.x made it, sample for sample. A far modem that
+  does not allow 3429 gets the same call as before but for our INFO0's two
+  bits (and its CRC).
+- Not 3429: V.90's and V.92's V.34 upstream (V.90 5.2 makes 3000 and 3200
+  the digital modem's mandatory pair, 3429 optional: our INFO0d and INFO1d
+  are unchanged, and a V.90 caller whose INFO1a selects V.34 is served at
+  2400, 3000 or 3200 as before); answering with x2 offered (x2's upstream
+  is 3200, its marker's index 4, and its clients read our INFO0a's bits as
+  they were seen: that INFO0a is unchanged); a K56flex client's upstream
+  (3200 and nothing else, k56-facts.md "Phase 2": answering, a client whose
+  INFO1c takes K56flex up gets 3200 and the flagged INFO1a as before;
+  calling, our INFO0c after a K56flex agreement is unchanged).
+- Through G.711 at the default level the rate rule (TRN's 9 dB and 3 dB a
+  bit per symbol) gives 31200 at 3429 where it gave 28800 at 3200; 33600
+  is taken on a clean line without a codec. `test_v34_3429`: both roles
+  at every rate 4800 to 33600 through mu-law and A-law (31200 and 33600
+  past the rule there, by the test, both ways without an error), the
+  opt-out and a far end without 3429 against the hashes of calls made
+  before F19, the caller's clock at +-100 ppm for 20 s, precoder and
+  pre-emphasis, renegotiation, retrain, K56flex. Simulation and own
+  answerer only; the live D-Modem and BinModem runs at 3429 are a release
+  gate.
+
 Bearer robustness (line E: the modems ride out what a packet bearer does
 to them; docs/limits.md "A packet bearer's faults"):
 - Answering V.90 and V.92: a renegotiation of ours whose Rd no S (V.92:

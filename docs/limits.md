@@ -55,6 +55,20 @@ Each item names where it is recorded.
 
 ## Measured in simulation only
 
+- **V.34 at 3429 symbols a second (0.8.0 F19, on by default): simulation
+  and our own pair only.** No real modem has trained with ours at 3429
+  yet; the D-Modem and BinModem runs at 3429 are a release gate.
+  `V90M_OPT_V34_NO_3429` returns a call to 2400 / 3000 / 3200 sample for
+  sample. Through G.711 at the default level the rate rule (TRN's 9 dB and
+  3 dB a bit per symbol, about 3 dB in hand) stops at 31200 at 3429 (28800
+  at 3200); 33600 is carried through mu-law and A-law without an error
+  when both MPs ask for it (`test_v34_3429`, which asks past the rule),
+  and taken by the rule itself on a line without a codec. The probing's
+  choice of 3429 rests on the L2 tones up to 3750 Hz (Table 2: 1959 Hz,
+  the band 73 to 3845 Hz): a line whose top falls off gives 3200 or less
+  (`test_orig_v34`'s long loop). Not 3429: V.90's and V.92's V.34
+  upstream (`docs/api.md`, the option's row), answering with x2 offered,
+  K56flex's upstream.
 - **V.44 with a history over 4096 (0.8.0) is checked against our own codec
   only.** A caller's offer is taken up to 8192, and a P3 left out with
   P1 2048 is taken as 6144 (Table 10's default, 3 x P1). Our encoder and
