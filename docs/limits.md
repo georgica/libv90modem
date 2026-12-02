@@ -108,15 +108,21 @@ Each item names where it is recorded.
 - **Clicks on the line in data mode** (the upstream QAM receiver: V.34,
   V.90 answering, x2, K56flex). The receiver's AGC gain is set once, when
   the far end's S is detected, and is not changed in data mode. A data-mode
-  sample is blanked when it exceeds about 8 times (18 dB) the input RMS
-  measured over S, so a click costs the bits around it and nothing more.
+  sample is blanked when it exceeds the lower of 8 times (18 dB) the input
+  RMS and 28672, so a click costs the bits around it and nothing more; on
+  a line louder than about -7.8 dBm0 (RMS 6411), whose own data peaks
+  reach full scale, nothing is blanked. The RMS starts at what S measured
+  and follows data mode's own level (0.8.0 F4: an average over about a second of the samples not
+  blanked), so a full-scale click is blanked on a line at -9 dBm0 too
+  (`test_answer_v34`, `click_hot_line`), and a level 8 dB above S's has
+  no real peak blanked once 2 s have passed (`test_qamrx`, `level_rise`).
   Tested with a 0.75 ms full-scale click in simulation, and on a recorded
-  x2 call with the click added. Not covered: a click under that threshold.
-  A full-scale click (32124) is blanked only if the line's RMS at S was
-  below about 4015 (about -12 dBm0); a line hotter than that at S gets no
-  protection. If the level rises by 5 to 8 dB during data mode, real peaks
-  would start to be blanked (untested). The echo canceller still adapts on
-  the click. Post-audit item: make the threshold track the data-mode level.
+  x2 call with the click added. Not covered: a click under that threshold;
+  a click on a line louder than -7.8 dBm0; a line under that whose data
+  peaks pass 28672 has those peaks blanked; a level that rises by 18 dB
+  or more at once has many of its samples blanked until the average, which its
+  quieter samples still raise, has followed (untested). The echo
+  canceller still adapts on the click.
   Also not covered: an impulse during training (training is not blanked, since some of its own
   peaks are that loud); and bursts of clicks. There is no watch that ends
   an x2 or K56flex call whose upstream stays deaf. Measured by mse alone, a

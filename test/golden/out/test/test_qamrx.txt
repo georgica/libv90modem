@@ -1,7 +1,11 @@
+  click_hot_line: -9 dBm0, a full-scale click: 6 of 6 samples blanked; line samples blanked 0
+  level_rise: S at -24 dBm0, data at -16: line samples blanked in the third second 0; a click 6 of 6
+  steady at -24 dBm0: line samples blanked 0; a click 6 of 6
+  at -6 dBm0: line samples blanked 0; a click 0 of 6
   3200 clean: training mse -45.2 dB, slicer SNR 53.9 dB, errors 0, centroid 36.00 -> 36.00
   3200 clean: worst training mse over 12 alignments -45.2 dB
   3000 clean: training mse -43.4 dB, slicer SNR 53.0 dB, errors 0
   3200 tilt, 32 dB: slicer SNR 32.4 dB, errors 0
   +100 ppm, +5 Hz: slicer SNR 37.2 dB, errors 0, centroid 36.01 -> 36.01, loop 4.79 Hz
   -100 ppm, -5 Hz: slicer SNR 37.2 dB, errors 0, centroid 35.97 -> 35.98, loop -4.83 Hz
-qamrx: 22 checks, 0 failures
+qamrx: 30 checks, 0 failures

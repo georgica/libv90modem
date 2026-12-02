@@ -9172,3 +9172,37 @@ what TRN2d measured. Two fixes:
   rows (V.90 slips every 5 s: 37.3 -> 102.9 s below 28800)); replay 848
   identical; bench 19 identical; ubsan clean; cost-check pass (35
   counts within +1 %; v90 +0.13 %, v34 +0.23 %, k56 +0.94 %).
+
+## v080 F4: the click threshold follows the data-mode level (2026-12-02)
+
+0.6.0 queue item 2 (docs/limits.md "Clicks on the line in data mode").
+qamrx_blank blanked a sample over 8 times the RMS the AGC took at S, and
+never changed it: a line louder than about -12 dBm0 at S had no
+protection (18 dB over it is past full scale), and a level that rose 5-8
+dB in data mode had real peaks blanked. Now qamrx_t.bpw, the input's
+power, starts at S's level and follows data mode's (an average over 8192
+samples of those let through); the threshold is the lower of 18 dB over
+it and 28672, and lines louder than 28672 / 4.5 (-7.8 dBm0), whose data
+peaks reach full scale, are not blanked (as before: a clamp alone blanked
+test_api's back-to-back calls at tx_level 16384 out of data mode, V.34,
+V.90 and V.90 A-law). One multiply and an average a sample, int32.
+- Tests: test_qamrx click_hot_line (-9 dBm0: a full-scale click 0 of 6
+  samples blanked, now 6) and level_rise (+8 dB in data: 13 real samples
+  blanked in the third second, now 0), steady and -6 dBm0 lines (as
+  before); test_answer_v34 click_hot_line (a caller at -9.1 dBm0 at S, the
+  click 1 s into data: 129 bits lost, now 72; the usual line's 85). The
+  existing click tests (V.34, V.90, x2, K56flex): outcomes and outputs
+  identical.
+- Golden: test_qamrx, test_answer_v34 (the new lines); test_p34 "the caller
+  gone, noise RMS 8000" (the noise is louder than -7.8 dBm0: the
+  threshold follows it and nothing is blanked; 15440 -> 15425 bad upstream
+  bits after the caller went, mse 60 -> 55, the same retrain).
+- Replay: x2r2 in its 8 flag sets, the closing status line only: "SNR 10.8
+  dB" -> "10.4" at the end of the call (after the caller hung up the line
+  is louder than at S; the samples the old threshold blanked are let in);
+  41040 bits and the exit code identical. Re-recorded those 8 lines; 840
+  runs identical. Bench 19 identical; ubsan clean.
+- Cost: the blank is on every data-mode sample of the four receivers:
+  x2 +0.16 %, v90 +0.30 %, v34 +0.24 %, k56 +0.35 % over F20; k56 then
+  stood +1.30 % over its stored count (F20 had it at +0.94 %) and is
+  re-stored (31523576 -> 31932607), the rest within 1 %.

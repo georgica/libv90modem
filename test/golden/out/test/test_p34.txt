@@ -82,9 +82,9 @@
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 72
     retrain 6.12 s after the caller went (why 3), rate lowered 0 time(s)
-  the caller gone, noise RMS 8000: state 16 err 0, data at 2.95 s, down 50666 bit/s (102638 bits, 0 bad), up 31200 bit/s (62712 bits, 15440 bad), up SNR 45.1 dB
+  the caller gone, noise RMS 8000: state 16 err 0, data at 2.95 s, down 50666 bit/s (102676 bits, 0 bad), up 31200 bit/s (62712 bits, 15425 bad), up SNR 45.1 dB
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
-    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 60
+    digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 14, mse 55
     retrain 6.11 s after the caller went (why 3), rate lowered 0 time(s)
   the caller gone, a reorder tone: state 16 err 0, data at 2.95 s, down 50666 bit/s (103208 bits, 0 bad), up 31200 bit/s (63024 bits, 15610 bad), up SNR 45.1 dB
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0

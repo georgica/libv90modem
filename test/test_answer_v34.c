@@ -39,12 +39,13 @@ static int16_t c_tick(void *u, int16_t rx) { return v34peer_tick((v34peer_t *)u,
  * training, trellis, non-linear encoding, shaping and a precoder, which lift
  * its line estimate on a mu-law line to 31200; its MP's ceiling */
 static int g_proj = -1, g_asks, g_max_rx;
+static double g_gain = 0.5;    /* the loss of the line, each way */
 
 static void start(unsigned modes, int max_down, int max_up)
 {
     answer_cfg ac; v34peer_cfg pc; line34_cfg lc;
     memset(&lc, 0, sizeof lc);
-    lc.law = 1; lc.d_ca = 24; lc.d_ac = 20; lc.gain = 0.5; lc.echo_a = 0.3; lc.echo_c = 0.3;
+    lc.law = 1; lc.d_ca = 24; lc.d_ac = 20; lc.gain = g_gain; lc.echo_a = 0.3; lc.echo_c = 0.3;
     memset(&UA, 0, sizeof UA); memset(&UC, 0, sizeof UC); UA.tx = 1; UC.tx = 77;
     memset(&ac, 0, sizeof ac);
     ac.level = 3000; ac.modes = modes; ac.getbit = p_get; ac.putbit = p_put; ac.user = &UA;
@@ -76,7 +77,7 @@ static int to_data(int max_ms)
 
 int main(void)
 {
-    long t;
+    long t, click_bad = 0;
 
     /* everything offered: a V.34-only caller gets V.34 */
     start(ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21, 0, 0);
@@ -117,7 +118,38 @@ int main(void)
         printf("  V.34 caller, a click 1 s into data mode: %ld bits %ld bad from it, %ld bits %ld bad from 10 s after the click;"
                " %d retrains; end %d\n", UA.n, UA.bad, UA.n - n10, UA.bad - bad10, A.retrains, answer_end(&A));
         CHECK((UA.bad == bad10 && UA.n - n10 >= 3L * A.rx_bitrate) || answer_end(&A) != ANS_END_NONE);
+        click_bad = UA.bad;
     }
+
+    /* click_hot_line (0.8.0 F4): the same click on a line whose caller
+     * reaches us at about -9 dBm0 (the line's loss taken off, 6.6 dB of gain
+     * in its place). The threshold, 18 dB over the line's level, stood past
+     * full scale and let the click in (129 bits lost against 85 there); it
+     * is now blanked: no more lost than at the line's usual level (16 bits
+     * of slack), and the call goes on with its upstream clean from 2 s
+     * after the click, at its rate */
+    g_gain = 2.15;
+    start(ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21, 0, 0);
+    CHECK_EQ_I(to_data(25000), 1);
+    {
+        long bad2, n2;
+        int rate = A.rx_bitrate;
+        double rms;
+        L.c.click_at = L.n + 8000;
+        run(8000L * 3);
+        rms = 2048.0 * 256 / A.v34.dx.up.rx.gain;     /* (the level the AGC took at S) */
+        bad2 = UA.bad; n2 = UA.n;
+        run(8000L * 4);
+        printf("  V.34 caller at %.1f dBm0, a click 1 s into data mode: %ld bits %ld bad from it, %ld bits %ld bad from 2 s after it;"
+               " up %d -> %d, %d retrains; end %d\n", 20 * log10(rms / 15770.0), UA.n, UA.bad, UA.n - n2, UA.bad - bad2,
+               rate, A.rx_bitrate, A.retrains, answer_end(&A));
+        CHECK(rms > 4500);
+        CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
+        CHECK(UA.bad <= click_bad + 16);
+        CHECK_EQ_I(UA.bad, bad2); CHECK(UA.n - n2 >= 3L * A.rx_bitrate);
+        CHECK_EQ_I(A.rx_bitrate, rate); CHECK_EQ_I(A.retrains, 0);
+    }
+    g_gain = 0.5;
 
     /* ceilings: max_down is what we send, max_up what we take */
     start(ANS_MODE_V90 | V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21, 14400, 9600);

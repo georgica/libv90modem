@@ -539,6 +539,18 @@ retrain):
   reading (+-1.5 dB): on `test_p34`'s line that drops to 28 dB, 19200 in 16
   of 16 noise sequences (was 16800 in 3 of them).
 
+Changed, the upstream QAM receiver (answering V.34, V.90, x2, K56flex; the
+0.6.0 audit's queue item 2):
+- The click threshold in data mode follows the line's data-mode level (an
+  average over about a second of the samples it lets through), starting
+  from the level at S as before, and stops at 28672: a full-scale click
+  is now blanked on a line at -9 dBm0 too (before, on none louder than
+  about -12 dBm0 at S: 129 bits lost to one click in `test_answer_v34`'s
+  `click_hot_line`, now 72), and a line that grows 8 dB louder in data
+  mode no longer has its real peaks blanked. Lines louder than about -7.8
+  dBm0, whose own peaks reach full scale, are not blanked at all, as before.
+  `v90m_mem_size()` grows by 8 octets a receiver.
+
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets
   worse) waits for the caller's answer. 0.7.5
