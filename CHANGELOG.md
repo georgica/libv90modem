@@ -8,7 +8,14 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## Unreleased (0.8.0)
+## 0.8.0 (2026-12-02)
+
+Released on the owner's word ahead of the planned live runs (the V.90 Rd
+check, D-Modem and BinModem including 3429 baud) and an ISP release
+candidate: everything below is checked in simulation, replay of recorded
+calls and CI (x86-64 gcc/clang/UBSan, ARMv7, big-endian, Windows build),
+not yet on a live line unless it says so. 0.7.8's fixes are all in
+(PR #11, PR #21, the K56flex slip gate).
 
 ### ABI (0.8.0)
 

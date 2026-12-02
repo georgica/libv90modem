@@ -96,13 +96,10 @@
 # test peer and may use double; it is never installed.
 
 NAME     := libv90modem
-VERSION  := 0.7.7
+VERSION  := 0.8.0
 # the SONAME's version: MAJOR.MINOR while MAJOR is 0 (every 0.x changes the
-# ABI), MAJOR from 1.0. Set to 0.8 by hand: the 0.8.0 ABI changes (CHANGELOG
-# "ABI") are in this tree ahead of VERSION. The release (F18) sets VERSION to
-# 0.8.0 and may return this line to the rule, which for 0.8.0 gives the same:
-#   SOVER := $(shell echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }')
-SOVER    := 0.8
+# ABI), MAJOR from 1.0
+SOVER    := $(shell echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }')
 
 CC       ?= cc
 CFLAGS   ?= -std=c99 -O2 -Wall -Wextra -Werror
