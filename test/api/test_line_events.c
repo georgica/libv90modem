@@ -494,6 +494,13 @@ static void slips(void)
             CHECK_EQ_I(r.ra, u.ra); CHECK_EQ_I(r.rb, u.rb);
             CHECK_EQ_I(r.end_a, u.end_a); CHECK_EQ_I(r.end_b, u.end_b);
         }
+        /* K56flex: a one-sample slip leaves its upstream receiver out of
+         * lock, unseen by the frame watch; its deaf watch ends the call
+         * (K56D_ERR_DEAF, 0.8.0 follow-up), not 120 s of garbled data */
+        if (M[i].conn == V90M_CONN_K56FLEX) {
+            CHECK(!u.up[0]); CHECK_EQ_I(u.end_a, V90M_END_LOST);
+            CHECK(u.errs[0] <= (long)u.rx_bps * 6);
+        }
         /* and counted: the false ones, then each slip made */
         CHECK_EQ_I(r.le.slips_host, 2 + r.reported);
         CHECK(r.reported >= 1);

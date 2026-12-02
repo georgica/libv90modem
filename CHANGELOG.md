@@ -134,6 +134,15 @@ to them; docs/limits.md "A packet bearer's faults"):
   diagnostics' names; owner's decision D-E2): we never retrain (decision
   14), and the upstream would stay garbled. A 20 ms late packet: the end
   2.5 s after it.
+- K56flex (answering, 0.8.0 follow-up): a deaf upstream ends the call
+  `V90M_END_LOST` (`K56D_ERR_DEAF`, appended to the diagnostics' names):
+  the receiver's error over the rate's limit for 5 s in a row of data mode
+  (x2's watch, whose answer there is a retrain; we never retrain nor
+  renegotiate, decisions 13 and 14, so the end, as D-E2's). A one-sample
+  slip of the bearer left that receiver out of lock (its error 2 to 20
+  times the limit), unseen by the frame watch (no whole symbol moved) and
+  far short of dead: 120 s of garbled upstream in `test_line_events`, now
+  the end 5 s after the slip.
 - `v90m_get_mp_snr` (new, ABI-additive): our receiver's SNR when we built
   our last MP, the figure our receive rate was chosen from (answering V.34
   and V.90, calling V.34; -1 otherwise). `v90m_stats.snr_db10` is what the

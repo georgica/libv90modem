@@ -69,6 +69,10 @@
 #define K56D_T_E    2000    /* the start of our MP' to its E */
 #define K56D_T_B1   1000    /* its E to B1 received, our B1 sent */
 #define K56D_T_RENEG 6000   /* its renegotiation's S to data again both ways (as x2d's) */
+/* a deaf upstream: the receiver's error over the rate's limit (v34up's mse_limit)
+ * for this many seconds in a row of data mode ends the call, K56D_ERR_DEAF (as
+ * x2d's X2D_DEAF_S, whose answer is our retrain: we never retrain, decision 14) */
+#define K56D_DEAF_S 5
 /* spec K1: our MP' goes on until this long (samples, 120 ms) after the
  * client's E was heard, then E and B1 (a real client conditions its
  * receiver for our B1 only after sending its E) */
@@ -130,9 +134,12 @@ enum {
     K56D_ERR_HANGUP,    /* we cleared down (k56d_cleardown) */
     K56D_ERR_LAW,       /* (0.8.0) A-law: the client's J24 asks a 3 or 6 dB pad, which has
                            no A-law training levels (spec K7) */
-    K56D_ERR_FRAMES     /* (0.8.0) our receiver out of step with the client's frames in data mode
+    K56D_ERR_FRAMES,    /* (0.8.0) our receiver out of step with the client's frames in data mode
                            (0.7.7's watch, V34UP_FRAMES): we never retrain (decision 14), so
                            the call ends (owner's decision D-E2: V90M_END_LOST) */
+    K56D_ERR_DEAF       /* (0.8.0 follow-up) the upstream's error over its limit for K56D_DEAF_S
+                           in a row of data mode (a one-sample slip of the bearer: out of lock,
+                           unseen by the frame watch): ends as K56D_ERR_FRAMES does */
 };
 
 typedef struct {
@@ -186,6 +193,8 @@ typedef struct {
     int32_t    eq_cr[QRX_NTAP], eq_ci[QRX_NTAP];  /* the equaliser at its E: back at a retry */
     int        tx_ready;
     int        down_rate, up_rate;  /* bit/s */
+    int32_t    deaf;                /* data-mode symbols in a row with the upstream's error over its
+                                       limit (K56D_DEAF_S; 0.8.0 follow-up) */
 } k56d_t;
 
 /* Returns 0, or -1 (state K56D_ENDED, K56D_ERR_CFG) */

@@ -517,8 +517,21 @@ static void rx_symbol(k56d_t *d)
          * decision D-E2: V90M_END_LOST, K56D_ERR_FRAMES in the diagnostics) */
         {
             int ev = v34up_watch(u, d->state == K56D_DATA, 0);
-            if (ev == V34UP_FRAMES) end(d, K56D_ERR_FRAMES);
-            else if (ev != V34UP_NONE) end(d, K56D_ERR_CARRIER);
+            if (ev == V34UP_FRAMES) { end(d, K56D_ERR_FRAMES); return; }
+            else if (ev != V34UP_NONE) { end(d, K56D_ERR_CARRIER); return; }
+        }
+        /* a deaf upstream (0.8.0 follow-up; x2d's watch, decision D-F2):
+         * the error over the rate's limit for K56D_DEAF_S in a row of data
+         * mode. A one-sample slip of the bearer leaves this receiver out of
+         * lock (the error 2 to 20 times the limit), unseen by the frame
+         * watch (no whole symbol moved) and far short of dead, for the rest
+         * of the call (test_line_events: 120 s): we neither retrain nor
+         * renegotiate (decisions 13, 14), so it ends, as D-E2 ends a call
+         * out of step with the frames */
+        if (d->state == K56D_DATA && u->rx_ready && r->mse > u->mse_limit) {
+            if (++d->deaf > K56D_DEAF_S * SYM_RATE) { d->deaf = 0; end(d, K56D_ERR_DEAF); return; }
+        } else {
+            d->deaf = 0;
         }
         break;
     }

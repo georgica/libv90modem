@@ -141,10 +141,11 @@ nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
   none on a clean line and none beyond the real slips' on a slipping one.
   The other receivers come back in step by their own watches, as without
   the call (V.32bis and V.22bis ride it out; x2's upstream and the PCM
-  downstream retrain; K56flex ends the call on a whole-frame shift, but
-  after a one-sample slip its upstream receiver stayed out of step for the
-  rest of `test_line_events`' 120 s with nothing noticed: an open finding
-  of F7's, the library's own, with or without the report).
+  downstream retrain; K56flex ends the call on a whole-frame shift, and
+  since the 0.8.0 follow-up 5 s after a one-sample slip too, on a deaf
+  watch of its own, `K56D_ERR_DEAF`: its upstream receiver, out of lock
+  and unseen by the frame watch, had stayed garbled for the rest of
+  `test_line_events`' 120 s; we neither retrain nor renegotiate there).
   Re-aligning in place at the host's exact figure needs each receiver's
   slip hook (line E9 to E11), which 0.8.0 does not have.
 - **`v90m_line_hint(m, approx_delta, at_sample)`**: for a host that cannot

@@ -335,7 +335,11 @@ each way with no error, no lock lost, no retrain.
   0.7.7, a renegotiation at the same rates from 0.8.0), and
   `test_rideout` lists none as expected to fail. x2 and K56flex share the
   receiver and its watch: from 0.8.0 x2 retrains on it (E6); K56flex ends
-  the call, `V90M_END_LOST` (E7).
+  the call, `V90M_END_LOST` (E7). A shift of less than a symbol (one
+  sample) the frame watch cannot see: V.34 renegotiates on its error
+  watch, x2 retrains on its deaf watch, and K56flex ends the call 5 s
+  after it on a deaf watch of its own (`K56D_ERR_DEAF`, 0.8.0 follow-up;
+  before, its upstream stayed garbled to the end).
   V.90's PCM downstream retrains instead, and recovers. It has no slip
   recovery of its own (0.8.0 follow-up, diagnosed): at 8000 symbols a
   second a slip of any size, one sample included, moves it by whole

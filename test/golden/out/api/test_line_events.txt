@@ -185,16 +185,7 @@
      +40: 24351 of 168495 bits wrong (the slip's: 145), restarts 2, stops 2, up; beyond the slip (no in-place re-alignment: E9-E11)
      -40: 28078 of 30366 bits wrong (the slip's: 145), restarts 0, stops 1, ENDED; beyond the slip (no in-place re-alignment: E9-E11)
   K56flex, answerer hearing (31200 bit/s received):
-      +1: 467416 of 584 bits wrong (the slip's: 4), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-      -1: 467922 of 0 bits wrong (the slip's: 4), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-     +40: 467922 of 0 bits wrong (the slip's: 157), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-     -40: 467922 of 0 bits wrong (the slip's: 157), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +160: 468000 of 0 bits wrong (the slip's: 625), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -160: 467922 of 0 bits wrong (the slip's: 625), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +240: 467922 of 0 bits wrong (the slip's: 937), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -240: 468000 of 0 bits wrong (the slip's: 937), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +480: 467922 of 0 bits wrong (the slip's: 1873), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -480: 467922 of 0 bits wrong (the slip's: 1873), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 155806 of 584 bits wrong (the slip's: 4), restarts 0, stops 1, ENDED; beyond the slip (no in-place re-alignment: E9-E11)
   V.90, caller hearing (46666 bit/s received):
       +1: 12101 of 348294 bits wrong (the slip's: 6), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
       -1: 12267 of 348338 bits wrong (the slip's: 6), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
@@ -210,4 +201,4 @@
   V.34 +-40 every 6 s: 560 reports taken, restarts 10 (unreported 10), up, 31200 bit/s at the end (unreported 31200)
   V.90 clean line: 600 reports taken, restarts 0, up, 28800 bit/s at the end
   V.90 +-40 every 6 s: 550 reports taken, restarts 10 (unreported 10), up, 28800 bit/s at the end (unreported 28800)
-line_events: 650 checks, 0 failures
+line_events: 644 checks, 0 failures
