@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Tables for modem/v34mod.c (pure Python, no numpy):
-#  - root-raised-cosine pulse, polyphase, for 2400 / 3000 / 3200 symbols/s at 8 kHz
+#  - root-raised-cosine pulse, polyphase, for 2400 / 3000 / 3200 / 3429 symbols/s
+#    at 8 kHz (3429 is 24000 / 7 exactly, V.34 Table 1: 7 / 3 samples a symbol)
 #  - the ten pre-emphasis filters of V.34 Figures 1 and 2 / Tables 3 and 4 as
 #    linear-phase FIRs at 8 kHz, per symbol rate (the templates are functions
 #    of f / S), and the gain that keeps the transmit power for each carrier.
@@ -9,8 +10,10 @@ import math, sys
 
 ALPHA = 0.10        # excess bandwidth: flat over carrier +- 0.45 S (V.34 5.4)
 SPAN = 10           # symbols each side
-RATES = [(2400, 3, 10), (3000, 3, 8), (3200, 2, 5)]     # S, and S / 8000 = a / b
-CARRIERS = {2400: [(2, 3), (3, 4)], 3000: [(3, 5), (2, 3)], 3200: [(4, 7), (3, 5)]}
+RATES = [(2400, 3, 10), (3000, 3, 8), (3200, 2, 5), (3429, 3, 7)]     # S, and S / 8000 = a / b
+EXACT = {3429: 24000 / 7}   # the symbol rate itself where the tables' name rounds it
+# Table 2; at 3429 one carrier, 4/7 (1959 Hz), in both columns
+CARRIERS = {2400: [(2, 3), (3, 4)], 3000: [(3, 5), (2, 3)], 3200: [(4, 7), (3, 5)], 3429: [(4, 7), (4, 7)]}
 NPRE = 25           # pre-emphasis FIR taps (odd)
 
 def rrc(t, a):
@@ -93,20 +96,21 @@ for S, a, b in RATES:
     for r in tab:
         out.append("  { " + ",".join("%d" % round(v / norm * 8192) for v in r) + " },")
     out.append("};")
-for S, a, b in RATES:
-    out.append("/* pre-emphasis filters 1..10 at %d symbols/s: taps 0..%d of a symmetric FIR, Q13 */" % (S, NPRE // 2))
-    out.append("static const int16_t v34mod_pre_%d[10][%d] = {" % (S, NPRE // 2 + 1))
+for name, a, b in RATES:
+    S = EXACT.get(name, name)
+    out.append("/* pre-emphasis filters 1..10 at %d symbols/s: taps 0..%d of a symmetric FIR, Q13 */" % (name, NPRE // 2))
+    out.append("static const int16_t v34mod_pre_%d[10][%d] = {" % (name, NPRE // 2 + 1))
     gains = []
     for idx in range(1, 11):
         c = design(S, idx)
         worst = 0.0
-        for (d, e) in CARRIERS[S]:
+        for (d, e) in CARRIERS[name]:
             dev = [20 * math.log10(amp(c, S * (d / e + x / 100.0))) - template_db(idx, d / e + x / 100.0) for x in range(-45, 46)]
             worst = max(worst, max(abs(v) for v in dev))
-        sys.stderr.write("%d filter %d: worst deviation %.2f dB\n" % (S, idx, worst))
+        sys.stderr.write("%d filter %d: worst deviation %.2f dB\n" % (name, idx, worst))
         out.append("  { " + ",".join("%d" % round(v * 8192) for v in c) + " },")
         row = []
-        for (d, e) in CARRIERS[S]:
+        for (d, e) in CARRIERS[name]:
             fc = S * d / e
             # power gain over the RRC spectrum of the signal
             num = den = 0.0
@@ -121,6 +125,6 @@ for S, a, b in RATES:
         gains.append(row)
     out.append("};")
     out.append("/* ... and the gain (Q12) that restores the power, [filter - 1][low / high carrier] */")
-    out.append("static const int16_t v34mod_pre_gain_%d[10][2] = { " % S + ", ".join("{%d,%d}" % (r[0], r[1]) for r in gains) + " };")
+    out.append("static const int16_t v34mod_pre_gain_%d[10][2] = { " % name +", ".join("{%d,%d}" % (r[0], r[1]) for r in gains) + " };")
 out.append("#endif")
 print("\n".join(out))

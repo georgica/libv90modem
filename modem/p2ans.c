@@ -115,11 +115,12 @@ static void send_info0a(p2ans_t *p, int ack)
     uint8_t bits[INFO_MAX_BITS];
     int n;
     memset(&i, 0, sizeof i);
-    /* Table 14: no 2743 / 2800 / 3429; both carriers at 3000 and 3200; the
-     * transmitter can reduce its power; one symbol rate for both directions;
-     * up to 1664 points; internal transmit clock */
+    /* Table 14: no 2743 / 2800; 3429, and our transmitter may send it,
+     * when the mask has it (bits 14 and 19, 0.8.0 F19); both carriers at
+     * 3000 and 3200; the transmitter can reduce its power; one symbol rate
+     * for both directions; up to 1664 points; internal transmit clock */
     i.lo3000 = i.hi3000 = i.lo3200 = i.hi3200 = 1;
-    i.allow3429 = 0;
+    i.sr3429 = i.allow3429 = (uint8_t)((p->cfg.sr_mask & P2N_SR_3429) != 0);
     i.pwr_reduce = 1;
     i.max_sr_diff = 0;
     i.c1664 = 1;
@@ -142,7 +143,12 @@ static void common_init(p2ans_t *p, const p2ans_cfg *cfg)
 {
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
-    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200;
+    if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_DEFAULT;
+    /* x2 offered: no 3429 (0.8.0 F19). x2's upstream is 3200 baud (the
+     * marker's index 4), and its clients read our INFO0a's bits as they
+     * were seen (x2-facts.md "Phase 2 marker"): that INFO0a stays as it
+     * was, bits 14 and 19 0 */
+    if (cfg->x2) p->cfg.sr_mask &= ~P2N_SR_3429;
     p->state = P2N_INFO0; p->error = P2N_OK;
     dpsktx_init(&p->tx, DPSK_FC_A, cfg->level, 1);
     dpskrx_init(&p->rx, DPSK_FC_B);
@@ -251,6 +257,8 @@ static int decide(p2ans_t *p)
 {
     int m, k, best = -1, best_score = -1, best_fine = -1, best_hi = 0, best_snr = 0, best_rate = 0;
     int cap = p->info0c.c1664 ? 14 : 12;    /* Table 16 note */
+    /* a K56flex client taking it up: INFO1c's offset is its flag (cfg.k56) */
+    int k56_up = p->cfg.k56 && p->info1c.freq_off == ((p->cfg.k56 & 3) == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG);
 
     int64_t ptot = 0;
 
@@ -272,20 +280,26 @@ static int decide(p2ans_t *p)
         if (lim < 0) lim = 0;
         if (p->snr[m] > lim) p->snr[m] = lim;
     }
-    for (k = 4; k >= 0; k--) {
+    for (k = 5; k >= 0; k--) {
         int c, hi_ok[2], snr = -1, hi = 0, rate, top, fine, score;
-        if (!((p->cfg.sr_mask >> k) & 1) || (k != 0 && k != 3 && k != 4)) continue;
+        if (!((p->cfg.sr_mask >> k) & 1) || (k != 0 && k != 3 && k != 4 && k != 5)) continue;
+        /* a client taking K56flex up (INFO1c's flag): its upstream is 3200
+         * baud and nothing else (k56-facts.md "Phase 2"), so 3429 is not
+         * chosen over it, whatever the probing says (0.8.0 F19) */
+        if (k == 5 && k56_up) continue;
         /* a K56flex retrain (P2N_K56_KEEP) whose INFO1c asks for K56flex
          * again: 3200 baud or nothing. There is no way back to V.34 from
          * there, and the first training ran at 3200 on this line; a probing
          * measured through a slip of a packet bearer's stream (an SNR of
          * 10 dB for 37) took 2400 and so ended the call */
-        if ((p->cfg.k56 & P2N_K56_KEEP) && k != 4
-            && p->info1c.freq_off == ((p->cfg.k56 & 3) == 2 ? K56_INFO1C_ALAW : K56_INFO1_FLAG)) continue;
+        if ((p->cfg.k56 & P2N_K56_KEEP) && k != 4 && k56_up) continue;
         if (p->info1c.sr[k].max_rate == 0) continue;        /* "the symbol rate cannot be used" */
-        /* which carriers the caller can transmit (INFO0c bits 15:18; both at 2400) */
-        hi_ok[0] = k == 3 ? p->info0c.lo3000 : k == 4 ? p->info0c.lo3200 : 1;
-        hi_ok[1] = k == 3 ? p->info0c.hi3000 : k == 4 ? p->info0c.hi3200 : 1;
+        /* which carriers the caller can transmit (INFO0c bits 15:18; both at
+         * 2400). 3429 (one symbol rate both ways): the caller supports it
+         * and may send it (bits 14 and 19), on its one carrier (Table 2) */
+        hi_ok[0] = k == 3 ? p->info0c.lo3000 : k == 4 ? p->info0c.lo3200
+                 : k == 5 ? p->info0c.sr3429 && p->info0c.allow3429 : 1;
+        hi_ok[1] = k == 3 ? p->info0c.hi3000 : k == 4 ? p->info0c.hi3200 : k == 5 ? 0 : 1;
         if (!hi_ok[0] && !hi_ok[1]) continue;
         for (c = 0; c < 2; c++) {
             int v;

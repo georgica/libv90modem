@@ -14,6 +14,8 @@
 #include "../modem/p2call.h"
 #include "../modem/p2ans.h"
 #include "../sim/noise.h"
+/* 2400, 3000 and 3200: what sr_mask 0 meant before 0.8.0 F19 (3429 now too) */
+#define SR_OLD (P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200)
 
 #define MAXD 2048
 #define NLP 41
@@ -151,8 +153,9 @@ static void run(const scen_t *s, run_t *r, const p2ans_cfg *ac, const p2call_cfg
     r->c.retrains = P2CALL_RETRAINS(&r->c);   /* keep the log's count unpacked */
 }
 
-static void ans_cfg(p2ans_cfg *ac) { memset(ac, 0, sizeof *ac); ac->level = 3000; }
-static void call_cfg(p2call_cfg *cc) { memset(cc, 0, sizeof *cc); cc->level = 3000; }
+/* (both with 3429 left out: what the tests below are about; 3429 has its own, above them) */
+static void ans_cfg(p2ans_cfg *ac) { memset(ac, 0, sizeof *ac); ac->level = 3000; ac->sr_mask = SR_OLD; }
+static void call_cfg(p2call_cfg *cc) { memset(cc, 0, sizeof *cc); cc->level = 3000; cc->sr_mask = SR_OLD; }
 static void clean(scen_t *s)
 {
     memset(s, 0, sizeof *s);
@@ -282,6 +285,35 @@ int main(void)
     flat(&u, 500); u.sdr_db10 = 370; p2call_decide(&u);
     CHECK_EQ_I(u.info1c.min_pwr_red, 0);
 
+    ans_cfg(&ac); call_cfg(&cc);
+
+    /* ---- 3429 (0.8.0 F19, on by default at both ends): our INFO0c says it,
+     * INFO1c projects for it, and on a clean line it is taken both ways ---- */
+    ac.sr_mask = cc.sr_mask = 0;
+    clean(&s);
+    run(&s, &r, &ac, &cc);
+    printf("  p2call clean, 3429 on (0.8.0 F19): INFO1c %d %d %d %d (3429 SNR %.1f dB), answerer chose %d\n",
+           r.c.info1c.sr[0].max_rate, r.c.info1c.sr[3].max_rate, r.c.info1c.sr[4].max_rate, r.c.info1c.sr[5].max_rate,
+           r.c.band_snr[5] / 10.0, r.a.sym_rate);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.a.state, P2N_DONE);
+    CHECK_EQ_I(r.a.info0c.sr3429, 1); CHECK_EQ_I(r.a.info0c.allow3429, 1); CHECK_EQ_I(r.c.info0a.sr3429, 1);
+    CHECK_EQ_I(r.a.info0c.sr2743, 0); CHECK_EQ_I(r.a.info0c.sr2800, 0); CHECK_EQ_I(r.a.info0c.max_sr_diff, 0);
+    CHECK(r.a.info1c.sr[5].max_rate >= 13 && r.a.info1c.sr[5].max_rate <= 14);
+    CHECK_EQ_I(r.a.info1c.sr[5].hi_carrier, 0);
+    CHECK(r.a.info1c.sr[5].max_rate > r.a.info1c.sr[4].max_rate);
+    CHECK_EQ_I(r.c.sym_rate, 3429); CHECK_EQ_I(r.a.sym_rate, 3429); CHECK_EQ_I(r.c.sym_idx, 5);
+    CHECK_EQ_I(r.c.info1a.up_sr, 5); CHECK_EQ_I(r.c.info1a.down_sr, 5);
+    CHECK_EQ_I(r.c.tx_hi_carrier, 0); CHECK_EQ_I(r.c.rx_hi_carrier, 0);
+    /* an answerer without it (the opt-out's mask): INFO1c projects nothing for 3429, 3200 */
+    ac.sr_mask = SR_OLD;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.c.state, P2L_DONE); CHECK_EQ_I(r.c.info0a.sr3429, 0); CHECK_EQ_I(r.a.info0c.sr3429, 1);
+    CHECK_EQ_I(r.a.info1c.sr[5].max_rate, 0); CHECK_EQ_I(r.c.sym_rate, 3200);
+    /* K56flex agreed (k56_off): our INFO0c without it, as before */
+    ac.sr_mask = 0; cc.k56_off = 1;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.a.info0c.sr3429, 0); CHECK_EQ_I(r.a.info0c.allow3429, 0); CHECK_EQ_I(r.a.info1c.sr[5].max_rate, 0);
+    CHECK_EQ_I(r.a.sym_rate, 3200);
     ans_cfg(&ac); call_cfg(&cc);
 
     /* ---- clean short line ---- */
@@ -414,7 +446,7 @@ int main(void)
     CHECK_EQ_I(r.c.state, P2L_DONE);
     CHECK_EQ_I(r.a.info1c.sr[3].max_rate, 0); CHECK_EQ_I(r.a.info1c.sr[4].max_rate, 0);
     CHECK_EQ_I(r.a.sym_rate, 2400); CHECK_EQ_I(r.c.sym_rate, 2400); CHECK_EQ_I(r.c.sym_idx, 0);
-    cc.sr_mask = 0; cc.max_rate = 14400;
+    cc.sr_mask = SR_OLD; cc.max_rate = 14400;
     run(&s, &r, &ac, &cc);
     CHECK_EQ_I(r.c.state, P2L_DONE);
     for (k = 0; k < 6; k++) CHECK(r.a.info1c.sr[k].max_rate <= 6);

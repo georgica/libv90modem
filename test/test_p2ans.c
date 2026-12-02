@@ -10,6 +10,8 @@
 #include "../modem/p2common.h"
 #include "../sim/p2c.h"
 #include "../sim/noise.h"
+/* 2400, 3000 and 3200: what sr_mask 0 meant before 0.8.0 F19 (3429 now too) */
+#define SR_OLD (P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200)
 
 #define MAXD 2048
 #define NLP 41
@@ -241,6 +243,33 @@ int main(void)
     ac.level = 3000;
     caller_cfg(&cc);
 
+    /* ---- 3429 (0.8.0 F19, on by default): this caller offers it (INFO0c
+     * bits 14 and 19) and projects for it; so do we, and on a clean line
+     * it is taken, both ways, on its one carrier ---- */
+    memset(&s, 0, sizeof s);
+    s.d_ca = 20; s.d_ac = 24; s.g_ca = 0.5; s.g_ac = 0.5; s.noise = 2.0;
+    run(&s, &r, &ac, &cc);
+    printf("  p2ans clean, 3429 on (0.8.0 F19): %d symbols/s, SNR %.1f dB, projected %d, caller's %d\n",
+           r.a.sym_rate, r.a.rx_snr_db10 / 10.0, r.a.info1a.max_rate * 2400, r.a.info1c.sr[5].max_rate * 2400);
+    CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.c.state, P2C_DONE);
+    CHECK_EQ_I(r.c.info0a.sr3429, 1); CHECK_EQ_I(r.c.info0a.allow3429, 1);
+    CHECK_EQ_I(r.c.info0a.sr2743, 0); CHECK_EQ_I(r.c.info0a.sr2800, 0); CHECK_EQ_I(r.c.info0a.max_sr_diff, 0);
+    CHECK_EQ_I(r.a.sym_idx, 5); CHECK_EQ_I(r.a.sym_rate, 3429);
+    CHECK_EQ_I(r.c.info1a.up_sr, 5); CHECK_EQ_I(r.c.info1a.down_sr, 5);
+    CHECK_EQ_I(r.a.rx_hi_carrier, 0); CHECK_EQ_I(r.c.info1a.hi_carrier, 0);    /* Table 2: 4/7, one carrier */
+    CHECK_EQ_I(r.a.tx_hi_carrier, 0); CHECK_EQ_I(r.a.tx_preemph, 6); CHECK_EQ_I(r.a.tx_pwr_red, 2);
+    CHECK(r.c.info1a.max_rate >= 13 && r.c.info1a.max_rate <= 14);  /* 3429 symbols/s: 33600 at most */
+    /* ... not when the caller may not send it (bit 19), nor when we leave
+     * it out (the opt-out's mask): 3200, as before */
+    cc.info0c.allow3429 = 0;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.sym_rate, 3200); CHECK_EQ_I(r.c.info0a.sr3429, 1);
+    caller_cfg(&cc);
+    ac.sr_mask = SR_OLD;
+    run(&s, &r, &ac, &cc);
+    CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.sym_rate, 3200); CHECK_EQ_I(r.c.info0a.sr3429, 0);
+    /* what follows is about 2400, 3000 and 3200: 3429 left out */
+
     /* ---- clean short line ---- */
     memset(&s, 0, sizeof s);
     s.d_ca = 20; s.d_ac = 24; s.g_ca = 0.5; s.g_ac = 0.5; s.noise = 2.0;
@@ -320,7 +349,7 @@ int main(void)
     ac.sr_mask = P2N_SR_3000;
     run(&s, &r, &ac, &cc);
     CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.a.sym_rate, 3000);
-    ac.sr_mask = 0;
+    ac.sr_mask = SR_OLD;
     /* a ceiling on the projected rate */
     ac.max_rate = 19200;
     run(&s, &r, &ac, &cc);
@@ -671,7 +700,7 @@ int main(void)
             CHECK(same_info1a(&r.c.info1a, &r0.c.info1a));
             CHECK_EQ_I(r0.c.info1a.freq_off, 1); CHECK_EQ_I(r.c.info1a.freq_off, 0);
         }
-        ac.sr_mask = 0; s.foff = 0;
+        ac.sr_mask = SR_OLD; s.foff = 0;
         caller_cfg(&cc);
 
         /* without cfg.k56 an INFO1c of 0x001 is nothing: every sample as

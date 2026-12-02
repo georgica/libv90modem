@@ -16,10 +16,11 @@
  * a bit. A new one goes in both lists. */
 #define ANS_MODES_OR (ANS_MODE_V90 | ANS_MODE_V92 | ANS_MODE_BELL103 | ANS_MODE_BELL212A | ANS_MODE_X2 | ANS_MODE_K56 \
                       | ANS_MODE_HST | ANS_MODE_HST_LINKED | ANS_MODE_V34_TX_CAP | ANS_MODE_K56_V2_ONLY | ANS_MODE_K56_V1 \
-                      | ANS_MODE_NO_QC | ANS_MODE_X2_SERVER_RT | ANS_MODE_X2_ALAW | ANS_MODE_HST_XID)
+                      | ANS_MODE_NO_QC | ANS_MODE_X2_SERVER_RT | ANS_MODE_X2_ALAW | ANS_MODE_HST_XID | ANS_MODE_V34_NO_3429)
 #define ANS_MODES_SUM ((unsigned long long)ANS_MODE_V90 + ANS_MODE_V92 + ANS_MODE_BELL103 + ANS_MODE_BELL212A + ANS_MODE_X2 \
                        + ANS_MODE_K56 + ANS_MODE_HST + ANS_MODE_HST_LINKED + ANS_MODE_V34_TX_CAP + ANS_MODE_K56_V2_ONLY \
-                       + ANS_MODE_K56_V1 + ANS_MODE_NO_QC + ANS_MODE_X2_SERVER_RT + ANS_MODE_X2_ALAW + ANS_MODE_HST_XID)
+                       + ANS_MODE_K56_V1 + ANS_MODE_NO_QC + ANS_MODE_X2_SERVER_RT + ANS_MODE_X2_ALAW + ANS_MODE_HST_XID \
+                       + ANS_MODE_V34_NO_3429)
 typedef char ans_modes_distinct[ANS_MODES_SUM == ANS_MODES_OR && !(ANS_MODES_OR & 0xFFFFu) ? 1 : -1];
 /* The backstop of the phases before data mode (spec D5), above the limits
  * of their engines: a phase that runs longer ends the call. Far above a

@@ -139,13 +139,13 @@ int main(void)
     /* ---- the best the line gives ---- */
     if (call_up("good line, no codec", &good, 0, 0, 28800)) {
         good_tx = O.bitrate; good_rx = O.rx_bitrate;
-        CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3200);
-        /* 31200 is the most the V.34 engine (v34dx) takes from any line in
-         * the library's tests; what we receive from modem/answer stops at
-         * 28800, because its V.34 sends G.711 codec values always (as
-         * behind a codec: v34_cfg in answer.c), and a mu-law quantiser is
-         * about 38 dB */
-        CHECK(good_tx >= 31200); CHECK(good_rx >= 28800);
+        /* 3429 at both ends (0.8.0 F19): 33600 up, the most V.34 has; what
+         * we receive from modem/answer stops at 31200 (28800 at 3200),
+         * because its V.34 sends G.711 codec values always (as behind a
+         * codec: v34_cfg in answer.c), and a mu-law quantiser is about
+         * 38 dB */
+        CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+        CHECK(good_tx >= 33600); CHECK(good_rx >= 31200);
         CHECK(orig_snr_db10(&O) > 360);
         /* RTDEc: the line's 40 ms and what the 30 ppm resampler of the model
          * adds; the answerer measures the same loop */

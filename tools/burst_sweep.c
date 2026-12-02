@@ -10,6 +10,8 @@
  *   burst_sweep v34 SNR ECHO ALIGN SEED   V.34 answering (modem/v34dx, answer
  *                                         role, against v34dx in the call
  *                                         role, test/dxline.h's line)
+ *   burst_sweep v3429 SNR ECHO ALIGN SEED the same at 3429 symbols a second
+ *                                         (0.8.0 F19; v34 is 3200)
  *
  * SNR: the far signal over the noise at our input, dB. ECHO: our signal's
  * echo into our receiver, dB under what we send. ALIGN: samples added to
@@ -96,7 +98,7 @@ static int run_p34(double snr, double echo_db, int align, unsigned seed, res_t *
     return 0;
 }
 
-static int run_v34(double snr, double echo_db, int align, unsigned seed, res_t *o)
+static int run_v34(double snr, double echo_db, int align, unsigned seed, int k, res_t *o)
 {
     static v34dx_t A, C;
     static dxline_t line;
@@ -110,9 +112,9 @@ static int run_v34(double snr, double echo_db, int align, unsigned seed, res_t *
     lc.echo_a = pow(10.0, -echo_db / 20.0) / 0.84; lc.echo_c = 0.3;     /* (the echo's taps sum to 0.84 in power, near) */
     lc.noise_a = 0.5 * 3000 / pow(10.0, snr / 20.0);
     memset(&a, 0, sizeof a); memset(&c, 0, sizeof c);
-    a.answer = 1; a.sym_rate = c.sym_rate = 3200;
-    v34_carrier(4, 0, &a.tx_car_num, &a.tx_car_den); c.rx_car_num = a.tx_car_num; c.rx_car_den = a.tx_car_den;
-    v34_carrier(4, 1, &c.tx_car_num, &c.tx_car_den); a.rx_car_num = c.tx_car_num; a.rx_car_den = c.tx_car_den;
+    a.answer = 1; a.sym_rate = c.sym_rate = v34_symbol_rate(k);
+    v34_carrier(k, 0, &a.tx_car_num, &a.tx_car_den); c.rx_car_num = a.tx_car_num; c.rx_car_den = a.tx_car_den;
+    v34_carrier(k, 1, &c.tx_car_num, &c.tx_car_den); a.rx_car_num = c.tx_car_num; a.rx_car_den = c.tx_car_den;
     a.level = c.level = 3000; a.rtd = c.rtd = lc.d_ca + lc.d_ac; a.lead = 456; a.peer_1664 = c.peer_1664 = 1;
     /* (test/dxline.h's ends: each restarts its sequences with its data pumps) */
     a.getbit = c.getbit = bend_get; a.putbit = c.putbit = bend_put; a.user = &ua; c.user = &uc;
@@ -141,9 +143,10 @@ int main(int argc, char **argv)
 {
     res_t o;
     int r;
-    if (argc != 6) { fprintf(stderr, "usage: burst_sweep p34|v34 SNR ECHO ALIGN SEED\n"); return 2; }
+    if (argc != 6) { fprintf(stderr, "usage: burst_sweep p34|v34|v3429 SNR ECHO ALIGN SEED\n"); return 2; }
     r = !strcmp(argv[1], "p34") ? run_p34(atof(argv[2]), atof(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]), &o)
-                                : run_v34(atof(argv[2]), atof(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]), &o);
+                                : run_v34(atof(argv[2]), atof(argv[3]), atoi(argv[4]), (unsigned)atoi(argv[5]),
+                                          !strcmp(argv[1], "v3429") ? 5 : 4, &o);
     if (r != 0) { printf("%s %s %s %s %s nodata\n", argv[1], argv[2], argv[3], argv[4], argv[5]); return 0; }
     printf("%s %s %s %s %s %d %d %d %ld %ld %ld\n", argv[1], argv[2], argv[3], argv[4], argv[5], o.rate, o.trn, o.data, o.bits, o.bad, o.bursts);
     return 0;

@@ -3,7 +3,7 @@ cm_inverted:
 marker:
   answerer phase 13 at 3.35 s, marker 4d; caller phase 10 (x2 state 1)
 not_x2_server:
-  caller phase 6, modulation 5, 28800 bit/s up, at 8.15 s
+  caller phase 6, modulation 5, 31200 bit/s up, at 8.09 s
 symmetric_only:
 data_index1:
   index 1: caller phase 10 x2 7 err 0, 32000 down / 28800 up; answerer 13 x2d 5 err 0 32000/28800; frames caller 360/0 bad, answerer 371/0 bad; 14.19 s

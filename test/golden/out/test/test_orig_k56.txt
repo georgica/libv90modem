@@ -5,7 +5,7 @@ crd_clipped:
 info1c:
   Phase 2: caller phase 11, V.8bis 1 (version 2), modulation 0; answerer phase 15, k56 27; 8.20 s
 no_v8bis_server:
-  no K56flex answerer: caller phase 6, V.8bis 3 (version 0), modulation 5; answerer phase 8, k56 00; 8.08 s
+  no K56flex answerer: caller phase 6, V.8bis 3 (version 0), modulation 5; answerer phase 8, k56 00; 8.02 s
 v1_only_server:
   our MS version 1, answerer's default: caller phase 0, V.8bis 2 (version 1), modulation 0; answerer phase 0, k56 1e; 3.47 s
   our MS version 1, answerer version 2 only: caller phase 0, V.8bis 4 (version 0), modulation 0; answerer phase 14, k56 00; 2.19 s
