@@ -71,12 +71,22 @@ unsigned v34up_dec16(v34up_t *u, int gate_eq)
     return v34_tdem_put(&u->tdem, pt);
 }
 
+/* QRX_SURE's limit for v34up_data, with every change of the gain: half the
+ * points' spacing (2 V34_ONE, which scale_out makes gain / 2), squared: an
+ * error that far is near the cell's edge, so more likely the wrong cell than
+ * noise */
+static void sure_set(v34up_t *u)
+{
+    u->rx.sure_e2 = (uint64_t)((int64_t)u->gain * u->gain / 16);
+}
+
 int v34up_data_begin(v34up_t *u, const v34_cfg_t *c, v34_putbit_fn put, void *user)
 {
     int32_t d;
     if (v34_params_init(&u->par, c) != 0) return -1;
     v34_rx_init(&u->vrx, &u->par, put, user);
     u->gain = (int32_t)v34_gain_q14(u->par.energy_tx_q8);
+    sure_set(u);
     /* the error this rate tolerates: SNR = 9 dB + 3 dB per bit per symbol,
      * less the slack; 3 dB is a factor of two */
     d = V34UP_SNR0_DB10 + 30 * c->data_rate / c->symbol_rate - V34UP_SLACK_DB10;
@@ -98,7 +108,9 @@ int v34up_data(v34up_t *u, int watch_dead, int watch_slow)
     v34_rx_put(&u->vrx, in, &tent);
     sent = u->par.cfg.nonlinear ? v34_nl_encode(&u->par, tent) : tent;
     v34up_scale_out(u, sent, &dr, &di);
-    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE, 13);
+    /* QRX_SURE (its limit set with the gain, sure_set): not before B1 has
+     * passed, the loop is still settling from training */
+    qamrx_update(r, dr, di, QRX_EQ | QRX_CARRIER | QRX_TIMING | QRX_DENSE | QRX_GLIDE | (u->rx_ready ? QRX_SURE : 0), 13);
     if (v34up_b1_in(u)) {
         if (u->vrx.b1_errors * 8 > u->vrx.b1_bits) return V34UP_B1_BAD;
         u->rx_ready = 1;
@@ -135,6 +147,7 @@ int v34up_retry(v34up_t *u, const v34_cfg_t *alt)
     if (v34_params_init(&u->par, alt) != 0) return -1;
     v34_rx_init(&u->vrx, &u->par, put, user);
     u->gain = (int32_t)v34_gain_q14(u->par.energy_tx_q8);
+    sure_set(u);
     return 0;
 }
 

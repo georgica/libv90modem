@@ -16,7 +16,9 @@ rule): `v90m_cfg` gains `k56_shift` after `send_ci` (a hole on 64-bit hosts:
 80 octets there unchanged; 32-bit ARM 56 -> 60; `user` moves);
 `v90m_k56` appends four fields (20 -> 36);
 `v90m_diag` appends `sd_phase48` (16 -> 20). `v90m_mem_size()` is
-unchanged on x86-64 (106320); 32-bit ARM 106016 -> 106032;
+106352 on x86-64 (0.7.7: 106320) and 106064 on 32-bit ARM (106016), with
+32 octets for the V.34 data receiver's timing and carrier state (PR #22,
+Will Sowerbutts);
 `V90M_MEM_SIZE` 110592. The V.42 endpoint's state grows for HST through
 the XID: `v90m_ec_mem_size()` is 50536 on x86-64 (0.7.6: 50448) and 50288
 on 32-bit ARM (50200), within `V90M_EC_MEM_SIZE` (51200); a host that
@@ -479,6 +481,21 @@ Fixed:
   bits when every error falls in its first 3 data frames and the rest is
   clean. Not in a rate renegotiation. The cause of that initial burst is
   not yet known. Phil Pemberton, PR #20.
+- V.34 data receiver (answering and calling V.34, V.90's and x2's V.34
+  upstream; not K56flex, HST, training or V.92's PCM upstream): the
+  centring nudge no longer fights the timing loop. Every 1024 symbols it
+  stepped the sampling instant to pull the equaliser taps' centre of
+  gravity to the middle tap; on a line with an asymmetric response the taps
+  settle off centre, the step pushed the same way each time, the timing
+  loop pulled it back, and each step cost a burst of error (over a long
+  call the bursts grew until one turned into a renegotiation or a
+  retrain). In
+  data mode the centroid is now held where it was at the first update, the
+  correction spread over 1024 symbols. And after B1 a point whose error is
+  over half the points' spacing no longer steers the carrier, so a small
+  phase hit no longer grows through the outer points. Simulation, own
+  answerer and recorded calls replayed open loop only. Will Sowerbutts,
+  PR #22.
 Fixed (V.42/MNP and the API):
 - MNP: our attention (LN) sent again on each LNA with the wrong N(RA)
   counts toward `mnp.n400`, as its T401 retransmissions do. A far end that
@@ -518,7 +535,11 @@ where 0.7.5 completed it at once and repeated it every 1.1 s.
 At V.90 9.6.1's limit, some 6 s later, three of them end as lost; the
 fourth, whose caller sends an S of its own in that time, retrains. The
 two: their decided bits end two bits sooner at a retrain, where 9.4.1's
-limit is now checked first. Every other run is identical.
+limit is now checked first. PR #22 changes only what six calls print, in
+every configuration (ab_cc_v34, ab_cl_v34, x2r1 to x2r4: the V.34
+upstream's SNR and mse within 0.8 dB, its carrier loop's frequency, and
+in x2r3 the LAPM error count at the 22 s status line, 4 for 9); their
+decided bits and exit codes are unchanged. Every other run is identical.
 
 Added (tools):
 - `make cost-check`: every cost target counted on ARMv5 under qemu and
