@@ -10,24 +10,80 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.8.0)
 
-Public struct sizes change in 0.8.0 (rebuild against the new header; the
-0.8.0 release sets its own SONAME, `libv90modem.so.0.8`, by the Makefile
-rule): `v90m_cfg` gains `k56_shift` after `send_ci` (a hole on 64-bit hosts:
-80 octets there unchanged; 32-bit ARM 56 -> 60; `user` moves);
-`v90m_k56` appends four fields (20 -> 36);
-`v90m_diag` appends `sd_phase48` (16 -> 20). `v90m_mem_size()` is
-106400 on x86-64 (0.7.7: 106320; 32 octets for the V.34 data receiver's
-timing and carrier state, PR #22, Will Sowerbutts, and 16 for line E's slip
-handling, and 32 for the far-echo search of Phase 3, Will Sowerbutts); the
-32-bit ARM figure is to be measured (F15 pins it);
-`V90M_MEM_SIZE` 110592. The V.42 endpoint's state grows for HST through
-the XID: `v90m_ec_mem_size()` is 50536 on x86-64 (0.7.6: 50448) and 50288
-on 32-bit ARM (50200), within `V90M_EC_MEM_SIZE` (51200); a host that
-sizes its endpoints from `v90m_ec_mem_size()` or `V90M_EC_MEM_SIZE` is
-unaffected. Other additions are ABI-additive over 0.7.7 (whose sizes are
-0.7.6's). 0.7.7's frame watch (below) is in, with its cause
-`V90M_CAUSE_RX_FRAMES` at its released value; x2 and K56flex still only
-detect it (no retrain on `rx_frames`, x2's own retrains notwithstanding).
+### ABI (0.8.0)
+
+SONAME `libv90modem.so.0.8`: rebuild every program against the new header
+(a 0.7 program does not link to `.so.0.8`; the 0.7 source still builds,
+see "Added, either role" below on the kept getters).
+
+Grown public structs (a program that sizes one itself must change; the
+library checks no struct's size but the memory of `v90m_init`):
+
+| struct | 0.7.7 | 0.8.0 | why |
+|---|---|---|---|
+| `v90m_cfg` | 80 (x86-64), 56 (32-bit) | 88, 64 | `k56_shift` after `send_ci` (in a hole on 64-bit hosts: `user` and what follows `send_ci` move) and `options` at the end |
+| `v90m_k56` | 20 | 36 | four fields appended |
+| `v90m_diag` | 16 | 20 | `sd_phase48` appended |
+
+Every other public struct keeps its size (`v90m_state` 36, `v90m_stats` 36,
+`v90m_v34_cap` 12, `v90m_restarts` 32, `v90m_data_end` 48,
+`v90m_negotiation` 28, `v90m_qc` 40, `v90m_ec_cfg` 136, `v90m_ec_status`
+208 / 296 / 224 by the widths of its types), pinned by `test/api/test_api.c`.
+
+New structs: `v90m_x2` (40), `v90m_hst_info` (32), `v90m_line_events`
+(12), `v90m_status` (352 on x86-64, 344 on i386; versioned by its `size`,
+so a later release appends to it without breaking a 0.8 program).
+
+New functions: `v90m_get_x2`, `v90m_get_status` (the ten 0.7 getters stay,
+as its thin parts), `v90m_get_mp_snr`, `v90m_ec_get_hst_info` (HST through
+the XID), `v90m_line_gap`, `v90m_line_slip`, `v90m_line_hint` (the host's
+line events), `v90m_v23_rts`, `v90m_v23_turn`. Nothing is removed. New
+modulation `V90M_MOD_V23` (0x0800) and connection `V90M_CONN_V23`
+(appended to the enum), the values of `v90m_v23_turn` (`V90M_V23_QUIET`,
+`V90M_V23_RECEIVING`, `V90M_V23_SENDING`), `V90M_HST_VIA_*` and `V90M_HST_BY_*`
+(for `v90m_hst_info`) and the limits `V90M_LINE_GAP_MAX`, `V90M_LINE_SLIP_MAX`.
+
+New option bits (all off by default; `v90m_cfg.options`, or `modulations`
+as in 0.7):
+
+| bit | value | for |
+|---|---|---|
+| `V90M_OPT_HST_XID` | 0x80000 | answering HST through the V.42 XID |
+| `V90M_OPT_X2_SERVER_RETRAIN` | 0x400000 | x2: a retrain of ours when our upstream is lost |
+| `V90M_OPT_K56_REAL` | 0x800000 | K56flex: a real server's training |
+| `V90M_OPT_K56_V1_NO_TRN1B` | 0x1000000 | K56flex version 1 without TRN1B |
+| `V90M_OPT_X2_ALAW` | 0x2000000 | x2 on an A-law line (experimental) |
+| `V90M_OPT_K56_ALAW` | 0x4000000 | K56flex on an A-law line (experimental) |
+| `V90M_OPT_X2_UP31200` | 0x8000000 | x2: the client may send 31200 upstream |
+| `V90M_OPT_K56_58_60` | 0x10000000 | K56flex 58000 and 60000 between two of our modems |
+| `V90M_OPT_V23_HALF` | 0x20000000 | V.23 half duplex |
+| `V90M_OPT_V23_CALLER_FWD` | 0x40000000 | V.23: the caller sends the forward channel |
+| `V90M_OPT_V34_NO_3429` | 0x80000000 | V.34 without 3429 symbols a second |
+
+(`V90M_OPT_NEG_EVENTS` 0x200000 and `V90M_OPT_NO_QC` 0x100000 are 0.7's.)
+
+New causes: none. `V90M_CAUSE_RX_FRAMES` is 0.7.7's, at its released
+value; x2 and K56flex only detect it as before (no retrain on `rx_frames`,
+x2's own retrains notwithstanding), V.34 and V.90's upstream renegotiate
+at the same rates (see below).
+
+Memory (measured at 0.8.0 F15; 0.7.7 in brackets): `v90m_mem_size()` is
+106568 on x86-64 (106320) and 106092 on i386 (105860);
+`v90m_ec_mem_size()` is 54640 (50448) and 54396 (50196), V.44's history to
+8192 octets being 4192 of it; `v90m_async_mem_size()` 1064, unchanged. The
+32-bit ARM figures are CI's, pinned when it reports them (0.7.7: 106016 and
+50200). The bounds in the header, `V90M_MEM_SIZE` (108 KiB, 110592) and
+`V90M_EC_MEM_SIZE` (56 KiB, 57344), hold with room (4024 and 2704 octets on
+x86-64): a host that sizes
+its memory from them or from the functions is unaffected. The engines'
+own growth behind these (x86-64, octets): `v90a_t` 55112 -> 62928, `x2d_t`
+20360 -> 22720, `p34d_t` 25408 -> 25520, `v90arx_t` 19936 -> 19976,
+`qamrx_t` 1112 -> 1136, `v34up_t` 9688 -> 9744, `k56d_t` 22848 -> 22976,
+`hst_t` 11344 -> 11408; `x2c_t` (4176) and `k56c_t` (3888) are new (the
+calling side's engines); in the endpoint
+`v42lapm_t` 8976 -> 9024, `hst_link_t` 240 -> 264, `v44comp_enc_t`
+19152 -> 23248, `v44comp_dec_t` 10336 -> 14432. Other additions are
+ABI-additive over 0.7.7.
 
 Added, either role: V.34 at 3429 symbols a second, 33600 bit/s (0.8.0
 F19, owner's addition of 2026-12-01; on by default). BinModem's report:
@@ -458,8 +514,8 @@ Changed, V.42 endpoint (MNP-C4, owner D-F4): V.44's history goes up to
 in either direction; our own offer stays 4096 unless `lapm.v44_p3_*` asks
 for more (now 512..8192), and a value set below 4096 still bounds what is
 taken. `v90m_ec_mem_size()` grows from 50536 to 54640 octets on x86-64
-and `V90M_EC_MEM_SIZE` from 50 to 56 KiB (final figures with the 0.8.0
-re-pin): a host that sizes its endpoints from either is unaffected.
+and `V90M_EC_MEM_SIZE` from 50 to 56 KiB (see ABI above): a host that
+sizes its endpoints from either is unaffected.
 
 Added, either role (API-I1, owner D-F3): `v90m_get_status(m, s, size)`
 fills one versioned `v90m_status` with what the ten getters give

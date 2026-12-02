@@ -98,8 +98,11 @@
 NAME     := libv90modem
 VERSION  := 0.7.7
 # the SONAME's version: MAJOR.MINOR while MAJOR is 0 (every 0.x changes the
-# ABI), MAJOR from 1.0
-SOVER    := $(shell echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }')
+# ABI), MAJOR from 1.0. Set to 0.8 by hand: the 0.8.0 ABI changes (CHANGELOG
+# "ABI") are in this tree ahead of VERSION. The release (F18) sets VERSION to
+# 0.8.0 and may return this line to the rule, which for 0.8.0 gives the same:
+#   SOVER := $(shell echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }')
+SOVER    := 0.8
 
 CC       ?= cc
 CFLAGS   ?= -std=c99 -O2 -Wall -Wextra -Werror
@@ -230,7 +233,7 @@ check-symbols: $(STATIC)
 # (each 0.x has its own ABI), .so.MAJOR from 1.0 (DESIGN: spec D10)
 .PHONY: check-soname
 check-soname: $(SHARED)
-	@want=$$(echo '$(VERSION)' | awk -F. '{ print ($$1 == 0 ? $$1 "." $$2 : $$1) }'); \
+	@want='$(SOVER)'; \
 	 got=$$($(READELF) -d $(SHARED) | sed -n 's/.*(SONAME).*\[\(.*\)\].*/\1/p'); \
 	 if [ "$$got" != "$(NAME).so.$$want" ]; then echo "soname: SONAME [$$got], want $(NAME).so.$$want"; exit 1; fi; \
 	 echo "soname: $$got"
@@ -250,7 +253,8 @@ check-version:
 	 r=$$(sed -n 's/.*This is \([0-9][0-9.]*[0-9]\);.*/\1/p' README.md); \
 	 if [ "$$r" != "$(VERSION)" ]; then echo "version: Makefile $(VERSION), README.md \"This is $$r\""; exit 1; fi; \
 	 g=$$(sed -n 's/.*`$(NAME)\.so\.\([0-9][0-9.]*[0-9]\)`.*/\1/p' docs/getting-started.md | sort -u | paste -sd ' ' -); \
-	 if [ "$$g" != "$(SOVER) $(VERSION)" ]; then echo "version: Makefile $(VERSION) (.so.$(SOVER)), docs/getting-started.md .so.$$g"; exit 1; fi; \
+	 w=$$(printf '%s\n%s\n' '$(SOVER)' '$(VERSION)' | sort -u | paste -sd ' ' -); \
+	 if [ "$$g" != "$$w" ]; then echo "version: Makefile $(VERSION) (.so.$(SOVER)), docs/getting-started.md .so.$$g"; exit 1; fi; \
 	 a=$$(sed -n "s/.*the header's version: \([0-9]*\), \([0-9]*\), \([0-9]*\).*/\1.\2.\3/p" docs/api.md); \
 	 if [ "$$a" != "$(VERSION)" ]; then echo "version: Makefile $(VERSION), docs/api.md header tuple $$a"; exit 1; fi; \
 	 echo "version: $(VERSION) everywhere"

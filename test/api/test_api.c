@@ -217,8 +217,10 @@ static void test_cfg(void)
          * by construction (no pin), so that every target prints the same
          * count of checks */
 #if defined(__x86_64__)
-        size_t expect = 106352, was = 118824;
+        size_t expect = 106568, was = 118824;
 #elif defined(__arm__)
+        /* 0.7.7's 106016 + 0.8.0's growth: not measured yet; CI's figure
+         * replaces this one (F15 step 3) */
         size_t expect = 106064, was = 118512;
 #else
         size_t expect = v90m_mem_size(), was = expect + 12000;
@@ -238,9 +240,9 @@ static void test_cfg(void)
     CHECK_EQ_I(sizeof(v90m_data_end), 48); CHECK_EQ_I(sizeof(v90m_negotiation), 28);
     CHECK_EQ_I(sizeof(v90m_qc), 40);
 #if UINTPTR_MAX == 0xFFFFFFFFu
-    CHECK_EQ_I(sizeof(v90m_cfg), 60);
+    CHECK_EQ_I(sizeof(v90m_cfg), 64);
 #else
-    CHECK_EQ_I(sizeof(v90m_cfg), 80);
+    CHECK_EQ_I(sizeof(v90m_cfg), 88);
 #endif
     CHECK_EQ_I(sizeof(v90m_ec_cfg), 136);
 #if ULONG_MAX == 0xFFFFFFFFu && SIZE_MAX == 0xFFFFFFFFu
@@ -2482,8 +2484,10 @@ static void test_ec_mnp_cfg(void)
         /* pinned as v90m_mem_size is (x86-64 and 32-bit ARM; elsewhere the
          * check holds by construction, so every target counts the same) */
 #if defined(__x86_64__)
-        size_t expect = 50536;
+        size_t expect = 54640;
 #elif defined(__arm__)
+        /* not measured since V.44's 8192 history: CI's figure replaces
+         * this one (F15 step 3) */
         size_t expect = 50288;
 #else
         size_t expect = v90m_ec_mem_size();

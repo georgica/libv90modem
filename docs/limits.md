@@ -1556,23 +1556,24 @@ channel"):
 ## Memory
 
 - **The answering side's state sets the memory of a modem.** One modem,
-  either role, is `v90m_mem_size()` octets: 106400 on x86-64, ARMv5 to be
-  measured at F15, within `V90M_MEM_SIZE` (108 KiB) on every port target. The
+  either role, is `v90m_mem_size()` octets: 106568 on x86-64 (0.7.7: 106320), 106092 on i386
+  (ARMv5: to be measured by CI at F15), within `V90M_MEM_SIZE` (108 KiB) on every port target. The
   calling side's state, whose modulations after V.8 share memory, is some
   52 KiB: shrinking the calling side further (such as a union inside the
   V.90 / V.92 analogue modem's state, some 6 KB) no longer lowers
   `v90m_mem_size()`; only a smaller answering state (its union of engines,
   or the V.34 and Phase 2 state outside it) would.
   (`docs/history/audit-0.6.md`, Task 29.)
-- **The V.42 endpoint** (`v90m_ec_mem_size()`) is 50536 octets on x86-64
-  and 50288 on ARMv7 in 0.8.0 (0.7.6: 50448, 50200): LAPM keeps both ends'
-  USR HST sets between the XID and the DM, and the endpoint its commit
-  window and what was agreed (`v90m_ec_get_hst_info`); within
-  `V90M_EC_MEM_SIZE` (50 KiB).
+- **The V.42 endpoint** (`v90m_ec_mem_size()`) is 54640 octets on x86-64
+  and 54396 on i386 in 0.8.0 (0.7.7: 50448 and 50196; ARM: to be measured by
+  CI at F15): LAPM keeps both ends' USR HST sets between the XID and the DM,
+  the endpoint its commit window and what was agreed
+  (`v90m_ec_get_hst_info`), and V.44's history goes up to 8192 octets
+  (+4096 for its two directions); within `V90M_EC_MEM_SIZE` (56 KiB).
 - **HST's engine** (`hst_t`, in the answering side's union of engines) is
-  11384 octets on x86-64 and 11344 on ARMv5 (0.8.0: the XID mailbox fields
-  and the switch's state), against the union's 45096 /
-  45008 (V.92's engine); `v90m_mem_size()` is unchanged.
+  11408 octets on x86-64 and 11288 on i386 (0.7.7: 11344 and 11236; 0.8.0: the
+  XID mailbox fields and the switch's state; ARMv5: to be measured by CI at
+  F15), against the union's 45096 / 45008 (V.92's engine).
 
 ## Bounds and clocks
 

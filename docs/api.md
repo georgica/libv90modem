@@ -80,7 +80,7 @@ version; the init functions check the length given):
 | | |
 |---|---|
 | `V90M_MEM_SIZE` | 108 KiB, for `v90m_init` |
-| `V90M_EC_MEM_SIZE` | 50 KiB, for `v90m_ec_init` |
+| `V90M_EC_MEM_SIZE` | 56 KiB, for `v90m_ec_init` |
 | `V90M_ASYNC_MEM_SIZE` | 2048, for `v90m_async_init` |
 | `v90m_align` | a union for the alignment: `union { v90m_align a; uint8_t b[V90M_MEM_SIZE]; } mem;` |
 
@@ -105,9 +105,9 @@ version; the init functions check the length given):
 | `options` | (added in 0.8.0) the `V90M_OPT_*` bits in a field of their own: see "Options" below. Default 0; a bit that is no `V90M_OPT_*` is `V90M_EINVAL` |
 
 0.8.0 adds `k56_shift` after `send_ci`, not at the end: there it fills a
-hole on 64-bit hosts (`v90m_cfg` stays 80 octets, `v90m_mem_size()`
-unchanged); at the end it would have moved both. On 32-bit ARM the struct
-grows 56 -> 60. `user` and the fields after `send_ci` move: rebuild
+hole on 64-bit hosts (before `options` was appended, `v90m_cfg` stayed 80
+octets and `v90m_mem_size()` unchanged); at the end it would have moved
+both. On 32-bit hosts the struct grew 56 -> 60 with it. `user` and the fields after `send_ci` move: rebuild
 against the new header (the SONAME changes with 0.8.0).
 
 ### Options: `v90m_cfg.options` (0.8.0)
@@ -127,8 +127,8 @@ values. The rule:
 - An option added after 0.8 may be valid in `options` only; taking them
   from `modulations` may end in a later release.
 
-`v90m_cfg` grows by this field (x86-64 80 -> 88 octets, 32-bit 60 -> 64;
-`.so.0.8` is a new SONAME anyway); every other field keeps its offset.
+`v90m_cfg` grows by this field (x86-64 80 -> 88 octets, 32-bit 60 -> 64; over 0.7.7, with `k56_shift`,
+80 -> 88 and 56 -> 64; `.so.0.8` is a new SONAME anyway); every other field keeps its offset.
 
 ### Modulations: `V90M_MOD_*`
 
