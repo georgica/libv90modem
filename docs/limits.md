@@ -336,7 +336,23 @@ each way with no error, no lock lost, no retrain.
   `test_rideout` lists none as expected to fail. x2 and K56flex share the
   receiver and its watch: from 0.8.0 x2 retrains on it (E6); K56flex ends
   the call, `V90M_END_LOST` (E7).
-  V.90's PCM downstream retrains instead, and recovers.
+  V.90's PCM downstream retrains instead, and recovers. It has no slip
+  recovery of its own (0.8.0 follow-up, diagnosed): at 8000 symbols a
+  second a slip of any size, one sample included, moves it by whole
+  symbols, its error goes 12 dB over the design (collapsed) and its watch
+  retrains 250 ms later (some 12000 bits lost, then about 7.5 s without
+  data, V.90 and V.92 alike). A same-rate renegotiation does not bring it
+  back (tried: the renegotiation never completes, the receiver a symbol
+  off). Every such retrain counts toward `V90A_MAX_RETRAINS` (3 without a
+  minute of data mode between them), so slips 15 s apart end the call
+  with our cleardown at the fourth (`V90A_ERR_RETRAINS`, orderly, so
+  `v90m_diag.error` 0: `test_line_events`' -40 row, after +1, -1 and +40).
+  The repair is the receiver's slip hook (line E9 to E11), not in 0.8.0:
+  at the host's exact report, shift the receiver's symbol count and data
+  frame phase (6 symbols) by the slip, hold the equaliser's and the
+  feedback filter's adaptation over the shifted span, and let the
+  descrambler find its way; about one to two days with V.92's PCM
+  upstream (whose transmitter runs on this receiver's clock) and tests.
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
   size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
   that follow (`make bearer-soak`: 80 % of the data right); the frame watch
