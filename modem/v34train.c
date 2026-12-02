@@ -1,5 +1,6 @@
 /* V.34 Phase 3 training references and S detector. See v34train.h. */
 #include "v34train.h"
+#include "v34sr.h"
 #include "qamrx.h"
 #include "sintab.h"
 
@@ -53,11 +54,13 @@ void sdet_init(sdet_t *d, int sym_rate, int car_num, int car_den)
 {
     int i;
     /* the side lines sit at +-sym_rate/2 from the carrier: average over a
-     * whole number of their periods (20 samples: nulls every 400 Hz) */
-    d->len = (sym_rate == 3000) ? 16 : 20;
+     * whole number of their periods (20 samples: nulls every 400 Hz; 16 at
+     * 3000, every 500 Hz; 14 at 3429, every 571 Hz, its 1714 the third) */
+    d->len = sym_rate == 3000 ? 16 : sym_rate == 3429 ? 14 : 20;
     d->div = 8;
     d->ph = 0;
-    d->dph = (uint32_t)((((uint64_t)sym_rate * (uint32_t)car_num) << 32) / ((uint64_t)8000 * (uint32_t)car_den));
+    d->dph = (uint32_t)((((uint64_t)v34sr_num(sym_rate) * (uint32_t)car_num) << 32)
+                        / ((uint64_t)8000 * (uint32_t)v34sr_den(sym_rate) * (uint32_t)car_den));
     for (i = 0; i < 32; i++) d->mr[i] = d->mi[i] = 0, d->zr[i] = d->zi[i] = 0;
     d->mpos = d->zpos = 0;
     d->sr = d->si = 0; d->pw = 0; d->present = 0; d->holdoff = 0;

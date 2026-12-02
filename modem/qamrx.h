@@ -1,4 +1,4 @@
-/* QAM receiver core for the V.34 upstream channel (symbol rates 3000 / 3200):
+/* QAM receiver core for the V.34 upstream channel (symbol rates 2400 to 3429):
  *
  *   8 kHz real samples -> timing-controlled interpolation to three samples per
  *   symbol -> AGC -> fractionally spaced (T/3) equaliser with complex taps on
@@ -65,7 +65,8 @@ typedef struct {
     int32_t  bpw;               /* qamrx_blank: the input's power in data mode */
 } qamrx_t;
 
-/* sym_rate 3000 or 3200; carrier as the ratio num/den of the symbol rate
+/* sym_rate 2400, 3000, 3200 or 3429 (24000 / 7 exactly, v34sr.h: 7 / 9 of a
+ * sample a T/3 output); carrier as the ratio num/den of the symbol rate
  * (V.34 Table 2: e.g. 3/5 for 1920 Hz at 3200) */
 void qamrx_init(qamrx_t *r, int sym_rate, int car_num, int car_den);
 /* Start symbol timing: the centre of symbol 0 reaches the receiver input

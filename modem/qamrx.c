@@ -1,5 +1,6 @@
 /* QAM receiver core. See qamrx.h. */
 #include "qamrx.h"
+#include "v34sr.h"
 #include "clock.h"
 #include "sintab.h"
 #include "v34_tabs.h"
@@ -44,7 +45,8 @@ typedef char qrx_ntap_four_check[QRX_NTAP % 4 == 0 ? 1 : -1];
 void qamrx_init(qamrx_t *r, int sym_rate, int car_num, int car_den)
 {
     int i;
-    r->step = (int32_t)(((int64_t)8000 << 24) / (3 * sym_rate));
+    /* 8000 / 3S samples a T/3 output, S exact (v34sr.h: 7 / 9 at 3429) */
+    r->step = (int32_t)((((int64_t)8000 * v34sr_den(sym_rate)) << 24) / (3 * v34sr_num(sym_rate)));
     /* (uint32_t) before the widening: the same value (only the low 32 bits
      * survive the shift), but GCC 12.3 for m68k miscompiles the sign-extended
      * form (docs/history/PROGRESS.md, "m68k") */

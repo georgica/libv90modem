@@ -1,5 +1,6 @@
 /* The shared V.34 upstream receiver. See v34up.h. */
 #include "v34up.h"
+#include "v34sr.h"
 
 /* v34up_dec16 with gate_eq V34UP_GATE_LOCK: the receiver's MSE (qamrx_t.mse,
  * Q16) from which it is taken to be out of lock: -18 dB, worse than any
@@ -8,7 +9,7 @@
 
 void v34up_sync_pp(v34up_t *u, const sdet_t *sd, int sym_rate)
 {
-    int32_t d = (int32_t)(((int64_t)132000 * 256) / sym_rate) - (SDET_DELAY(sd) + 1) * 256;
+    int32_t d = (int32_t)(((int64_t)132000 * 256 * v34sr_den(sym_rate)) / v34sr_num(sym_rate)) - (SDET_DELAY(sd) + 1) * 256;
     qamrx_sync(&u->rx, d);
 }
 

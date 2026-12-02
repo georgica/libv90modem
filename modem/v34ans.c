@@ -1,6 +1,7 @@
 /* V.34 answer modem. See v34ans.h. */
 #include <string.h>
 #include "v34ans.h"
+#include "v34sr.h"
 
 #define RETRAIN_SILENCE 560     /* 70 ms (11.5.2) */
 
@@ -45,9 +46,9 @@ void v34ans_dx_cfg(const p2ans_t *p2, const v34ans_cfg *cfg, v34dx_cfg *dx)
     /* 11.3.1.2.1: S begins 70 ms after INFO1a ended. p2ans stops 80 samples
      * after that end; the first symbol is on the line one pulse delay after
      * the tick that takes it, and begins half a symbol before its centre. */
-    delay = ((int32_t)V34MOD_SPAN * 8000) / p2->sym_rate + (p2->tx_preemph ? V34MOD_NPRE / 2 : 0);
-    dx->lead = 560 - 80 - delay + 4000 / p2->sym_rate + 32;    /* (+ 4 ms: the carrier of INFO1a
-                                                                  and the first S pulse both ramp) */
+    delay = v34sr_samples(p2->sym_rate, V34MOD_SPAN) + (p2->tx_preemph ? V34MOD_NPRE / 2 : 0);
+    dx->lead = 560 - 80 - delay + v34sr_samples(p2->sym_rate, 1) / 2 + 32;     /* (+ 4 ms: the carrier of INFO1a
+                                                                                  and the first S pulse both ramp) */
     dx->peer_1664 = p2->info0c.c1664;
     dx->max_rx_rate = cfg->max_rx_rate;
     /* with tx_cap, no more than the caller's own INFO1c projects for this
