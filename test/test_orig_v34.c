@@ -308,6 +308,27 @@ int main(void)
     CHECK(O.e.v34.dx.ecd.delay >= 0 && O.e.v34.dx.ecd.delay <= 4);
     data_ok(3);
     report("own echo delay found");
+    /* echo_voip (0.8.0 F8): the caller on a packet network (the Cisco IOS FXS
+     * case of 2026-11-23): its echo from the line's hybrid a 302 ms round
+     * trip away (its main tap 19.6 dB down: 0.6 x 0.7 x the path both
+     * ways), nothing near; its delay not given. v34dx measured it before F8
+     * (the search near us, then its far canceller placed by the search near
+     * Phase 2's round trip): the far canceller's main tap within 2 samples
+     * of the echo's, data, every bit right */
+    lc = good; lc.echo_c = 0; lc.far_c = 0.6; lc.ppm = 0; lc.d_ca = lc.d_ac = 1208;
+    start(&lc, 0, 0, -1);
+    CHECK_EQ_I(to_data(30000), 1);
+    {
+        v34dx_echo_t e;
+        int echo_at = lc.d_ca + lc.d_ac + 1;        /* line34's far echo of ours, its larger tap */
+        v34dx_echo(&O.e.v34.dx, &e);
+        printf("  our echo 302 ms late, nothing near: far canceller at %d+%d for an echo at %d\n", e.far_delay, e.far_peak, echo_at);
+        CHECK(O.e.v34.dx.far_on);
+        CHECK_NEAR(e.far_delay + e.far_peak, echo_at, 2);
+        CHECK(O.bitrate >= 28800 && O.rx_bitrate >= 28800);
+    }
+    data_ok(3);
+    report("our echo 302 ms late, measured");
 
     /* ---- poorer lines, lower rates ---- */
     {

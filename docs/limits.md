@@ -1837,8 +1837,18 @@ The history of these counts:
     a CJ. A 44 ms window and 4 ms of continuous quiet were tried against it
     by the 0.7.6 review and did not work.
   - One real caller of 47 heard did this (Gough Lui's conexant-hsfi-31200).
-- The calling V.90 / V.92 modem does not measure the echo delay: it uses
-  `v90m_cfg.echo_delay` as a fixed value, -1 taken as 0 (`modem/orig.c`).
+- The calling V.90 / V.92 modem (0.8.0) measures the echo delay with
+  `v90m_cfg.echo_delay` -1, as the answering modems do, and has the same
+  reach (about 3510 samples, 439 ms) with one canceller: a near echo and a
+  far one together, it cancels the stronger only
+  ([line-interface.md](line-interface.md), "Echo delay").
+- A given calling V.90 / V.92 `echo_delay` over about 200 samples fails
+  Phase 2 with `P2L_ERR_INFO1A` (p2.error 3): on test/v90link, 202 passes
+  and 203 fails on a line without echo; with a packet leg of the given
+  size, from about 208. The same before the measurement came (16cf098). It
+  goes to p2call as the driver's share of the round trip; likely its
+  handling there (`modem/p2call.c`, the reversal timing that takes
+  `io_delay` off), not pinned. -1 has no such limit.
 - The answering V.90, V.92, x2 and K56flex modems' echo search (echo delay
   -1) reaches about 3510 samples (439 ms) after the sample is sent; a far
   echo later than that is not cancelled. With a round trip over 128 ms it

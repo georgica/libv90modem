@@ -74,8 +74,81 @@ static void print(const char *name, const res_t *o)
            o->snr / 10, o->snr % 10, o->rtd, o->bd, o->fd, o->bu, o->fu);
 }
 
+static void eprint(const char *name, const vl_echo_t *o)
+{
+    printf("  %-46s %6d %6d  delay %4d, main tap at %4d (the line's %4d)  %8" PRId64 " %3" PRId64 "  %8" PRId64 " %3" PRId64 "\n",
+           name, o->down, o->up, o->delay, o->at, o->truth, o->bd, o->fd, o->bu, o->fu);
+}
+
+/* measured: V.92 data mode, every bit right, the echo's main tap where the
+ * line has it */
+static void measured_ok(const vl_echo_t *m)
+{
+    CHECK(m->ok);
+    CHECK_EQ_I(m->mod, ORIG_MOD_V92);
+    CHECK(m->at >= m->truth - 2 && m->at <= m->truth + 2);
+    CHECK(m->bd > (int64_t)m->down * 2);
+    CHECK(m->bu > (int64_t)m->up * 2);
+    CHECK_EQ_I(m->fd, 0);
+    CHECK_EQ_I(m->fu, 0);
+}
+
+/* echo_voip (0.8.0 F8, 0.6.0 queue 12): our echo's delay not given
+ * (echo_delay -1), measured on TRN1u as V.90 measures it on MD
+ * (test_orig_v90 has the whole story). which 0: the caller on a packet
+ * network, the line's hybrid 302 and 100 ms away, 19.5 dB down, nothing near
+ * (given as 0, the old -1: no start-up); 1: our echo near, 16 dB down, 300 ms
+ * more of round trip on the network side, on each of four seeds the
+ * downstream within a step of what the true delay given (0) gives; and no
+ * echo at all on that line: the delay stays 0 */
+static void echo_voip(int which)
+{
+    vl_cfg c;
+    vl_echo_t m, g;
+    memset(&c, 0, sizeof c);
+    c.loop_km = 2; c.noise_dbm0 = -75; c.ppm = 20; c.phase = 0.4;
+    c.up_loss_db = 6; c.up_noise_dbm0 = -70; c.up_line = 1; c.full = 1; c.caller_orig = 1; c.seed = 9;
+    c.v92 = 1; c.caller_v92 = 1;
+    if (which == 0) {
+        static const double voip[2] = { 151, 50 };
+        int i;
+        printf("our echo's delay measured (echo_delay -1), 3 s of data\n");
+        c.echo_db = -19.5;
+        for (i = 0; i < 2; i++) {
+            char name[64];
+            c.voip_ms = voip[i];
+            snprintf(name, sizeof name, "echo %d ms, 19.5 dB down, nothing near", (int)(2 * voip[i]));
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m); eprint(name, &m);
+            vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given as 0", &g);
+            measured_ok(&m);
+            CHECK(!g.ok);
+        }
+    } else {
+        uint32_t seed;
+        c.net_ms = 150; c.echo_db = -16;
+        for (seed = 1; seed <= 4; seed++) {
+            c.seed = seed;
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m);
+            eprint(seed == 1 ? "echo near, round trip 300 ms longer" : "  ... another seed", &m);
+            vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given (0)", &g);
+            measured_ok(&m);
+            CHECK(g.ok);
+            CHECK(m.down >= g.down - 1333);         /* (a step: 8000 / 6 bit/s) */
+        }
+        c.echo_db = -200;
+        for (seed = 1; seed <= 4; seed++) {
+            c.seed = seed;
+            vl_echo_run(&L, &c, -1, 40000, 3000, &m);
+            eprint(seed == 1 ? "no echo, round trip 300 ms longer" : "  ... another seed", &m);
+            CHECK(m.ok); CHECK_EQ_I(m.mod, ORIG_MOD_V92); CHECK_EQ_I(m.delay, 0);
+            CHECK_EQ_I(m.fd, 0); CHECK_EQ_I(m.fu, 0);
+        }
+    }
+}
+
 /* the cases (test/test.h, t_case_arg): 1 .. NR each line, then the two V.90
- * fallbacks, the line reported only, and the two cleardowns */
+ * fallbacks, the line reported only, the two cleardowns, and the two of
+ * echo_voip */
 int main(int argc, char **argv)
 {
     static const row_t R[] = {
@@ -91,7 +164,7 @@ int main(int argc, char **argv)
         { "2 km,  -50 ppm, A-law",               2,  -50, -75, 0, 0, 1, 44000 },
     };
     enum { NR = sizeof R / sizeof R[0] };
-    enum { NCASES = NR + 5 };
+    enum { NCASES = NR + 7 };
     static res_t O[NR];
     res_t o;
     int i;
@@ -182,5 +255,7 @@ int main(int argc, char **argv)
             CHECK_EQ_I(l->org.end, ORIG_END_CLEARDOWN);
         }
     }
+    if (T_CASE(only, NR + 6)) echo_voip(0);
+    if (T_CASE(only, NR + 7)) echo_voip(1);
     T_REPORT("orig_v92");
 }

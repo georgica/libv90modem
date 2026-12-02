@@ -94,9 +94,17 @@ typedef struct {
        signal, so that the network codec quantises the two together. The
        echo's loss at 1 kHz (0: no such echo) and its delay */
     double ata_erl_db, ata_ms;
+    /* packet legs (0.8.0 F8), ms each way: voip_ms between us and the line
+       (sim/dschan), so that our echo, its hybrid's, comes back a round trip
+       of it late and nothing is near (the caller on a packet network: the
+       Cisco IOS FXS case of 2026-11-23); net_ms between the line's network
+       side and the digital modem, so that the round trip grows by twice it
+       and our echo stays near */
+    double voip_ms, net_ms;
 } vl_cfg;
 
 #define VL_ATA_LEN 8192             /* the ATA echo's history of our octets (a power of two) */
+#define VL_PKT_LEN 4096             /* the packet legs' queues (a power of two): 511 ms at most */
 
 #define VL_FIFO 64
 #define VL_UPN  DSCH_LEN            /* the upstream line's taps */
@@ -128,6 +136,9 @@ typedef struct {
     /* ata_erl_db: the echo path (sim/dschan's pulse at that loss) and the
        digital modem's octets, linear, as sent */
     double ata_h[DSCH_LEN], ata_buf[VL_ATA_LEN]; int ata_pos, ata_d;
+    /* voip_ms: our samples, each way; net_ms: the network's octets, each way */
+    int16_t vq_tx[VL_PKT_LEN], vq_rx[VL_PKT_LEN]; int vq_d; uint32_t vq_pos;
+    uint8_t nq_up[VL_PKT_LEN], nq_dn[VL_PKT_LEN]; int nq_d; uint32_t nq_pos;
     /* a digital modem of the test's own (tools/rec_orig: the answerer through the
        public API): when set, it takes each network sample's codeword in place of
        the ones above and gives the codeword it sends */
@@ -237,6 +248,7 @@ static uint8_t vl_src(void *ctx)
         for (k = 0; k < DSCH_LEN; k++) up += l->ata_h[k] * l->ata_buf[(l->ata_pos - 1 - l->ata_d - k) & (VL_ATA_LEN - 1)];
     }
     in = pcm_encode(alaw, (int16_t)(up > 32767 ? 32767 : up < -32768 ? -32768 : floor(up + 0.5)));
+    if (l->nq_d) { l->nq_up[l->nq_pos & (VL_PKT_LEN - 1)] = in; in = l->nq_up[(l->nq_pos - l->nq_d) & (VL_PKT_LEN - 1)]; }
     l->n++;
     if (l->dig) out = l->dig(l->dig_user, in);
     else if (l->cfg.full) out = answer_tick_pcm(&l->ans, in);
@@ -291,6 +303,10 @@ static uint8_t vl_src(void *ctx)
     if (l->dmute) out = v90_pcm_octet(alaw, 0, 1);
     if (l->dfill > 0) out = pcm_encode(alaw, (int16_t)floor(rng_gauss(&l->dfill_rng) * l->dfill + 0.5));
     if (l->cfg.ata_erl_db > 0) l->ata_buf[l->ata_pos++ & (VL_ATA_LEN - 1)] = v90_octet_linear(alaw, out);
+    if (l->nq_d) {
+        l->nq_dn[l->nq_pos & (VL_PKT_LEN - 1)] = out; out = l->nq_dn[(l->nq_pos - l->nq_d) & (VL_PKT_LEN - 1)];
+        l->nq_pos++;
+    }
     return out;
 }
 
@@ -346,6 +362,13 @@ static void vl_init(vl_t *l, const vl_cfg *c)
         g = pow(10, -c->ata_erl_db / 20) / sqrt(re * re + im * im);
         for (k = 0; k < DSCH_LEN; k++) l->ata_h[k] *= g;
     }
+    l->vq_d = (int)(c->voip_ms * 8 + 0.5);
+    l->nq_d = (int)(c->net_ms * 8 + 0.5);
+    if (l->vq_d > VL_PKT_LEN - 1) l->vq_d = VL_PKT_LEN - 1;
+    if (l->nq_d > VL_PKT_LEN - 1) l->nq_d = VL_PKT_LEN - 1;
+    /* (the network leg starts with the idle code in it: silence both ways) */
+    memset(l->nq_up, v90_pcm_octet(c->alaw, 0, 1), sizeof l->nq_up);
+    memset(l->nq_dn, v90_pcm_octet(c->alaw, 0, 1), sizeof l->nq_dn);
     if (c->full) {
         answer_cfg ac;
         p2d_cfg pc;
@@ -387,6 +410,7 @@ static void vl_tick(vl_t *l)
     int16_t rx = dschan_tick(&l->ch, l->last_tx), tx;
     double o[4];
     int i, n;
+    if (l->vq_d) { l->vq_rx[l->vq_pos & (VL_PKT_LEN - 1)] = rx; rx = l->vq_rx[(l->vq_pos - l->vq_d) & (VL_PKT_LEN - 1)]; }
     if (l->cfg.imp_amp && l->k == (int64_t)l->cfg.imp_ms * 8) {
         int32_t v = rx + l->cfg.imp_amp;
         rx = (int16_t)(v > 32767 ? 32767 : v < -32767 ? -32767 : v);
@@ -394,6 +418,11 @@ static void vl_tick(vl_t *l)
     l->last_rx = rx;
     if (rx >= 32767 || rx <= -32767) l->clips++;
     tx = l->cfg.caller_orig ? orig_tick(&l->org, rx) : v90a_tick(&l->va, rx);
+    if (l->vq_d) {
+        /* (what we send reaches the line, and its hybrid, the leg later) */
+        l->vq_tx[l->vq_pos & (VL_PKT_LEN - 1)] = tx; tx = l->vq_tx[(l->vq_pos - l->vq_d) & (VL_PKT_LEN - 1)];
+        l->vq_pos++;
+    }
     n = l->cfg.up_line ? lresamp_push(&l->lrs, tx, o, 4) : sresamp_push(&l->rs, tx, o, 4);
     for (i = 0; i < n; i++) {
         int h = (l->fh + 1) % VL_FIFO;
@@ -401,6 +430,41 @@ static void vl_tick(vl_t *l)
     }
     l->last_tx = tx;
     l->k++;
+}
+
+/* ---- our echo's delay (0.8.0 F8): a call with orig_t as the caller ---- */
+typedef struct {
+    int ok, mod, down, up, delay, at, truth;    /* at: where the canceller has the echo's main tap
+                                                   (delay + ec_peak); truth: where the line has it */
+    int64_t bd, bu, fd, fu;
+} vl_echo_t;
+
+/* c: the line (caller_orig on); echo_delay: ours, given (>= 0) or -1; then
+ * data_ms of data both ways, every bit checked. limit_ms: to data mode */
+static inline void vl_echo_run(vl_t *l, const vl_cfg *c, int echo_delay, int32_t limit_ms, int32_t data_ms, vl_echo_t *o)
+{
+    int64_t d0, u0, f0d, f0u, e;
+    int i, best = 0;
+    memset(o, 0, sizeof *o);
+    vl_init(l, c);
+    l->org.cfg.echo_delay = echo_delay;
+    /* the line's echo path: its strongest tap, a sample after we sent (vl_tick's
+       last_tx) and the voip leg's round trip later */
+    for (i = 1; i < DSCH_ENTAP; i++) if (fabs(l->ch.echo[i]) > fabs(l->ch.echo[best])) best = i;
+    o->truth = 1 + 2 * l->vq_d + best;
+    while (l->k < (int64_t)limit_ms * 8 && !(orig_moving(&l->org) && answer_moving(&l->ans)) && l->org.phase != ORIG_FAILED)
+        vl_tick(l);
+    o->mod = l->org.modulation;
+    if (!orig_moving(&l->org) || !answer_moving(&l->ans)) return;
+    o->down = l->org.rx_bitrate; o->up = l->org.bitrate;
+    o->delay = l->org.e.v90.ecd.delay;
+    o->at = o->delay + ec_peak(&l->org.e.v90.rx.ec);
+    e = l->k + 8 * 300; while (l->k < e) vl_tick(l);        /* the first bits of each direction settle in */
+    d0 = l->down.got; u0 = l->up.got; f0d = l->down.fails; f0u = l->up.fails;
+    e = l->k + (int64_t)data_ms * 8; while (l->k < e && l->org.phase != ORIG_FAILED) vl_tick(l);
+    o->bd = l->down.got - d0; o->bu = l->up.got - u0;
+    o->fd = l->down.fails - f0d; o->fu = l->up.fails - f0u;
+    o->ok = orig_moving(&l->org) && answer_moving(&l->ans);
 }
 
 #endif
