@@ -283,6 +283,14 @@ static int SEEDX;           /* another noise sequence for the next x2_call (whic
  * line's hybrid a round trip late, 20 dB down; 0: the line above */
 static struct { int d; } FAR;
 static long up_taken;
+/* x2's deaf watchdog (F12, owner's decision D-F2), per x2_call: samples in
+ * X2D_DATA once B1 has passed (n; d0 the first of them, -1 none), those with
+ * the upstream receiver's error over the rate's mse_limit (over), the
+ * longest run of them in samples (maxrun); the watchdog's retrains (fires:
+ * ours, from X2D_DATA, cause rx_errors) and the first's sample (fire0, -1
+ * none); and over every call so far (fires_all) */
+static struct { long n, d0, over, run, maxrun, fire0; int fires, ours, st; } DF;
+static int fires_all;
 /* retrains (spec X1), for the next x2_call (which clears it): the client's
  * own (ms into each data mode, n of them; in_reneg: once its rate change's
  * MP is out), its marker body, no reversal, its rate changes' B1 as HDLC
@@ -371,6 +379,7 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
     memset(o, 0, sizeof *o);
     o->x2_at = o->quiet_at = o->end_at = -1;
     o->rn_at = o->rn_seen = o->rn_back = o->dn0 = o->up0 = -1; o->cd_ret = 1;
+    memset(&DF, 0, sizeof DF); DF.d0 = DF.fire0 = -1;
     memset(&UG, 0, sizeof UG); up_taken = 0; dn_taken = 0; dn_mark = -1; dn_early = 0;
     memset(down, 0x7f, sizeof down); memset(up, 0, sizeof up); memset(dl, 0, sizeof dl);
     memset(&DN, 0, sizeof DN); memset(&UP, 0, sizeof UP);
@@ -440,6 +449,21 @@ static void x2_call(int pad, int index, uint16_t up_mask, int silent, int echo_d
             + (NZ > 0 ? NZ : 2.0) * rng_gauss(&rng);
         arx = XL.alaw ? linear_to_alaw((int32_t)lround(v)) : linear_to_ulaw((int32_t)lround(v));
         if (A.phase == ANS_X2 && o->x2_at < 0) o->x2_at = n;
+        if (A.phase == ANS_X2) {
+            const x2d_t *d = &A.u.x2;
+            if (d->state == X2D_DATA && d->up.rx_ready) {
+                if (DF.d0 < 0) DF.d0 = n;
+                DF.n++;
+                if (d->up.rx.mse > d->up.mse_limit) { DF.over++; if (++DF.run > DF.maxrun) DF.maxrun = DF.run; }
+                else DF.run = 0;
+            } else DF.run = 0;
+            /* ours, begun from data mode, for the receiver's errors: only the watchdog */
+            if (d->rt_ours > DF.ours && DF.st == X2D_DATA && A.ev.last == CEV_OF(WHY_RX_ERRORS)) {
+                if (DF.fire0 < 0) DF.fire0 = n;
+                DF.fires++; fires_all++;
+            }
+            DF.ours = d->rt_ours; DF.st = (int)d->state;
+        }
         if (X.quiet && o->quiet_at < 0) o->quiet_at = n;
         if (A.connected && A.modulation == ANS_MOD_X2) { o->connected_once = 1; if (LT.d0 < 0) LT.d0 = n; }
         if (X.seen.retrains > RO.n && RO.n < RTN) {
@@ -987,21 +1011,46 @@ static void x2_tests(void)
               || (o.end_at >= 0 && end == ANS_END_LOST && o.end_at <= 8000L * 15 + 8000L * 3));
     }
 #ifndef TEST_SHORT     /* on ARM under qemu: 144 s of line */
-    /* 8. noisy lines, 60 s of data mode each: the lowest SNR at which x2
-     *    connects today (noise rms 92 at our side, some 23 dB; the
-     *    upstream then has errors) is not ended, and the lowest at which
-     *    its upstream is clean (rms 68, some 27 dB) stays clean */
+    /* 8. noisy lines, up to 60 s of data mode each (F12, owner's decision
+     *    D-F2):
+     *    - deaf_rms92: the lowest SNR at which x2 connects (noise rms 92 at
+     *      our side, some 23 dB). Its upstream had 46 % of its bits wrong
+     *      for the whole minute and the call stayed up (0.6.0's ruling: no
+     *      watchdog). Now the receiver's error over the rate's limit for
+     *      5 s is a deaf upstream: our retrain within 6 s of data mode, and
+     *      on a line that stays so the end at the retrain limit
+     *      (X2D_ERR_RETRAINS) or a lower upstream; never more than 5 s deaf
+     *      in a row, nor 16 s in all;
+     *    - not_deaf: the lowest SNR at which the upstream is clean (rms 68,
+     *      some 27 dB) stays up and clean, no watchdog (its error is over
+     *      the limit three quarters of the time, never for long) */
     {
         static const double nz[2] = { 92, 68 };
         int j;
         for (j = 0; j < 2; j++) {
             NZ = nz[j];
             x2_call(0, 1, 0x03FE, X2C_SIL_NONE, -1, 72, 0, &o);
-            printf("  x2 with noise rms %.0f: %s %d / %d bit/s, upstream SNR %.1f dB, up %ld bits %ld bad; end %d\n",
-                   nz[j], o.ok ? "data" : "NO DATA", o.down, o.up, answer_snr_db10(&A) / 10.0, UP.n, UP.bad, answer_end(&A));
-            CHECK(o.ok); CHECK(UP.n >= 60L * 24000);
-            CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
-            if (j == 1) CHECK_EQ_I(UP.bad, 0);
+            printf("  x2 %s, noise rms %.0f: %s %d / %d bit/s, upstream SNR %.1f dB, up %ld bits %ld bad; end %d (x2d error %d)\n",
+                   j ? "not_deaf" : "deaf_rms92", nz[j], o.ok ? "data" : "NO DATA", o.down, o.up, answer_snr_db10(&A) / 10.0,
+                   UP.n, UP.bad, answer_end(&A), o.error);
+            printf("     data mode %.1f s, the error over the rate's limit (%d) %.1f s of it, %.2f s the longest run;"
+                   " watchdog retrains %d, the first %.2f s into data mode; retrains ours %d\n",
+                   DF.n / 8000.0, (int)A.u.x2.up.mse_limit, DF.over / 8000.0, DF.maxrun / 8000.0, DF.fires,
+                   DF.fire0 < 0 ? -1.0 : (DF.fire0 - DF.d0) / 8000.0, A.u.x2.rt_ours);
+            CHECK(o.connected_once);
+            if (j == 0) {
+                CHECK(DF.fires >= 1);
+                CHECK(DF.fire0 >= 0 && DF.d0 >= 0 && DF.fire0 - DF.d0 <= 8000L * 6);
+                CHECK(DF.maxrun <= 8000L * 51 / 10);
+                CHECK(DF.over <= 8000L * 16);
+                CHECK((A.phase == ANS_FAILED && o.error == X2D_ERR_RETRAINS) || (o.ok && o.up < 24000));
+                fires_all -= DF.fires;
+            } else {
+                CHECK(o.ok); CHECK(UP.n >= 60L * 24000);
+                CHECK_EQ_I(answer_end(&A), ANS_END_NONE);
+                CHECK_EQ_I(UP.bad, 0);
+                CHECK_EQ_I(DF.fires, 0); CHECK_EQ_I(A.u.x2.rt_ours, 0);
+            }
         }
     }
 #endif
@@ -1230,5 +1279,8 @@ int main(void)
             }
     }
 #endif
+    /* not_deaf (F12): the deaf watchdog in no call of this file but deaf_rms92 */
+    printf("  the deaf watchdog's retrains in the other calls: %d\n", fires_all);
+    CHECK_EQ_I(fires_all, 0);
     T_REPORT("answer_x2");
 }

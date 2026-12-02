@@ -148,6 +148,15 @@ to them; docs/limits.md "A packet bearer's faults"):
   thresholds every 12 s for 300 s: the grace reaches 60 s, 6 drops and 6
   up-steps (`test_v34dx` burst_flap).
 
+Changed, behaviour (the finish lane's audit §6 items):
+- x2 (answering): a deaf upstream retrains, then ends (owner's decision
+  D-F2; 0.6.0 had ruled no watchdog). The upstream receiver's error over
+  the rate's limit for 5 s in a row of data mode starts our retrain (cause
+  `rx_errors`); past the two a call, `V90M_END_RETRAIN_FAILED`. Noise RMS
+  92 (some 23 dB), which held a call up with 46 % of the upstream bits
+  wrong for 60 s: retrains at 5 s, again 5 s into the next data mode, ends.
+  At x2's cleanest point (27 dB) and in every other x2 test: no retrain.
+
 Audit 2 (`docs/history/audit-0.8.md`): six audits of 0.7.5, then their
 fixes, a byte-identical refactor and bit-identical CPU work. Where a line
 below says what 0.7.5 did, 0.7.6 and 0.7.7 did the same: 0.7.6's two fixes

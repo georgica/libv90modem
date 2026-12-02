@@ -30,9 +30,12 @@
  * Phase 3 and 4 afresh as at the start-up (from X2D_WAIT_J: index 1, the
  * start-up's records and levels, a new receiver; the pad from its new MP).
  * Ours, the same exchange: a B1 of its rate change more than 1 in 8 wrong
- * (as V.34's since 0.7.5), and with cfg.server_rt our upstream lost in
- * data mode. At most X2D_RT_MAX retrains a call, either side's; one more
- * ends the call (X2D_ERR_RETRAINS), and so does an exchange that fails
+ * (as V.34's since 0.7.5), with cfg.server_rt our upstream lost in data
+ * mode, and a deaf upstream: in data mode the receiver's error over the
+ * rate's limit (v34up's mse_limit) for X2D_DEAF_S seconds in a row (0.8.0,
+ * owner's decision D-F2; before, such a call stayed up and deaf). At most
+ * X2D_RT_MAX retrains a call, either side's; one more ends the call
+ * (X2D_ERR_RETRAINS), and so does an exchange that fails
  * (X2D_ERR_RETRAIN: no reversal or marker in time, a marker other than
  * 0x69). The U.S. Robotics 56K, left unanswered, sends Tone A for some 17 s
  * and hangs up ("Unable to Retrain").
@@ -71,6 +74,7 @@ typedef void (*x2d_putbit_fn)(void *user, int bit);
 #define X2D_MAX_ECHO_DELAY 1919     /* the longest echo delay that can be given (as p34d) */
 #define X2D_FBUF 128                /* an MP (X2REC_BITS(4)) and then some */
 #define X2D_RT_MAX 2                /* retrains a call, the client's and ours (spec X1) */
+#define X2D_DEAF_S 5                /* seconds of a deaf upstream before our retrain (D-F2) */
 
 typedef struct {
     int marker;             /* the client's 7 bits (p2ans x2_marker): bit 0 its carrier
@@ -167,6 +171,7 @@ typedef struct {
     int        rt_far, rt_ours;     /* retrains begun, the client's and ours */
     int        rt_new;              /* one begun since the owner looked: WHY_* + 1 (callev.h), 0 none */
     int        in_rt;               /* from a retrain's start to data mode again */
+    int32_t    deaf;                /* data-mode symbols in a row with the error over mse_limit */
     int        rt_stage;            /* X2D_STAGE_*: where the last retrain was due */
     int        stop_stage;          /* ... where the call stopped (X2D_ENDED), X2D_STAGE_NONE before */
     int        asked_index;         /* the latest MP's rate index taken, 0 none */

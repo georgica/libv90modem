@@ -87,8 +87,10 @@
   x2 A-law without the option: x2 offered 0, the client saw an x2 server 0
   x2 A-law through a transcoder: data, end 0 (error 0) -1.00 s after the marker; 0 of 293277 octets changed on the way; the client saw TRN 0 bad, records 14 good 0 bad, data frames 0 lost of 38704; down 928896 bits 0 bad
   x2 click at 15.000 s: up 713400 bits 74 bad, 552000 bits 0 bad from 2 s after it; end 0
-  x2 with noise rms 92: data 32000 / 24000 bit/s, upstream SNR 23.4 dB, up 1481400 bits 678546 bad; end 0
-  x2 with noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.9 dB, up 1481400 bits 0 bad; end 0
+  x2 deaf_rms92, noise rms 92: NO DATA 32000 / 24000 bit/s, upstream SNR -0.1 dB, up 392940 bits 138747 bad; end 6 (x2d error 14)
+     data mode 15.0 s, the error over the rate's limit (128) 15.0 s of it, 5.00 s the longest run; watchdog retrains 2, the first 5.00 s into data mode; retrains ours 2
+  x2 not_deaf, noise rms 68: data 32000 / 24000 bit/s, upstream SNR 26.9 dB, up 1481400 bits 0 bad; end 0 (x2d error 0)
+     data mode 61.3 s, the error over the rate's limit (128) 45.3 s of it, 0.26 s the longest run; watchdog retrains 0, the first -1.00 s into data mode; retrains ours 0
   x2, far echo 300 ms, 20 dB down:  x2 : data 32000 / 24000 bit/s; down 113928 bits 0 bad, up 100020 bits 0 bad
      pad mode 0 in the MP and the mapper; echo delay 2395; upstream SNR 37.3 dB
      client saw: preamble 0 bad, TRN 0 bad, J words 99 + 1, ones 0 bad, alignment 0 bad,
@@ -118,4 +120,5 @@
   x2 Phase 4 slip of 15 samples in its MP' and E (at 10.201 s): NO DATA, end 7 (x2d error 8), up 0 bits 0 bad
   x2 Phase 4 slip of 40 samples in the client's MP (at 9.589 s): data, end 0 (x2d error 0), up 473520 bits 0 bad
   x2 Phase 4 slip of 40 samples in its MP' and E (at 10.201 s): NO DATA, end 7 (x2d error 8), up 0 bits 0 bad
-answer_x2: 786 checks, 0 failures
+  the deaf watchdog's retrains in the other calls: 0
+answer_x2: 793 checks, 0 failures
