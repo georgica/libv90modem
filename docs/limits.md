@@ -64,9 +64,19 @@ Each item names where it is recorded.
   at 3200); 33600 is carried through mu-law and A-law without an error
   when both MPs ask for it (`test_v34_3429`, which asks past the rule),
   and taken by the rule itself on a line without a codec. The probing's
-  choice of 3429 rests on the L2 tones up to 3750 Hz (Table 2: 1959 Hz,
-  the band 73 to 3845 Hz): a line whose top falls off gives 3200 or less
-  (`test_orig_v34`'s long loop). Not 3429: V.90's and V.92's V.34
+  choice of 3429 rests on the L2 tones within half a symbol rate and 75 Hz
+  of its carrier, 170 to 3748 Hz (p2ans `band_snr`, p2common `band`): the
+  top witness is the 3600 Hz tone, while the signal reaches 3845 Hz (Table
+  2: 1959 Hz, 10 % excess band), so what lies between 3600 and 3845 Hz is
+  not measured; a line whose top falls off gives 3200 or less
+  (`test_orig_v34`'s long loop). The frame watch's window is 64 half data
+  frames, 1.12 s at 3429 (1.28 s at 3200; v34/v34_rx.c FA_WIN), and it needs two:
+  after a slip the error watch at 3429 can fire before it, so the
+  renegotiation's cause and the wrong bits in the seconds after a slip
+  differ from 3200's case by case, not by a constant (`test_v34align`:
+  the caller hearing 60 ms of noise late, 20.4 % wrong in the 12 s after
+  against 8.6 %, and a 5 ms jerk+, 30.1 % against 8.3 %; both recover,
+  as every case does). Not 3429: V.90's and V.92's V.34
   upstream (`docs/api.md`, the option's row), answering with x2 offered,
   K56flex's upstream.
 - **V.44 with a history over 4096 (0.8.0) is checked against our own codec

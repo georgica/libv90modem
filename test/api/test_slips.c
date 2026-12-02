@@ -48,10 +48,7 @@
 
 typedef struct { const char *name; unsigned mods; v90m_conn conn; } mod_t;
 static const mod_t MODS[] = {
-    /* V.34 at 3200, as these cases were tuned (V90M_OPT_V34_NO_3429, 0.8.0
-     * F19): at 3429 the 5 s bursts leave the call a step under the 31200
-     * it starts at, 28800 (the rate at 3200), for good */
-    { "V.34", V90M_MOD_V34 | V90M_MOD_V22 | V90M_OPT_V34_NO_3429, V90M_CONN_V34 },
+    { "V.34", V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34 },
     { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
 };
 static const int SPACING[] = { 6, 7, 8, 9, 12, 15 };

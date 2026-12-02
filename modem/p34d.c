@@ -223,6 +223,8 @@ static void seq_bit(p34d_t *p, int bit, int half)
          * centre at our input from PP(0)'s (pp_q2) and the symbol count */
         if (!p->want_cp && p->state == P34_TRAIN && p->ja_at < 0) {
             int32_t idx = p->up.rx.nsym - 1 - (9 - half);
+            /* TODO(V.90 upstream at 3429): 32000 / sym_rate is the rounded rate,
+             * 125 ppm off at 3429; take it from v34sr.h (24000 / 7) as v34up does */
             int64_t q2 = (int64_t)p->pp_q2 + (int64_t)idx * 32000 / p->cfg.sym_rate;
             p->ja_at = (int32_t)((q2 + 2) / 4);
         }
@@ -508,7 +510,10 @@ static void rx_symbol(p34d_t *p)
         }
         break;
 
-    case RX_DATA:
+    case RX_DATA: {
+        /* the error watch's symbols over the limit in a row, as they stood
+         * before this one (an alarm clears them) */
+        int32_t inrow = p->up.q_bad;
         /* the watches are off during a renegotiation */
         switch (v34up_data(&p->up, !p->in_reneg, !p->in_reneg)) {
         /* in a renegotiation the call was up: not its end */
@@ -538,9 +543,17 @@ static void rx_symbol(p34d_t *p)
                  * that keep coming back: a worse line too. Otherwise (after a
                  * start-up, a retrain, a renegotiation for the frames or a far
                  * one, or long after a resync) the resync first: it is what a
-                 * slip needs, and the drop would be read off a slipped decoder */
+                 * slip needs, and the drop would be read off a slipped decoder.
+                 * An alarm whose bad symbols came in one unbroken run (half the
+                 * watch's count or more in a row) is a step, not a worse line:
+                 * a slip the receiver could not follow (160 samples are 68 4/7
+                 * symbols at 3429: out of lock, unseen by the frame watch),
+                 * answered by the resync however many came before; a drop read
+                 * off it took the mean of a receiver out of lock (0.8.0 F19
+                 * review) */
                 unsigned run = (p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RS_GAP_MS) ? ((p->up_flags2 >> 2) & 3u) + 1u : 0u;
-                if (((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN) rate_down(p, 0);
+                if ((((p->up_flags2 & P34_RS_ENTRY) && (int64_t)p->t < MS(P34_RESYNC_MS)) || run >= P34_RS_RUN)
+                    && inrow < V34UP_BAD_SYMS / 2) rate_down(p, 0);
                 else { p->up_flags2 = (uint8_t)(run << 2); frames_reneg(p, 1); }
             }
             break;
@@ -554,6 +567,7 @@ static void rx_symbol(p34d_t *p)
         default: break;
         }
         break;
+    }
 
     default:    /* RX_IDLE, RX_HOLD: keep the grid running, change nothing */
         qamrx_update(r, r->zr, r->zi, 0, 12);
@@ -617,6 +631,8 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
                 v34up_sync_pp(&p->up, &p->sdet, p->cfg.sym_rate);
                 /* (v34up_sync_pp: PP(0)'s centre reaches the input that many
                  * samples, in Q8, after the next sample) */
+                /* TODO(V.90 upstream at 3429): the rounded rate again, as above;
+                 * v34up_sync_pp's own expression (v34sr.h) is the exact one */
                 p->pp_q2 = (int32_t)(4 * (p->now + 1)) + (int32_t)((((int64_t)132000 * 256) / p->cfg.sym_rate
                                                               - (SDET_DELAY(&p->sdet) + 1) * 256) / 64);
                 p->s_events = 0;

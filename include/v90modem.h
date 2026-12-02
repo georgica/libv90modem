@@ -392,9 +392,11 @@ typedef enum {
  * the call goes as 0.7.x's did, sample for sample: for a host whose line
  * or far modem turns out to misbehave at 3429. Not part of V.90's or
  * V.92's start-up (their upstream stays at 3000 and 3200), nor of x2's or
- * K56flex's (their upstream is 3200): a V.34 offer with x2 (answering) or
- * after a K56flex agreement (calling) stays without 3429 whatever this
- * bit says. */
+ * K56flex's (their upstream is 3200). Answering with x2 offered, and
+ * calling after a K56flex agreement, our INFO0 stays without 3429 whatever
+ * this bit says. Answering with K56flex agreed, our INFO0a does offer 3429
+ * (without this bit), and a client whose INFO1c takes K56flex up gets 3200
+ * and the flagged INFO1a as before; one that declines it may get 3429. */
 #define V90M_OPT_V34_NO_3429    0x80000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
