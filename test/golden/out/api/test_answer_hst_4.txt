@@ -64,7 +64,7 @@ lost_fwd: the caller's carriers stop at 12 s
 legacy_unchanged: V.90 (V.8): modulation 4, 29333 / 24000 bit/s; with HST offered modulation 4, 29333 / 24000 bit/s; data the same; connected at the same ms
   V.90 (V.8): the same modulation, rates and data: pass
   V.90 (V.8): sample for sample the same: pass
-legacy_unchanged: V.34 (V.8): modulation 5, 26400 / 24000 bit/s; with HST offered modulation 5, 26400 / 24000 bit/s; data the same; connected at the same ms
+legacy_unchanged: V.34 (V.8): modulation 5, 26400 / 26400 bit/s; with HST offered modulation 5, 26400 / 26400 bit/s; data the same; connected at the same ms
   V.34 (V.8): the same modulation, rates and data: pass
   V.34 (V.8): sample for sample the same: pass
 legacy_unchanged: V.32bis (AA): modulation 6, 14400 / 14400 bit/s; with HST offered modulation 6, 14400 / 14400 bit/s; data the same; connected at the same ms
@@ -82,7 +82,7 @@ legacy_unchanged: Bell 103: modulation 8, 300 / 300 bit/s; with HST offered modu
 legacy_unchanged: V.90 (V.8): modulation 4, 29333 / 24000 bit/s; with HST offered modulation 4, 29333 / 24000 bit/s; data the same; connected at the same ms
   V.90 (V.8): the same modulation, rates and data: pass
   V.90 (V.8): sample for sample the same: pass
-legacy_unchanged: V.34 (V.8): modulation 5, 26400 / 24000 bit/s; with HST offered modulation 5, 26400 / 24000 bit/s; data the same; connected at the same ms
+legacy_unchanged: V.34 (V.8): modulation 5, 26400 / 26400 bit/s; with HST offered modulation 5, 26400 / 26400 bit/s; data the same; connected at the same ms
   V.34 (V.8): the same modulation, rates and data: pass
   V.34 (V.8): sample for sample the same: pass
 legacy_unchanged: V.32bis (AA): modulation 6, 14400 / 14400 bit/s; with HST offered modulation 6, 14400 / 14400 bit/s; data the same; connected at the same ms

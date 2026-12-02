@@ -1,0 +1,576 @@
+/* V.34 at 3429 symbols a second (0.8.0 F19, on by default): the modulator,
+ * the receiver core and the S detector at 24000 / 7; whole calls at 3429 at
+ * every data signalling rate 4800 ... 33600 through G.711 mu-law and
+ * A-law, answering (modem/v34ans against the test peer sim/v34peer) and
+ * calling (modem/orig against the library's answerer, modem/answer);
+ * precoder, pre-emphasis and the caller's clock at 3429; renegotiation and
+ * retrain at 3429; K56flex keeping 3200; and the opt-out
+ * (ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429: V90M_OPT_V34_NO_3429), and a
+ * far end that does not allow 3429, against the hashes of two calls made
+ * before 3429 existed (0.8.0 int-080 + F20/F4/F13, 25f6144). */
+#include <stdio.h>
+#include "test.h"
+#include "dxline.h"
+#include "line34.h"
+#include "../modem/v34mod.h"
+#include "../modem/v34sr.h"
+#include "../modem/qamrx.h"
+#include "../modem/v34train.h"
+#include "../modem/v8ans.h"
+#include "../modem/v8msg.h"
+#include "../modem/v34ans.h"
+#include "../modem/orig.h"
+#include "../modem/answer.h"
+#include "../sim/v34peer.h"
+
+#define NCASES 8
+#define CASE_UNITS     1
+#define CASE_ANS_MU    2
+#define CASE_ANS_A     3
+#define CASE_ORIG_MU   4
+#define CASE_ORIG_A    5
+#define CASE_SAME      6
+#define CASE_LINE      7
+#define CASE_K56_RENEG 8
+
+/* FNV-1a over 16-bit samples; `after` from the first sample `from` says so */
+typedef struct { uint32_t all, after; int on; } hh_t;
+static void hh_init(hh_t *h) { h->all = h->after = 2166136261u; h->on = 0; }
+static void hh(hh_t *h, int16_t s, int from)
+{
+    h->all = (h->all ^ (uint16_t)s) * 16777619u;
+    if (from) h->on = 1;
+    if (h->on) h->after = (h->after ^ (uint16_t)s) * 16777619u;
+}
+
+/* ---------------- the answering side: V.8, then v34ans ---------------- */
+typedef struct { v8ans_t v8; v34ans_t m; v34ans_cfg cfg; int phase; } ans_t;
+static ans_t A; static v34peer_t C; static line34_t L; static bend_t UA, UC; static hh_t HA, HC;
+
+static int16_t a_tick(void *u, int16_t rx)
+{
+    ans_t *a = (ans_t *)u;
+    int16_t tx = 0;
+    if (a->phase == 0) {
+        if (v8ans_tick(&a->v8, rx, &tx) == V8A_DONE) {
+            if (a->v8.result == V8A_RES_OK && a->v8.selected == 1) { v34ans_init(&a->m, &a->cfg); a->phase = 1; }
+            else a->phase = 2;
+        }
+    } else if (a->phase == 1) {
+        tx = v34ans_tick(&a->m, rx);
+    }
+    hh(&HA, tx, a->phase == 1 && a->m.p2.state != P2N_INFO0);
+    return tx;
+}
+static int16_t c_tick(void *u, int16_t rx) { int16_t t = v34peer_tick((v34peer_t *)u, rx); hh(&HC, t, 0); return t; }
+
+static void ans_start(const line34_cfg *lc, v34ans_cfg *ac, v34peer_cfg *pc)
+{
+    v8_menu_t local;
+    memset(&A, 0, sizeof A);
+    bend_init(&UA, &A.m.dx, 0xACE1, 0xBEEF1); bend_init(&UC, &C.dx, 0xBEEF1, 0xACE1);
+    ac->getbit = bend_get; ac->putbit = bend_put; ac->user = &UA;
+    pc->dx.getbit = bend_get; pc->dx.putbit = bend_put; pc->dx.user = &UC;
+    A.cfg = *ac;
+    memset(&local, 0, sizeof local);
+    local.call_function = V8_CALLF_DATA; local.modes = V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21; local.n_mod_octets = 3;
+    local.has_pcm = 1; local.pcm = V8_PCM_DIGITAL;
+    v8ans_init(&A.v8, 8000, (int16_t)(ac->level * 181 / 128), &local);
+    v34peer_init(&C, pc); line34_init(&L, lc);
+    hh_init(&HA); hh_init(&HC);
+}
+
+/* force_n > 0: both ends' MPs ask force_n x 2400 for what they receive,
+ * set as the MPs are made at the end of Phase 4's TRN (v34dx's
+ * set_mp_limits, between the measure and the MP's first bit), where TRN's
+ * rule (its 3 dB in hand) gives less: through G.711 at this level it stops
+ * at 28800 or 31200, so that 31200 and 33600 are carried through the codec
+ * all the same (the engines and the line under test there, not the rule).
+ * past: how many MPs the rule alone would have left lower */
+static int force_n, past;
+static void top_mp(v34dx_t *d)
+{
+    uint8_t *rx;
+    if (!force_n || d->state != DX_P4_MP || !d->tx_next || d->in_reneg) return;
+    rx = d->cfg.answer ? &d->mp.max_ca : &d->mp.max_ac;
+    if (*rx < force_n) { *rx = (uint8_t)force_n; past++; }
+}
+
+static void ans_run(long samples)
+{
+    long i;
+    for (i = 0; i < samples; i++) {
+        (void)line34_step(&L, a_tick, &A, c_tick, &C);
+        if (A.m.dx.tx_starts == 0) UA.seen_tx = 0;
+        if (A.m.dx.rx_starts == 0) UA.seen_rx = 0;
+        if (C.dx.tx_starts == 0) UC.seen_tx = 0;
+        if (C.dx.rx_starts == 0) UC.seen_rx = 0;
+        top_mp(&A.m.dx); top_mp(&C.dx);
+    }
+}
+
+static int ans_to_data(int max_ms)
+{
+    long end = L.n + 8L * max_ms;
+    while (L.n < end) {
+        ans_run(8);
+        if (A.phase == 1 && A.m.state == V34A_DATA && C.state == VP_DATA) return 1;
+        if (A.phase == 2 || (A.phase == 1 && A.m.state == V34A_ENDED) || C.state == VP_ENDED) return 0;
+    }
+    return 0;
+}
+
+/* a caller that offers 3429 as a V.34 modem with it does: supported, and
+ * its transmitter may send it (INFO0c bits 14 and 19) */
+static void peer_3429(v34peer_cfg *pc)
+{
+    v34peer_default(pc, 3000);
+    pc->p2.info0c.sr3429 = pc->p2.info0c.allow3429 = 1;
+}
+
+/* data both ways for secs seconds: every bit, none wrong */
+static void ans_data_ok(int secs, long *bits_a, long *bits_c)
+{
+    UA.sink.n = UA.sink.errs = UC.sink.n = UC.sink.errs = 0;
+    ans_run(8000L * secs);
+    CHECK_EQ_I(A.m.state, V34A_DATA); CHECK_EQ_I(C.state, VP_DATA);
+    CHECK(UA.sink.n > (long)(secs - 1) * A.m.dx.rx_rate); CHECK(UC.sink.n > (long)(secs - 1) * A.m.dx.tx_rate);
+    CHECK_EQ_I(UA.sink.errs, 0); CHECK_EQ_I(UC.sink.errs, 0);
+    if (bits_a) *bits_a = UA.sink.n;
+    if (bits_c) *bits_c = UC.sink.n;
+}
+
+/* ---------------- the calling side: modem/orig against modem/answer ---------------- */
+static answer_t AA; static orig_t O; static bend_t U2a, U2o; static hh_t H2a, H2o;
+
+static int16_t aa_tick(void *u, int16_t rx)
+{
+    int16_t t = answer_tick((answer_t *)u, rx);
+    hh(&H2a, t, AA.phase == ANS_V34 && AA.v34.state == V34A_PHASE2 && AA.v34.p2.state != P2N_INFO0);
+    return t;
+}
+static int16_t o_tick(void *u, int16_t rx)
+{
+    int16_t t = orig_tick((orig_t *)u, rx);
+    hh(&H2o, t, O.phase == ORIG_V34 && O.e.v34.p2.state != P2L_INFO0);
+    return t;
+}
+
+#define MODES (V8_MOD_V34 | V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21)
+
+static void orig_start(const line34_cfg *lc, int law, int o_law, unsigned a_modes, unsigned o_opts, int max_bps)
+{
+    answer_cfg ac; orig_cfg oc;
+    memset(&AA, 0, sizeof AA); memset(&O, 0, sizeof O);
+    bend_init(&U2a, &AA.v34.dx, 0xACE1, 0xBEEF1); bend_init(&U2o, &O.e.v34.dx, 0xBEEF1, 0xACE1);
+    memset(&ac, 0, sizeof ac);
+    ac.level = 3000; ac.modes = MODES | a_modes; ac.getbit = bend_get; ac.putbit = bend_put; ac.user = &U2a;
+    answer_init(&AA, &ac);
+    if (law == 2) { p2d_cfg pc = AA.p2cfg; pc.alaw = 1; answer_v90_cfg(&AA, &pc); }
+    answer_v90_line(&AA, lc->io_delay, max_bps, max_bps);
+    memset(&oc, 0, sizeof oc);
+    oc.level = 3000; oc.modes = MODES; oc.getbit = bend_get; oc.putbit = bend_put; oc.user = &U2o;
+    oc.law = o_law; oc.opts = o_opts; oc.max_tx_bps = oc.max_rx_bps = max_bps;
+    orig_init(&O, &oc);
+    line34_init(&L, lc);
+    hh_init(&H2a); hh_init(&H2o);
+}
+
+static void orig_run(long samples)
+{
+    long i;
+    for (i = 0; i < samples; i++) {
+        (void)line34_step(&L, aa_tick, &AA, o_tick, &O);
+        if (AA.v34.dx.tx_starts == 0) U2a.seen_tx = 0;
+        if (AA.v34.dx.rx_starts == 0) U2a.seen_rx = 0;
+        if (O.e.v34.dx.tx_starts == 0) U2o.seen_tx = 0;
+        if (O.e.v34.dx.rx_starts == 0) U2o.seen_rx = 0;
+        top_mp(&AA.v34.dx);
+        if (O.phase == ORIG_V34) top_mp(&O.e.v34.dx);
+    }
+}
+
+static int both_moving(void) { return O.connected && orig_moving(&O) && AA.connected && answer_moving(&AA); }
+
+static int orig_to_data(int max_ms)
+{
+    long end = L.n + 8L * max_ms;
+    while (L.n < end) {
+        orig_run(8);
+        if (both_moving()) return 1;
+        if (AA.phase == ANS_FAILED || O.phase == ORIG_FAILED) return 0;
+    }
+    return 0;
+}
+
+static void orig_data_ok(int secs)
+{
+    U2a.sink.n = U2a.sink.errs = U2o.sink.n = U2o.sink.errs = 0;
+    orig_run(8000L * secs);
+    CHECK_EQ_I(both_moving(), 1);
+    CHECK(U2a.sink.n > (long)(secs - 1) * O.bitrate); CHECK(U2o.sink.n > (long)(secs - 1) * O.rx_bitrate);
+    CHECK_EQ_I(U2a.sink.errs, 0); CHECK_EQ_I(U2o.sink.errs, 0);
+}
+
+/* the lines: test_v34call's base (mu-law or A-law at the answerer, 3 ms
+ * each way, an echo at each end), and test_orig_v34's real one (20 ms each
+ * way, noise 40 dB down, the caller's clock 100 ppm slow, 1 Hz of carrier
+ * shift each way) */
+static void line_base(line34_cfg *lc, int law)
+{
+    memset(lc, 0, sizeof *lc);
+    lc->law = law; lc->d_ca = 24; lc->d_ac = 20; lc->gain = 0.5; lc->echo_a = 0.3; lc->echo_c = 0.3;
+}
+static void line_real(line34_cfg *lc)
+{
+    memset(lc, 0, sizeof *lc);
+    lc->law = 1; lc->d_ca = 160; lc->d_ac = 160; lc->gain = 0.5; lc->echo_a = 0.3; lc->echo_c = 0.3;
+    lc->noise = 15.0; lc->ppm = -100; lc->foff_ca = 1.0; lc->foff_ac = -1.0;
+}
+
+/* ---------------- case 1: the signal path at 3429 ---------------- */
+static void units(void)
+{
+    v34mod_t m; qamrx_t r; sdet_t d;
+    int pre, k, n, syms, ev_at = -1;
+    double pw = 0;
+    /* 24000 / 7, exact */
+    CHECK_EQ_I(v34sr_num(3429), 24000); CHECK_EQ_I(v34sr_den(3429), 7);
+    CHECK_EQ_I(v34sr_num(3200), 3200); CHECK_EQ_I(v34sr_den(3200), 1);
+    /* the modulator: every filter, the one carrier (4/7: 1959 Hz) */
+    for (pre = 0; pre <= 10; pre++) CHECK_EQ_I(v34mod_init(&m, 3429, 4, 7, pre, 3000, 0), 0);
+    CHECK_EQ_I(v34mod_init(&m, 3429, 4, 7, 0, 3000, 0), 0);
+    /* three symbols in seven samples, for ever: 24000 symbols in 7 s */
+    for (n = 0, syms = 0; n < 56000; n++) {
+        if (v34mod_due(&m)) { v34mod_put(&m, (n & 1) ? V34MOD_REF : -V34MOD_REF, (n & 2) ? V34MOD_REF : -V34MOD_REF); syms++; }
+        { int16_t y = v34mod_tick(&m); if (n >= 8000) pw += (double)y * y; }
+    }
+    CHECK_EQ_I(syms, 24000);
+    /* the carrier, 12 / 49 of a turn a sample (1959.18 Hz), within the
+     * truncation of one step */
+    CHECK(fabs((double)m.dph * 49.0 - 12.0 * 4294967296.0) < 49.0);
+    /* a 4-point signal leaves at the level */
+    CHECK_NEAR(10 * log10(pw / 48000.0 / (3000.0 * 3000.0)), 0.0, 0.3);
+    /* the pulse's delay: 10 symbols, 23.33 samples */
+    CHECK_EQ_I(v34mod_delay_q8(&m), (int32_t)(10LL * 8000 * 256 * 7 / 24000));
+    /* the receiver core: 7 / 9 of a sample a T/3 output */
+    qamrx_init(&r, 3429, 4, 7);
+    CHECK_EQ_I(r.step, (int32_t)(((int64_t)7 << 24) / 9));
+    qamrx_init(&r, 3200, 4, 7);
+    CHECK_EQ_I(r.step, (int32_t)(((int64_t)8000 << 24) / 9600));
+    /* S then S-bar at 3429, through the modulator: the detector's window
+     * nulls the side lines (14 samples), and the transition is found
+     * within a few symbols of where it is on the line */
+    sdet_init(&d, 3429, 4, 7);
+    CHECK_EQ_I(d.len, 14);
+    CHECK_EQ_I(v34mod_init(&m, 3429, 4, 7, 0, 3000, 0), 0);
+    {
+        int sent = 0, sbar_at = -1;
+        for (n = 0; n < 4000; n++) {
+            int16_t y;
+            if (v34mod_due(&m)) {
+                int32_t re, im;
+                if (sent < 256) v34_s(sent, 256, &re, &im); else v34_sbar((sent - 256) % V34_SBAR_LEN, &re, &im);
+                if (sent == 256) sbar_at = n;
+                v34mod_put(&m, re, im); sent++;
+            }
+            y = v34mod_tick(&m);
+            if (sdet_tick(&d, y) && ev_at < 0) ev_at = n;
+        }
+        /* on the line one pulse delay (23.3 samples) after the tick that took it */
+        k = ev_at - (sbar_at + 23) - SDET_DELAY(&d);
+        printf("  S / S-bar at 3429: found %d samples from where it is on the line\n", k);
+        CHECK(ev_at > 0); CHECK(k > -8 && k < 8);
+    }
+}
+
+/* ---------------- cases 2, 3: answering at every rate ---------------- */
+static void ans_rates(int law)
+{
+    line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
+    int n;
+    line_base(&lc, law);
+    for (n = 2; n <= 14; n++) {
+        long ba, bc;
+        memset(&ac, 0, sizeof ac);
+        ac.level = 3000; ac.law = law; ac.max_rx_rate = ac.max_tx_rate = 2400 * n;
+        peer_3429(&pc);
+        pc.dx.max_rx_rate = pc.dx.max_tx_rate = 2400 * n;
+        force_n = n >= 13 ? n : 0; past = 0;   /* (above) */
+        ans_start(&lc, &ac, &pc);
+        CHECK_EQ_I(ans_to_data(25000), 1);
+        CHECK_EQ_I(A.m.p2.sym_rate, 3429); CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429); CHECK_EQ_I(C.dx.cfg.sym_rate, 3429);
+        /* what each said of itself in INFO0 */
+        CHECK_EQ_I(C.p2.info0a.sr3429, 1); CHECK_EQ_I(C.p2.info0a.allow3429, 1);
+        CHECK_EQ_I(A.m.p2.info0c.sr3429, 1);
+        CHECK_EQ_I(A.m.dx.tx_rate, 2400 * n); CHECK_EQ_I(A.m.dx.rx_rate, 2400 * n);
+        CHECK_EQ_I(C.dx.tx_rate, 2400 * n); CHECK_EQ_I(C.dx.rx_rate, 2400 * n);
+        CHECK_EQ_I(A.m.retrains, 0); CHECK_EQ_I(C.retrains, 0);
+        force_n = 0;
+        ans_data_ok(3, &ba, &bc);
+        printf("  %s answering %5d bit/s both ways at %d%s: %ld / %ld bits, TRN %.1f / %.1f dB\n",
+               law == 2 ? "A-law " : "mu-law", 2400 * n, A.m.dx.cfg.sym_rate, past ? " (MPs past the rule)" : "", ba, bc,
+               A.m.dx.snr_db10 / 10.0, C.dx.snr_db10 / 10.0);
+    }
+}
+
+/* ---------------- cases 4, 5: calling at every rate ---------------- */
+static void orig_rates(int law)
+{
+    line34_cfg lc;
+    int n;
+    line_base(&lc, law);
+    for (n = 2; n <= 14; n++) {
+        force_n = n >= 13 ? n : 0; past = 0;
+        orig_start(&lc, law, 0, 0, 0, 2400 * n);
+        CHECK_EQ_I(orig_to_data(30000), 1);
+        CHECK_EQ_I(O.phase, ORIG_V34); CHECK_EQ_I(AA.phase, ANS_V34);
+        CHECK_EQ_I(O.e.v34.p2.sym_rate, 3429); CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+        CHECK_EQ_I(AA.v34.dx.cfg.sym_rate, 3429);
+        CHECK_EQ_I(O.e.v34.p2.info0a.sr3429, 1); CHECK_EQ_I(AA.v34.p2.info0c.sr3429, 1);
+        CHECK_EQ_I(O.bitrate, 2400 * n); CHECK_EQ_I(O.rx_bitrate, 2400 * n);
+        CHECK_EQ_I(AA.bitrate, 2400 * n); CHECK_EQ_I(AA.rx_bitrate, 2400 * n);
+        CHECK_EQ_I(orig_retrains(&O), 0);
+        force_n = 0;
+        orig_data_ok(3);
+        printf("  %s calling   %5d bit/s both ways at %d%s: %ld / %ld bits, TRN %.1f / %.1f dB\n",
+               law == 2 ? "A-law " : "mu-law", 2400 * n, O.e.v34.dx.cfg.sym_rate, past ? " (MPs past the rule)" : "",
+               U2a.sink.n, U2o.sink.n, AA.v34.dx.snr_db10 / 10.0, O.e.v34.dx.snr_db10 / 10.0);
+    }
+}
+
+/* ---------------- case 6: the same calls as before 3429 ---------------- */
+/* 25f6144 (before F19), 14 s of each call: the answerer's (A) and the
+ * caller's (C, O) transmit hashes, "after" from the end of the sender's
+ * INFO0 state, and the data bits each received */
+#define S1_A_ALL   0x6d15a4e5u
+#define S1_A_AFTER 0x47457d5fu
+#define S1_C_ALL   0x26b62509u
+#define S1_RX_A    175608L
+#define S1_RX_C    176040L
+#define S2_A_ALL   0x66184d4fu
+#define S2_A_AFTER 0xbdb5462fu
+#define S2_O_ALL   0x2b837570u
+#define S2_O_AFTER 0xd957e323u
+#define S2_RX_A    132720L
+#define S2_RX_O    147048L
+
+static void s1(int opt_out)
+{
+    line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
+    line_base(&lc, 1);
+    memset(&ac, 0, sizeof ac);
+    ac.level = 3000; ac.law = 1;
+    if (opt_out) ac.sr_mask = P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200;     /* as ans_v34_cfg sets it */
+    v34peer_default(&pc, 3000);
+    ans_start(&lc, &ac, &pc);
+    UA.sink.n = UC.sink.n = 0;
+    ans_run(8000L * 14);
+}
+
+static void s2(unsigned a_modes, unsigned o_opts)
+{
+    line34_cfg lc;
+    line_real(&lc);
+    orig_start(&lc, 1, 1, a_modes, o_opts, 0);
+    orig_run(8000L * 14);
+}
+
+static void same(void)
+{
+    /* the opt-out at the answerer, a caller that does not allow 3429: the
+     * whole call as before */
+    s1(1);
+    printf("  opt-out, answering: %d sym/s, A %08x after %08x, C %08x after %08x, bits %ld / %ld\n", A.m.dx.cfg.sym_rate,
+           (unsigned)HA.all, (unsigned)HA.after, (unsigned)HC.all, (unsigned)HC.after, UA.sink.n, UC.sink.n);
+    CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3200);
+    CHECK_EQ_I(HA.all, S1_A_ALL); CHECK_EQ_I(HC.all, S1_C_ALL);
+    CHECK_EQ_I(UA.sink.n, S1_RX_A); CHECK_EQ_I(UC.sink.n, S1_RX_C);
+    /* 3429 on, the same caller (INFO0c without 3429): our INFO0a has bits
+     * 14 and 19 now, and from its end on the call is the same */
+    s1(0);
+    printf("  3429 on, caller without it: %d sym/s, A %08x after %08x, C %08x after %08x, bits %ld / %ld\n", A.m.dx.cfg.sym_rate,
+           (unsigned)HA.all, (unsigned)HA.after, (unsigned)HC.all, (unsigned)HC.after, UA.sink.n, UC.sink.n);
+    CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3200);
+    CHECK(HA.all != S1_A_ALL);
+    CHECK_EQ_I(HA.after, S1_A_AFTER); CHECK_EQ_I(HC.all, S1_C_ALL);
+    CHECK_EQ_I(UA.sink.n, S1_RX_A); CHECK_EQ_I(UC.sink.n, S1_RX_C);
+    CHECK_EQ_I(C.p2.info0a.sr3429, 1); CHECK_EQ_I(C.p2.info0a.allow3429, 1);
+    /* the opt-out at both ends of our own pair: as before */
+    s2(ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429);
+    printf("  opt-out, both ends: %d sym/s, A %08x after %08x, O %08x after %08x, bits %ld / %ld\n", O.e.v34.dx.cfg.sym_rate,
+           (unsigned)H2a.all, (unsigned)H2a.after, (unsigned)H2o.all, (unsigned)H2o.after, U2a.sink.n, U2o.sink.n);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3200);
+    CHECK_EQ_I(H2a.all, S2_A_ALL); CHECK_EQ_I(H2a.after, S2_A_AFTER); CHECK_EQ_I(H2o.all, S2_O_ALL);
+    CHECK_EQ_I(U2a.sink.n, S2_RX_A); CHECK_EQ_I(U2o.sink.n, S2_RX_O);
+    CHECK_EQ_I(O.e.v34.p2.info0a.sr3429, 0); CHECK_EQ_I(AA.v34.p2.info0c.sr3429, 0);
+    /* our caller (3429 on) and an answerer without it: the answerer's whole
+     * call as before; ours from the end of its INFO0c */
+    s2(ANS_MODE_V34_NO_3429, 0);
+    printf("  3429 on, answerer without it: %d sym/s, A %08x after %08x, O %08x after %08x, bits %ld / %ld\n", O.e.v34.dx.cfg.sym_rate,
+           (unsigned)H2a.all, (unsigned)H2a.after, (unsigned)H2o.all, (unsigned)H2o.after, U2a.sink.n, U2o.sink.n);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3200);
+    CHECK_EQ_I(H2a.all, S2_A_ALL); CHECK(H2o.all != S2_O_ALL); CHECK_EQ_I(H2o.after, S2_O_AFTER);
+    CHECK_EQ_I(U2a.sink.n, S2_RX_A); CHECK_EQ_I(U2o.sink.n, S2_RX_O);
+    CHECK_EQ_I(AA.v34.p2.info0c.sr3429, 1); CHECK_EQ_I(AA.v34.p2.info0c.allow3429, 1);
+    /* the same pair with 3429 on at both ends takes it */
+    s2(0, 0);
+    printf("  3429 on at both ends: %d sym/s, %d / %d bit/s\n", O.e.v34.dx.cfg.sym_rate, O.bitrate, O.rx_bitrate);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+    CHECK_EQ_I(both_moving(), 1);
+}
+
+/* ---------------- case 7: lines, clocks, what the caller asks ---------------- */
+static void lines(void)
+{
+    line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
+    int k;
+    /* no ceilings, a clean line, each codec: what the line gives at 3429 */
+    for (k = 0; k < 3; k++) {
+        line_base(&lc, k);
+        memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = k;
+        peer_3429(&pc);
+        ans_start(&lc, &ac, &pc);
+        CHECK_EQ_I(ans_to_data(25000), 1);
+        CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+        CHECK(A.m.dx.tx_rate >= (k ? 28800 : 33600)); CHECK(A.m.dx.rx_rate >= (k ? 28800 : 33600));
+        ans_data_ok(4, NULL, NULL);
+        printf("  answering, %s, no ceiling: %d / %d bit/s at %d\n", k == 0 ? "linear" : k == 1 ? "mu-law" : "A-law",
+               A.m.dx.tx_rate, A.m.dx.rx_rate, A.m.dx.cfg.sym_rate);
+    }
+    /* the caller's clock 100 ppm either way, 20 s of data: the timing at
+     * 24000 / 7 holds (the rounded 3429 was 125 ppm off) */
+    for (k = -1; k <= 1; k += 2) {
+        line_base(&lc, 1); lc.ppm = 100.0 * k;
+        memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = 1; ac.max_rx_rate = ac.max_tx_rate = 28800;
+        peer_3429(&pc);
+        ans_start(&lc, &ac, &pc);
+        CHECK_EQ_I(ans_to_data(25000), 1);
+        CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+        ans_data_ok(20, NULL, NULL);
+        CHECK_EQ_I(A.m.dx.n_reneg, 0); CHECK_EQ_I(A.m.retrains, 0);
+        printf("  caller's clock %+d ppm: 20 s at %d / %d bit/s, no errors\n", 100 * k, A.m.dx.tx_rate, A.m.dx.rx_rate);
+    }
+    /* the caller asks for a pre-emphasis filter, power reduction, 16-point
+     * training, 64 states, the non-linear encoder, shaping and a precoder,
+     * at 3429 */
+    line_base(&lc, 1);
+    memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = 1; ac.max_rx_rate = ac.max_tx_rate = 24000;
+    peer_3429(&pc);
+    pc.p2.preemph[5] = 6; pc.p2.min_pwr_red = 2;
+    pc.dx.max_rx_rate = pc.dx.max_tx_rate = 24000;
+    pc.dx.ask_16pt = 1; pc.dx.ask_trellis = 2; pc.dx.ask_nonlinear = 1; pc.dx.ask_shaping = 1;
+    pc.dx.ask_h[0][0] = 3277; pc.dx.ask_h[0][1] = -1638; pc.dx.ask_h[1][0] = -819;
+    ans_start(&lc, &ac, &pc);
+    CHECK_EQ_I(ans_to_data(25000), 1);
+    CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+    CHECK_EQ_I(A.m.dx.cfg.tx_preemph, 6); CHECK_EQ_I(A.m.dx.cfg.tx_pwr_red, 2);
+    CHECK_EQ_I(A.m.dx.cfg.tx_car_num * 7, A.m.dx.cfg.tx_car_den * 4);
+    CHECK_EQ_I(A.m.dx.far_16pt, 1); CHECK_EQ_I(A.m.dx.tpar.cfg.trellis, 2);
+    CHECK_EQ_I(A.m.dx.tpar.cfg.nonlinear, 1); CHECK_EQ_I(A.m.dx.tpar.cfg.expanded, 1);
+    CHECK_EQ_I(A.m.dx.tpar.cfg.h[0][0], 3277);
+    ans_data_ok(4, NULL, NULL);
+    printf("  caller asks for everything at 3429: %d / %d bit/s, no errors\n", A.m.dx.tx_rate, A.m.dx.rx_rate);
+    /* our caller and our answerer on a line without a codec: 33600 up by
+     * the rule itself; down our answerer sends codec values all the same
+     * (answer.c: V.34 sends what a G.711 codec can carry), whose own
+     * quantisation leaves the rule 31200 */
+    line_base(&lc, 0);
+    orig_start(&lc, 0, 0, 0, 0, 0);
+    CHECK_EQ_I(orig_to_data(30000), 1);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+    CHECK_EQ_I(O.bitrate, 33600); CHECK(O.rx_bitrate >= 31200);
+    orig_data_ok(4);
+    printf("  calling, linear, no ceiling: %d / %d bit/s at %d\n", O.bitrate, O.rx_bitrate, O.e.v34.dx.cfg.sym_rate);
+    /* our caller on test_orig_v34's real line (noise, 100 ppm, carrier shift) */
+    line_real(&lc);
+    orig_start(&lc, 1, 0, 0, 0, 0);
+    CHECK_EQ_I(orig_to_data(30000), 1);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+    orig_data_ok(8);
+    printf("  calling on a real line: %d sym/s, %d / %d bit/s, no errors\n", O.e.v34.dx.cfg.sym_rate, O.bitrate, O.rx_bitrate);
+}
+
+/* ---------------- case 8: K56flex keeps 3200; renegotiation and retrain at 3429 ---------------- */
+static void k56_reneg(void)
+{
+    line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
+    int r0;
+    /* a K56flex client taking it up (INFO1c's flag) that also offers 3429:
+     * 3200 and the flagged INFO1a, as without 3429 */
+    line_base(&lc, 1);
+    memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = 1; ac.k56 = 1;
+    peer_3429(&pc); pc.k56 = 1; pc.p2.k56 = P2C_K56_ACCEPT;
+    ans_start(&lc, &ac, &pc);
+    while (L.n < 8000L * 15 && !(A.phase == 1 && A.m.state != V34A_PHASE2)) ans_run(8);
+    CHECK_EQ_I(A.m.state, V34A_K56); CHECK_EQ_I(A.m.p2.k56, 1); CHECK_EQ_I(A.m.p2.sym_rate, 3200);
+    CHECK_EQ_I(A.m.p2.info1c.sr[5].max_rate > 0, 1);
+    /* ... and one declining it (0x200): plain V.34, at 3429 */
+    peer_3429(&pc); pc.k56 = 1; pc.p2.k56 = P2C_K56_DECLINE;
+    ans_start(&lc, &ac, &pc);
+    CHECK_EQ_I(ans_to_data(25000), 1);
+    CHECK_EQ_I(A.m.p2.k56, 0); CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+    printf("  K56flex taken up: 3200 and the flag; declined: V.34 at %d\n", A.m.dx.cfg.sym_rate);
+
+    /* renegotiation at 3429: ours down, the caller's up, ours back up */
+    memset(&ac, 0, sizeof ac); ac.level = 3000; ac.law = 1;
+    peer_3429(&pc);
+    ans_start(&lc, &ac, &pc);
+    CHECK_EQ_I(ans_to_data(25000), 1);
+    CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+    r0 = A.m.dx.rx_rate;
+    CHECK_EQ_I(v34ans_renegotiate(&A.m, 19200), 0);
+    ans_run(8000L * 2);
+    CHECK_EQ_I(A.m.state, V34A_DATA);
+    CHECK_EQ_I(A.m.dx.rx_rate, 19200); CHECK_EQ_I(C.dx.tx_rate, 19200);
+    ans_data_ok(3, NULL, NULL);
+    CHECK_EQ_I(v34dx_renegotiate(&C.dx, 21600), 0);
+    ans_run(8000L * 2);
+    CHECK_EQ_I(A.m.state, V34A_DATA);
+    CHECK_EQ_I(A.m.dx.tx_rate, 21600); CHECK_EQ_I(C.dx.rx_rate, 21600);
+    ans_data_ok(3, NULL, NULL);
+    CHECK_EQ_I(v34ans_renegotiate(&A.m, r0), 0);
+    ans_run(8000L * 2);
+    /* back up: what our receiver makes of the renegotiation's short TRN
+     * (reneg_limits, the rule) decides, at most the ceiling asked */
+    CHECK(A.m.dx.rx_rate <= r0 && A.m.dx.rx_rate >= r0 - 2400);
+    ans_data_ok(3, NULL, NULL);
+    CHECK_EQ_I(A.m.retrains, 0);
+    printf("  renegotiated at 3429: rx %d -> 19200 -> %d, tx -> 21600, no errors\n", r0, A.m.dx.rx_rate);
+    /* a retrain of ours: Phase 2 again, 3429 again */
+    CHECK_EQ_I(v34ans_retrain(&A.m), 0);
+    ans_run(2400);
+    CHECK_EQ_I(ans_to_data(25000), 1);
+    CHECK_EQ_I(A.m.retrains, 1); CHECK_EQ_I(A.m.connects, 2);
+    CHECK_EQ_I(A.m.dx.cfg.sym_rate, 3429);
+    ans_data_ok(3, NULL, NULL);
+    printf("  retrained: %d sym/s, %d / %d bit/s, no errors\n", A.m.dx.cfg.sym_rate, A.m.dx.tx_rate, A.m.dx.rx_rate);
+    /* our caller begins a renegotiation and a retrain at 3429 */
+    orig_start(&lc, 1, 0, 0, 0, 0);
+    CHECK_EQ_I(orig_to_data(30000), 1);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+    CHECK_EQ_I(orig_renegotiate(&O, 16800), 0);
+    orig_run(8000L * 2);
+    CHECK_EQ_I(O.rx_bitrate, 16800); CHECK_EQ_I(AA.bitrate, 16800);
+    orig_data_ok(3);
+    CHECK_EQ_I(orig_retrain(&O), 0);
+    orig_run(2400);
+    CHECK_EQ_I(orig_to_data(30000), 1);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429); CHECK_EQ_I(orig_retrains(&O), 1);
+    orig_data_ok(3);
+    printf("  calling: renegotiated to 16800 and retrained at %d, %d / %d bit/s\n", O.e.v34.dx.cfg.sym_rate, O.bitrate, O.rx_bitrate);
+}
+
+int main(int argc, char **argv)
+{
+    const int only = t_case_arg(argc, argv, NCASES);
+    if (T_CASE(only, CASE_UNITS)) units();
+    if (T_CASE(only, CASE_ANS_MU)) ans_rates(1);
+    if (T_CASE(only, CASE_ANS_A)) ans_rates(2);
+    if (T_CASE(only, CASE_ORIG_MU)) orig_rates(1);
+    if (T_CASE(only, CASE_ORIG_A)) orig_rates(2);
+    if (T_CASE(only, CASE_SAME)) same();
+    if (T_CASE(only, CASE_LINE)) lines();
+    if (T_CASE(only, CASE_K56_RENEG)) k56_reneg();
+    T_REPORT("test_v34_3429");
+}

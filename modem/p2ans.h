@@ -36,13 +36,18 @@
 #define P2N_SR_2400 (1 << 0)    /* symbol rate indices of INFO1: 0 = 2400 ... 5 = 3429 */
 #define P2N_SR_3000 (1 << 3)
 #define P2N_SR_3200 (1 << 4)
+#define P2N_SR_3429 (1 << 5)    /* 24000 / 7 (0.8.0 F19): one carrier, 4/7 (1959 Hz) */
+/* sr_mask 0: these four, 3429 among them (0.8.0 F19; before it 2400, 3000
+ * and 3200). Without P2N_SR_3429 in the mask our INFO0 says neither 3429
+ * nor that we may send it (bits 14 and 19 0), as before 0.8.0 */
+#define P2N_SR_DEFAULT (P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200 | P2N_SR_3429)
 #define P2N_K56_KEEP 4          /* p2ans_cfg.k56: a K56flex retrain (ans_k56rt) */
 
 typedef struct {
     int level;          /* nominal transmit power: RMS in 16-bit sample units */
     int io_delay;       /* round-trip delay of our own sample path to the line terminals
                            and back, samples (a driver's buffering) */
-    int sr_mask;        /* symbol rates INFO1a may select; 0 = 2400, 3000 and 3200 */
+    int sr_mask;        /* symbol rates INFO1a may select; 0 = P2N_SR_DEFAULT */
     int max_rate;       /* ceiling for the projected call -> answer rate, bit/s; 0 = none */
     int x2;             /* offer x2 (see above): INFO0a bits, and the marker receiver;
                            2: A-law x2, INFO0a bit 21 as well (spec X4) */
@@ -138,8 +143,8 @@ typedef struct {
     int         snr[PROBE_NBIN + 1];        /* per 150 Hz bin, 0.1 dB */
     int         rx_level[PROBE_NBIN + 1];
     /* ---- the outcome, valid in P2N_DONE ---- */
-    int         sym_idx;            /* symbol rate index for both directions: 0, 3 or 4 */
-    int         sym_rate;           /* 2400, 3000 or 3200 */
+    int         sym_idx;            /* symbol rate index for both directions: 0, 3, 4 or 5 */
+    int         sym_rate;           /* 2400, 3000, 3200 or 3429 */
     int         rx_hi_carrier;      /* call -> answer carrier (our choice, INFO1a bit 25) */
     int         rx_snr_db10;        /* projected receiver SNR at that symbol rate, 0.1 dB */
     int         tx_hi_carrier;      /* answer -> call: what INFO1c asked for */

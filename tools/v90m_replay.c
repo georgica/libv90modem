@@ -2,10 +2,12 @@
  * it made of it, phase by phase. The tool to run on a recording that comes
  * with a bug report (README: "Reporting a bug").
  *
- *   v90m-replay [-a] [-V] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-W] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
+ *   v90m-replay [-a] [-V] [-3] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-W] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING
  *
  *   -a          A-law line (mu-law otherwise)
  *   -V          V.90 not offered (V.34 and below)
+ *   -3          V.34 without 3429 symbols a second (V90M_OPT_V34_NO_3429, 0.8.0
+ *               F19): the INFO0a and the choice of 0.7.x
  *   -9          V.92 offered (PCM upstream up to 48000 bit/s unless -u)
  *   -Q          with -9: a caller's V.92 QC1a is not taken
  *               (V90M_OPT_NO_QC): V.8 as 0.7.3 and earlier answered. The
@@ -360,7 +362,7 @@ static void hst_report(const v90m_state *st)
 }
 
 static int opt_k56_real, opt_k56_alaw, opt_linhost;
-static int opt_alaw, opt_nov90, opt_v92, opt_noqc, opt_x2, opt_x2a, opt_k56, opt_k56_v2, opt_k56_v1, opt_bell, opt_hst, opt_hund = -1200, opt_up, opt_down = 56000, opt_echo = -1, opt_code;
+static int opt_no3429, opt_alaw, opt_nov90, opt_v92, opt_noqc, opt_x2, opt_x2a, opt_k56, opt_k56_v2, opt_k56_v1, opt_bell, opt_hst, opt_hund = -1200, opt_up, opt_down = 56000, opt_echo = -1, opt_code;
 /* -X with -F: the hst-xid report, gathered as the call goes (u.hst holds
  * the mailbox from the V.22bis connection on, the engine from the commit).
  * Times in ms from the file's start */
@@ -471,7 +473,7 @@ static void configure(v90m_cfg *c, int lin)
                      | (opt_k56_v2 ? V90M_OPT_K56_V2_ONLY : 0) | (opt_k56_v1 ? V90M_OPT_K56_V1 : 0)
                      | (opt_noqc ? V90M_OPT_NO_QC : 0) | (opt_x2a ? V90M_OPT_X2_ALAW : 0)
                      | (opt_k56_real ? V90M_OPT_K56_REAL : 0) | (opt_k56_alaw ? V90M_OPT_K56_ALAW : 0)
-                     | (opt_hst && opt_xid ? V90M_OPT_HST_XID : 0);
+                     | (opt_hst && opt_xid ? V90M_OPT_HST_XID : 0) | (opt_no3429 ? V90M_OPT_V34_NO_3429 : 0);
     c->tx_level = opt_rms ? (int)opt_rms : level_rms(opt_hund);
     c->max_down_bps = opt_down;
     c->max_up_bps = opt_up ? opt_up : opt_v92 ? 48000 : 33600;
@@ -521,6 +523,7 @@ int main(int argc, char **argv)
         else if (!strcmp(o, "-V")) opt_nov90 = 1;
         else if (!strcmp(o, "-9")) opt_v92 = 1;
         else if (!strcmp(o, "-Q")) opt_noqc = 1;
+        else if (!strcmp(o, "-3")) opt_no3429 = 1;
         else if (!strcmp(o, "-A")) opt_x2a = 1;
         else if (!strcmp(o, "-x")) opt_x2 = 1;
         else if (!strcmp(o, "-k")) opt_k56 = 1;
@@ -547,7 +550,7 @@ int main(int argc, char **argv)
         else break;
     }
     if (bad || arg >= argc || (len = load_recording(argv[arg], &file)) < 0) {
-        fprintf(stderr, "usage: v90m-replay [-a] [-V] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-W] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
+        fprintf(stderr, "usage: v90m-replay [-a] [-V] [-3] [-9] [-Q] [-x [-A]] [-k | -K] [-1] [-R] [-L] [-W] [-B] [-H] [-M] [-F] [-X] [-u BPS] [-d BPS] [-l DBM0 | -r RMS] [-e SAMPLES] [-P CODE] [-s SAMPLE] [-b FILE] RECORDING\n"
                         "  -l: a number with up to two decimals, e.g. -14.4; -r: the transmit rms, 1..16384;\n"
                         "  -s: a sample index, 0 or more; -B: Bell 103 and 212A offered too;\n"
                         "  -K: K56flex as 0.7.1 offered it (version 2 alone); -1: K56flex version 1 accepted;\n"

@@ -199,6 +199,10 @@ typedef enum {
 /* with ANS_MODE_HST and ANS_MODE_HST_LINKED: HST started through the V.42
  * XID on a V.22bis call (V90M_OPT_HST_XID; ans_hst.c ans_start_hst_xid) */
 #define ANS_MODE_HST_XID 0x10000000u
+/* with V8_MOD_V34: V.34 without 3429 symbols a second, as before 0.8.0
+ * (V90M_OPT_V34_NO_3429, 0.8.0 F19): our INFO0a says neither 3429 nor that
+ * we may send it, and Phase 2 chooses among 2400, 3000 and 3200 */
+#define ANS_MODE_V34_NO_3429 0x80000000u
 /* V.23 (with V8_MOD_V23 or V8_MOD_V23HD, the V.8 bits that offer it) */
 #define ANS_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
 /* answer_cfg.v23_opts (a field of its own, as k56_opts): half duplex, the

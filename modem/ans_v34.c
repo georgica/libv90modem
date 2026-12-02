@@ -10,11 +10,13 @@ void ans_v34_cfg(const answer_t *a, v34ans_cfg *c)
     c->level = a->cfg.level;
     c->law = a->p2cfg.alaw ? 2 : 1;
     c->io_delay = a->echo_delay;
-    c->sr_mask = 0;
     c->max_tx_rate = a->max_down; c->max_rx_rate = a->max_up;
     c->getbit = a->cfg.getbit; c->putbit = a->cfg.putbit; c->user = a->cfg.user;
     /* (2: A-law x2, INFO0a bit 21 as well: spec X4) */
     c->x2 = v8ans_x2(&a->v8) ? (a->p2cfg.alaw ? 2 : 1) : 0;
+    /* 3429 (0.8.0 F19) by default, not with ANS_MODE_V34_NO_3429 (nor
+     * with x2 offered: p2ans) */
+    c->sr_mask = (a->cfg.modes & ANS_MODE_V34_NO_3429) ? P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200 : 0;
     c->k56 = (uint8_t)(ANS_K56_AGREED_OF(a) ? (a->p2cfg.alaw ? 2 : 1) : 0);     /* 2: A-law (spec K7) */
     c->tx_cap = (a->cfg.modes & ANS_MODE_V34_TX_CAP) != 0;
 }

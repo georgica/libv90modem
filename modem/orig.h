@@ -137,6 +137,11 @@ typedef enum {
  * upstream (the numbers of ANS_MODE_X2 and ANS_MODE_K56) */
 #define ORIG_MODE_X2       0x100000u
 #define ORIG_MODE_K56      0x200000u
+/* orig_cfg.opts, beside X2C_OPT_* (0x1, 0x2) and K56C_OPT_* (0x10 ..
+ * 0x100): V.34 without 3429 symbols a second, as before 0.8.0
+ * (V90M_OPT_V34_NO_3429, 0.8.0 F19): our INFO0c says neither 3429 nor
+ * that we may send it, and INFO1c projects nothing for it */
+#define ORIG_OPT_V34_NO_3429 0x10000u
 /* orig_cfg.v23_opts (a field of its own: the high bits of modes are
  * other options), the numbers of ANS_V23_OPT_*, with V8_MOD_V23 or
  * V8_MOD_V23HD:

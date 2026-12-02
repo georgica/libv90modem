@@ -303,10 +303,14 @@ static void test_errors(void)
         m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         /* 0x80000 is V90M_OPT_HST_XID (0.8.0), 0x100000 NO_QC, 0x200000
          * NEG_EVENTS, 0x400000 to 0x10000000 0.8.0's x2 and K56flex options
-         * (0x10000000 V90M_OPT_K56_58_60), 0x20000000 and 0x40000000 V.23's:
-         * the last bit, 0x80000000, is nothing */
+         * (0x10000000 V90M_OPT_K56_58_60), 0x20000000 and 0x40000000 V.23's,
+         * 0x80000000 V90M_OPT_V34_NO_3429 (0.8.0 F19): every bit from 16 up is
+         * an option; 0x1000 to 0x8000, above the modulations, are nothing */
         CHECK_EQ_I(V90M_OPT_HST_XID, 0x80000);
-        bad = c; bad.modulations |= 0x80000000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        CHECK_EQ_I(V90M_OPT_V34_NO_3429, 0x80000000u);
+        bad = c; bad.modulations |= 0x1000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.modulations |= 0x8000u; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        bad = c; bad.modulations |= V90M_OPT_V34_NO_3429; m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         /* V90M_OPT_K56_ALAW (0.8.0, spec K7): taken by an A-law answerer */
         if (c.role == V90M_ROLE_ANSWER) {
             v90m_t *k;

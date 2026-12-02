@@ -383,6 +383,19 @@ typedef enum {
  * at 1..1199; both ends must agree, as V.23 has nothing to agree it with. */
 #define V90M_OPT_V23_HALF       0x20000000u
 #define V90M_OPT_V23_CALLER_FWD 0x40000000u
+/* Not a modulation (added in 0.8.0): an option bit, off by default. Either
+ * role, V.34: no 3429 symbols a second, as before 0.8.0. From 0.8.0 V.34
+ * offers 3429 (33600 bit/s) besides 2400, 3000 and 3200: our INFO0 says the
+ * symbol rate is supported and that we may send it (V.34 Table 14 bits 14
+ * and 19), and Phase 2 takes it wherever the far modem does the same and
+ * the line probing favours it. With this bit our INFO0 says neither, and
+ * the call goes as 0.7.x's did, sample for sample: for a host whose line
+ * or far modem turns out to misbehave at 3429. Not part of V.90's or
+ * V.92's start-up (their upstream stays at 3000 and 3200), nor of x2's or
+ * K56flex's (their upstream is 3200): a V.34 offer with x2 (answering) or
+ * after a K56flex agreement (calling) stays without 3429 whatever this
+ * bit says. */
+#define V90M_OPT_V34_NO_3429    0x80000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {

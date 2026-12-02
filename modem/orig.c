@@ -95,6 +95,9 @@ static void start_v34(orig_t *o)
     c.getbit = o->cfg.getbit; c.putbit = o->cfg.putbit; c.user = o->cfg.user;
     /* K56flex agreed: INFO1c carries the client's flag (k56-facts.md "Phase 2") */
     if (o->k56_res == V8R_RES_AGREED) c.k56_off = k56c_info1c_off(o->cfg.law == 2);
+    /* 3429 (0.8.0 F19) by default, not with ORIG_OPT_V34_NO_3429 (nor
+     * once K56flex is agreed: p2call) */
+    c.sr_mask = (o->cfg.opts & ORIG_OPT_V34_NO_3429) ? P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200 : 0;
     v34orig_init(&o->e.v34, &c);
     o->phase = ORIG_V34; o->t = 0;
 }

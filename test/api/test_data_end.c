@@ -174,7 +174,8 @@ int main(void)
     call("V.34", v34, V90M_CONN_V34, EV_SILENCE, &c, &a);
     CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(a.stage, V90M_STAGE_DATA);
     CHECK_EQ_I(a.retrain_phase, V90M_PHASE_NONE); CHECK_EQ_I(a.reneg_far, -1); CHECK_EQ_I(a.reneg_ms, -1);
-    CHECK(a.level_db10 < -120); CHECK(a.quiet_ms >= 500 && a.quiet_ms < 600);
+    /* the loss watch: 1600 symbols, 500 ms at 3200, 467 at 3429 (0.8.0 F19) */
+    CHECK(a.level_db10 < -120); CHECK(a.quiet_ms >= 460 && a.quiet_ms < 600);
     CHECK(a.snr_db10 >= 0 && a.snr_db10 <= 600);
     call("V.90", v90, V90M_CONN_V90, EV_SILENCE, &c, &a);
     CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(a.stage, V90M_STAGE_DATA);
