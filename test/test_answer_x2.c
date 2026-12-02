@@ -1083,6 +1083,7 @@ static void x2_far_echo_tests(void)
     }
 }
 
+#ifndef TEST_SHORT     /* as their only callers: off ARM under qemu (test.h) */
 /* x2 and 0.7.7's frame watch (0.8.0, line E6; owner's decision D-E1):
  *  - x2_frames_late: a 20 ms late packet on the client's upstream (a whole
  *    symbol shift) 5 s into data: our retrain (cause rx_frames, without
@@ -1145,6 +1146,7 @@ static int x2_slip_p4(int n, int st, x2_outcome *o)
            answer_end(&A), o->error, UP.n, UP.bad);
     return o->ok;
 }
+#endif   /* !TEST_SHORT */
 
 int main(void)
 {
