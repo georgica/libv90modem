@@ -62,6 +62,7 @@ void qamrx_init(qamrx_t *r, int sym_rate, int car_num, int car_den)
     r->cgrow = 0;
     r->c_hold = -1; r->glide = 0;
     r->sure_e2 = UINT64_MAX;
+    r->bpw = 2048 * 2048;               /* (qamrx_blank as the gain of 256 has it) */
 }
 
 void qamrx_sync(qamrx_t *r, int32_t delay_q8)
@@ -74,6 +75,9 @@ void qamrx_sync(qamrx_t *r, int32_t delay_q8)
     r->gain = (2048 * 256) / rms;
     if (r->gain > 16384) r->gain = 16384;
     if (r->gain < 16) r->gain = 16;
+    /* qamrx_blank: data mode starts from the level the gain was set for */
+    rms = (2048 * 256) / r->gain;
+    r->bpw = rms * rms;
     for (i = 0; i < QRX_NTAP; i++) r->cr[i] = r->ci[i] = 0;
     for (i = 0; i < 2 * QRX_NTAP; i++) r->x[i] = 0;
     r->t_integ = 0; r->theta = 0; r->freq = 0; r->nsym = 0; r->mse = 65536;

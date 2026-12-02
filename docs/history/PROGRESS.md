@@ -9140,3 +9140,101 @@ putbit and data mode from coming back on the old B1. New test_slips
 2.62-3.15 M bits, never below the start's rate) and test_p34 frames_rd's
 zero-delivery check. Soak (900 s): late 44.0 M, dup 42.3 M, audiocodes
 43.7 M (0.7.8 as now: 44.1, 42.3, 43.1).
+
+## v080 F20: V.90's upstream rate behind an ATA (2026-12-02)
+
+v90d's field report: WebTV behind an HT802, V.90 at 26400 up, 1.6-3.8 %
+of the V.42 frames lost, no retrain. The investigation (ATA hybrid echo,
+ERL 6-20 dB, in simulation) found the ATA's encoder quantising our echo
+with the caller's signal: our downstream is -16.0 dBm0 in TRN2d (CPt)
+and -12.5 in data mode (CP), so the codec's noise there is 2-3 dB above
+what TRN2d measured. Two fixes:
+- p34d's start-up rate from the SNR data mode is expected to give
+  (data_snr): the codec's noise (37 dB under what it encodes, measured
+  36.8-37.2) on the echo's growth, from the canceller's taps (ec_norm),
+  our TRN2d's power and INFO0d's most (cfg.down_rms, as v92d's), the
+  caller's power over TRN2d. None with rx_linear. New `test_v90_ata`
+  (test/v90link.h's ATA echo, 18 dB upstream loss): before, 19200 up at
+  6 dB (data mode 24.7 dB grants 16800) and 21600 at 10 dB (27.8 grants
+  19200); now 14400 (expected 23.9) and 19200 (27.3); 15 dB 21600 both.
+- v34up's error watch counts up over the limit and down under it (it
+  began again on any one symbol under it); rate_down reads the error's
+  1024-symbol mean (v34up_mse_mean), kept across a renegotiation so that
+  a failed B1 is judged by the line before it. test_p34 slow_line
+  (26400 on a 28.5 dB line, 1233 bits bad, never dropped; now 16800) and
+  drop_mean (case 28's drop over 16 noise sequences: 16800 in 3, now
+  19200 in 16).
+- Gates: check (the 3 known test_api pins only); golden: test_p34 (the two
+  cases), test_v90_ata (new), api/test_slips (re-recorded: the slip
+  scenarios run differently with the watch; checks all pass, 129.3 M ->
+  130.5 M bits checked, 39950 -> 41385 wrong, 23 retrains both; better in
+  the noise rows (14400 -> 16800 at the end), worse in some burst-slip
+  rows (V.90 slips every 5 s: 37.3 -> 102.9 s below 28800)); replay 848
+  identical; bench 19 identical; ubsan clean; cost-check pass (35
+  counts within +1 %; v90 +0.13 %, v34 +0.23 %, k56 +0.94 %).
+
+## v080 F4: the click threshold follows the data-mode level (2026-12-02)
+
+0.6.0 queue item 2 (docs/limits.md "Clicks on the line in data mode").
+qamrx_blank blanked a sample over 8 times the RMS the AGC took at S, and
+never changed it: a line louder than about -12 dBm0 at S had no
+protection (18 dB over it is past full scale), and a level that rose 5-8
+dB in data mode had real peaks blanked. Now qamrx_t.bpw, the input's
+power, starts at S's level and follows data mode's (an average over 8192
+samples of those let through); the threshold is the lower of 18 dB over
+it and 28672, and lines louder than 28672 / 4.5 (-7.8 dBm0), whose data
+peaks reach full scale, are not blanked (as before: a clamp alone blanked
+test_api's back-to-back calls at tx_level 16384 out of data mode, V.34,
+V.90 and V.90 A-law). One multiply and an average a sample, int32.
+- Tests: test_qamrx click_hot_line (-9 dBm0: a full-scale click 0 of 6
+  samples blanked, now 6) and level_rise (+8 dB in data: 13 real samples
+  blanked in the third second, now 0), steady and -6 dBm0 lines (as
+  before); test_answer_v34 click_hot_line (a caller at -9.7 dBm0 at S, the
+  click 9 s into data: 114 bits lost before, now 80; the usual line's 85;
+  first written at -9.1 dBm0 with the click 1 s in, which passed on the
+  click's timing: the data runs 1.3 to 1.4 dB over S's level there, so the
+  protection ends near -9.2 dBm0 at S, a data-mode level of -7.8). The
+  existing click tests (V.34, V.90, x2, K56flex): outcomes and outputs
+  identical.
+- Golden: test_qamrx, test_answer_v34 (the new lines); test_p34 "the caller
+  gone, noise RMS 8000" (the noise is louder than -7.8 dBm0: the
+  threshold follows it and nothing is blanked; 15440 -> 15425 bad upstream
+  bits after the caller went, mse 60 -> 55, the same retrain).
+- Replay: x2r2 in its 8 flag sets, the closing status line only: "SNR 10.8
+  dB" -> "10.4" at the end of the call (after the caller hung up the line
+  is louder than at S; the samples the old threshold blanked are let in);
+  41040 bits and the exit code identical. Re-recorded those 8 lines; 840
+  runs identical. Bench 19 identical; ubsan clean.
+- Cost: the blank is on every data-mode sample of the four receivers:
+  x2 +0.16 %, v90 +0.30 %, v34 +0.24 %, k56 +0.35 % over F20 (about 14
+  instructions a sample). k56 stood +1.30 % over its stored count, and
+  only the +0.35 % is F4's: the other ~0.92 % was a debt left when 1a43d88
+  re-stored v34 and v90 (for line E and PR #22) and not k56 (F20 had it at
+  +0.94 %). It is re-stored (31523576 -> 31932607), the rest within 1 %.
+
+## v080 F13: the V.34 receiver's burst at 35 dB, measured (2026-12-02)
+
+Line B saw upstream bursts of 46-113 bits at 35-38 dB, 31200 up, about
+2 s into data, and fixed them by k56d's rate from the line
+(v34up_rate_n). Does that cap explain them, or does it hide a receiver
+weakness (residual echo correlated with our downstream, the carrier
+loop)? tools/burst-sweep.sh (tools/burst_sweep.c, a development tool):
+V.90's upstream (p34d against sim/p34a, test_p34's line) and V.34
+answering (v34dx against v34dx, test/dxline.h), SNR 33-39 dB in 1 dB
+steps, echo -20/-26/-32 dB, 6 alignments of the far signal against ours,
+16 noise sequences, 4 s of data each, a burst being >= 32 wrong bits in
+100 ms; at the rate TRN's rule gives and one step past it (built with
+-DV34UP_RATE_PLUS=1, the test-only flag in p34d.c and v34dx.c).
+- At the cap: 0 bursts and 0 wrong bits in all 4032 cells (p34 225.9 M
+  bits, v34 221.8 M).
+- One step past it: p34 8 bursts in 8 of 2016 cells (532 wrong bits:
+  33 dB echo -32 alignment 1; 35 dB every echo, alignments 1 and 3; 36
+  dB echo -20 alignment 3), all noise sequence 0 but one; v34 none. No
+  dependence on the echo level in this range.
+- Decision (a): the cap explains it. No code change. test_p34 burst_cap
+  pins it at the worst cell (35 dB, alignment 3, echo -20 dB, 16 noise
+  sequences: no wrong bit; with the flag, sequence 0 fails).
+- Not swept: x2 and K56flex. K56flex takes the rule's rate since line B;
+  x2d still takes its client's ceiling (line E's E5 not done: bursts at
+  31200 at 33 dB there), and line B's own burst came with the echo 6 dB
+  louder than this sweep's loudest.

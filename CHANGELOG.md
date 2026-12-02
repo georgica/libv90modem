@@ -536,6 +536,42 @@ Changed (V.34, both roles; Will Sowerbutts, from his voip-fixes):
   answering modem's echo cancellers can be read by the library's own tests
   (`answer_v34_echo`, internal; not in the public API).
 
+Changed, answering V.90 and V.34 (the upstream rate; v90d's field report,
+WebTV behind an HT802: 26400 up, 1.6 to 3.8 % of the V.42 frames lost, no
+retrain):
+- V.90: the start-up's upstream rate is taken from the SNR data mode is
+  expected to give, not TRN2d's alone. The caller's encoder (an ATA's, a
+  line card's) quantises the echo of our downstream with the caller's
+  signal, and our downstream is louder in data mode (the caller's CP) than
+  in TRN2d (its CPt): its noise grows by up to 3 dB there. The growth is
+  reckoned from the echo canceller's taps, our TRN2d's power and the most
+  power INFO0d allows the caller to ask of us; none with `rx_linear`.
+  Behind an echo as loud as the caller (`test_v90_ata`, ATA echo 6 and 10
+  dB) the upstream starts a step or two lower (19200 -> 14400, 21600 ->
+  19200), where data mode's SNR grants it; lines with a weaker echo are
+  unchanged. Simulation and own caller only.
+- V.90 and V.34: the error watch that lowers the upstream rate counts up on
+  a symbol over the rate's limit and down on one under it; any one symbol
+  under the limit used to start its second again, and a line a dB short of
+  the rate (28.5 dB against 26400's 29.2) was never given up. The rate a
+  drop goes to is read from the error's mean over about 0.6 s (kept from
+  the data mode before a renegotiation whose B1 failed), not one 64-symbol
+  reading (+-1.5 dB): on `test_p34`'s line that drops to 28 dB, 19200 in 16
+  of 16 noise sequences (was 16800 in 3 of them).
+
+Changed, the upstream QAM receiver (answering V.34, V.90, x2, K56flex; the
+0.6.0 audit's queue item 2):
+- The click threshold in data mode follows the line's data-mode level (an
+  average over about a second of the samples it lets through), starting
+  from the level at S as before, and stops at 28672: a full-scale click
+  is now blanked on a line at -9.7 dBm0 at S too (before, on none louder than
+  about -12 dBm0 at S: 114 bits lost to one click 9 s into data mode in
+  `test_answer_v34`'s `click_hot_line`, now 80), and a line that grows 8 dB louder in data
+  mode no longer has its real peaks blanked. Lines whose data-mode level is above about -7.8
+  dBm0 (about -9.2 dBm0 at S on a typical line), whose own peaks reach full
+  scale, are not blanked at all, as before.
+  `v90m_mem_size()` grows by 8 octets a receiver.
+
 Fixed:
 - Answering V.90: a rate renegotiation we begin (when the upstream gets
   worse) waits for the caller's answer. 0.7.5
@@ -698,6 +734,12 @@ in x2r3 the LAPM error count at the 22 s status line, 4 for 9); their
 decided bits and exit codes are unchanged. Every other run is identical.
 
 Added (tools):
+- `tools/burst-sweep.sh` (development only, not in check): the V.34
+  upstream receiver's bursts over SNR, echo, alignment and noise sequence,
+  at the rate V.34's rule gives and a step past it. Its finding (the burst
+  at 35 dB line B saw, 0.8.0 F13): none at the rule's rate in 4032 cells,
+  so the cap explains it; no change in behaviour. `test_p34`'s `burst_cap`
+  pins the worst cell.
 - `v90m-replay -V` (V.90 not offered) and recordings up to 3 hours (a
   linear one: 259 MB, read into memory of its own size; the buffer was a
   static 24 MiB), Will Sowerbutts, from his voip-fixes; here the buffer is

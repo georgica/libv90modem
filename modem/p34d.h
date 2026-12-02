@@ -44,6 +44,11 @@ typedef struct {
                                known: measured during TRN1d (ecdly.h) */
     uint32_t down_rates;    /* Jd: downstream rates allowed, bit r = (r + 21) * 8000 / 6 bit/s; 0 = all */
     int max_up_rate;        /* upstream ceiling in bit/s; 0 = what the line gives */
+    int down_rms;           /* the most our downstream data signal can have, linear RMS (what
+                               INFO0d bits 33:37 told the caller); 0 = -9 dBm0, as v92d_cfg's.
+                               The echo the upstream lives with in data mode follows from it */
+    int rx_linear;          /* the received samples did not pass a G.711 encoder (a codec run in
+                               linear mode): no quantiser in the start-up's noise model */
     p34d_getbit_fn getbit;  /* data to send */
     p34d_putbit_fn putbit;  /* data received */
     void *user;
@@ -202,6 +207,13 @@ typedef struct {
                                        direction. (With retrain_ours, the int that was retrain_ours
                                        in 0.7.4) */
     int        rate_drops;          /* renegotiations we began to lower the rate */
+    /* TRN2d of the start-up (0.8.0 F20): the caller's signal (the canceller's
+       output) and ours, their squares summed over trn2_n samples; and the
+       upstream's SNR data mode is expected to give (p34d.c, data_snr), 0.1 dB,
+       from which the start-up's rate was taken (0: not measured) */
+    int64_t    trn2_cpw, trn2_tpw;
+    int32_t    trn2_n;
+    int32_t    snr_data_db10;
 } p34d_t;
 
 /* Returns 0, or -1 if the configuration cannot work (state is P34_FAILED). */

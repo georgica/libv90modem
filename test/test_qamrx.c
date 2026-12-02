@@ -150,9 +150,72 @@ static int hostile(int dense, int32_t *cmax)
     return bad;
 }
 
+/* The click threshold (qamrx_blank; 0.8.0 F4, 0.6.0 queue item 2): a
+ * Gaussian line of RMS rms_s for 0.25 s, the AGC set from it (qamrx_sync,
+ * as at S), then data mode's samples, RMS rms_d, through qamrx_blank for
+ * secs seconds. *late: those of the last second it blanked. Then a
+ * full-scale click (six samples of +-32124, a 0.75 ms one): returns how many
+ * of them were blanked */
+static int blank_run(double rms_s, double rms_d, int secs, long *late)
+{
+    static qamrx_t r;
+    rng_t g;
+    long n;
+    int k, hit = 0;
+    qamrx_init(&r, 3200, 3, 5);
+    rng_seed(&g, 5);
+    for (n = 0; n < 2000; n++) (void)qamrx_tick(&r, (int16_t)floor(rms_s * rng_gauss(&g) + 0.5));
+    qamrx_sync(&r, 0);
+    *late = 0;
+    for (n = 0; n < 8000L * secs; n++) {
+        double v = rms_d * rng_gauss(&g);
+        int16_t x = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : floor(v + 0.5));
+        if (qamrx_blank(&r, x) != x && n >= 8000L * (secs - 1)) (*late)++;
+    }
+    for (k = 0; k < 6; k++) hit += qamrx_blank(&r, (int16_t)(k & 1 ? -32124 : 32124)) == 0;
+    return hit;
+}
+
 int main(void)
 {
     scen_t s; res_t o;
+
+    /* click_hot_line: a line at -9 dBm0 (RMS 5600) from S on. A full-scale
+     * click is blanked; while the threshold stood 18 dB above S's level
+     * alone it was over full scale there, and a line louder than about
+     * -12 dBm0 had no protection. And no real sample is blanked */
+    {
+        long late;
+        int hit = blank_run(5600, 5600, 2, &late);
+        printf("  click_hot_line: -9 dBm0, a full-scale click: %d of 6 samples blanked; line samples blanked %ld\n", hit, late);
+        CHECK_EQ_I(hit, 6); CHECK_EQ_I(late, 0);
+    }
+    /* level_rise: S at -24 dBm0 (RMS 1000), data mode 8 dB louder: after
+     * 2 s the threshold has followed, and no real sample is blanked in the
+     * third second; a click is still blanked */
+    {
+        long late;
+        int hit = blank_run(1000, 2512, 3, &late);
+        printf("  level_rise: S at -24 dBm0, data at -16: line samples blanked in the third second %ld; a click %d of 6\n", late, hit);
+        CHECK_EQ_I(late, 0); CHECK_EQ_I(hit, 6);
+    }
+    /* the level S set, unchanged in data mode: as before, a click blanked,
+     * the line never */
+    {
+        long late;
+        int hit = blank_run(1000, 1000, 2, &late);
+        printf("  steady at -24 dBm0: line samples blanked %ld; a click %d of 6\n", late, hit);
+        CHECK_EQ_I(late, 0); CHECK_EQ_I(hit, 6);
+    }
+    /* a line at -6 dBm0 (RMS 7900), louder than QRX_BLANK_MAX / 4.5: its own
+     * peaks reach full scale, so nothing is blanked there, a click neither
+     * (docs/limits.md); as before F4 */
+    {
+        long late;
+        int hit = blank_run(7900, 7900, 2, &late);
+        printf("  at -6 dBm0: line samples blanked %ld; a click %d of 6\n", late, hit);
+        CHECK_EQ_I(late, 0); CHECK_EQ_I(hit, 0);
+    }
 
     /* clean line, 3200 symbols/s on the 1920 Hz carrier, 64-QAM data */
     memset(&s, 0, sizeof s);

@@ -52,6 +52,7 @@ typedef struct {
     int ignore_rd;                              /* the caller never answers our Rd in data mode */
     int rd_spent;                               /* the engine of a later start-up of a call that has retrained once
                                                    for an unanswered Rd (P34_RD_SPENT, set as the answerer does) */
+    int max_up;                                 /* the digital modem's upstream ceiling, bit/s (0: none) */
     int gone_ms; int gone_rms;                  /* the caller hangs up: from then on the line brings noise of this
                                                    RMS in its place, or (gone_rms < 0) a reorder tone, 480 and
                                                    620 Hz of RMS -gone_rms each, 0.25 s on and 0.25 s off */
@@ -107,6 +108,7 @@ static void run(const scen_t *s, out_t *o)
     dc.alaw = s->alaw; dc.sym_rate = s->rate; dc.car_num = s->cn; dc.car_den = s->cd;
     dc.uinfo = 91; dc.md_len = 0; dc.rtd = s->d_down + s->d_up; dc.echo_delay = s->echo_auto ? -1 : s->echo_bulk;
     dc.getbit = src_bit; dc.putbit = sink_bit; dc.user = &dio;
+    dc.max_up_rate = s->max_up;
     CHECK_EQ_I(p34d_init(&d, &dc), 0);
     if (s->rd_spent) d.rd_unanswered = P34_RD_SPENT;
 
@@ -263,7 +265,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 45
+#define NCASES 48
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the
@@ -510,6 +512,72 @@ int main(int argc, char **argv)
         CHECK_EQ_I(o.up_bad_before, 0);
     }
     s.snr2_ms = 0; s.seconds = 6;
+
+    /* drop_mean (0.8.0 F20 addendum): the drop of case 28 over 16 noise
+     * sequences. The rate it goes to comes from the error's mean over about
+     * a second, which is the line's and the same for every sequence; one
+     * 64-symbol reading of it was a coin toss between two bands (16800 in
+     * 6 of 16, 19200 in the rest, against a mean of 30.4 dB) */
+    if (T_CASE(only, 46)) {
+        int k, first = -1, same = 1;
+        s.snr2_ms = 1000; s.snr2_db = 28; s.seconds = 4;
+        printf("  drop_mean: the line drops to 28 dB 1 s into data mode, 16 noise sequences: the rate after the first drop\n   ");
+        for (k = 0; k < 16; k++) {
+            s.nseed = 100 + k;
+            run(&s, &o);
+            printf(" %d", o.up_rate);
+            if (k == 0) first = o.up_rate;
+            if (o.up_rate != first || o.d->rate_drops != 1 || o.state != P34_DATA) same = 0;
+        }
+        printf("\n");
+        CHECK(same); CHECK(first >= 9600 && first <= 19200);
+        s.snr2_ms = 0; s.seconds = 6; s.nseed = 0;
+    }
+
+    /* slow_line (0.8.0 F20, v90d's WebTV on an HT802): a start-up that took
+     * 26400 on a line whose data mode gives about 28.5 dB, under the error
+     * watch's limit for that rate (29.2 dB) by less than the error's own
+     * swing: the watch must still drop the rate. While any one symbol under
+     * the limit started its second again, the rate was never dropped, and
+     * the call lost a few per cent of its frames with no retrain */
+    if (T_CASE(only, 47)) {
+        double snr0 = s.snr_db;
+        s.snr_db = 45; s.max_up = 26400; s.snr2_ms = 100; s.snr2_db = 27.4; s.seconds = 12;
+        run(&s, &o); report("slow_line: 26400 taken, then the line gives 28.5 dB", &s, &o);
+        printf("    rate lowered %d time(s), the receiver's error now %.1f dB, upstream now %d bit/s; worst error from 1 s %.1f dB\n",
+               o.d->rate_drops, v34up_snr_db10(o.d->up.rx.mse) / 10.0, o.up_rate, v34up_snr_db10(o.worst_mse) / 10.0);
+        CHECK_EQ_I(o.state, P34_DATA);
+        CHECK(o.d->rate_drops >= 1); CHECK(o.up_rate <= 24000);
+        CHECK_EQ_I(o.up_rate, o.a->up_rate);
+        s.snr_db = snr0; s.max_up = 0; s.snr2_ms = 0; s.seconds = 6;
+    }
+
+    /* burst_cap (0.8.0 F13): line B's burst at 35 dB (46 to 113 bits in
+     * 100 ms, 31200 up, a step over V.34's rule) measured on the receiver
+     * here (tools/burst-sweep.sh: SNR 33 to 39 dB, echo -20 to -32 dB, 6
+     * alignments, 16 noise sequences, V.90's upstream and V.34's): at the
+     * rate TRN's rule gives, no wrong bit in any of the 4032 cells; a step
+     * over it, bursts in 8 of 2016 V.90 cells, at 33 to 36 dB, alignments 1
+     * and 3. The cap explains it. Pinned at the worst of them, 35 dB and
+     * alignment 3, echo -20 dB: 16 noise sequences, each 4 s of data at the
+     * rule's rate with no wrong bit */
+    if (T_CASE(only, 48)) {
+        scen_t b;
+        int k, bad = 0, rmin = 99999, rmax = 0;
+        memset(&b, 0, sizeof b);
+        b.rate = 3200; b.cn = 3; b.cd = 5; b.gain = 2000; b.d_down = 20; b.d_up = 24 + 3;
+        b.snr_db = 35; b.echo = 0.1; b.seconds = 4; b.snr2_ms = 4000; b.snr2_db = 35;
+        for (k = 0; k < 16; k++) {
+            b.nseed = k;
+            run(&b, &o);
+            if (o.state != P34_DATA || o.up_bad2 != 0 || o.up_bits2 < 3L * o.up_rate) bad++;
+            if (o.up_rate < rmin) rmin = o.up_rate;
+            if (o.up_rate > rmax) rmax = o.up_rate;
+        }
+        printf("  burst_cap: 35 dB, alignment 3, echo -20 dB, 16 noise sequences: %d with a wrong bit or no data; up %d to %d bit/s\n",
+               bad, rmin, rmax);
+        CHECK_EQ_I(bad, 0); CHECK(rmin >= 26400);
+    }
 
     /* frames_rd (line E review I1): a whole-symbol shift of the caller's
      * stream (80 samples, 2 s into data mode) trips the frame watch, and our

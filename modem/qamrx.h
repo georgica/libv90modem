@@ -62,6 +62,7 @@ typedef struct {
     int32_t  c_hold;            /* the centroid held, 1/256 tap; -1: none yet */
     int32_t  glide;             /* the clock's move on each symbol, Q24 samples */
     uint64_t sure_e2;           /* QRX_SURE: |e|^2 limit, set by the caller */
+    int32_t  bpw;               /* qamrx_blank: the input's power in data mode */
 } qamrx_t;
 
 /* sym_rate 3000 or 3200; carrier as the ratio num/den of the symbol rate
@@ -90,21 +91,38 @@ void qamrx_get_eq(const qamrx_t *r, int32_t *cr, int32_t *ci, int32_t *freq);
 void qamrx_sync_eq(qamrx_t *r, int32_t delay_q8, const int32_t *cr, const int32_t *ci, int32_t freq);
 /* centre of gravity of the equaliser taps, in T/3 taps x 256 */
 int  qamrx_centroid(const qamrx_t *r);
-/* For data mode: x, or 0 when it is an impulse, more than 18 dB above the
- * input RMS measured at S (8 times it: gain is set once in qamrx_sync and
- * is not changed in data mode, so this threshold does not follow later
- * level changes, and a full-scale click needs an RMS at S under about
- * 4015, -12 dBm0, to be caught). A click let in
- * passes along the whole equaliser line, and each update on the way moves
- * every tap by the error times the click; where the signal has little
- * energy (the band edges) the tracking step never takes that back, and
- * the receiver stays deaf for the rest of the call (Task 20,
- * docs/history/audit-0.6.md). Data's own peaks stay under this level;
- * those of some training sequences do not, hence data mode only. */
-#define QRX_BLANK 16384
-static inline int16_t qamrx_blank(const qamrx_t *r, int16_t x)
+/* For data mode: x, or 0 when it is an impulse: more than 18 dB above the
+ * input's RMS (64 times its power, bpw), and above QRX_BLANK_MAX however loud
+ * the line, up to a line whose RMS is more than QRX_BLANK_MAX / 4.5 (-7.8
+ * dBm0): its own data peaks reach full scale, and nothing is blanked there.
+ * A click let in passes along the whole equaliser line, and each update on
+ * the way moves every tap by the error times the click; where the signal
+ * has little energy (the band edges) the tracking step never takes that
+ * back, and the receiver stays deaf for the rest of the call (Task 20,
+ * docs/history/audit-0.6.md). Data's own peaks stay under this level; those
+ * of some training sequences do not, hence data mode only.
+ *
+ * bpw starts at the level the AGC took at S (qamrx_sync) and follows data
+ * mode's own (0.8.0 F4, 0.6.0 queue item 2): a first-order average over
+ * QRX_BLANK_AVG samples (about a second) of the samples let through, so a
+ * click does not raise it. Set once at S, a line that grew 5 to 8 dB louder
+ * in data mode had its real peaks blanked; and one louder than about -12
+ * dBm0 at S was not protected at all (18 dB over it is past full scale).
+ * QRX_BLANK_MAX is under a full-scale G.711 sample (32124 mu-law, 32256
+ * A-law) and 13 dB over the RMS of the loudest line it is used on (V.34
+ * data's peaks are some 12 dB over its RMS). One multiply a sample, in 32
+ * bits. */
+#define QRX_BLANK_MAX 28672
+#define QRX_BLANK_AVG 8192
+static inline int16_t qamrx_blank(qamrx_t *r, int16_t x)
 {
-    return (int32_t)(x < 0 ? -x : x) * r->gain > (int32_t)QRX_BLANK * 256 ? 0 : x;
+    int32_t x2 = (int32_t)x * x;
+    if (r->bpw <= (int32_t)QRX_BLANK_MAX * QRX_BLANK_MAX / 20) {
+        int32_t lim = r->bpw > (int32_t)QRX_BLANK_MAX * QRX_BLANK_MAX / 64 ? (int32_t)QRX_BLANK_MAX * QRX_BLANK_MAX : r->bpw * 64;
+        if (x2 > lim) return 0;
+    }
+    r->bpw += (x2 - r->bpw) / QRX_BLANK_AVG;
+    return x;
 }
 
 #endif

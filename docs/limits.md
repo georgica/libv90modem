@@ -118,15 +118,23 @@ Each item names where it is recorded.
 - **Clicks on the line in data mode** (the upstream QAM receiver: V.34,
   V.90 answering, x2, K56flex). The receiver's AGC gain is set once, when
   the far end's S is detected, and is not changed in data mode. A data-mode
-  sample is blanked when it exceeds about 8 times (18 dB) the input RMS
-  measured over S, so a click costs the bits around it and nothing more.
+  sample is blanked when it exceeds the lower of 8 times (18 dB) the input
+  RMS and 28672, so a click costs the bits around it and nothing more; on
+  a line whose data-mode level is above about -7.8 dBm0 (RMS 6411; about
+  -9.2 dBm0 at S on a typical line, whose data runs 1.3 to 1.4 dB over S),
+  whose own data peaks reach full scale, nothing is blanked (as before
+  0.8.0 F4). The RMS starts at what S measured
+  and follows data mode's own level (0.8.0 F4: an average over about a second of the samples not
+  blanked), so a full-scale click is blanked on a line at -9.7 dBm0 at S too
+  (`test_answer_v34`, `click_hot_line`), and a level 8 dB above S's has
+  no real peak blanked once 2 s have passed (`test_qamrx`, `level_rise`).
   Tested with a 0.75 ms full-scale click in simulation, and on a recorded
-  x2 call with the click added. Not covered: a click under that threshold.
-  A full-scale click (32124) is blanked only if the line's RMS at S was
-  below about 4015 (about -12 dBm0); a line hotter than that at S gets no
-  protection. If the level rises by 5 to 8 dB during data mode, real peaks
-  would start to be blanked (untested). The echo canceller still adapts on
-  the click. Post-audit item: make the threshold track the data-mode level.
+  x2 call with the click added. Not covered: a click under that threshold;
+  a click on a line whose data-mode level is above -7.8 dBm0; a line under that whose data
+  peaks pass 28672 has those peaks blanked; a level that rises by 18 dB
+  or more at once has many of its samples blanked until the average, which its
+  quieter samples still raise, has followed (untested). The echo
+  canceller still adapts on the click.
   Also not covered: an impulse during training (training is not blanked, since some of its own
   peaks are that loud); and bursts of clicks. There is no watch that ends
   a K56flex call whose upstream stays deaf. Measured by mse alone, a
@@ -694,7 +702,13 @@ a Rockwell or Lucent modem.
   before a 6 dB pad), the 31200 bit/s upstream took bursts of errors at
   about 35 dB SNR: the V.34 receiver's margin with a strong hybrid echo,
   not a K56flex fault. V.42 recovers such bursts; a real line's echo
-  decides.
+  decides. 0.8.0 F13 swept the shared receiver (`tools/burst-sweep.sh`: V.90's
+  upstream and V.34 answering, 33-39 dB, echo -20 to -32 dB, 6 alignments,
+  16 noise sequences): at the rate V.34's rule gives, no wrong bit in any
+  of the 4032 cells; a step over it, bursts in 8 of 2016 V.90 cells. The
+  rule's cap (K56flex's since line B) explains the burst; x2 still takes
+  its client's ceiling (line E's E5), and a louder echo than -20 dB was
+  not swept.
 - **SM56's acceptance of our TRN2A depends on the harness's line model.**
   With some models of the analogue loop toward it, SM56 sends no MP after
   our TRN2A, and D-Modem's own server fails the same way under the same
