@@ -150,7 +150,7 @@ int v34_call_cfg_from_v90(const info1a_t *i, int rx_hi_carrier, int c1664, int r
 {
     int idx = i->down_sr;                   /* bits 37:39: call -> answer, our transmitter */
     memset(dx, 0, sizeof *dx);
-    if (i->v90 || i->up_sr != i->down_sr || (idx != 0 && idx != 3 && idx != 4)) return -1;
+    if (i->v90 || i->up_sr != i->down_sr || (idx != 0 && idx != 3 && idx != 4 && idx != 5)) return -1;   /* (3429: 0.9.0) */
     dx->answer = 0;
     dx->sym_rate = v34_symbol_rate(idx);
     v34_carrier(idx, i->hi_carrier, &dx->tx_car_num, &dx->tx_car_den);     /* Table 16 bit 25 */

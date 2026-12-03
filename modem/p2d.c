@@ -235,7 +235,7 @@ static void probe_result(p2d_t *p)
      * reaches 3845 Hz, and the noise that follows the signal is not in
      * it). So 3429 is projected
      * under the best of 3000 and 3200 (a caller choosing the highest takes
-     * one of them) unless the 3750 Hz tone is within P2D_3429_TILT_DB10 of
+     * one of them; none for it when they project 1) unless the 3750 Hz tone is within P2D_3429_TILT_DB10 of
      * the tones' mean level from 600 to 3300 Hz. */
     if (p->info1d.sr[5].max_rate > 0) {
         int64_t s = 0;
@@ -245,7 +245,7 @@ static void probe_result(p2d_t *p)
         if (best > 0 && (s <= 0 || p->rx_level[25] <= 0
                          || probe_db10((int64_t)p->rx_level[25] * p->rx_level[25] * n * n, s * s) < P2D_3429_TILT_DB10)
             && p->info1d.sr[5].max_rate >= best)
-            p->info1d.sr[5].max_rate = (uint8_t)(best - 1 > 0 ? best - 1 : 1);
+            p->info1d.sr[5].max_rate = (uint8_t)(best - 1);    /* (0: "cannot be used", no tie at 1) */
     }
     p->info1d.freq_off = (int16_t)proberx_freq_off(&p->prx);
 }

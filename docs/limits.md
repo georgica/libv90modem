@@ -88,7 +88,9 @@ Each item names where it is recorded.
   3000 / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
   (`P2D_3429_TILT_DB10`, set from simulated loop and codec responses only:
   9 to 13 dB down cost 3429 one or two steps, 3.7 to 8 dB the same rate
-  with 2 to 3 dB less margin). A real caller chooses by its own rule from
+  with 2 to 3 dB less margin). As set it keeps 3429 off every recorded
+  real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the 0.9.0
+  review): dormant there until calibrated on live calls. A real caller chooses by its own rule from
   INFO1d. Calling, ours takes 3429 when INFO1d projects it the most, on a
   tie the higher symbol rate. Gough Lui's PCtel and Agere SV92 calls,
   whose INFO1a chose 3429 from the server they were recorded with, now

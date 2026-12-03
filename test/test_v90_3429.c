@@ -206,6 +206,21 @@ static void lines(void)
         print_res("  ... opted out", &o3);
         CHECK_EQ_I(o.up, o3.up); CHECK_EQ_I(o.down, o3.down);
     }
+    /* the same top, the line so noisy (-28 dBm0 upstream) that 3000 and
+     * 3200 project 1: 3429 projects 0, "cannot be used", where 1 would be
+     * a tie the caller breaks for 3429 (review of 0.9.0) */
+    {
+        vl_t *l = &L;
+        base(&c, 77); c.up_line = 1; c.up_noise_dbm0 = -28; c.full = 0; c.caller_orig = 0; c.d3429 = 1;
+        vl_init(l, &c);
+        while (l->k < MS(30000) && l->p2.state != P2D_DONE && l->p2.state != P2D_FAILED && l->va.state != V90A_ENDED) vl_tick(l);
+        printf("  v92chan's response, upstream noise -28 dBm0: INFO1d 3000 %d, 3200 %d, 3429 %d; INFO1a's rate %d\n",
+               l->p2.info1d.sr[3].max_rate, l->p2.info1d.sr[4].max_rate, l->p2.info1d.sr[5].max_rate, l->va.p2.sym_rate);
+        CHECK_EQ_I(l->p2.state, P2D_DONE);
+        CHECK_EQ_I(l->p2.info1d.sr[4].max_rate, 1);
+        CHECK_EQ_I(l->p2.info1d.sr[5].max_rate, 0);
+        CHECK(l->va.p2.sym_rate == 3000 || l->va.p2.sym_rate == 3200);
+    }
     /* the p2d + p34d pair: 3429 offered (d3429), and not (their mask as
      * before 0.9.0: 3000 and 3200, INFO0d's bit 40 0) */
     base(&c, 74); c.full = 0; c.caller_orig = 0; c.d3429 = 1;

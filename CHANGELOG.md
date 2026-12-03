@@ -62,7 +62,12 @@ Simulation, our own pair and two recorded callers only.
   whose top falls off does worse at 3429: INFO1d projects 3429 under 3000
   / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
   (`P2D_3429_TILT_DB10`, from simulated loop and codec responses: 9 to
-  13 dB down cost 3429 one or two steps).
+  13 dB down cost 3429 one or two steps). As set, it keeps 3429 off every
+  recorded real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the
+  0.9.0 review): dormant on real lines until it is calibrated live.
+- A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, though our
+  INFO0d does not offer it there) is served at 3429, not retrained into
+  the same choice.
 - Calling: our INFO0a has bits 14 and 19; INFO1a takes 3429 when INFO0d
   has bit 40 and INFO1d projects it the most (the higher symbol rate on a
   tie).
