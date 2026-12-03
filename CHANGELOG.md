@@ -8,6 +8,49 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## 0.8.2 (2026-12-03)
+
+A pre-release patch: 0.8.1 plus this one change, nothing else from the
+0.9.0 work. **Not yet run live against an x2 client** (nor the emulated
+Courier) with the new INFO0a: simulation and our own client only. The
+ABI is 0.8.1's (no struct or API change), and the SONAME stays
+`libv90modem.so.0.8`.
+
+### Changed, answering: V.34 at 3429 with x2 offered
+
+0.8.0's F19 left 3429 out of our INFO0a whenever x2 was offered, to keep
+that INFO0a as the x2 clients had seen ours. On a server that offers x2
+(the default on a mu-law line) every V.34-only caller, BinModem among
+them, was then held to 3200 baud, 31200 bit/s at most. Now our INFO0a
+says 3429 (V.34 Table 14 bits 14 and 19) with x2 offered too, and a
+caller that goes on as V.34 gets 3429 by the probing, as without x2.
+- Why that is safe: INFO0a goes before the caller can be told from an x2
+  client (its CM offers V.34 and no PCM, as any V.34 caller's does), and
+  an x2 client answers our L1 with its marker, never INFO1c, so only a
+  V.34 caller reaches the choice of a symbol rate. The Courier's x2
+  server test reads bits 23 and 24 of our INFO0a, and the I-modem's own
+  INFO0a has bits 14 and 19 set (`docs/history/x2-facts.md` "Phase 2
+  marker"). x2's upstream stays at 3200 baud (the marker's index 4).
+- An x2 call is as before but for our INFO0a's samples: against our own
+  x2 client the answerer's octets from the end of its INFO0 state on, the
+  client's samples and the frames each end got are those of the code
+  before the change (`test_orig_x2` `info0a_3429`). Simulation and our
+  own client only: not yet run against a live x2 client or the emulated
+  Courier.
+- `V90M_OPT_V34_NO_3429` keeps the call as before, sample for sample
+  (`test_v34_3429` case 13 against the hashes from before the change); a
+  caller without 3429 gets the same call as before but for our INFO0a's
+  samples.
+- `test_v34_3429` cases 13 and 14: our V.34 caller and the test peer
+  against an answerer with x2 offered train at 3429, 33600 both ways with
+  the MPs past TRN's rule; through mu-law by the rule alone 31200 down /
+  28800 up (was 28800 both ways at 3200), without a codec 31200 down /
+  33600 up (was 28800 / 31200). `test_p2ans`: with x2 offered and the
+  default mask INFO0a says 3429 and a clean line trains at 3429; the
+  opt-out's mask keeps 3200.
+- V.90's and V.92's V.34 upstream stay at 3000 / 3200 in 0.8.x (their
+  3429 is 0.9.0's).
+
 ## 0.8.1 (2026-12-02)
 
 A patch for hosts that want the symbol rate: 0.8.0 plus this one change,
