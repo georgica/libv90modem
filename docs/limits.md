@@ -468,23 +468,35 @@ each way with no error, no lock lost, no retrain.
     and 4 with a hole of 136. So a drop of up to 160 gets as many zeros, a
     longer one only its mod 6;
   - a report long after the slip finds the receiver adapted out of step
-    for too long: V.92 at 53333 retrained at some places on reports 60
-    and 100 ms late (an insertion 5 s into data mode; drops 60 ms late
-    held everywhere tested), V.90 on none up to 100 ms. A host should
-    report at once;
+    for too long: V.92 at 53333 retrained on four reports in
+    `test_line_events`: a +1 60 ms late and a +1 100 ms late (each its
+    call's first slip, 5 s into data mode), a -1 100 ms late (the first
+    slip after that retrain) and a -1 60 ms late 500 samples after another's
+    report (10 s into data mode); every other late report held
+    (drops 60 ms late on every line tested), V.90 none up to 100 ms. A
+    host should report at once;
   - a late-reported insertion whose samples were already taken leaves the
     receiver a hole of that many samples; 70 or more at some places of a
     call run the feedback away, as a fill's can (V.90, 93 s into the
     test's call);
   - a shift of a multiple of 6 cannot be checked, so a false one stands:
-    a false -480 moves nothing (no zeros: its frames' interval is the
-    same), a false +6 loses 6 symbols' bits; others are undone (some 2000
-    to 3000 bits), and a budget of 4 reports (one back every 5 s and for
+    a false -480 puts in no zeros (its frames' interval is the same) but
+    moves the echo canceller's reference by 480, for good (behind the 2 km
+    loop with its echo it cost nothing there: the canceller's delay was 0,
+    and a move below 0 is clamped); a false +6 loses 6 symbols' bits.
+    Others are undone (some 2000 to 3000 bits; behind the loop one retrain,
+    as a drop there), the canceller back where it was exactly (the delay
+    moved unclamped, then clamped: from 0 a false -1, from 20 a false -40,
+    back at 0 and 20). A budget of 4 reports (one back every 5 s and for
     each confirmed shift) bounds a host whose reports are wrong (a report
     every 100 ms for a minute: 1 % of the bits, no restart);
-  - a drop larger than the echo canceller's delay leaves its reference
-    that much off (the delay cannot go below 0); `V90M_OK` says a report
-    was taken, not that the receiver acted on it (docs/api.md).
+  - the receiver does not act on a report, and says so nowhere (`V90M_OK`
+    is a report taken, docs/api.md): with its budget spent, with another
+    report ahead still waiting, out of decision directed operation, or
+    when the shift not yet confirmed would pass 960 samples (two of the
+    host's largest within one hold). A drop larger than the echo
+    canceller's delay leaves its reference that much off (the delay
+    cannot go below 0).
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
   size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
   that follow (`make bearer-soak`: 80 % of the data right); the frame watch

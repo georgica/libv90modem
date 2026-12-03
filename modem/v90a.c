@@ -85,8 +85,15 @@ int v90a__ec_begin(v90a_t *a, int32_t len)
     return 1;
 }
 
+/* the canceller's delay a host's slip moved it to, within its history
+ * (0.9.0: v90arx_slip's ec_move) */
+static int ec_clamp(int32_t want)
+{
+    return want < 0 ? 0 : want > ECDLY_HIST - EC_NTAP - 2 ? ECDLY_HIST - EC_NTAP - 2 : (int)want;
+}
+
 /* the delay the canceller learns on moves: afresh from the next sample */
-static void ec_move(v90a_t *a, int32_t n)
+static void ec_relearn(v90a_t *a, int32_t n)
 {
     ec_init(&a->rx.ec);
     v90arx_ec(&a->rx, -1);
@@ -124,7 +131,7 @@ static void ec_train(v90a_t *a, int16_t rx)
         int32_t base = ecdly_near_base(a->p2.rtd), far_at = n > base ? n : base;
         a->ecm_srch = 0;
         if (!ec_clear(&a->ecd)) a->ecd.delay = a->ecm_delay;   /* no echo near us */
-        else if (a->ecd.delay != a->ecm_delay) ec_move(a, n);
+        else if (a->ecd.delay != a->ecm_delay) ec_relearn(a, n);
         /* Phase 2's round trip past the search near us: the line's hybrid
          * may be that far (we are on a packet network). Searched for there
          * while the canceller learns on the delay found near us; the
@@ -138,7 +145,7 @@ static void ec_train(v90a_t *a, int16_t rx)
         }
     } else if (a->ecm_srch == 2 && n > a->ecm_far_at && ecdly_measure(&a->ecd, n - a->ecm_far_at, rx, 1)) {
         a->ecm_srch = 0;
-        if (a->ecd.best > a->ecm_best && ec_clear(&a->ecd)) ec_move(a, n);
+        if (a->ecd.best > a->ecm_best && ec_clear(&a->ecd)) ec_relearn(a, n);
         else a->ecd.delay = a->ecm_delay;
     }
     if (a->ecm != 1) return;
@@ -231,8 +238,14 @@ static int16_t tick(v90a_t *a, int16_t rx)
          * retrained, measured); a drop's zeros go in before this sample */
         if (a->rx.ec_move) {
             int16_t hx[EC_NTAP];
-            int dl = a->ecd.delay + a->rx.ec_move, k;
-            a->ecd.delay = dl < 0 ? 0 : dl > ECDLY_HIST - EC_NTAP - 2 ? ECDLY_HIST - EC_NTAP - 2 : dl;
+            int k;
+            /* the delay as moved, unclamped: an undone move comes back to it
+             * exactly (one clamped at 0 or the history's end then lost what
+             * it could not move by); afresh when another than us set it */
+            if (!a->ec_moved || a->ecd.delay != ec_clamp(a->ec_want)) a->ec_want = a->ecd.delay;
+            a->ec_moved = 1;
+            a->ec_want += a->rx.ec_move;
+            a->ecd.delay = ec_clamp(a->ec_want);
             a->rx.ec_move = 0;
             for (k = 0; k < EC_NTAP; k++) hx[k] = ecdly_ref(&a->ecd, 1 + k);
             ec_reline(&a->rx.ec, hx);

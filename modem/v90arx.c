@@ -664,7 +664,8 @@ static void slip_shift(v90arx_t *r, int d)
         int z = -d, t = z < r->slip_skip ? z : r->slip_skip;
         r->slip_skip = (int16_t)(r->slip_skip - t);
         z -= t;
-        r->slip_owed = (int16_t)(r->slip_owed + (z <= V90ARX_SLIP_HOLE ? z : z % 6));
+        z += r->slip_owed;          /* (the rule on all that is owed: drops one after another) */
+        r->slip_owed = (int16_t)(z <= V90ARX_SLIP_HOLE ? z : z % 6);
     }
     slip_hold_new(r);
 }

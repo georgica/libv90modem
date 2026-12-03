@@ -1182,7 +1182,9 @@ int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
  * was wrong (a shift of a multiple of 6 cannot be checked, and stands), and
  * a budget bounds reports. V90M_OK says the report was taken and counted,
  * not that the receiver acted on it: it refuses one with its budget spent,
- * one more ahead while one waits, or out of decision directed operation,
+ * one more ahead while one waits, out of decision directed operation, or
+ * past 960 samples of shift not yet confirmed (two of the largest in one
+ * hold),
  * and says so nowhere (docs/line-interface.md). The other receivers come back in step by
  * their own watches, as without the call (docs/limits.md: V.32bis and
  * V.22bis ride it out, x2's upstream retrains; K56flex: see

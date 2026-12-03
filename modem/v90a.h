@@ -285,6 +285,8 @@ typedef struct {
     uint32_t   slip_at;             /* the host's slip ahead (v90a_slip): the tick (now) it is at, */
     int16_t    slip_d;              /* its size (v90arx_slip's delta), */
     uint8_t    slip_due;            /* 1 while it waits */
+    uint8_t    ec_moved;            /* a slip moved the canceller's delay (ec_want holds where to) */
+    int32_t    ec_want;             /* the delay as slips moved it, unclamped (v90a.c, ec_clamp) */
 } v90a_t;
 
 void    v90a_init(v90a_t *a, const v90a_cfg *cfg);

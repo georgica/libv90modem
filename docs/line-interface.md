@@ -170,8 +170,9 @@ nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
   PCM upstream, on this receiver's clock, takes nothing of a slip (no bit
   wrong at the far end). `V90M_OK` says a report was taken and counted,
   not that the receiver acted on it: it does not with its budget spent,
-  with another report ahead still waiting, or outside data mode's decision
-  directed operation, and no status says so (the end of `v90m_status` is
+  with another report ahead still waiting, outside data mode's decision
+  directed operation, or past 960 samples of shift not yet confirmed (two
+  of the host's largest within one hold), and no status says so (the end of `v90m_status` is
   0.9.0's link supervisor's). A host reports at once: V.92 at 53333
   retrained at some places of a call on reports 60 and 100 ms late (V.90
   on none up to 100 ms). Limits in [limits.md](limits.md): on a

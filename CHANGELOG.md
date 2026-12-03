@@ -53,7 +53,7 @@ report nothing changes, sample for sample.
   apart, 9 of them; every slip at its place up to +-480; reports 20, 60,
   100 ms late, insertions included; two late reports in a row; false
   reports; a slip next to a fill. On the clean bearer every one with no
-  restart, but V.92's at 60 and 100 ms at one place (docs/limits.md);
+  restart, but four of V.92's reported 60 or 100 ms late (docs/limits.md);
   behind sim/dschan insertions the same, drops still one retrain each
   (finish F3's runaway: with the check's undo disabled the same retrain).
 - Memory: the calling engine's state grows by 6696 octets (the decision

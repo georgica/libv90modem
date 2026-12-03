@@ -26,177 +26,177 @@
   V.92, fill watch on, reported as two frames, and a third 0.5 s on over live data: held 305 samples; restarts 0, stops 0, ended 0; 1259 of 321381 bits wrong
 3. slips: +-1, +-40, +-160, +-240, +-480 samples 15 s apart, each reported; false reports before them
   V.22bis, answerer hearing (2400 bit/s received):
-      +1: 6945 of 29023 bits wrong (the slip's: 1), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-      -1: 6846 of 29122 bits wrong (the slip's: 1), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-     +40: 207 of 35793 bits wrong (the slip's: 13), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-     -40: 207 of 35793 bits wrong (the slip's: 13), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +160: 236 of 35764 bits wrong (the slip's: 49), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -160: 207 of 35793 bits wrong (the slip's: 49), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +240: 246 of 35754 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -240: 207 of 35793 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +480: 321 of 35679 bits wrong (the slip's: 145), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    -480: 207 of 35793 bits wrong (the slip's: 145), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 6945 of 29023 bits wrong (the slip's: 1), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+      -1: 6846 of 29122 bits wrong (the slip's: 1), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+     +40: 207 of 35793 bits wrong (the slip's: 13), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+     -40: 207 of 35793 bits wrong (the slip's: 13), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    +160: 236 of 35764 bits wrong (the slip's: 49), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    -160: 207 of 35793 bits wrong (the slip's: 49), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    +240: 246 of 35754 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    -240: 207 of 35793 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    +480: 321 of 35679 bits wrong (the slip's: 145), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    -480: 207 of 35793 bits wrong (the slip's: 145), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
   V.32bis, answerer hearing (14400 bit/s received):
-      +1: 3165 of 212871 bits wrong (the slip's: 2), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-      -1: 2868 of 213132 bits wrong (the slip's: 2), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-     +40: 257 of 215743 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-     -40: 207 of 215793 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
-    +160: 471 of 215529 bits wrong (the slip's: 289), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 3165 of 212871 bits wrong (the slip's: 2), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+      -1: 2868 of 213132 bits wrong (the slip's: 2), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+     +40: 257 of 215743 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+     -40: 207 of 215793 bits wrong (the slip's: 73), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
+    +160: 471 of 215529 bits wrong (the slip's: 289), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
     -160: 207 of 215793 bits wrong (the slip's: 289), restarts 0, stops 0, up; within the slip
-    +240: 613 of 215387 bits wrong (the slip's: 433), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 613 of 215387 bits wrong (the slip's: 433), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
     -240: 209 of 215791 bits wrong (the slip's: 433), restarts 0, stops 0, up; within the slip
-    +480: 1050 of 214950 bits wrong (the slip's: 865), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 1050 of 214950 bits wrong (the slip's: 865), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9, E10)
     -480: 207 of 215793 bits wrong (the slip's: 865), restarts 0, stops 0, up; within the slip
   V.34, answerer hearing (31200 bit/s received):
-      +1: 12387 of 442322 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 12387 of 442322 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28985 wrong, restarts 1, stops 1, up
-      -1: 12327 of 442309 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 12327 of 442309 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28850 wrong, restarts 1, stops 1, up
-     +40: 12389 of 442100 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 12389 of 442100 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29133 wrong, restarts 1, stops 1, up
-     -40: 12451 of 442185 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 12451 of 442185 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29139 wrong, restarts 1, stops 1, up
-    +160: 12323 of 441221 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +160: 12323 of 441221 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28991 wrong, restarts 1, stops 1, up
-    -160: 12450 of 442331 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 12450 of 442331 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28917 wrong, restarts 1, stops 1, up
-    +240: 12310 of 440506 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 12310 of 440506 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28993 wrong, restarts 1, stops 1, up
-    -240: 12463 of 442172 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 12463 of 442172 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28908 wrong, restarts 1, stops 1, up
-    +480: 12307 of 438834 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 12307 of 438834 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28982 wrong, restarts 1, stops 1, up
-    -480: 12460 of 442176 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 12460 of 442176 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29136 wrong, restarts 1, stops 1, up
       false reports: restarts 0; bits wrong reported 123867, unreported 290034
   V.34 at 3200, answerer hearing (28800 bit/s received):
-      +1: 11453 of 408091 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 11453 of 408091 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28731 wrong, restarts 1, stops 1, up
-      -1: 11538 of 407862 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 11538 of 407862 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28673 wrong, restarts 1, stops 1, up
-     +40: 11395 of 407429 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 11395 of 407429 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 36090 wrong, restarts 1, stops 1, up
-     -40: 25332 of 394744 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 25332 of 394744 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 24197 wrong, restarts 1, stops 1, up
-    +160: 9616 of 408701 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +160: 9616 of 408701 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28668 wrong, restarts 1, stops 1, up
-    -160: 11543 of 407857 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 11543 of 407857 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28882 wrong, restarts 1, stops 1, up
-    +240: 25903 of 392550 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 25903 of 392550 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 34623 wrong, restarts 1, stops 1, up
-    -240: 11521 of 407807 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 11521 of 407807 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28805 wrong, restarts 1, stops 1, up
-    +480: 16608 of 399285 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 16608 of 399285 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29962 wrong, restarts 1, stops 1, up
-    -480: 11198 of 408334 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 11198 of 408334 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28810 wrong, restarts 1, stops 1, up
       false reports: restarts 0; bits wrong reported 146107, unreported 297441
   V.34, caller hearing (28800 bit/s received):
-      +1: 11599 of 408199 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 11599 of 408199 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26920 wrong, restarts 1, stops 1, up
-      -1: 11379 of 408285 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 11379 of 408285 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26710 wrong, restarts 1, stops 1, up
-     +40: 11448 of 408081 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 11448 of 408081 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26914 wrong, restarts 1, stops 1, up
-     -40: 11573 of 408091 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 11573 of 408091 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26774 wrong, restarts 1, stops 1, up
-    +160: 11393 of 407330 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +160: 11393 of 407330 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26766 wrong, restarts 1, stops 1, up
-    -160: 11375 of 408288 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 11375 of 408288 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26704 wrong, restarts 1, stops 1, up
-    +240: 11390 of 406729 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 11390 of 406729 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 88997 wrong, restarts 1, stops 1, up
-    -240: 11382 of 408281 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 11382 of 408281 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26830 wrong, restarts 1, stops 1, up
-    +480: 11382 of 405124 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 11382 of 405124 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26782 wrong, restarts 1, stops 1, up
-    -480: 11381 of 408282 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 11381 of 408282 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26908 wrong, restarts 1, stops 1, up
       false reports: restarts 0; bits wrong reported 114302, unreported 330305
   V.34 at 3200, caller hearing (28800 bit/s received):
-      +1: 11533 of 407939 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 11533 of 407939 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28815 wrong, restarts 1, stops 1, up
-      -1: 11547 of 407925 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 11547 of 407925 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28735 wrong, restarts 1, stops 1, up
-     +40: 11535 of 407433 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 11535 of 407433 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28745 wrong, restarts 1, stops 1, up
-     -40: 25717 of 394455 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 25717 of 394455 bits wrong (the slip's: 145), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 42657 wrong, restarts 1, stops 1, up
-    +160: 10391 of 407945 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +160: 10391 of 407945 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 15507 wrong, restarts 1, stops 1, up
-    -160: 12935 of 406610 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 12935 of 406610 bits wrong (the slip's: 577), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 5957 wrong, restarts 1, stops 1, up
-    +240: 11386 of 406502 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 11386 of 406502 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28661 wrong, restarts 1, stops 1, up
-    -240: 26684 of 393603 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 26684 of 393603 bits wrong (the slip's: 865), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 26804 wrong, restarts 1, stops 1, up
-    +480: 11321 of 404407 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 11321 of 404407 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 9392 wrong, restarts 1, stops 1, up
-    -480: 11389 of 408083 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 11389 of 408083 bits wrong (the slip's: 1729), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 18780 wrong, restarts 1, stops 1, up
       false reports: restarts 0; bits wrong reported 144438, unreported 234053
   V.90, answerer hearing (31200 bit/s received):
-      +1: 12225 of 442047 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 12225 of 442047 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28826 wrong, restarts 1, stops 1, up
-      -1: 12472 of 441872 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 12472 of 441872 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28980 wrong, restarts 1, stops 1, up
-     +40: 12395 of 441804 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 12395 of 441804 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29131 wrong, restarts 1, stops 1, up
-     -40: 12535 of 441736 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 12535 of 441736 bits wrong (the slip's: 157), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29063 wrong, restarts 1, stops 1, up
-    +160: 12317 of 441300 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +160: 12317 of 441300 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28979 wrong, restarts 1, stops 1, up
-    -160: 12316 of 442028 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 12316 of 442028 bits wrong (the slip's: 625), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29069 wrong, restarts 1, stops 1, up
-    +240: 12387 of 441011 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 12387 of 441011 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28929 wrong, restarts 1, stops 1, up
-    -240: 12461 of 441738 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 12461 of 441738 bits wrong (the slip's: 937), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29131 wrong, restarts 1, stops 1, up
-    +480: 12312 of 440067 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 12312 of 440067 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29001 wrong, restarts 1, stops 1, up
-    -480: 12462 of 441882 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 12462 of 441882 bits wrong (the slip's: 1873), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29055 wrong, restarts 1, stops 1, up
       false reports: restarts 0; bits wrong reported 123882, unreported 290164
   V.92, answerer hearing (37333 bit/s received):
-      +1: 84889 of 140589 bits wrong (the slip's: 5), restarts 2, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 84889 of 140589 bits wrong (the slip's: 5), restarts 2, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 84889 wrong, restarts 2, stops 1, up
-      -1: 12385 of 441887 bits wrong (the slip's: 5), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 12385 of 441887 bits wrong (the slip's: 5), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29053 wrong, restarts 1, stops 1, up
-     +40: 12366 of 441760 bits wrong (the slip's: 187), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     +40: 12366 of 441760 bits wrong (the slip's: 187), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28983 wrong, restarts 1, stops 1, up
-     -40: 12247 of 442025 bits wrong (the slip's: 187), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 12247 of 442025 bits wrong (the slip's: 187), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29065 wrong, restarts 1, stops 1, up
-    +160: 12311 of 441305 bits wrong (the slip's: 747), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +160: 12311 of 441305 bits wrong (the slip's: 747), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28994 wrong, restarts 1, stops 1, up
-    -160: 12390 of 441954 bits wrong (the slip's: 747), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 12390 of 441954 bits wrong (the slip's: 747), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 29063 wrong, restarts 1, stops 1, up
-    +240: 12324 of 441074 bits wrong (the slip's: 1120), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +240: 12324 of 441074 bits wrong (the slip's: 1120), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28909 wrong, restarts 1, stops 1, up
-    -240: 12423 of 441849 bits wrong (the slip's: 1120), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -240: 12423 of 441849 bits wrong (the slip's: 1120), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 97714 wrong, restarts 1, stops 1, up
-    +480: 12318 of 440134 bits wrong (the slip's: 2240), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    +480: 12318 of 440134 bits wrong (the slip's: 2240), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28995 wrong, restarts 1, stops 1, up
-    -480: 12534 of 441737 bits wrong (the slip's: 2240), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -480: 12534 of 441737 bits wrong (the slip's: 2240), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
           unreported: 28990 wrong, restarts 1, stops 1, up
       false reports: restarts 0; bits wrong reported 196187, unreported 414655
   x2, answerer hearing (28800 bit/s received):
-      +1: 144016 of 60104 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-      -1: 12327 of 408441 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9-E11)
-     +40: 24351 of 168495 bits wrong (the slip's: 145), restarts 2, stops 2, up; beyond the slip (no in-place re-alignment: E9-E11)
-     -40: 28078 of 30366 bits wrong (the slip's: 145), restarts 0, stops 1, ENDED; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 144016 of 60104 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
+      -1: 12327 of 408441 bits wrong (the slip's: 4), restarts 1, stops 1, up; beyond the slip (no in-place re-alignment: E9, E10)
+     +40: 24351 of 168495 bits wrong (the slip's: 145), restarts 2, stops 2, up; beyond the slip (no in-place re-alignment: E9, E10)
+     -40: 28078 of 30366 bits wrong (the slip's: 145), restarts 0, stops 1, ENDED; beyond the slip (no in-place re-alignment: E9, E10)
   K56flex, answerer hearing (31200 bit/s received):
-      +1: 155806 of 584 bits wrong (the slip's: 4), restarts 0, stops 1, ENDED; beyond the slip (no in-place re-alignment: E9-E11)
+      +1: 155806 of 584 bits wrong (the slip's: 4), restarts 0, stops 1, ENDED; beyond the slip (no in-place re-alignment: E9, E10)
   V.90, caller hearing (46666 bit/s received):
       +1: 0 of 700000 bits wrong (the slip's: 6), restarts 0, stops 0, up; within the slip
           unreported: 12509 wrong, restarts 1, stops 1, up
-      -1: 2619 of 697381 bits wrong (the slip's: 6), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 2619 of 697381 bits wrong (the slip's: 6), restarts 0, stops 0, up; beyond the slip's bits (60 ms out of step before the report)
           unreported: 12382 wrong, restarts 1, stops 1, up
      +40: 0 of 699755 bits wrong (the slip's: 234), restarts 0, stops 0, up; within the slip
           unreported: 12749 wrong, restarts 1, stops 1, up
-     -40: 2607 of 697393 bits wrong (the slip's: 234), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 2607 of 697393 bits wrong (the slip's: 234), restarts 0, stops 0, up; beyond the slip's bits (60 ms out of step before the report)
           unreported: 24730 wrong, restarts 0, stops 1, ENDED
     +160: 0 of 699055 bits wrong (the slip's: 934), restarts 0, stops 0, up; within the slip
-    -160: 2612 of 697388 bits wrong (the slip's: 934), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 2612 of 697388 bits wrong (the slip's: 934), restarts 0, stops 0, up; beyond the slip's bits (60 ms out of step before the report)
     +240: 0 of 698600 bits wrong (the slip's: 1400), restarts 0, stops 0, up; within the slip
     -240: 207 of 699793 bits wrong (the slip's: 1400), restarts 0, stops 0, up; within the slip
     +480: 0 of 697200 bits wrong (the slip's: 2800), restarts 0, stops 0, up; within the slip
@@ -205,14 +205,14 @@
   V.92, caller hearing (53333 bit/s received):
       +1: 0 of 800000 bits wrong (the slip's: 7), restarts 0, stops 0, up; within the slip
           unreported: 13588 wrong, restarts 1, stops 1, up
-      -1: 2976 of 797024 bits wrong (the slip's: 7), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+      -1: 2976 of 797024 bits wrong (the slip's: 7), restarts 0, stops 0, up; beyond the slip's bits (60 ms out of step before the report)
           unreported: 14102 wrong, restarts 1, stops 1, up
      +40: 0 of 799760 bits wrong (the slip's: 267), restarts 0, stops 0, up; within the slip
           unreported: 14626 wrong, restarts 1, stops 1, up
-     -40: 2998 of 797002 bits wrong (the slip's: 267), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+     -40: 2998 of 797002 bits wrong (the slip's: 267), restarts 0, stops 0, up; beyond the slip's bits (60 ms out of step before the report)
           unreported: 21507 wrong, restarts 0, stops 1, ENDED
     +160: 0 of 798960 bits wrong (the slip's: 1067), restarts 0, stops 0, up; within the slip
-    -160: 3008 of 796992 bits wrong (the slip's: 1067), restarts 0, stops 0, up; beyond the slip (no in-place re-alignment: E9-E11)
+    -160: 3008 of 796992 bits wrong (the slip's: 1067), restarts 0, stops 0, up; beyond the slip's bits (60 ms out of step before the report)
     +240: 0 of 798400 bits wrong (the slip's: 1600), restarts 0, stops 0, up; within the slip
     -240: 207 of 799793 bits wrong (the slip's: 1600), restarts 0, stops 0, up; within the slip
     +480: 0 of 796800 bits wrong (the slip's: 3200), restarts 0, stops 0, up; within the slip
@@ -348,17 +348,26 @@
     slip  +480 100 ms late: 3002 of 696998 bits wrong (bound 10499), restarts 0, stops 0, up
     slip  -480 100 ms late: 207 of 699793 bits wrong (bound 10499), restarts 0, stops 0, up
     6 slips, up; the far end: 0 of 2870358 bits wrong
-  V.90, clean bearer, d (46666 bit/s received):
-    slip    +2: 0 of 700000 bits wrong (bound 12), restarts 0, stops 0, up
-    slip    -1 60 ms late: 2445 of 355 bits wrong (bound 8633), restarts 0, stops 0, up
-    slip    -1 60 ms late: 1863 of 697192 bits wrong (bound 8633), restarts 0, stops 0, up
-    3 slips, up; the far end: 0 of 999617 bits wrong
+  V.90, clean bearer, d (46666 bit/s received): -1, then -1 after the first report, each 60 ms late:
+    the second  500 after the first report: 5207 of 233843 bits wrong, restarts 0, stops 0, up
+    the second  620 after the first report: 5269 of 234481 bits wrong, restarts 0, stops 0, up
+    the second  740 after the first report: 5254 of 235196 bits wrong, restarts 0, stops 0, up
+    the second  860 after the first report: 5218 of 235932 bits wrong, restarts 0, stops 0, up
+    the second  980 after the first report: 5244 of 236606 bits wrong, restarts 0, stops 0, up
   V.90, clean bearer, e (46666 bit/s received):
     false -480: 0 of 700000 bits wrong (bound 5833), restarts 0, stops 0, up
     false   +6: 207 of 699758 bits wrong (bound 5833), restarts 0, stops 0, up
     false   +1: 2334 of 697666 bits wrong (bound 5833), restarts 0, stops 0, up
     false   -1: 2331 of 697669 bits wrong (bound 5833), restarts 0, stops 0, up
     0 slips, up; the far end: 0 of 1934369 bits wrong
+  V.90, 2 km, 3 dB pad, e (37333 bit/s received):
+    false -480: 0 of 560000 bits wrong (bound 4666), restarts 0, stops 0, up
+    false   +6: 11225 of 279247 bits wrong (bound 4666), restarts 1, stops 1, up
+    false   +1: 13267 of 277261 bits wrong (bound 4666), restarts 1, stops 1, up
+    false   -1: 13202 of 277606 bits wrong (bound 4666), restarts 1, stops 1, up
+    0 slips, up; the far end: 11481 of 1264339 bits wrong
+  V.90, clean bearer, e: the canceller's delay 0, a false -1: moved to 0, 0 after its undo, data on
+  V.90, clean bearer, e: the canceller's delay 20, a false -40: moved to 0, 20 after its undo, data on
   V.90, clean bearer, f (46666 bit/s received):
     slip   +40: 0 of 2100 bits wrong (bound 234), restarts 0, stops 0, up
     fill  +160: 1124 of 698876 bits wrong (bound 5833), restarts 0, stops 0, up
@@ -480,21 +489,30 @@
     slip  +480 100 ms late: 3415 of 796585 bits wrong (bound 11999), restarts 0, stops 0, up
     slip  -480 100 ms late: 207 of 799793 bits wrong (bound 11999), restarts 0, stops 0, up
     6 slips, up; the far end: 4650 of 2637722 bits wrong
-  V.92, clean bearer, d (53333 bit/s received):
-    slip    +2: 0 of 800000 bits wrong (bound 14), restarts 0, stops 0, up
-    slip    -1 60 ms late: 2765 of 435 bits wrong (bound 9866), restarts 0, stops 0, up
-    slip    -1 60 ms late: 2112 of 796848 bits wrong (bound 9866), restarts 0, stops 0, up
-    3 slips, up; the far end: 0 of 1196160 bits wrong
+  V.92, clean bearer, d (53333 bit/s received): -1, then -1 after the first report, each 60 ms late:
+    the second  500 after the first report: 24904 of 3976 bits wrong, restarts 1, stops 1, up
+    the second  620 after the first report: 0 of 0 bits wrong, restarts 0, stops 0, up
+    the second  740 after the first report: 0 of 0 bits wrong, restarts 0, stops 0, up
+    the second  860 after the first report: 6159 of 283179 bits wrong, restarts 0, stops 0, up
+    the second  980 after the first report: 6209 of 284053 bits wrong, restarts 0, stops 0, up
   V.92, clean bearer, e (53333 bit/s received):
     false -480: 0 of 800000 bits wrong (bound 6666), restarts 0, stops 0, up
     false   +6: 207 of 799753 bits wrong (bound 6666), restarts 0, stops 0, up
     false   +1: 2616 of 797344 bits wrong (bound 6666), restarts 0, stops 0, up
     false   -1: 2692 of 797348 bits wrong (bound 6666), restarts 0, stops 0, up
     0 slips, up; the far end: 0 of 2314704 bits wrong
+  V.92, 2 km, 3 dB pad, e (37333 bit/s received):
+    false -480: 0 of 560000 bits wrong (bound 4666), restarts 0, stops 0, up
+    false   +6: 11182 of 172750 bits wrong (bound 4666), restarts 1, stops 1, up
+    false   +1: 13208 of 254668 bits wrong (bound 4666), restarts 1, stops 1, up
+    false   -1: 13186 of 211738 bits wrong (bound 4666), restarts 1, stops 1, up
+    0 slips, up; the far end: 8845 of 1361675 bits wrong
+  V.92, clean bearer, e: the canceller's delay 0, a false -1: moved to 0, 0 after its undo, data on
+  V.92, clean bearer, e: the canceller's delay 20, a false -40: moved to 0, 20 after its undo, data on
   V.92, clean bearer, f (53333 bit/s received):
     slip   +40: 0 of 2400 bits wrong (bound 267), restarts 0, stops 0, up
     fill  +160: 1275 of 798725 bits wrong (bound 6666), restarts 0, stops 0, up
     fill  +160: 1268 of 2492 bits wrong (bound 6666), restarts 0, stops 0, up
     slip   -40: 482 of 799758 bits wrong (bound 6666), restarts 0, stops 0, up
     2 slips, up; the far end: 0 of 1199184 bits wrong
-line_events: 1715 checks, 0 failures
+line_events: 1787 checks, 0 failures
