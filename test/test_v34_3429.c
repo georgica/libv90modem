@@ -9,7 +9,10 @@
  * retrain; and the opt-out
  * (ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429: V90M_OPT_V34_NO_3429), and a
  * far end that does not allow 3429, against the hashes of two calls made
- * before 3429 existed (0.8.0 int-080 + F20/F4/F13, 25f6144). */
+ * before 3429 existed (0.8.0 int-080 + F20/F4/F13, 25f6144). With x2
+ * offered (0.8.2, cases 13 and 14) a V.34 caller, ours and the test peer,
+ * gets 3429 as without x2; the opt-out, and a caller without 3429, against
+ * the hashes of the same calls made before (b7b0541). */
 #include <stdio.h>
 #include "test.h"
 #include "dxline.h"
@@ -25,7 +28,7 @@
 #include "../modem/answer.h"
 #include "../sim/v34peer.h"
 
-#define NCASES 12
+#define NCASES 14
 #define CASE_UNITS     1
 #define CASE_ANS_MU    2
 #define CASE_ANS_A     3
@@ -38,6 +41,8 @@
 #define CASE_GARBAGE   10
 #define CASE_SPACED    11
 #define CASE_HOLES     12
+#define CASE_X2_ORIG   13
+#define CASE_X2_PEER   14
 
 /* FNV-1a over 16-bit samples; `after` from the first sample `from` says so */
 typedef struct { uint32_t all, after; int on; } hh_t;
@@ -731,6 +736,112 @@ static void holes(void)
     }
 }
 
+/* ---------------- case 13: x2 offered, our V.34 caller (0.8.2) ---------------- */
+/* An answerer with x2 offered (ANS_MODE_X2: x2's JM, INFO0a with bits 23
+ * and 24) sends its INFO0a before it can know whether the caller is an x2
+ * client (the client's CM offers V.34 and no PCM, as any V.34 caller's
+ * does; x2-facts.md "Phase 1"). From 0.8.2 that INFO0a says 3429 too, and
+ * a caller that goes on as V.34 (INFO1c, no marker) gets it by the
+ * probing, as without x2. b7b0541 (before), 14 s of line_real's call: the
+ * answerer's and the caller's transmit hashes, "after" from the end of
+ * the sender's INFO0 state, and the data bits each received. S3: our
+ * caller against the opt-out with x2 offered; S4: our caller without
+ * 3429 against x2 offered */
+#define S3_A_ALL   0x75cee170u
+#define S3_O_ALL   0x3e909ba2u
+#define S3_RX_A    132720L
+#define S3_RX_O    147048L
+#define S4_A_ALL   0x75cee170u
+#define S4_A_AFTER 0xbdb5462fu
+#define S4_O_ALL   0x2b837570u
+#define S4_RX_A    132720L
+#define S4_RX_O    147048L
+
+static void x2_orig(void)
+{
+    static const struct { int law, force; const char *what; } X[] = {
+        { 1, 14, "mu-law, MPs at 33600" }, { 1, 0, "mu-law, TRN's rule" }, { 0, 0, "no codec, TRN's rule" } };
+    line34_cfg lc;
+    size_t k;
+    for (k = 0; k < sizeof X / sizeof X[0]; k++) {
+        line_base(&lc, X[k].law);
+        force_n = X[k].force; past = 0;
+        orig_start(&lc, X[k].law, 0, ANS_MODE_X2, 0, 0);
+        CHECK_EQ_I(orig_to_data(30000), 1);
+        printf("  x2 offered, our V.34 caller, %s: %s, %d sym/s, %d / %d bit/s%s\n", X[k].what,
+               v8ans_x2(&AA.v8) ? "x2's JM and INFO0a" : "NO x2 OFFER", O.e.v34.dx.cfg.sym_rate, O.bitrate,
+               O.rx_bitrate, past ? " (MPs past the rule)" : "");
+        /* x2 was offered: x2's JM, INFO0a with bits 23 and 24, and 3429 */
+        CHECK_EQ_I(AA.x2_offered & ANS_X2_OFFERED, ANS_X2_OFFERED); CHECK_EQ_I(v8ans_x2(&AA.v8), 1);
+        CHECK_EQ_I(O.e.v34.p2.info0a.cme, 1); CHECK_EQ_I(O.e.v34.p2.info0a.max_sr_diff, 4);
+        CHECK_EQ_I(O.e.v34.p2.info0a.sr3429, 1); CHECK_EQ_I(O.e.v34.p2.info0a.allow3429, 1);
+        /* ... and not taken: V.34 at 3429 */
+        CHECK_EQ_I(AA.v34.p2.x2_marker, -1);
+        CHECK_EQ_I(O.phase, ORIG_V34); CHECK_EQ_I(AA.phase, ANS_V34); CHECK_EQ_I(AA.modulation, ANS_MOD_V34);
+        CHECK_EQ_I(AA.v34.p2.sym_rate, 3429); CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3429);
+        CHECK_EQ_I(AA.v34.dx.cfg.sym_rate, 3429);
+        if (X[k].force) { CHECK_EQ_I(O.bitrate, 33600); CHECK_EQ_I(O.rx_bitrate, 33600); }
+        CHECK_EQ_I(AA.bitrate, O.rx_bitrate); CHECK_EQ_I(AA.rx_bitrate, O.bitrate);
+        CHECK_EQ_I(orig_retrains(&O), 0);
+        force_n = 0;
+        orig_data_ok(3);
+    }
+    /* the opt-out with x2 offered: the call as before, sample for sample */
+    s2(ANS_MODE_X2 | ANS_MODE_V34_NO_3429, 0);
+    printf("  x2 offered, opt-out: %d sym/s, A %08x after %08x, O %08x after %08x, bits %ld / %ld\n",
+           O.e.v34.dx.cfg.sym_rate, (unsigned)H2a.all, (unsigned)H2a.after, (unsigned)H2o.all, (unsigned)H2o.after,
+           U2a.sink.n, U2o.sink.n);
+    CHECK_EQ_I(v8ans_x2(&AA.v8), 1); CHECK_EQ_I(O.e.v34.p2.info0a.cme, 1);
+    CHECK_EQ_I(O.e.v34.p2.info0a.sr3429, 0); CHECK_EQ_I(O.e.v34.p2.info0a.allow3429, 0);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3200);
+    CHECK_EQ_I(H2a.all, S3_A_ALL); CHECK_EQ_I(H2o.all, S3_O_ALL);
+    CHECK_EQ_I(U2a.sink.n, S3_RX_A); CHECK_EQ_I(U2o.sink.n, S3_RX_O);
+    /* a caller without 3429 (INFO0c without bits 14 and 19): ours from the
+     * end of our INFO0a as before, the caller's whole call as before */
+    s2(ANS_MODE_X2, ORIG_OPT_V34_NO_3429);
+    printf("  x2 offered, caller without 3429: %d sym/s, A %08x after %08x, O %08x after %08x, bits %ld / %ld\n",
+           O.e.v34.dx.cfg.sym_rate, (unsigned)H2a.all, (unsigned)H2a.after, (unsigned)H2o.all, (unsigned)H2o.after,
+           U2a.sink.n, U2o.sink.n);
+    CHECK_EQ_I(O.e.v34.p2.info0a.sr3429, 1); CHECK_EQ_I(O.e.v34.p2.info0a.allow3429, 1);
+    CHECK_EQ_I(O.e.v34.dx.cfg.sym_rate, 3200);
+    CHECK(H2a.all != S4_A_ALL); CHECK_EQ_I(H2a.after, S4_A_AFTER); CHECK_EQ_I(H2o.all, S4_O_ALL);
+    CHECK_EQ_I(U2a.sink.n, S4_RX_A); CHECK_EQ_I(U2o.sink.n, S4_RX_O);
+}
+
+/* ---------------- case 14: x2 offered, the test peer as the V.34 caller ---------------- */
+/* v34ans with x2 (p2ans_cfg.x2: INFO0a bits 23 and 24, the marker hunted
+ * after our L1) against sim/v34peer offering 3429: no marker comes, its
+ * INFO1c does, and 3429 is taken, at 33600 both ways with the MPs past
+ * the rule (as case 2); with the opt-out's mask, 3200 */
+static void x2_peer(void)
+{
+    line34_cfg lc; v34ans_cfg ac; v34peer_cfg pc;
+    int opt;
+    line_base(&lc, 1);
+    for (opt = 0; opt <= 1; opt++) {
+        memset(&ac, 0, sizeof ac);
+        ac.level = 3000; ac.law = 1; ac.x2 = 1;
+        if (opt) ac.sr_mask = P2N_SR_2400 | P2N_SR_3000 | P2N_SR_3200;     /* as ans_v34_cfg sets it */
+        peer_3429(&pc);
+        force_n = opt ? 0 : 14; past = 0;
+        ans_start(&lc, &ac, &pc);
+        CHECK_EQ_I(ans_to_data(25000), 1);
+        printf("  x2 offered%s, the test peer with 3429: %d sym/s, %d / %d bit/s%s\n", opt ? " (opt-out)" : "",
+               A.m.dx.cfg.sym_rate, A.m.dx.tx_rate, A.m.dx.rx_rate, past ? " (MPs past the rule)" : "");
+        CHECK_EQ_I(C.p2.info0a.cme, 1); CHECK_EQ_I(C.p2.info0a.max_sr_diff, 4);
+        CHECK_EQ_I(C.p2.info0a.sr3429, !opt); CHECK_EQ_I(C.p2.info0a.allow3429, !opt);
+        CHECK_EQ_I(A.m.p2.x2_marker, -1);
+        CHECK_EQ_I(A.m.dx.cfg.sym_rate, opt ? 3200 : 3429); CHECK_EQ_I(C.dx.cfg.sym_rate, opt ? 3200 : 3429);
+        if (!opt) {
+            CHECK_EQ_I(A.m.dx.tx_rate, 33600); CHECK_EQ_I(A.m.dx.rx_rate, 33600);
+            CHECK_EQ_I(C.dx.tx_rate, 33600); CHECK_EQ_I(C.dx.rx_rate, 33600);
+        }
+        CHECK_EQ_I(A.m.retrains, 0); CHECK_EQ_I(C.retrains, 0);
+        force_n = 0;
+        ans_data_ok(3, NULL, NULL);
+    }
+}
+
 int main(int argc, char **argv)
 {
     const int only = t_case_arg(argc, argv, NCASES);
@@ -746,5 +857,7 @@ int main(int argc, char **argv)
     if (T_CASE(only, CASE_GARBAGE)) garbage();
     if (T_CASE(only, CASE_SPACED)) spaced_bursts();
     if (T_CASE(only, CASE_HOLES)) holes();
+    if (T_CASE(only, CASE_X2_ORIG)) x2_orig();
+    if (T_CASE(only, CASE_X2_PEER)) x2_peer();
     T_REPORT("test_v34_3429");
 }
