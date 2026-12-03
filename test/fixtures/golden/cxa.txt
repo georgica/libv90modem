@@ -188,7 +188,7 @@ answer tone at 6.692 s in the recording; the modem starts 0.200 s before it
  24.805 s    modem connected 1 moving 1 retraining 0
  24.805 s    V.92 state 9 (error 0), 25333 bit/s up, 50666 down, PCM upstream offered; peak1 1295, Jp frac 28928
 modulation 7, 50666 bit/s down, 25333 up, SNR 60.0 dB, round trip 263, echo delay 262, 0 retrains, 0 renegotiations; 0 bits received
-  second 9: 181 samples differ
+  second 9: 523 samples differ
   second 10: 296 samples differ
   second 11: 224 samples differ
-198560 samples; after the answer our transmit differs from the recording in 701 (first at 9.432 s)
+198560 samples; after the answer our transmit differs from the recording in 1043 (first at 9.389 s)

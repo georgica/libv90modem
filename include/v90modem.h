@@ -392,11 +392,13 @@ typedef enum {
  * the call goes as 0.7.x's did, sample for sample: for a host whose line
  * or far modem turns out to misbehave at 3429. From 0.9.0 V.90's and
  * V.92's V.34 upstream as well, either role: answering, our INFO0d says
- * the upstream may be at 3429 (V.90 Table 7 bit 40) and INFO1d projects a
- * rate for it to a caller whose INFO0a has bits 14 and 19; calling, our
- * INFO0a has them, and INFO1a chooses 3429 when INFO1d projects it the
- * most (on a tie the higher symbol rate). With this bit, neither end of
- * that does: 3000 and 3200, as before 0.9.0, sample for sample. V.92's
+ * the upstream may be at 3429 (V.90 Table 7 bit 40, with bits 14 and 19)
+ * and INFO1d projects a rate for it to a caller whose INFO0a has bits 14
+ * and 19; calling, our INFO0a has them, and INFO1a chooses 3429 when
+ * INFO1d projects it the most (on a tie the higher symbol rate). With this
+ * bit, neither end of that does: 3000 and 3200, as before 0.9.0 (but that
+ * the answerer's INFO0d says 1664 points, bit 25, either way from 0.9.0,
+ * and its INFO1d is the band model's). V.92's
  * PCM upstream has no symbol rate of this kind. Not x2's or K56flex's
  * upstream (3200 baud, which their clients are built for). Answering with
  * x2 offered, and calling after a K56flex agreement, our INFO0 stays

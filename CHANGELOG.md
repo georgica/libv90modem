@@ -14,14 +14,22 @@ this library's own answering modem, never against a real modem or server.
 
 The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's
 optional upstream rate, 6.2 the analogue modem's. On by default;
-`V90M_OPT_V34_NO_3429` keeps either end at 3000 / 3200, sample for sample.
-Simulation, our own pair and two recorded callers only.
+`V90M_OPT_V34_NO_3429` keeps either end at 3000 / 3200 (the answerer's
+INFO0d bit 25 and INFO1d's projection aside, below). Simulation, our own
+pair, recorded callers, and one live caller (BinModem 6.2.5, below).
 - Answering: INFO0d says the upstream may be at 3429 (V.90 Table 7 bit
-  40), and INFO1d projects a rate for 3429 to a caller whose INFO0a has
-  bits 14 and 19 (kept through a retrain's Phase 2). The upstream receiver
-  (p34d) runs at 24000 / 7 exactly. INFO0d's bits 14 and 19 (V.34 mode's
-  3429) stay 0: a V.34 INFO1a after V.90's Phase 2 is served at 3000 /
-  3200 as before.
+  40, and with it bits 14 and 19, V.34 mode's 3429 supported and not
+  disallowed), and INFO1d projects a rate for 3429 to a caller whose
+  INFO0a has bits 14 and 19 (kept through a retrain's Phase 2). The
+  upstream receiver (p34d) runs at 24000 / 7 exactly. With the opt-out
+  INFO0d has none of bits 40, 14 and 19.
+- INFO0d's bit 25 (up to 1664-point constellations) is set on every call,
+  opt-out or not; it was 0. Without it a caller holds its V.34 upstream
+  to 28800 (V.90 Table 9 NOTE 1): BinModem 6.2.5, live over SIP to our
+  answerer, took 3429 and ran 28800 without the bit (its CP's upstream
+  rates 0x7ff: 4800 to 28800) and 31200 with it (0x1fff: to 33600, as
+  `v90m_get_phase2`'s `cp_up_rates` read them). Bits 14, 19 and 25
+  are what every server of Gough Lui's recorded calls (2016) sends.
 - Our receiver is a linear equaliser on an unprecoded signal, so a line
   whose top falls off does worse at 3429: INFO1d projects 3429 under 3000
   / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
@@ -46,10 +54,10 @@ Simulation, our own pair and two recorded callers only.
   heard), and a caller that broke the 3000 / 3200 tie for 3000 now has
   3200 projected higher.
   `-DP2D_3429_FORCE=1`, a bench's A/B build only, projects 3429 strictly
-  over every other rate so that the caller must take it.
-  `-DP2D_INFO0D_REF_BITS=1`, also a bench's only, sets INFO0d's bits 14,
-  19 and 25 (3429 in V.34 mode, 3429 not disallowed, 1664 points), which
-  every server of Gough Lui's recorded calls sets and ours leaves 0.
+  over every other rate so that the caller must take it. A USR 56K
+  (5.4.62) still took 3200 from that build, as a USR V.92 caller in
+  Gough Lui's recordings did with the server projecting 3429 highest: the
+  choice is the caller's (V.90 Table 10 bits 34:36).
 - `v90m_get_phase2` (new, answering, versioned by size as
   `v90m_get_status`): a V.90 / V.92 Phase 2's INFO0 both ways (raw and
   decoded), INFO1d as we sent it, the caller's INFO1a, the probing's tilt
@@ -57,9 +65,9 @@ Simulation, our own pair and two recorded callers only.
   struct `v90m_phase2_t` (with `v90m_info0`, `v90m_p2_rate`).
   `V90M_ESTATE` until the Phase 2 is done, `V90M_ENOTSUP` calling.
   `make check` runs its test in the bench's build too (`BUILD/force`).
-- A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, though our
-  INFO0d does not offer it there) is served at 3429, not retrained into
-  the same choice.
+- A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, which our
+  INFO0d's bits 14 and 19 now offer) is served at 3429, not retrained
+  into the same choice.
 - Calling: our INFO0a has bits 14 and 19; INFO1a takes 3429 when INFO0d
   has bit 40 and INFO1d projects it the most (the higher symbol rate on a
   tie).

@@ -170,7 +170,7 @@ answer tone at 5.567 s in the recording; the modem starts 0.200 s before it
       v92  11.40 s state  9 (error 0)  line    2937 rms -> after the canceller    2923 rms (-0.0 dB), echo delay 262, mu -1
           receiver: quality 608, bad frames 0, up 40000 bit/s, down 54666 bit/s, renegotiations 0, rate drops 0, B1u level 7870978, quiet blocks 0
 modulation 7, 54666 bit/s down, 40000 up, SNR 57.5 dB, round trip 274, echo delay 262, 0 retrains, 0 renegotiations; 0 bits received
-  second 8: 181 samples differ
+  second 8: 523 samples differ
   second 10: 521 samples differ
   second 21: 150 samples differ
-174480 samples; after the answer our transmit differs from the recording in 852 (first at 8.584 s)
+174480 samples; after the answer our transmit differs from the recording in 1194 (first at 8.540 s)

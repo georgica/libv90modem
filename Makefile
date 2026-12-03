@@ -483,14 +483,14 @@ test-times:
 check: test-all test-api test-examples test-fixtures check-symbols check-soname check-version check-headers check-diag-names check-hst-bm check-3429-force check-deps
 	@echo "ALL HOST CHECKS PASS"
 # The bench's 3429 A/B build (0.9.0; never a release): INFO1d's 3429 gate
-# off, P2D_3429_FORCE on and INFO0d's P2D_INFO0D_REF_BITS (modem/p2d.h), a
-# test build only: P2D_FORCE_TESTS, library code and all, built with them in
-# $(BUILD)/force and run there; their logs in $(BUILD)/log/force, their
-# golden files test/golden/out/force/
+# off and P2D_3429_FORCE on (modem/p2d.h), a test build only:
+# P2D_FORCE_TESTS, library code and all, built with them in $(BUILD)/force
+# and run there; their logs in $(BUILD)/log/force, their golden files
+# test/golden/out/force/
 P2D_FORCE_TESTS := api_test_phase2
 .PHONY: check-3429-force
 check-3429-force:
-	@$(MAKE) -s BUILD=$(BUILD)/force EXTRA_CPPFLAGS="$(strip $(EXTRA_CPPFLAGS) -DP2D_3429_TILT_DB10=-1000 -DP2D_3429_FORCE=1 -DP2D_INFO0D_REF_BITS=1)" $(addprefix $(BUILD)/force/,$(P2D_FORCE_TESTS))
+	@$(MAKE) -s BUILD=$(BUILD)/force EXTRA_CPPFLAGS="$(strip $(EXTRA_CPPFLAGS) -DP2D_3429_TILT_DB10=-1000 -DP2D_3429_FORCE=1)" $(addprefix $(BUILD)/force/,$(P2D_FORCE_TESTS))
 	@echo "== the bench's 3429 build (P2D_3429_FORCE) =="; mkdir -p $(BUILD)/log/force; fail=0; for t in $(P2D_FORCE_TESTS); do \
 	   $(abspath $(BUILD))/force/$$t > $(BUILD)/log/force/$$t.log 2>&1 || fail=1; cat $(BUILD)/log/force/$$t.log; \
 	 done; [ $$fail -eq 0 ]

@@ -19,8 +19,8 @@ typedef struct {
     int io_delay;       /* round-trip delay of our own sample path to the line terminals */
     int up_sr_mask;     /* upstream symbol rates our receiver offers: bit n = rate index n
                            (0 = 2400 ... 5 = 3429); V.90 needs 3, 4 or 5. Bit 5 is INFO0d's
-                           bit 40, and INFO1d projects 3429 only for a caller whose INFO0a
-                           has bits 14 and 19 (0.9.0) */
+                           bits 40, 14 and 19, and INFO1d projects 3429 only for a caller
+                           whose INFO0a has bits 14 and 19 (0.9.0) */
     int up_hi_carrier;  /* bit n = use the high carrier for rate index n */
 } p2d_cfg;
 
@@ -81,15 +81,6 @@ enum { P2D_OK = 0, P2D_ERR_INFO0 = 1, P2D_ERR_REV, P2D_ERR_TONE_A, P2D_ERR_INFO1
  * no part. 0 (the default): the projection as it is */
 #ifndef P2D_3429_FORCE
 #define P2D_3429_FORCE 0
-#endif
-/* A bench's build only, never a release: 1 sets INFO0d's bits 14 (3429
- * supported in V.34 mode), 19 (3429 not disallowed) and 25 (1664-point
- * constellations), as every server in the recorded calls of Gough Lui's
- * 2016 set sets them, beside bit 40, for a caller that reads them before
- * it takes an upstream at 3429 or above 28800. 0 (the default): all three
- * 0, as INFO0d has had them */
-#ifndef P2D_INFO0D_REF_BITS
-#define P2D_INFO0D_REF_BITS 0
 #endif
 /* INFO1d's projection: the noise that follows the caller's signal (the
  * network codec's quantisation, what our receiver leaves) taken as this

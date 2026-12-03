@@ -13,7 +13,7 @@ V.90 when V.92 is not on both sides
   the answerer without V.92              V.90   10064  50666  28800  53.3   184     506692     0     288000     0
   ours with V.92 off                     V.90   10064  52000  28800  54.0   184     519987     0     288000     0
 reported only: the upstream through the downstream's loop and codec response
-  2 km,    0 ppm, dschan's response up   V.92   12448  52000  34666  54.1   195     520026     0     346632     0
+  2 km,    0 ppm, dschan's response up   V.92   12444  52000  34666  53.8   195     520026     0     346632     0
 ending a call
   ours: caller ended 4 after 798 ms (end 7), answerer phase 3, cleared 1
   the answerer's: caller ended after 375 ms, end 6

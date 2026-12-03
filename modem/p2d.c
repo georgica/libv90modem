@@ -30,10 +30,17 @@ void p2d_info0d(const p2d_t *p, int ack, info0_t *i)
     i->max_tx_power = (uint8_t)p->cfg.max_tx_code;
     i->alaw = (uint8_t)p->cfg.alaw;
     /* bit 40: V.90's (V.92's) upstream at 3429 when our receiver offers it
-     * (0.9.0); bits 14 and 19, V.34 mode's 3429, stay 0 */
+     * (0.9.0), and with it bits 14 and 19, V.34 mode's 3429 supported and
+     * not disallowed, as every server of the recorded calls (Gough Lui's
+     * 2016 set) sends them; none of the three with the opt-out (up_sr_mask
+     * without 3429: V90M_OPT_V34_NO_3429) */
     i->up3429 = (uint8_t)((p->cfg.up_sr_mask >> 5) & 1);
-    /* the bench's P2D_INFO0D_REF_BITS: bits 14 and 19 with bit 40, and 25 */
-    if (P2D_INFO0D_REF_BITS) { i->sr3429 = i->allow3429 = i->up3429; i->c1664 = 1; }
+    i->sr3429 = i->allow3429 = i->up3429;
+    /* bit 25, 1664-point constellations, always (0.9.0): a caller holds its
+     * V.34 upstream to 28800 without it (BinModem 6.2.5 at 3429, live:
+     * 28800 without, 31200 with; Table 9 NOTE 1's 1664 points). Our
+     * receiver (p34d, v34dx) takes 33600 */
+    i->c1664 = 1;
     i->v92 = (uint8_t)((p->v92 & P2D_V92_ON) != 0);  /* Table 15/V.92 bit 27 */
     /* bit 26, short Phase 2 (9.4): asked for by p2d_offer_short, and no more
      * once it has gone to the full Phase 2 */

@@ -4,19 +4,20 @@
  *   - before the Phase 2 is done V90M_ESTATE, the calling side
  *     V90M_ENOTSUP, NULL m or p and a size under sizeof(size_t)
  *     V90M_EINVAL, nothing written on any of them;
- *   - V.90: INFO0 both ways (our bit 40, the caller's 14, 19 and 25 as our
- *     caller sends them, and the raw words agreeing with the flags),
+ *   - V.90: INFO0 both ways (our bits 40, 14, 19 and 25, the caller's 14,
+ *     19 and 25 as our caller sends them, and the raw words agreeing with
+ *     the flags),
  *     INFO1d member for member what p2d_project makes again from the
  *     probing the answerer kept, INFO1a's upstream the rate data mode runs
  *     at and INFO1d's entry for it, the MP's ceiling and the data rates
  *     as v90m_state has them, the 3429 gate as built (build_tilt_db10)
  *     applied to the tilt the getter reports;
+ *   - V90M_OPT_V34_NO_3429: INFO0d without bits 40, 14 and 19, still 25;
  *   - V.92 (PCM upstream): Table 17's form, bit 70, INFO1a's 6;
  *   - versioned by size: a cut size gets its prefix and nothing past it,
  *     a larger one zeros past the library's sizeof;
  *   - built with P2D_3429_FORCE (make check builds it so in BUILD/force,
- *     with P2D_3429_TILT_DB10 -1000, as the bench's image, and with
- *     P2D_INFO0D_REF_BITS: INFO0d's bits 14, 19 and 25 set): 3429 projected
+ *     with P2D_3429_TILT_DB10 -1000, as the bench's image): 3429 projected
  *     strictly over every other rate, on this flat line and on the
  *     probing made again with its top 10.8 dB down, and our caller (which
  *     takes the highest) at 3429. */
@@ -129,11 +130,9 @@ static void v90(void)
     CHECK_EQ_I(ph.mode, V90M_P2_V90);
     CHECK_EQ_I(ph.short_p2, 0); CHECK_EQ_I(ph.info0_exchanged, 1); CHECK_EQ_I(ph.probed, 1);
     info0_agree(&ph.ours, 1); info0_agree(&ph.peer, 0);
-    CHECK_EQ_I(ph.ours.up3429, 1);
-    /* bits 14, 19 and 25: 0 as INFO0d has them, or all 1 with the bench's
-     * P2D_INFO0D_REF_BITS (the force build has it) */
-    CHECK_EQ_I(ph.ours.sr3429, ph.ours.c1664); CHECK_EQ_I(ph.ours.allow3429, ph.ours.c1664);
-    if (!ph.build_force3429) CHECK_EQ_I(ph.ours.c1664, 0);
+    /* INFO0d's bits 40, 14 and 19 (3429) and 25 (1664 points) */
+    CHECK_EQ_I(ph.ours.up3429, 1); CHECK_EQ_I(ph.ours.sr3429, 1); CHECK_EQ_I(ph.ours.allow3429, 1);
+    CHECK_EQ_I(ph.ours.c1664, 1);
     CHECK_EQ_I(ph.peer.sr3429, 1); CHECK_EQ_I(ph.peer.allow3429, 1); CHECK_EQ_I(ph.peer.c1664, 1);
     /* INFO1d: what the projection makes again of the probing kept */
     memset(&again, 0, sizeof again);
@@ -218,6 +217,24 @@ static void v90(void)
     cp_free(&p);
 }
 
+/* V90M_OPT_V34_NO_3429 (both ends): INFO0d without bits 40, 14 and 19,
+ * still with 25; INFO1d nothing for 3429; the upstream at 3000 or 3200 */
+static void opt_out(void)
+{
+    static cpair_t p;
+    v90m_phase2_t ph;
+    printf("V.90, V90M_OPT_V34_NO_3429 both ends\n");
+    if (call(&p, V90M_MOD_V90 | V90M_MOD_V34 | V90M_OPT_V34_NO_3429, V90M_CONN_V90, &ph)) { cp_free(&p); return; }
+    print_p2(&ph);
+    info0_agree(&ph.ours, 1); info0_agree(&ph.peer, 0);
+    CHECK_EQ_I(ph.ours.up3429, 0); CHECK_EQ_I(ph.ours.sr3429, 0); CHECK_EQ_I(ph.ours.allow3429, 0);
+    CHECK_EQ_I(ph.ours.c1664, 1);
+    CHECK_EQ_I(ph.peer.sr3429, 0); CHECK_EQ_I(ph.peer.allow3429, 0);
+    CHECK_EQ_I(ph.info1d[5].max_rate, 0);
+    CHECK(ph.up_sym_rate == 3000 || ph.up_sym_rate == 3200);
+    cp_free(&p);
+}
+
 static void v92(void)
 {
     static cpair_t p;
@@ -242,6 +259,7 @@ int main(void)
 {
     errors();
     v90();
+    opt_out();
     v92();
     T_REPORT("phase2");
 }

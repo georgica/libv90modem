@@ -20,9 +20,10 @@
  *         V90M_OPT_V34_NO_3429) against the hashes of calls made before
  *         0.9.0 (origin/main 9a2e56b, the same lines and seeds): with both
  *         ends opted out, every sample the caller sends the same, and what
- *         it hears but for INFO1d's projection (same()); with one end, every
- *         sample after the INFO0 exchange (INFO0a's bits 14 and 19, or
- *         INFO0d's bit 40, are the difference), and 3200
+ *         it hears but for INFO0d's bit 25 and INFO1d's projection (same());
+ *         with one end, every sample after the INFO0 exchange (INFO0a's bits
+ *         14 and 19, or INFO0d's bits 40, 14 and 19, are the difference),
+ *         and 3200
  *   7     INFO1d's projection (p2d_project) on a flat line and on lines 6
  *         and 10.8 dB down at 3750 Hz: 3000, 3200 and 3429 each from the
  *         band model (p2common's band), 33600 only with 1664 points, and
@@ -300,13 +301,14 @@ static void renegs(void)
  * INFO0 exchange; mu-law, A-law. What it heard is no longer 9a2e56b's:
  * INFO1d's projection is p2common's band model (0.9.0), where 9a2e56b's
  * was the tones' mean SNR (3000 11 where it was 12, so the INFO1d bits
- * differ); nothing else of the digital modem's reads INFO1d. The heard
- * hashes are this projection's, from the first build with it; the
- * caller's transmit, which shows that it decided all as before, is still
- * 9a2e56b's */
+ * differ); nothing else of the digital modem's reads INFO1d. And INFO0d
+ * has bit 25 (1664 points) whatever the opt-out (0.9.0), so all that was
+ * heard differs from the INFO0 exchange on. The heard hashes are this
+ * build's; the caller's transmit, which shows that it decided all as
+ * before, is still 9a2e56b's */
 static const uint32_t OLD[2][4] = {
-    { 0x572d34afu, 0x8da18378u, 0xfa5d62afu, 0x6a0e6c3eu },
-    { 0xb888c764u, 0xc332dbd5u, 0xe1e5fd64u, 0x8d2353acu },
+    { 0x572d34afu, 0xcf9e52acu, 0xfa5d62afu, 0x6a0e6c3eu },
+    { 0xb888c764u, 0xb8390b64u, 0xe1e5fd64u, 0x8d2353acu },
 };
 
 static void same(void)

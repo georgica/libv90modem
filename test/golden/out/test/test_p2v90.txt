@@ -1,33 +1,33 @@
 V.90 Phase 2: the analogue modem (p2call) against the digital modem (p2d)
-  10 ms each way, echo, noise                  analogue 13 (err 0) at 1873 ms, digital 12 at 1877 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  10 ms each way, echo, noise                  analogue 13 (err 0) at 1872 ms, digital 12 at 1876 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our probing lasted 680 ms
     our Tone A 289 ms after the start of the digital modem's L2
   69 ms round trip, 14 / 16 dB loss, strong echo analogue 13 (err 0) at 2112 ms, digital 12 at 2143 ms; rtd 551 / 550 (line 550); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
-  our own sample path 12 ms (io_delay)         analogue 13 (err 0) at 1931 ms, digital 12 at 1941 ms; rtd 161 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  our own sample path 12 ms (io_delay)         analogue 13 (err 0) at 1930 ms, digital 12 at 1941 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
   our own sample path 37.5 ms (io_delay)       analogue 13 (err 0) at 2021 ms, digital 12 at 2044 ms; rtd 160 / 258 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
-  the digital modem's own path 37.5 ms         analogue 13 (err 0) at 1996 ms, digital 12 at 2019 ms; rtd 258 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
-  our own sample path 203 samples (io_delay)   analogue 13 (err 0) at 1991 ms, digital 12 at 2008 ms; rtd 161 / 161 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
-  the digital modem's own path 203 samples     analogue 13 (err 0) at 1966 ms, digital 12 at 1983 ms; rtd 162 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
-  the digital modem offers 3000 only           analogue 13 (err 0) at 1873 ms, digital 12 at 1877 ms; rtd 160 / 160 (line 160); up 3000, INFO1a: v90 1, UINFO 90, MD 15, up_sr 3
+  the digital modem's own path 37.5 ms         analogue 13 (err 0) at 1995 ms, digital 12 at 2018 ms; rtd 258 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  our own sample path 203 samples (io_delay)   analogue 13 (err 0) at 1990 ms, digital 12 at 2007 ms; rtd 160 / 161 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  the digital modem's own path 203 samples     analogue 13 (err 0) at 1945 ms, digital 12 at 1962 ms; rtd 162 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  the digital modem offers 3000 only           analogue 13 (err 0) at 1872 ms, digital 12 at 1876 ms; rtd 160 / 160 (line 160); up 3000, INFO1a: v90 1, UINFO 90, MD 15, up_sr 3
 recovery
   our first INFO0a lost (9.2.2.2.1)            analogue 13 (err 0) at 2530 ms, digital 12 at 2535 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
   INFO1d lost, the caller back at INFO0a (9.2.1.2.1) analogue 13 (err 0) at 4072 ms, digital 12 at 4077 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     caller restarted 1 times, digital back to INFO0 1 times, INFO0d sent 4
   the caller back at INFO0a in WAIT_REV2 (9.2.1.2.1) analogue 13 (err 0) at 2394 ms, digital 12 at 2398 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
   the caller back at INFO0a in RECOVER (9.2.1.2.1) analogue 13 (err 0) at 4397 ms, digital 12 at 4402 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
-  no Tone A after our L2: our retrain (9.2.1.2.5) analogue 13 (err 0) at 3835 ms, digital 12 at 3840 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  no Tone A after our L2: our retrain (9.2.1.2.5) analogue 13 (err 0) at 3835 ms, digital 12 at 3839 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1, recoveries 1
   no Tone A after our L2, our retrain unanswered: digital 13, error 3 at 4396 ms, retrains in Phase 2 1
   our retrain answered, then the second reversal lost: digital 13, error 2 at 10545 ms, retrains in Phase 2 1, recoveries 4
-  INFO1a lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4982 ms, digital 12 at 4986 ms; rtd 161 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  INFO1a lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4981 ms, digital 12 at 4986 ms; rtd 161 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1, recoveries 1
-  INFO1d lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4614 ms, digital 12 at 4619 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
+  INFO1d lost, the caller's Tone A (9.2.1.2.6) analogue 13 (err 0) at 4614 ms, digital 12 at 4618 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     our retrains in Phase 2 1, the caller's 1
   INFO1d lost, the caller's INFOMARKSa (9.2.1.2.6) analogue 13 (err 0) at 4637 ms, digital 12 at 4641 ms; rtd 160 / 160 (line 160); up 3200, INFO1a: v90 1, UINFO 90, MD 15, up_sr 4
     INFOMARKSa from 1616 ms; our retrains in Phase 2 1, the caller's 1
   INFO1d lost, the caller silent: digital 13, error 4 at 4786 ms, retrains in Phase 2 0
   Tone A never heard after L2: digital 13, error 3 at 9836 ms, retrains in Phase 2 4
-  every INFO1d lost: digital 13, error 4 at 9186 ms, caller restarted 3 times, digital back to INFO0 2 times
+  every INFO1d lost: digital 13, error 4 at 9185 ms, caller restarted 3 times, digital back to INFO0 2 times
 V.92 INFO1a whose first 33 payload bits pass INFO0a's CRC
   sections 2, Ltot 2, Lmax 2, MD 22, UINFO 88: digital 12 (err 0, mode 2) at 1877 ms, back to INFO0 0 times; INFO1a: pcm 1 sections 2 ltot 2 lmax 2 md 22 uinfo 88
   the same at noise 700, 100 samples a -> d: digital 12 (err 0, mode 2) at 1885 ms, back to INFO0 0 times

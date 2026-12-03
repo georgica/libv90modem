@@ -18,6 +18,6 @@ V.92: 9 lines x 6 seeds, 10 s of data each way
   2 km,  -30 ppm, 6 dB pad       down 45333 .. 45333
   2 km,  +30 ppm, robbed bit     down 46666 .. 49333
   2 km,  +30 ppm, 6 dB pad, RBS  down 41333 .. 45333
-  2 km,  -50 ppm, A-law          down 46666 .. 49333
+  2 km,  -50 ppm, A-law          down 46666 .. 50666
   0 of 54 calls bad
 orig_seeds: 3 checks, 0 failures

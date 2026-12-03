@@ -79,7 +79,19 @@ Each item names where it is recorded.
   as every case does). Not 3429: answering with x2 offered, x2's and
   K56flex's upstream (3200 baud, as their clients are built).
 - **V.90's and V.92's V.34 upstream at 3429 (0.9.0, on by default):
-  simulation, our own pair and two recorded callers only.** Between our
+  simulation, our own pair, recorded callers and one live software
+  caller; the tilt gate is not calibrated.** Live, BinModem 6.2.5 (over
+  SIP to our answerer) takes 3429 and, with INFO0d's bit 25 (1664 points,
+  on from 0.9.0), runs 31200 up where it ran 28800 without the bit. A USR
+  56K on firmware 5.4.62 never took 3429 on the bench: 3200 on a 3200 /
+  3429 tie, and 3200 again with `-DP2D_3429_FORCE=1` projecting 3429
+  strictly highest and INFO0d's bits 14, 19 and 25 set; in Gough Lui's
+  recordings a USR V.92 caller took 3200 likewise from a server that
+  projected 3429 a step over it, and so did Acer, Conexant HSFi, ESS,
+  Motorola SM56 and Smartlink callers, while Agere SV92 and PCtel took
+  3429. The gate's threshold (`P2D_3429_TILT_DB10`, -30, kept) still
+  wants calibrating on a real line with a caller that takes 3429 (an
+  Agere SV92 or a PCtel), the gate off and on. Between our
   own ends every rate 4800 to 33600 is carried at 3429 through mu-law and
   A-law (`test_v90_3429`; 33600 with our MP set past TRN2d's rule, which
   stops at 31200 through G.711). Our upstream receiver is a linear
@@ -90,9 +102,10 @@ Each item names where it is recorded.
   9 to 13 dB down cost 3429 one or two steps, 3.7 to 8 dB the same rate
   with 2 to 3 dB less margin). As set it keeps 3429 off every recorded
   real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the 0.9.0
-  review): dormant there until calibrated on live calls. A real caller chooses by its own rule from
-  INFO1d; a USR 56K (5.4.62) took 3200 on a 3200 / 3429 tie in 4 of 4
-  bench calls. INFO1d projects each symbol rate with p2common's band
+  review): dormant there until calibrated on live calls. A real caller
+  chooses by its own rule from INFO1d (V.90 Table 10 bits 34:36 ask only
+  that the choice be "consistent with" it); `v90m_get_phase2` shows what
+  each end said and chose. INFO1d projects each symbol rate with p2common's band
   model (the tones' SNRs, each held to the floor of the noise that
   follows the signal, 36 dB under the whole; 3429 with the 3750 Hz tone
   as its top edge's witness), up to 33600 for a caller with 1664 points:

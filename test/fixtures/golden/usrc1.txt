@@ -118,7 +118,7 @@ modulation 0, 0 bit/s down, 0 up, SNR -0.1 dB, round trip -1, echo delay 1452, 0
   second 0: 295 samples differ
   second 1: 380 samples differ
   second 2: 400 samples differ
-  second 3: 524 samples differ
+  second 3: 829 samples differ
   second 4: 290 samples differ
   second 5: 657 samples differ
   second 8: 72 samples differ
@@ -126,4 +126,4 @@ modulation 0, 0 bit/s down, 0 up, SNR -0.1 dB, round trip -1, echo delay 1452, 0
   second 12: 7992 samples differ
   second 13: 8000 samples differ
   second 14: 1047 samples differ
-113600 samples; after the answer our transmit differs from the recording in 20666 (first at 0.201 s)
+113600 samples; after the answer our transmit differs from the recording in 20971 (first at 0.201 s)
