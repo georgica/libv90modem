@@ -50,12 +50,14 @@ static v32line_t L;
 static src_t c_src, a_src; static chk_t c_chk, a_chk;
 static int16_t c_rx; static long now;
 static int a_mute;
+static int c_cut;                /* c_out(): the caller's R5, E and ones cut off */
 static int no_policy;            /* start(): cfg.no_auto_retrain, both ends */
 
-static int  c_get(void *u) { (void)u; return src_bit(&c_src); }
-static void c_put(void *u, int b) { (void)u; chk_bit(&c_chk, b); }
-static int  a_get(void *u) { (void)u; return src_bit(&a_src); }
-static void a_put(void *u, int b) { (void)u; chk_bit(&a_chk, b); }
+static long n_cget, n_cput, n_aget, n_aput;   /* bits taken to send and delivered, each end, since start() */
+static int  c_get(void *u) { (void)u; n_cget++; return src_bit(&c_src); }
+static void c_put(void *u, int b) { (void)u; n_cput++; chk_bit(&c_chk, b); }
+static int  a_get(void *u) { (void)u; n_aget++; return src_bit(&a_src); }
+static void a_put(void *u, int b) { (void)u; n_aput++; chk_bit(&a_chk, b); }
 
 static void data_reset(void)
 {
@@ -102,9 +104,19 @@ static void start(const v32line_cfg *lc, unsigned c_rates, unsigned a_rates)
     v32_init(&A, &ac);
     v32line_init(&L, lc);
     c_rx = 0; now = 0; a_mute = 0;
+    n_cget = n_cput = n_aget = n_aput = 0; c_cut = 0;
 }
 
-static void run(long n) { while (n-- > 0) { c_rx = v32line_tick(&L, v32_tick(&C, c_rx), peer, NULL); now++; } }
+/* c_cut: the caller hears our preamble and R4 and answers with its own
+ * preamble, but what it sends after (R5 from its 15th symbol, when the
+ * transmitter has put the preamble's last symbol on the line, E, ones)
+ * never reaches the line */
+static int16_t c_out(void)
+{
+    int16_t tx = v32_tick(&C, c_rx);
+    return c_cut && ((C.state == V32S_RN_R5 && C.seg > 14) || C.state == V32S_RN_E || C.state == V32S_RN_B1) ? 0 : tx;
+}
+static void run(long n) { while (n-- > 0) { c_rx = v32line_tick(&L, c_out(), peer, NULL); now++; } }
 
 /* both ends in data mode (1), or one gave up / `ms` went by (0) */
 static int to_data(long ms)
@@ -219,11 +231,11 @@ static int back(long ms)
 
 /* a call to data mode, the caller with c_rates; the policy kept out (no
  * renegotiation or retrain but those asked for) */
-static int reneg_call(const char *name, int impaired, unsigned c_rates)
+static int reneg_call(const char *name, int delay, int impaired, unsigned c_rates)
 {
     v32line_cfg lc;
     int ok;
-    line_cfg(&lc, 160, impaired);
+    line_cfg(&lc, delay, impaired);
     no_policy = 1;
     start(&lc, c_rates, V32_RALL);
     no_policy = 0;
@@ -246,17 +258,20 @@ static void rn_segments(const v32_t *m, int init)
 /* A rate renegotiation begun by the answerer (who 0), the caller (1), or
  * both in the same sample (2), asking for rates up to ask_a / ask_c; both
  * ends end at want (-1: a cleardown, 8 Note 2). Data both ways is checked
- * before (every bit right up to the request) and after (from 0.5 s on). */
+ * before (every bit right up to the request), straight through it (the
+ * checkers not set back: nothing lost or added) and after (from 0.5 s on). */
 static void reneg_step(const char *what, int who, int ask_a, int ask_c, int want)
 {
     long t0;
     int ok, ro_a = A.reneg_ours, ro_c = C.reneg_ours, rf_a = A.renegotiations, rf_c = C.renegotiations;
     int rt_a = A.retrains, rt_c = C.retrains;
-    run(4000);
+    long fly_ac, fly_ca;               /* bits in flight each way before it (sent less delivered) */
+    run(4000L + L.oneway + L.oneway_back);
     data_reset();
-    run(8000);
+    run(8000L + L.oneway + L.oneway_back);         /* (a second of data, and the round trip to get it going) */
     CHECK(a_chk.bits > (long)C.bitrate * 3 / 4); CHECK(c_chk.bits > (long)C.bitrate * 3 / 4);
     CHECK_EQ_I(a_chk.errs, 0); CHECK_EQ_I(c_chk.errs, 0);
+    fly_ac = n_aget - n_cput; fly_ca = n_cget - n_aput;
     t0 = now;
     if (who != 1) CHECK_EQ_I(v32_renegotiate(&A, ask_a), 0);
     if (who != 0) CHECK_EQ_I(v32_renegotiate(&C, ask_c), 0);
@@ -276,7 +291,23 @@ static void reneg_step(const char *what, int who, int ask_a, int ask_c, int want
         return;
     }
     printf(", %d / %d bit/s\n", C.bitrate, A.bitrate);
-    CHECK(ok);
+    /* data straight through it: the checkers were not set back, so a bit
+     * lost, or one of the preamble's symbols delivered as data, would put
+     * every bit after it out of step (about half of them wrong). The last
+     * data symbols before the far preamble are decided by the Viterbi
+     * decoder with the preamble behind them: a few wrong bits there are
+     * allowed (two symbols' worth), none after them */
+    {
+        long ab = a_chk.bits, cb = c_chk.bits, ae, ce;
+        run(4000);
+        ae = a_chk.errs; ce = c_chk.errs;
+        printf("    across it: caller -> answerer %ld bits %ld errors, answerer -> caller %ld bits %ld errors; in flight %+ld / %+ld bits on before\n",
+               a_chk.bits, a_chk.errs, c_chk.bits, c_chk.errs, (n_cget - n_aput) - fly_ca, (n_aget - n_cput) - fly_ac);
+        CHECK(a_chk.bits > ab); CHECK(c_chk.bits > cb);
+        CHECK(ae <= 12); CHECK(ce <= 12);
+        run(8000);
+        CHECK_EQ_I(a_chk.errs, ae); CHECK_EQ_I(c_chk.errs, ce);
+    }
     CHECK_EQ_I(C.bitrate, V32_BITRATE(want)); CHECK_EQ_I(A.bitrate, V32_BITRATE(want));
     CHECK_EQ_I(A.rx.e_word, v32_rate_word(1u << want) | V32_RW_E);
     CHECK_EQ_I(C.rx.e_word, v32_rate_word(1u << want) | V32_RW_E);
@@ -341,6 +372,106 @@ static void policy_line(void)
     data("back up", 14400);
 }
 
+
+/* the answerer's policy against callers with few rates (review 0.9.0):
+ * noise into the answerer that 14400 does not carry. A drop is asked for
+ * only to a rate the caller's R2 had; with none lower, a retrain. Never 8
+ * Note 2's cleardown. noise_s: seconds of it, then quiet again */
+static void policy_few_rates(const char *name, unsigned c_rates, int noise_s)
+{
+    v32line_cfg lc;
+    long t0;
+    int ok, rate0;
+    line_cfg(&lc, 160, 0);
+    start(&lc, c_rates, V32_RALL);
+    CHECK(to_data(30000));
+    run(8000L * 2);
+    rate0 = C.rate;
+    L.cfg.noise_a_dbm0 = L.cfg.noise_c_dbm0 = -38;
+    t0 = now;
+    while (now - t0 < 8000L * noise_s && A.state != V32S_FAILED && C.state != V32S_FAILED) run(80);
+    L.cfg.noise_a_dbm0 = L.cfg.noise_c_dbm0 = -300;
+    ok = to_data(30000);
+    printf("  %s, %d s of noise into the answerer: %s at %d bit/s (was %d); answerer: renegotiations ours %d, retrains %d (why %d); caller error %d\n",
+           name, noise_s, ok ? "data" : "NO DATA", C.bitrate, V32_BITRATE(rate0), A.reneg_ours, A.retrains, A.rt_why, C.error);
+    CHECK(ok);
+    CHECK(A.state != V32S_FAILED && C.state != V32S_FAILED);
+    CHECK(A.error != V32_ERR_NO_RATE && C.error != V32_ERR_NO_RATE);
+    CHECK(A.reneg_ours + A.retrains >= 1);
+    if (ok) {
+        /* (what it dropped to: a rate both have) */
+        CHECK(c_rates & (1u << C.rate));
+        data("after", C.bitrate);
+    }
+}
+
+/* 8.2: the responder keeps the lowest rate of R4 it has in R5, whatever its
+ * error says: the caller (12000 and 14400 only) asks for 12000, R4 12000
+ * alone; the answerer's receiver, in noise, takes 9600 at most, so its R5
+ * by the error alone would have nothing in common with R4 (8 Note 2's
+ * cleardown); with 12000 kept in it, the exchange ends at 12000 */
+#define RL_NOISE -32     /* dBm0: the answerer's error some 1600, 9600 at most */
+static void responder_lowest(void)
+{
+    v32line_cfg lc;
+    long t0;
+    int ok;
+    line_cfg(&lc, 160, 0);
+    no_policy = 1;
+    start(&lc, V32_R12000 | V32_R14400, V32_RALL);
+    no_policy = 0;
+    CHECK(to_data(30000));
+    run(8000);
+    L.cfg.noise_a_dbm0 = L.cfg.noise_c_dbm0 = RL_NOISE;    /* (into the answerer: test_caller's mu-law line) */
+    run(8000);
+    t0 = now;
+    CHECK_EQ_I(v32_renegotiate(&C, 3), 0);
+    ok = back(3000);
+    printf("  the caller's R4 12000 alone, the answerer's error %d (9600 at most): R5 %04x, E for %d bit/s, %s after %.0f ms\n",
+           A.mse_data, A.r5_word, A.rn_rate >= 0 ? V32_BITRATE(A.rn_rate) : 0, ok ? "data" : "no data", (now - t0) / 8.0);
+    CHECK(A.mse_data > v32_rate_mse[3] && A.mse_data <= v32_rate_mse[2]);
+    CHECK_EQ_I(C.r4_word, v32_rate_word(V32_R12000));
+    CHECK_EQ_I(v32_word_rates(A.r5_word), V32_R4800 | V32_R7200 | V32_R9600 | V32_R12000);
+    CHECK(ok); CHECK_EQ_I(C.bitrate, 12000); CHECK_EQ_I(A.bitrate, 12000);
+    CHECK(A.state != V32S_FAILED && C.state != V32S_FAILED);
+}
+
+/* 8 Note 3: a far end that hears our preamble and answers it with its own,
+ * but whose R5 never arrives (cut off here). Our exchange runs out of time
+ * (3 s and the round trip) and becomes a retrain, which counts as one of
+ * the policy's retrains; we ask that far end for no renegotiation again,
+ * and nothing loops. */
+static void far_never_completes(void)
+{
+    v32line_cfg lc;
+    long t0;
+    int rt;
+    line_cfg(&lc, 160, 0);
+    start(&lc, V32_RALL, V32_RALL);
+    CHECK(to_data(30000));
+    run(8000L * 2);
+    c_cut = 1;
+    L.cfg.noise_a_dbm0 = L.cfg.noise_c_dbm0 = -38;
+    t0 = now;
+    while (now - t0 < 8000L * 10 && !A.retrains && A.state != V32S_FAILED) run(80);
+    printf("  the caller's R5 cut off, the line noisy: our renegotiation %d (heard the far preamble %d), retrain %.2f s after the noise (why %d), deaf %d;",
+           A.reneg_ours, A.rn_heard, (now - t0) / 8000.0, A.rt_why, A.reneg_deaf);
+    CHECK_EQ_I(A.reneg_ours, 1); CHECK_EQ_I(A.rn_heard, 1); CHECK_EQ_I(C.renegotiations, 1);
+    CHECK_EQ_I(A.retrains, 1); CHECK_EQ_I(A.rt_why, V32_WHY_OURS); CHECK_EQ_I(A.reneg_deaf, 1);
+    CHECK(now - t0 > 8000L * 5 && now - t0 < 8000L * 6);   /* 2 s of a poor error, 3 s and the round trip */
+    CHECK(to_data(30000));
+    run(80);                                             /* (the policy told at its next 10 ms) */
+    printf(" data again at %d bit/s, the policy's retrains %d\n", C.bitrate, A.pol.auto_rt);
+    CHECK_EQ_I(A.pol.auto_rt, 1);
+    /* the line stays noisy for 30 s: no renegotiation of ours again, the
+     * retrains (if any) capped */
+    rt = A.retrains;
+    t0 = now;
+    while (now - t0 < 8000L * 30 && A.state != V32S_FAILED) run(80);
+    printf("    30 s more: renegotiations ours %d, retrains %d more, state %d\n", A.reneg_ours, A.retrains - rt, A.state);
+    CHECK_EQ_I(A.reneg_ours, 1);
+    CHECK(A.retrains - rt <= V32POL_RT_MAX);
+}
 /* a raise the far end's R5 refuses (8 Note 1: the caller has 9600 at most)
  * doubles the hold-off: one try after a minute and 10 s, the next 2 min
  * later, never a flap */
@@ -388,7 +519,7 @@ int main(void)
 #endif
     retrain(0);
     retrain(1);
-    if (reneg_call("rate renegotiation, clean line", 0, V32_RALL)) {
+    if (reneg_call("rate renegotiation, clean line", 160, 0, V32_RALL)) {
         reneg_step("the answerer's, down to 9600", 0, 2, 0, 2);
         reneg_step("the answerer's, up to 14400", 0, 4, 0, 4);
         reneg_step("the caller's, down to 7200", 1, 0, 1, 1);
@@ -397,19 +528,49 @@ int main(void)
         reneg_step("both at once, the answerer's for 14400, the caller's for 9600", 2, 4, 2, 2);
         reneg_step("the caller's at the same rate", 1, 0, 2, 2);
     }
-    if (reneg_call("the caller up to 9600", 0, V32_R4800 | V32_R7200 | V32_R9600)) {
+    if (reneg_call("the caller up to 9600", 160, 0, V32_R4800 | V32_R7200 | V32_R9600)) {
         reneg_step("the answerer's for 14400: the caller's R5 holds it (8 Note 1)", 0, 4, 0, 2);
         reneg_step("the caller's for 14400: its own R4 stops at 9600", 1, 0, 4, 2);
     }
-    if (reneg_call("10 dB loss, -45 dBm0 noise, 1 Hz, 100 ppm", 1, V32_RALL)) {
+    if (reneg_call("10 dB loss, -45 dBm0 noise, 1 Hz, 100 ppm", 160, 1, V32_RALL)) {
         reneg_step("the answerer's for 14400: the caller's R5 by its receiver's error", 0, 4, 0, 2);
         reneg_step("the caller's for 14400: the answerer's R5 the same", 1, 0, 4, 2);
     }
-    if (reneg_call("the caller 14400 only", 0, V32_R14400))
-        reneg_step("the answerer's for 9600: nothing in common (8 Note 2)", 0, 2, 0, -1);
+    /* data straight through on other lines: round trips of 10 ms to a
+     * satellite hop, the impaired line quieter, both cuts (trellis, 4800) */
+    {
+        static const struct { const char *name; int delay, impaired; } ln[] = {
+            { "5 ms each way", 40, 0 }, { "50 ms each way", 400, 0 },
+            { "a satellite hop", 2400, 0 }, { "impaired, -60 dBm0 noise", 160, 2 },
+        };
+        unsigned i;
+        for (i = 0; i < sizeof ln / sizeof ln[0]; i++) {
+#ifdef TEST_SHORT
+            if (i != 1) continue;
+#endif
+            if (!reneg_call(ln[i].name, ln[i].delay, ln[i].impaired, V32_RALL)) continue;
+            reneg_step("the caller's at the same rate", 1, 0, C.rate, C.rate);
+            reneg_step("the answerer's, down to 4800", 0, 0, 0, 0);
+            reneg_step("the caller's, up from 4800 to 9600", 1, 0, 2, 2);
+        }
+    }
+    if (reneg_call("the caller 14400 only", 160, 0, V32_R14400)) {
+        /* R2 had 14400 alone: no R4 up to 9600 can meet it, so none is begun */
+        CHECK_EQ_I(v32_renegotiate(&A, 2), -1); CHECK_EQ_I(A.rn, 0); CHECK_EQ_I(A.reneg_ours, 0);
+        printf("  the answerer's for 9600, the caller's R2 14400 alone: refused (%d), no cleardown\n", A.rn);
+        data("still", 14400);
+        /* made to (as though R2 had more): the exchange ends as 8 Note 2 has it */
+        A.r2_rates = V32_RALL;
+        reneg_step("the answerer's for 9600 all the same: nothing in common (8 Note 2)", 0, 2, 0, -1);
+    }
 #ifndef TEST_SHORT
     policy_line();
     policy_refused();
+    policy_few_rates("the caller 14400 only", V32_R14400, 3);
+    policy_few_rates("the caller 4800, 12000 and 14400", V32_R4800 | V32_R12000 | V32_R14400, 6);
+    policy_few_rates("the caller 7200 and 14400", V32_R7200 | V32_R14400, 6);
+    responder_lowest();
+    far_never_completes();
 #endif
 
     printf("  v32_retrain outside data mode: ");

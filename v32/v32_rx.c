@@ -53,6 +53,7 @@ static void reset_train(v32rx_t *r)
     r->abcd = 0; r->trn_ones = 0; r->bits = 0; r->nbits = 0;
     r->rate_word = 0; r->rate_seen = 0; r->frame_bit = -1; r->e_word = 0;
     r->rate = 0; r->yprev = 0; r->ndata = 0; r->clamp = 0;
+    r->hold = 0; r->held_s = 0;
 }
 
 void v32rx_init(v32rx_t *r, int answer, v32_putbit_fn putbit, void *user)
@@ -143,14 +144,39 @@ static void dd4_bits(v32rx_t *r, int s)
     }
 }
 
+static void deliver(v32rx_t *r, int q, int n)
+{
+    int i;
+    if (!r->putbit) return;
+    for (i = n - 1; i >= 0; i--) r->putbit(r->user, (q >> i) & 1);
+}
+
+void v32rx_hold(v32rx_t *r) { r->hold = 1; }
+void v32rx_drop(v32rx_t *r) { r->held_s = 0; r->hold = 0; }
+
+void v32rx_release(v32rx_t *r)
+{
+    int i;
+    for (i = 0; i < r->held_s; i++) deliver(r, r->held_q[i], 2 + r->rate);
+    r->held_s = 0; r->hold = 0;
+}
+
+void v32rx_cut(v32rx_t *r, uint32_t t)
+{
+    int i;
+    for (i = 0; i < r->held_s && (int32_t)(r->held_t[i] - t) < 0; i++) deliver(r, r->held_q[i], 2 + r->rate);
+    r->held_s = 0; r->hold = 0;
+}
+
 static void data_bits(v32rx_t *r, int label)
 {
-    int n = 2 + r->rate, q = v32_decode_bits(r->rate, label, &r->yprev), i;
-    for (i = n - 1; i >= 0; i--) {
-        int b = v32_descramble(&r->dscr, !r->answer, (q >> i) & 1);
-        if (!r->clamp && r->putbit) r->putbit(r->user, b);
-    }
-    if (r->clamp) r->clamp--;
+    int n = 2 + r->rate, q = v32_decode_bits(r->rate, label, &r->yprev), i, d = 0;
+    for (i = n - 1; i >= 0; i--) d = (d << 1) | v32_descramble(&r->dscr, !r->answer, (q >> i) & 1);
+    if (r->clamp) { r->clamp--; return; }
+    if (r->hold) {
+        if (r->held_s == V32_HELD_SYMS) { int h = r->hold; v32rx_release(r); r->hold = h; }  /* full: out it goes */
+        r->held_t[r->held_s] = r->nsamp; r->held_q[r->held_s] = (uint8_t)d; r->held_s++;
+    } else deliver(r, d, n);
 }
 
 /* the reference symbol for training: S, S-bar, then TRN (5.2) */

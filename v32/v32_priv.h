@@ -25,6 +25,11 @@ extern const uint8_t v32_abcd_label[4], v32_label_abcd[4];
 #define T_REVERSAL MS(4000)      /* CA / second AC unanswered */
 #define T_TRAIN    MS(10000)     /* no S / R2 / E */
 #define CD_LOSS_MS 400
+/* samples from a reversed symbol's pulse centre arriving at the line to the
+ * answering receiver's tone detector firing: filter bank centre 16, two
+ * symbols of averaging, and "three of the four newest T/2 samples"
+ * (measured: test_startup) */
+#define RX_REV_LAT 19
 /* three times |y|^2 of the receive filter output is compared with the
  * tone detectors' -43 dBm0 threshold of v32_rx.c (2512^2): 4.8 dB below it */
 #define CD_OFF     ((int64_t)2512 * 2512)

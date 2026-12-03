@@ -14,11 +14,6 @@
  */
 #include "v32_priv.h"
 
-/* samples from a reversed symbol's pulse centre arriving at the line to the
- * tone detector firing: filter bank centre 16, two symbols of averaging, and
- * "three of the four newest T/2 samples" (measured: test_startup) */
-#define RX_REV_LAT 19
-
 #define TRN2_LEN   1280
 #define T_NO_TONE  MS(20000)     /* AC with no AA in reply */
 
@@ -87,6 +82,12 @@ void v32_init_call(v32_t *m, const v32_cfg *cfg) { init(m, cfg, 1); }
 void v32_restart(v32_t *m, int why)
 {
     if (!m->rn) m->rn_from = m->rate;       /* (a renegotiation's: the rate before it) */
+    /* a renegotiation of ours that ends in a retrain, for whatever reason
+     * (unanswered, never completed, met by the far end's retrain), is a
+     * failure: 8 Note 3, and the policy is told (V32_PEV_RN_FAILED) */
+    m->rn_failed = m->rn && m->rn_init;
+    if (m->rn_failed) m->reneg_deaf = 1;
+    v32rx_drop(&m->rx);
     m->retrains++; m->retraining = 1; m->rn = 0; m->rt_why = why;
     m->seg_len[m->state] = m->seg;
     if (m->call) v32c_start(m); else start(m);

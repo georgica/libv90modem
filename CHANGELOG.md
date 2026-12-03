@@ -61,20 +61,35 @@ our answerer until it retrained. Simulation and our own pair only.
   R4, our preamble, R5 for 64 T (the rate our receiver's error allows),
   E, 24 T of ones, data. Answering, this is new.
 - Either role begins one (8.1): R4 until the far R5 is read, E, ones,
-  data; both ends at once is the same exchange with two R4s. A request no
-  far preamble answers within 1 s and the round trip becomes a retrain,
-  and the far end is asked again only after it renegotiates itself (8
-  Note 3).
+  data; both ends at once is the same exchange with two R4s. None is begun
+  when no rate of R4 is one the far end's own rate signal had (calling the
+  answerer's R1, answering the caller's R2): that could only end in 8 Note
+  2's cleardown. One of ours that ends in a retrain for any reason (no far
+  preamble within 1 s and the round trip, no end within 3 s and the round
+  trip, or the far end's retrain) makes the policy ask that far end for
+  none again until it renegotiates itself (8 Note 3).
+- Responding, R5 keeps the lowest rate of R4 that we have whatever our
+  receiver's error says, so a rate in common is never lost to it.
+- Data straight through: a receiver holds its data bits back from the
+  first sign of a far preamble (its detector's run) and, once the
+  preamble's reversal is heard, delivers those decided before the preamble
+  began and drops the rest; a false sign gives them all back in order. In
+  `test_caller` nothing is lost or added across 23 renegotiations on six
+  lines (5 ms to a satellite hop, 100 ppm), a few wrong bits at most at the
+  boundary (the Viterbi decoder decides the last data symbols with the
+  preamble behind them: 2 bits in one of the 23).
 - The decisions sit behind one policy call every 10 ms of data mode
   (`v32_policy_fn` in `v32/v32.h`), for issue #23's supervisor to take
   over (`v32_set_policy`). The default: the error over the rate's limit for
-  2 s renegotiates down to the rate it allows (a retrain only at the
-  lowest rate, or with a far end that does not renegotiate; the fourth
-  retrain with no good minute between ends the call, as before); 3 dB of
-  room for a higher rate for 10 s renegotiates up, never within a hold-off
-  of 1 min from the start of data mode and from any drop or retrain,
-  doubled up to 16 min by a raise the far R5 refuses or that falls back
-  within 30 s.
+  2 s renegotiates down to the rate it allows among those both ends have;
+  with none lower, or with a far end that does not renegotiate, it
+  retrains. A renegotiation down that ends in a retrain counts as that
+  retrain, and the fourth with no good minute between ends the call, as
+  before. 3 dB of room for a higher rate for 10 s renegotiates up, never
+  within a hold-off of 1 min from the start of data mode and from any drop
+  or retrain; a raise that the far R5 refuses, that ends in a retrain, or
+  that a drop or retrain (either end's) follows within 30 s doubles it, up
+  to 16 min.
 - The host sees it as for V.34: `V90M_EV_DATA_STOPPED`, `V90M_EV_RATES`,
   `V90M_EV_DATA_MOVING`; `v90m_stats.renegotiations` now counts answering
   V.32bis too; `v90m_get_restarts` says whose (the far end's preamble, or
@@ -87,9 +102,10 @@ our answerer until it retrained. Simulation and our own pair only.
   slips, V.32bis now steps down to 9600 and holds 60 s both ways, 83.8 %
   of the data right (`test_bearer`; +100 ppm was lost after 31 s, -100 ppm
   64.5 % right), so `V.32bis/drift+100` is off the expected-lost list.
-- Struct sizes: `v32_t` grows by the renegotiation's and the policy's
-  state (96 octets on x86-64); `answer_t` and `orig_t`, whose unions have
-  larger members, and so `v90m_mem_size()`, do not (x86-64 measured).
+- Struct sizes: `v32_t` grows by the renegotiation's, the policy's and the
+  receiver's hold (600 octets on x86-64, 584 on i386); `answer_t` and
+  `orig_t`, whose unions have larger members, and so `v90m_mem_size()`,
+  do not (both measured).
 
 ## 0.8.1 (2026-12-02)
 

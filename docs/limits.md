@@ -63,16 +63,32 @@ Each item names where it is recorded.
   `sim/v32call`, which has no section 8. A real modem's preamble, R4 or R5
   timing has not been seen. The policy's figures are ours, not the
   Recommendation's, and are set on the simulator only: down after 2 s
-  over the rate's limit, to the rate the error allows; up after 10 s with
+  over the rate's limit, to the rate the error allows among those both
+  ends have (answering, those of the caller's R2: a caller that has more
+  is not asked for them; with none lower, a retrain); up after 10 s with
   3 dB of room, never within a hold-off of 1 min (doubled to 16 min by a
-  refused or failed raise); a request no far preamble answers in 1 s and
-  the round trip is a retrain, and the far end is asked for none again
-  until it renegotiates itself (8 Note 3: a V.32 modem may use B4 for
-  something else). Before 0.9.0 a poor line retrained at once; now it
-  first costs one renegotiation (some 200 ms) and, with a far end that
-  never answers, 1 s more of R4 before the retrain (`test_call`: the
-  retrain 3.2 s after the line turned bad, 2.15 s before). Issue #23's
-  supervisor is to take these decisions over (`v32_set_policy`).
+  refused raise, one that ends in a retrain, or one a drop or retrain
+  follows within 30 s); a request of ours that ends in a retrain (no far
+  preamble in 1 s and the round trip, no end in 3 s and the round trip, or
+  the far end's retrain) counts as a retrain of the policy's, and the far
+  end is asked for none again until it renegotiates itself (8 Note 3: a
+  V.32 modem may use B4 for something else). Before 0.9.0 a poor line
+  retrained at once; now it first costs one renegotiation (some 200 ms)
+  and, with a far end that never answers, 1 s more of R4 before the
+  retrain (`test_call`: the retrain 3.2 s after the line turned bad, 2.15 s
+  before). Issue #23's supervisor is to take these decisions over
+  (`v32_set_policy`).
+- **V.32bis, the far preamble in data mode: a false start not seen in 30
+  min.** The detectors that find the far preamble's reversal (the
+  answerer's 1800 Hz, the caller's AC) run on the data all the time; one
+  that fires falsely stalls the data for up to 3 s and the round trip and
+  then retrains. In `v32/test/test_soak` (30 min of 4800 on a clean line,
+  one seed) neither fired; a model of the AC detector in the 0.9.0 review
+  predicts about one false reversal in 25 to 45 min at 4800, so one run
+  of 30 min neither confirms nor rules that out. Their runs do start often
+  on data (14943 times at the caller, 5981 at the answerer in those 30
+  min), each holding the received bits back for a few ms (below); no bit
+  was lost or wrong.
 - **V.34 at 3429 symbols a second (0.8.0 F19, on by default): simulation
   and our own pair only.** No real modem has trained with ours at 3429
   yet; the D-Modem and BinModem runs at 3429 are a release gate.
@@ -491,15 +507,19 @@ delivered).
   (`dly` 114 to 116) in 40 renegotiations, either end's, and nothing
   wrong delivered in those or in 46 more over eight kinds of line (noise
   40, pads, a strong echo, a bump); at most `dly` / 12 + 3.
-- **V.32bis (0.9.0), both ways: the far preamble decoded as data.** A
-  receiver delivers what it decodes until its detector finds the far
-  preamble's reversal 56 T in; less the Viterbi decoder's delay of 24
-  symbols that is some 40 symbols of the preamble (about 240 bits at
-  14400), wrong bits without error control. Worked out from the design,
-  not counted bit by bit: the tests check every bit up to the request and
-  from 0.5 s after the renegotiation, none in between. The far E's 24 T
-  and our own 24 T of ones are clamped as 8 has it, so nothing wrong
-  follows the exchange.
+- **V.32bis (0.9.0), both ways: the bits at the far preamble.** A receiver
+  holds its data bits back from the first sign of a far preamble (its
+  detector's run; any later and preamble symbols get through, measured)
+  and, once the reversal is heard, delivers those decided before the
+  preamble began (by the reversal's time, less 56 T and the decision delay
+  `V32_RX_DLY` / `V32_RX_DLY_VIT`) and drops the rest. The cut has a window
+  of 2 samples at the trellis rates and 3 at 4800, set by measurement, not
+  derived; within it nothing is lost or added (`test_caller`: 23
+  renegotiations on six lines, 5 ms to 300 ms each way, 100 ppm, the
+  checkers never set back). The last data symbols are decided by the
+  Viterbi decoder with the preamble behind them: a few may come out wrong
+  (2 bits in one of those 23). A false sign costs only delay: what was
+  held goes out in order 2 ms after the detector's run ends.
 - **V.92 upstream: a caller off the designed level.** The answering modem
   measures the caller's gain on B1u and scales what it decodes (within 1 %
   from 0.4 to 3.0 of the design on the simulator), but the constellation
