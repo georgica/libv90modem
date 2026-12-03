@@ -60,6 +60,7 @@ typedef struct {
     int32_t back2_ms;
     int cev1, cev2;             /* K_NOISE: who began the first step's retrain (v90m_get_restarts' record),
                                    and the second step's renegotiation (orig_reneg_cev) */
+    int cev1r;                  /* K_NOISE: the first step's renegotiation, when it was one (orig_reneg_cev) */
 } res_t;
 
 static void line(vl_cfg *c, int v92, uint32_t seed)
@@ -194,6 +195,7 @@ static void run(int v92, int kind, uint32_t seed, res_t *o)
     }
     o->back_ms = back(l, t0, 30000);
     o->cev1 = l->org.ev.last;   /* (a retrain: orig_tick's count, ours for the receiver's errors) */
+    o->cev1r = back_cev;
     o->down1 = l->org.rx_bitrate; o->up1 = l->org.bitrate; o->mod1 = l->org.modulation;
     o->info0a = l->ans.p2.got0a;
     count(l, &o->bd, &o->fd, &o->bu, &o->fu);
@@ -255,9 +257,12 @@ static void cases(int v92)
         case K_NOISE:
             /* v90m_get_restarts: the retrain for the receiver's errors, the
              * renegotiation up again ours (not the receiver's errors) */
-            printf("    the receiver's watch: the retrain %s, the renegotiation up %s\n",
-                   o.cev1 == CEV_OF(WHY_RX_ERRORS) ? "rx_errors" : "?", o.cev2 == CEV_OF(WHY_OURS) ? "ours" : "?");
-            CHECK_EQ_I(o.cev1, CEV_OF(WHY_RX_ERRORS)); CHECK_EQ_I(o.cev2, CEV_OF(WHY_OURS));
+            /* (the first step a retrain, or, V.90 with the upstream at 3429
+             * since 0.9.0, where the noise stands less far over what our
+             * receiver designed on, a renegotiation: either for its errors) */
+            printf("    the receiver's watch: the %s %s, the renegotiation up %s\n", o.cev1 ? "retrain" : "renegotiation",
+                   (o.cev1 ? o.cev1 : o.cev1r) == CEV_OF(WHY_RX_ERRORS) ? "rx_errors" : "?", o.cev2 == CEV_OF(WHY_OURS) ? "ours" : "?");
+            CHECK_EQ_I(o.cev1 ? o.cev1 : o.cev1r, CEV_OF(WHY_RX_ERRORS)); CHECK_EQ_I(o.cev2, CEV_OF(WHY_OURS));
             CHECK(o.down1 < o.down0);                   /* a lower rate */
             CHECK(o.down2 > o.down1);                   /* and back up */
             CHECK(o.back2_ms > 0);
@@ -323,8 +328,9 @@ static void words_reneg(int v92)
     CHECK_EQ_I(l->wup.again, 0);
     CHECK_EQ_I(l->wup.breaks - ubrk0, 1);
     if (!v92) {
-        /* one mapping frame (432 bits, 6 frames, were) */
-        CHECK(gap >= frame - 1 && gap <= frame);
+        /* one mapping frame (432 bits, 6 frames, were); at 3429 (0.9.0)
+         * the frames alternate between two sizes, frame and frame + 1 */
+        CHECK(gap >= frame - 1 && gap <= frame + (l->ans.p34.cfg.sym_rate == 3429));
         CHECK(16 * (l->wup.lost - ulost0) >= gap && 16 * (l->wup.lost - ulost0) < gap + 32);
     } else {
         /* whole data frames, within the bound (672 bits, 14 frames, were) */

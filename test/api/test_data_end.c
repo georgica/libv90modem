@@ -179,7 +179,8 @@ int main(void)
     CHECK(a.snr_db10 >= 0 && a.snr_db10 <= 600);
     call("V.90", v90, V90M_CONN_V90, EV_SILENCE, &c, &a);
     CHECK_EQ_I(a.check, V90M_STOP_SIGNAL); CHECK_EQ_I(a.stage, V90M_STAGE_DATA);
-    CHECK(a.level_db10 < -120); CHECK(a.quiet_ms >= 500 && a.quiet_ms < 600);
+    /* (the same watch on V.90's upstream, at 3429 since 0.9.0: 467 ms) */
+    CHECK(a.level_db10 < -120); CHECK(a.quiet_ms >= 460 && a.quiet_ms < 600);
 
     /* a cleardown: the renegotiation's MP exchange, the one that cleared
      * down began it; ours at that end, the far end's at the other */

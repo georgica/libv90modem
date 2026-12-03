@@ -18,7 +18,9 @@ typedef struct {
     int alaw;           /* PCM law of our codec */
     int io_delay;       /* round-trip delay of our own sample path to the line terminals */
     int up_sr_mask;     /* upstream symbol rates our receiver offers: bit n = rate index n
-                           (0 = 2400 ... 5 = 3429); V.90 needs 3, 4 or 5 */
+                           (0 = 2400 ... 5 = 3429); V.90 needs 3, 4 or 5. Bit 5 is INFO0d's
+                           bit 40, and INFO1d projects 3429 only for a caller whose INFO0a
+                           has bits 14 and 19 (0.9.0) */
     int up_hi_carrier;  /* bit n = use the high carrier for rate index n */
 } p2d_cfg;
 
@@ -66,6 +68,12 @@ enum { P2D_OK = 0, P2D_ERR_INFO0 = 1, P2D_ERR_REV, P2D_ERR_TONE_A, P2D_ERR_INFO1
  * WAIT_REV2 or RECOVER, or after our INFO1d (a caller that has lost it and
  * starts Phase 2 over); each takes us back to INFO0 with INFO0d, bit 28 set */
 #define P2D_MAX_RESTART 2       /* such returns to INFO0; a later INFO0a is ignored */
+/* INFO1d projects 3429 at least as high as 3000 and 3200 only when the
+ * probing's 3750 Hz tone stands no further than this under the tones' mean
+ * level from 600 to 3300 Hz, 0.1 dB (0.9.0; p2d.c, probe_result) */
+#ifndef P2D_3429_TILT_DB10
+#define P2D_3429_TILT_DB10 (-30)
+#endif
 
 /* how the call goes on after P2D_DONE (p2d_t.mode) */
 enum { P2D_MODE_V34 = 0,    /* INFO1a of Table 11/V.90: V.34 (V.90 9.2.1.1.8) */
@@ -121,6 +129,12 @@ void    p2d_init(p2d_t *p, const p2d_cfg *cfg);
 /* Phase 2 of a retrain (9.5.1), after the 70 ms of silence: Tone B at once,
  * no INFO0 exchange, waiting for the Tone A phase reversal (9.2.1.1.3) */
 void    p2d_init_retrain(p2d_t *p, const p2d_cfg *cfg);
+/* Optional, right after p2d_init_retrain(): peer 1 when the caller's
+ * INFO0a of the call's first Phase 2 had bits 14 and 19 (3429 supported
+ * and allowed), which holds in a retrain (there is no INFO0 exchange):
+ * INFO1d's 3429 entry follows them (0.9.0). Without this call a retrain's
+ * INFO1d projects nothing for 3429. */
+void    p2d_retrain_3429(p2d_t *p, int peer);
 /* Optional, right after p2d_init() and before the first tick: indicate
  * V.92 capability in INFO0d (bit 27 of Table 15/V.92). If INFO0a has its
  * bit 26 set as well, INFO1d takes the form of Table 17/V.92 with bit 70 =

@@ -27,6 +27,7 @@ static void p2_cfg(const v90a_t *a, p2call_cfg *pc)
     pc->uinfo = a->cfg.uinfo; pc->md_len = a->cfg.md_len;
     pc->max_rate = a->cfg.max_rx_bps;
     pc->v92 = a->cfg.v92;
+    pc->sr_mask = a->cfg.sr_mask;
 }
 
 void v90a_init(v90a_t *a, const v90a_cfg *cfg)

@@ -6,6 +6,7 @@
 #include "p34d.h"
 #include "clock.h"
 #include "probe.h"
+#include "v34sr.h"
 #include "../v90/v90_pcm.h"
 
 #define MS(ms) ((int32_t)(ms) * 8)
@@ -125,7 +126,8 @@ int p34d_init(p34d_t *p, const p34d_cfg *cfg)
     ecdly_init(&p->ecd, p->cfg.echo_delay);
     ecdly_near(&p->ecd, p->cfg.rtd);
     if (r != 0) { fail(p, P34_ERR_UINFO); return -1; }
-    if (!p->mp.rates || (cfg->sym_rate != 3000 && cfg->sym_rate != 3200)) { fail(p, P34_ERR_RATE); return -1; }
+    /* V.90 5.2: 3000 and 3200; 3429 the optional one (0.9.0) */
+    if (!p->mp.rates || (cfg->sym_rate != 3000 && cfg->sym_rate != 3200 && cfg->sym_rate != 3429)) { fail(p, P34_ERR_RATE); return -1; }
     return 0;
 }
 
@@ -223,9 +225,9 @@ static void seq_bit(p34d_t *p, int bit, int half)
          * centre at our input from PP(0)'s (pp_q2) and the symbol count */
         if (!p->want_cp && p->state == P34_TRAIN && p->ja_at < 0) {
             int32_t idx = p->up.rx.nsym - 1 - (9 - half);
-            /* TODO(V.90 upstream at 3429): 32000 / sym_rate is the rounded rate,
-             * 125 ppm off at 3429; take it from v34sr.h (24000 / 7) as v34up does */
-            int64_t q2 = (int64_t)p->pp_q2 + (int64_t)idx * 32000 / p->cfg.sym_rate;
+            /* a symbol is 32000 / S quarter samples, S exact (v34sr.h:
+             * 24000 / 7 at 3429, where the rounded rate is 125 ppm off) */
+            int64_t q2 = (int64_t)p->pp_q2 + (int64_t)idx * 32000 * v34sr_den(p->cfg.sym_rate) / v34sr_num(p->cfg.sym_rate);
             p->ja_at = (int32_t)((q2 + 2) / 4);
         }
         /* frame sync and its start bit. What was collected before may be a
@@ -692,9 +694,8 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
                 v34up_sync_pp(&p->up, &p->sdet, p->cfg.sym_rate);
                 /* (v34up_sync_pp: PP(0)'s centre reaches the input that many
                  * samples, in Q8, after the next sample) */
-                /* TODO(V.90 upstream at 3429): the rounded rate again, as above;
-                 * v34up_sync_pp's own expression (v34sr.h) is the exact one */
-                p->pp_q2 = (int32_t)(4 * (p->now + 1)) + (int32_t)((((int64_t)132000 * 256) / p->cfg.sym_rate
+                /* (in quarter samples; S exact, as v34up_sync_pp takes it) */
+                p->pp_q2 = (int32_t)(4 * (p->now + 1)) + (int32_t)((((int64_t)132000 * 256 * v34sr_den(p->cfg.sym_rate)) / v34sr_num(p->cfg.sym_rate)
                                                               - (SDET_DELAY(&p->sdet) + 1) * 256) / 64);
                 p->s_events = 0;
                 p->rxmode = RX_KNOWN;

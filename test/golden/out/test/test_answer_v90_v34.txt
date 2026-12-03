@@ -7,4 +7,6 @@
   INFO1a 24000, MP more: 24000 bit/s to it, 28800 bit/s from it; 72000 / 86400 bits, 0 / 0 bad; SNR 37.7 dB, rtd 45
   the same after our retrain: 24000 bit/s to it, 28800 bit/s from it; 72000 / 86400 bits, 0 / 0 bad; SNR 36.6 dB, rtd 46
   caller's signal lost in data mode: over after 530 ms, 0 retrain(s)
-answer_v90_v34: 150 checks, 0 failures
+  a V.34 choice of 3429: 28800 bit/s to it, 28800 bit/s from it; 86352 / 86419 bits, 0 / 0 bad; SNR 36.4 dB, rtd 45
+  the same with ANS_MODE_V34_NO_3429: over after 5160 ms, end 1, 0 retrain(s), caller 0
+answer_v90_v34: 170 checks, 0 failures

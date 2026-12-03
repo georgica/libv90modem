@@ -6,6 +6,9 @@ options_field
   every option valid in .options: yes; a modulation or an unknown bit there: V90M_EINVAL
   V90M_OPT_NEG_EVENTS in .modulations / in .options: 6 / 6 negotiation events, the caller heard the same
 v90
+  symbols a second: answerer tx 8000 rx 3429, caller tx 3429 rx 8000
+  30 moments, both ends, 0 with a member off its getter; ended 4 / 0
+v90, V90M_OPT_V34_NO_3429 both ends
   symbols a second: answerer tx 8000 rx 3200, caller tx 3200 rx 8000
   30 moments, both ends, 0 with a member off its getter; ended 4 / 0
 v92
@@ -17,7 +20,7 @@ x2
 k56flex
   23 moments, 0 with a member off its getter; data at 16.45 s, end 4
   symbols a second: before data tx 0 rx 0, connected tx 8000 rx 3200, after the end tx 8000 rx 3200
-every call: 108 moments, 0 with a member off its getter
+every call: 138 moments, 0 with a member off its getter
 v34 symbol rates
   data at 8.75 s: answerer 33600 / 33600 bit/s, symbols tx 3429 rx 3429; caller 33600 / 33600 bit/s, tx 3429 rx 3429
   0.8.0's size: the prefix, the symbol rates untouched: yes
@@ -26,4 +29,4 @@ v34 symbol rates, V90M_OPT_V34_NO_3429
   data at 8.80 s: answerer 28800 / 28800 bit/s, symbols tx 3200 rx 3200; caller 28800 / 28800 bit/s, tx 3200 rx 3200
   0.8.0's size: the prefix, the symbol rates untouched: yes
   after the end: answerer tx 3200 rx 3200
-getters_compat: 123 checks, 0 failures
+getters_compat: 131 checks, 0 failures

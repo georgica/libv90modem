@@ -12,6 +12,7 @@
 #include "../modem/answer.h"
 #include "../sim/v8call.h"
 #include "../sim/p2a.h"
+#include "../modem/v34sr.h"
 #include "line34.h"
 
 /* x^7 + x^6 + 1 sent; the receiver predicts each bit from the seven before */
@@ -79,8 +80,9 @@ static void c_start_dx(caller_t *c)
     d.rtd = c->p2.rtd;
     d.md_len = c->p2.info1d.md_len;
     /* S begins 70 ms after INFO1a ended; p2a stops 60 samples after that end */
-    delay = ((int32_t)V34MOD_SPAN * 8000) / d.sym_rate + (d.tx_preemph ? V34MOD_NPRE / 2 : 0);
-    d.lead = 560 - 60 - delay + 4000 / d.sym_rate + 32;
+    /* (S exact: 24000 / 7 at 3429, v34sr.h; at 3000 and 3200 as before) */
+    delay = v34sr_samples(d.sym_rate, V34MOD_SPAN) + (d.tx_preemph ? V34MOD_NPRE / 2 : 0);
+    d.lead = 560 - 60 - delay + v34sr_samples(d.sym_rate, 1) / 2 + 32;
     d.peer_1664 = c->p2.info0d.c1664;
     d.getbit = p_get; d.putbit = p_put; d.user = c->user;
     c->state = v34dx_init(&c->dx, &d) != 0 ? C_ENDED : C_TRAINING;
@@ -294,6 +296,29 @@ int main(void)
     printf("  caller's signal lost in data mode: over after %ld ms, %d retrain(s)\n", t, A.retrains);
     CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(A.connected, 0); CHECK(answer_end(&A) != ANS_END_CLEARDOWN_FAR && answer_end(&A) != ANS_END_CLEARDOWN_OURS);
     CHECK(t < 12000);
+
+    /* ---- a Table 11 caller that takes 3429 for V.34 (0.9.0), though our
+     * INFO0d's bits 14 and 19 do not offer it there and its own INFO0a has
+     * neither (so INFO1d projects nothing for 3429): served at 3429 both
+     * ways, as the V.34 engine has it. With ANS_MODE_V34_NO_3429 it cannot
+     * be: the call ends with a defined end code after a bounded number of
+     * retrains (each Phase 2 brings the same choice) ---- */
+    start(ALL, 0, 0, 0, 0, 0, 0);
+    C.pc.up_sr = 5;
+    CHECK_EQ_I(to_data(25000), 1);
+    CHECK_EQ_I(A.p2.info1a.v90, 0); CHECK_EQ_I(A.p2.info1a.up_sr, 5);
+    CHECK_EQ_I(A.p2.info1d.sr[5].max_rate, 0);
+    CHECK_EQ_I(A.phase, ANS_V34); CHECK_EQ_I(A.v34.dx.cfg.sym_rate, 3429); CHECK_EQ_I(C.dx.cfg.sym_rate, 3429);
+    CHECK_EQ_I(A.retrains, 0);
+    data_ok("a V.34 choice of 3429");
+    start(ALL | ANS_MODE_V34_NO_3429, 0, 0, 0, 0, 0, 0);
+    C.pc.up_sr = 5;
+    for (t = 0; t < 120000 && A.phase != ANS_FAILED; t += 10) run(80);
+    printf("  the same with ANS_MODE_V34_NO_3429: over after %ld ms, end %d, %d retrain(s), caller %d\n",
+           t, answer_end(&A), A.retrains, C.retrains);
+    CHECK_EQ_I(A.phase, ANS_FAILED); CHECK_EQ_I(A.connected, 0);
+    CHECK(answer_end(&A) != ANS_END_NONE);
+    CHECK(A.retrains <= 3);
 
     /* ---- V.34 not offered here: INFO1a's choice cannot be served ---- */
     start(ANS_MODE_V90 | V8_MOD_V22 | V8_MOD_V21, 0, 0, 0, 0, 0, 0);

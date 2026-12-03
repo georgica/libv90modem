@@ -2,6 +2,7 @@
  * See v90a.h, v90a_priv.h. */
 #include <string.h>
 #include "v90a_priv.h"
+#include "v34sr.h"
 
 /* Phase 2 is over: INFO1a has gone (9.3.2.1) */
 void v90a__start_p3(v90a_t *a)
@@ -109,7 +110,7 @@ void v90a__up_symbol(v90a_t *a, int32_t *re, int32_t *im)
                 /* MD: white noise, the canceller learns (v90a.h) */
                 ugo(a, U_MD);
                 a->md_on = 1; a->md_samples = 0;
-                a->md_total = a->n_md * 8000 / a->p2.sym_rate;
+                a->md_total = v34sr_samples(a->p2.sym_rate, a->n_md);  /* (S exact: 3429's 24000 / 7) */
                 a->erle_rx = a->erle_res = 0;
                 (void)v90a__ec_begin(a, a->md_total);       /* (echo_delay not 0: v90a.c) */
             } else ugo(a, U_PP);

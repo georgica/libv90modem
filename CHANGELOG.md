@@ -8,6 +8,48 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
+## Unreleased (0.9.0)
+
+### Added, either role: V.90's and V.92's V.34 upstream at 3429
+
+The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's
+optional upstream rate, 6.2 the analogue modem's. On by default;
+`V90M_OPT_V34_NO_3429` keeps either end at 3000 / 3200, sample for sample.
+Simulation, our own pair and two recorded callers only.
+- Answering: INFO0d says the upstream may be at 3429 (V.90 Table 7 bit
+  40), and INFO1d projects a rate for 3429 to a caller whose INFO0a has
+  bits 14 and 19 (kept through a retrain's Phase 2). The upstream receiver
+  (p34d) runs at 24000 / 7 exactly. INFO0d's bits 14 and 19 (V.34 mode's
+  3429) stay 0: a V.34 INFO1a after V.90's Phase 2 is served at 3000 /
+  3200 as before.
+- Our receiver is a linear equaliser on an unprecoded signal, so a line
+  whose top falls off does worse at 3429: INFO1d projects 3429 under 3000
+  / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
+  (`P2D_3429_TILT_DB10`, from simulated loop and codec responses: 9 to
+  13 dB down cost 3429 one or two steps). As set, it keeps 3429 off every
+  recorded real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the
+  0.9.0 review): dormant on real lines until it is calibrated live.
+- A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, though our
+  INFO0d does not offer it there) is served at 3429, not retrained into
+  the same choice.
+- Calling: our INFO0a has bits 14 and 19; INFO1a takes 3429 when INFO0d
+  has bit 40 and INFO1d projects it the most (the higher symbol rate on a
+  tie).
+- On our simulated flat lines the upstream goes from 28800 to 31200;
+  33600 is carried when both MPs ask for it (TRN2d's rule stops at 31200
+  through G.711). Rolled-off lines keep 3200 and their rate.
+- Gough Lui's PCtel and Agere SV92 calls, whose INFO1a chose 3429, now
+  pass Phase 3 at 3429 and decode the caller's CP (replay, open loop;
+  before, Phase 3 was refused). `tools/replay-proof.sh gough` replays them
+  (`tools/g711pair2rec.py` takes a WAV's channels).
+- Not 3429: x2's and K56flex's upstream (3200 baud, as their clients are
+  built); V.92's PCM upstream has no such rate.
+- Struct sizes: `v90a_cfg` grows an int (`sr_mask`); `answer_t`'s spare
+  octet is `peer3429`. `v90m_mem_size()`: see the commit.
+- `v90m_status` (0.8.1): answering V.90, rx reads the caller's upstream
+  at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
+  both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.
+
 ## 0.8.1 (2026-12-02)
 
 A patch for hosts that want the symbol rate: 0.8.0 plus this one change,
