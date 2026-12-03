@@ -107,8 +107,11 @@ first: below, "K56flex".) The menu decides:
   server's. A U.S. Robotics x2 client then sends its marker after our L1
   and the call goes x2 (below); any other caller still gets V.34, but
   sees an x2 server's JM (carrier inverted after each JM) and INFO0a, not
-  the ones it would get without x2. Not yet tried on a live non-x2 V.34
-  call.
+  the ones it would get without x2. That INFO0a offers 3429 as it does
+  without x2 (from 0.9.0), so such a caller may train at 3429; the
+  Courier's x2 server test reads its bits 23 and 24, and the I-modem's
+  own INFO0a has the 3429 bits set too. Not yet tried on a live non-x2
+  V.34 call.
 - **K56flex** (`V90M_MOD_K56` with `V90M_MOD_V34`, mu-law only): a caller
   that agreed K56flex in V.8bis, gets V.34 selected in V.8 and asks for
   K56flex in its INFO1c goes K56flex (below); every other caller goes as

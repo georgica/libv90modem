@@ -144,11 +144,16 @@ static void common_init(p2ans_t *p, const p2ans_cfg *cfg)
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_DEFAULT;
-    /* x2 offered: no 3429 (0.8.0 F19). x2's upstream is 3200 baud (the
-     * marker's index 4), and its clients read our INFO0a's bits as they
-     * were seen (x2-facts.md "Phase 2 marker"): that INFO0a stays as it
-     * was, bits 14 and 19 0 */
-    if (cfg->x2) p->cfg.sr_mask &= ~P2N_SR_3429;
+    /* x2 offered: 3429 as without it (0.9.0; 0.8.0 F19 left it out). Our
+     * INFO0a goes before we can know whether the caller is an x2 client
+     * (its CM offers V.34 and no PCM, as any V.34 caller's does), so it
+     * says 3429 for the caller that turns out to be a V.34 modem. The
+     * Courier's x2 server test reads bits 23 and 24 of it, and the
+     * I-modem's own INFO0a has 14 and 19 set (x2-facts.md "Phase 2
+     * marker"); an x2 client sends its marker, not INFO1c, so the choice
+     * in decide() is a V.34 caller's alone and x2's 3200 baud upstream
+     * (the marker's index 4) is untouched. The opt-out's mask
+     * (V90M_OPT_V34_NO_3429) leaves INFO0a as before, bits 14 and 19 0. */
     p->state = P2N_INFO0; p->error = P2N_OK;
     dpsktx_init(&p->tx, DPSK_FC_A, cfg->level, 1);
     dpskrx_init(&p->rx, DPSK_FC_B);

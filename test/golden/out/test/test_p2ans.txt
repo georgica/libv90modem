@@ -33,4 +33,4 @@
   K5 rev_echo -12 dB 60 ms: state 12, REPLY 1, our reversal at 1801 (heard one + 203)
   K5 rev_ratio: Tone B on at 1/4 of its power: REPLY not entered (0.0 ms after its reversal at our input); states 1 / 3 at 3.000 s
   K5 rev_ratio: Tone B on at 1/9 of its power: REPLY entered (35.9 ms after its reversal at our input); states 0 / 11 at 3.000 s
-p2ans: 457 checks, 0 failures
+p2ans: 467 checks, 0 failures
