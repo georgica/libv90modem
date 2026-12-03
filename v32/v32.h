@@ -266,12 +266,16 @@ typedef enum {
     V32S_C_R2,       /* rate signal R2 until R3 (the receiver trains on the second S, S-bar, TRN) */
     V32S_C_E,        /* our E */
     V32S_C_B1,       /* scrambled ones until 128 T after the answerer's E */
-    /* rate renegotiation (8.2), started by the answerer's preamble; back to V32S_DATA */
-    V32S_C_RN_R4,    /* preamble heard (104 clamped): waiting for its R4 */
-    V32S_C_RN_AA, V32S_C_RN_CC,   /* our preamble: AA 56 T, CC 8 T */
-    V32S_C_RN_R5,    /* R5 for 64 T */
-    V32S_C_RN_E,     /* E (repeated for 64 T and a cleardown when there is no rate in common) */
-    V32S_C_RN_B1,    /* scrambled ones for 24 T */
+    /* rate renegotiation (8), either mode (v32_rn.c), from data mode back to
+     * V32S_DATA. Responding (8.2): HEARD, PRE1, PRE2, R5, E, B1; initiating
+     * (8.1): PRE1, PRE2, R4, E, B1 */
+    V32S_RN_HEARD,   /* the far preamble heard (104 clamped): waiting for its R4 */
+    V32S_RN_PRE1,    /* our preamble: AA (call mode) or AC (answer mode), 56 T */
+    V32S_RN_PRE2,    /* ... then CC or CA, 8 T */
+    V32S_RN_R4,      /* ours: R4 until the far rate signal is read and R4 has gone on 64 T */
+    V32S_RN_R5,      /* the far end's: R5 for 64 T */
+    V32S_RN_E,       /* E (repeated for 64 T and a cleardown when there is no rate in common) */
+    V32S_RN_B1,      /* scrambled ones at the new rate for 24 T */
     V32S_NSTATES
 } v32_state;
 
@@ -279,7 +283,77 @@ typedef enum {
 #define V32_ERR_NO_TONE  1     /* the caller's AA (the answerer's AC) never came, or never reversed */
 #define V32_ERR_TRAIN    2     /* no S / no rate signal / no E in time */
 #define V32_ERR_NO_RATE  3     /* nothing in common, or the far end asked for a cleardown */
-#define V32_ERR_CARRIER  4     /* signal lost in data mode */
+#define V32_ERR_CARRIER  4     /* signal lost in data mode, or reception too poor for any rate */
+
+/* ---------------- data mode's decisions: the policy hook ----------------
+ * Every 10 ms of data mode (connected, no retrain or renegotiation under
+ * way, cfg.no_auto_retrain 0) the modem hands its policy what it measures
+ * and carries out the action the policy returns. Every decision to change
+ * the rate, retrain or give up is the policy's; the modem keeps the
+ * mechanics (8.1, 7) and the far end's requests (8.2, 7), which are
+ * followed whatever the policy. v32_policy_default unless v32_set_policy
+ * gave another (the link supervisor of issue #23, modem/sup.c, later). */
+#define V32_PEV_NONE    0
+#define V32_PEV_RENEG   1      /* a renegotiation ended, data moves again: ev_from the rate before, ev_far who began it */
+#define V32_PEV_RETRAIN 2      /* data moves again after a retrain, either end's (ev_from the rate before) */
+typedef struct {
+    uint32_t ms;               /* data mode this call, ms (it stands still in retrains and renegotiations) */
+    int      rate;             /* the rate in use (index) */
+    unsigned rates;            /* the rates we may ask for: ours, calling within the answerer's R1,
+                                  4800 alone with a V.32 peer */
+    int32_t  mse;              /* the receiver's error now (v32rx_t.mse, 4096 = one signal space unit squared) */
+    int32_t  mse_avg;          /* the same followed over some 160 ms */
+    int32_t  margin_db10;      /* 0.1 dB from mse up to where this rate is given up
+                                  (v32_retrain_mse): below 0 the rate is failing */
+    int      fit;              /* the highest of rates mse_avg allows (v32_rate_mse, as R3 is
+                                  picked), else the lowest */
+    int      fit3;             /* the same with 3 dB to spare */
+    int      can_reneg;        /* the far end may be asked (8.1): V.32bis, and no request of
+                                  ours went unanswered since it last began one */
+    int      ev, ev_from, ev_far;   /* V32_PEV_* since the last call, once */
+} v32_meas;
+
+#define V32_ACT_NONE    0
+#define V32_ACT_RENEG   1      /* renegotiate (8.1): R4 up to `rate` */
+#define V32_ACT_RETRAIN 2      /* retrain (7.1, 7.2) */
+#define V32_ACT_GIVE_UP 3      /* end the call (V32_ERR_CARRIER) */
+typedef struct {
+    int op;                    /* V32_ACT_* */
+    int rate;                  /* V32_ACT_RENEG: the highest rate to ask for (index) */
+    int why;                   /* V32_WHY_OURS or V32_WHY_RX_ERRORS: recorded as rn_why / rt_why */
+} v32_act;
+typedef v32_act (*v32_policy_fn)(void *ctx, const v32_meas *meas);
+
+/* The default policy (v32_rn.c), its state in v32_t.pol:
+ *  - the error over the rate's limit (margin_db10 < 0) for 2 s, counted
+ *    leakily: renegotiate down to `fit` (one rate lower at least); with no
+ *    lower rate, or no renegotiation possible, retrain; a fourth retrain
+ *    for this with no minute of good reception between them gives up;
+ *  - room for a higher rate with 3 dB to spare (fit3 > rate) for 10 s in a
+ *    row, past the hold-off: renegotiate up to fit3. The hold-off is 1 min
+ *    from the start of data mode and after any drop or retrain; a raise
+ *    that the far end's R5 refused (8 Note 1) or that falls back within
+ *    30 s doubles it, up to 16 min; a raise that holds 30 s halves it, to
+ *    1 min at least. */
+#define V32POL_BAD_TICKS    200        /* 10 ms ticks: 2 s */
+#define V32POL_UP_TICKS     1000       /* 10 s */
+#define V32POL_FORGIVE      6000       /* a minute of good reception forgives one retrain */
+#define V32POL_RT_MAX       3
+#define V32POL_HOLD0_MS     60000u
+#define V32POL_HOLD_MAX_MS  960000u
+#define V32POL_JUDGE_MS     30000u
+typedef struct {
+    int32_t  bad;              /* ticks of poor reception, leaky */
+    int32_t  up_run;           /* ticks in a row with room for a higher rate */
+    int32_t  good;             /* ticks of good reception towards forgiving a retrain */
+    int      auto_rt;          /* retrains of ours for poor reception, lately */
+    uint32_t hold_ms;          /* the raise hold-off now */
+    uint32_t hold_until;       /* no raise before this (v32_meas.ms) */
+    uint32_t raised_at;        /* a raise of ours being judged: when it ended (0: none) */
+    int      asked;            /* a raise of ours under way: the rate asked for (-1: none) */
+} v32pol_t;
+void    v32pol_init(v32pol_t *p);
+v32_act v32_policy_default(void *ctx, const v32_meas *meas);
 
 typedef struct {
     int           level;       /* transmit RMS, 16-bit sample units */
@@ -288,7 +362,8 @@ typedef struct {
     v32_putbit_fn putbit;
     void         *user;
     int           echo_delay;  /* samples of I/O buffering between our output and its echo's earliest return */
-    int           no_auto_retrain;   /* 1: never retrain for poor reception by ourselves (tests, measurements) */
+    int           no_auto_retrain;   /* 1: the policy is not asked: we never renegotiate or retrain
+                                        for the line by ourselves (tests, measurements) */
 } v32_cfg;
 
 typedef struct {
@@ -315,17 +390,14 @@ typedef struct {
     int32_t   erle_db10;       /* echo attenuation reached in training, 0.1 dB (diagnostic) */
     unsigned  r2_rates;        /* what the caller offered */
     int       rate;            /* rate index agreed (-1: none) */
-    int       v32_only;        /* the caller's rate signal had B4 or B8 clear */
+    int       v32_only;        /* the far end's rate signal (R2 answering, R1 calling) had B4 or B8 clear */
     int       rx_e_seen;
     int       tx_ready, rx_ready;
     int       connected, bitrate;
     int       retrains;        /* retrains begun */
     int32_t   tone_data_run;   /* data mode: how long an 1800 Hz tone has been there */
-    int32_t   bad_run;         /* data mode: samples of poor reception (leaky) */
     int       carrier;         /* data mode: line signal present */
     int32_t   lost_run;        /* data mode: samples without it */
-    int       auto_rt;         /* retrains we began for poor reception, lately */
-    int32_t   good_run;
     /* call mode */
     uint32_t  t_rev1;          /* the answerer's AC-CA reversal at our input (pulse centre) */
     uint32_t  t_cc;            /* our AA-CC transition leaving (pulse centre) */
@@ -334,12 +406,29 @@ typedef struct {
     int32_t   snt_len;         /* symbols of S for NT */
     int64_t   pw_data;         /* data mode: received power (v32rx_t.pw_raw), slowly followed */
     uint16_t  r1_word, r2_word, r3_word;   /* rate signals received, sent, received */
-    /* rate renegotiation (8.2, call mode: responding) */
+    /* rate renegotiation (8), either mode, either role (v32_rn.c) */
     int       rn;              /* one is under way (data mode until the far E's 24 T are over) */
+    int       rn_init;         /* 1: we began it (8.1), 0: the far end did (8.2) */
+    int       rn_why;          /* V32_WHY_FAR, or why we began it (V32_WHY_OURS, V32_WHY_RX_ERRORS) */
+    int       rn_heard;        /* the far preamble has been heard: the receiver reads rate signals */
+    int       rn_from;         /* the rate before it */
+    uint32_t  rn_t0;           /* where it began (nsamp) */
     int       renegotiations;  /* begun by the far end */
-    uint16_t  r4_word, r5_word;
+    int       reneg_ours;      /* begun by us */
+    int       reneg_deaf;      /* one of ours went unanswered (and became a retrain): no more of
+                                  ours (8 Note 3) until the far end begins one */
+    uint16_t  r4_word, r5_word;   /* the initiator's rate signal, the responder's (both ends
+                                     initiating: the far end's R4 is r5_word) */
     int       rn_rate;         /* the highest rate common to R4 and R5 (-1: none) */
     int32_t   mse_data;        /* the receiver's error in data mode before the preamble came */
+    /* data mode's decisions (v32_rn.c), every 10 ms of data mode */
+    v32_policy_fn policy;      /* v32_set_policy's; NULL: v32_policy_default on pol */
+    void     *policy_ctx;
+    v32pol_t  pol;
+    int       pol_div;         /* samples to the next 10 ms */
+    uint32_t  data_ms;         /* data mode this call, ms (v32_meas.ms) */
+    int32_t   mse_avg;         /* v32_meas.mse_avg (0: taken afresh at the next 10 ms) */
+    int       pol_ev, pol_ev_from, pol_ev_far;   /* v32_meas.ev and the rest, still to be told */
     /* timing record for tests: symbols sent in each state the last time through */
     uint32_t  seg_len[V32S_NSTATES];
     int       rt_why;          /* the last retrain begun: V32_WHY_* below */
@@ -354,6 +443,17 @@ int16_t v32_tick(v32_t *m, int16_t rx);
 /* data mode: start a retrain (7.2 answering, 7.1 calling). Returns 0, or -1
  * when not in data mode. */
 int     v32_retrain(v32_t *m);
+/* data mode (connected, no retrain or renegotiation under way): begin a
+ * rate renegotiation (8.1) asking for `rate` (index) and the enabled rates
+ * below it. The far end's R5 may hold the result lower (8 Note 1); no far
+ * preamble within 1 s and the round trip is a retrain (rt_why
+ * V32_WHY_OURS), and no renegotiation of ours again until the far end
+ * begins one. Returns 0, or -1 when not in data mode or no enabled rate is
+ * at or below `rate`. */
+int     v32_renegotiate(v32_t *m, int rate);
+/* the policy asked every 10 ms of data mode (see v32_meas); NULL: the
+ * default's again. Set at any time; the default's state stays in v32_t.pol */
+void    v32_set_policy(v32_t *m, v32_policy_fn fn, void *ctx);
 
 /* ---------------- AA detector for the V.25 / V.8 answer sequence ----------------
  * A V.32 / V.32bis caller answers the 2100 Hz tone with AA, a steady 1800 Hz

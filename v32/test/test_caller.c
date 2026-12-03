@@ -5,7 +5,10 @@
  * answerer has been checked against is sim/v32call (test_startup,
  * test_call), and here the caller is checked against the Recommendation's
  * timing (the 64 T turn-round at its line terminals, NT, the length of every
- * segment it sends) as well as by reaching data with the answerer. */
+ * segment it sends) as well as by reaching data with the answerer. Rate
+ * renegotiation (8) between the two, begun by either end or both, against
+ * 8.1 / 8.2's segments, and data mode's default policy on a line that turns
+ * noisy and quiet again. */
 #include <string.h>
 #include "test.h"
 #include "v32_priv.h"
@@ -47,6 +50,7 @@ static v32line_t L;
 static src_t c_src, a_src; static chk_t c_chk, a_chk;
 static int16_t c_rx; static long now;
 static int a_mute;
+static int no_policy;            /* start(): cfg.no_auto_retrain, both ends */
 
 static int  c_get(void *u) { (void)u; return src_bit(&c_src); }
 static void c_put(void *u, int b) { (void)u; chk_bit(&c_chk, b); }
@@ -60,74 +64,11 @@ static void data_reset(void)
     c_src.l = a_chk.l = 1; a_src.l = c_chk.l = 7;
 }
 
-/* A test-only initiator of a rate renegotiation (8.1) at the answering end:
- * the library's answerer has none, so the test drives its transmitter and
- * receiver by hand. AC 56 T, CA 8 T, R4 (scrambler from zero) until R5 has
- * been read and R4 has gone on for 64 T, E naming the highest rate common
- * to R4 and R5, scrambled ones for 24 T, data; the receiver reads R5 once
- * the caller's preamble is on its way and unclamps 24 T after its E. */
-enum { INI_OFF, INI_AC, INI_CA, INI_R4, INI_E, INI_B1, INI_DONE };
-static int ini, ini_rate, ini_listen, ini_clamped;
-static unsigned ini_r4;
-static uint16_t ini_r5;
-
-static void rate_search(v32rx_t *r)
-{
-    v32rx_set_mode(r, V32_RX_DD4);
-    r->frame_bit = -1; r->nbits = 0; r->bits = 0; r->rate_word = 0; r->rate_seen = 0; r->e_word = 0;
-}
-
-static void initiator(void)
-{
-    v32tx_t *t = &A.tx;
-    v32rx_t *r = &A.rx;
-    if (ini == INI_OFF || ini == INI_DONE) return;
-    if (!ini_listen && C.state == V32S_C_RN_AA) { rate_search(r); ini_listen = 1; }
-    if (ini_listen && !ini_r5 && r->mode == V32_RX_DD4 && r->rate_seen >= 2) ini_r5 = r->rate_word;
-    if (ini_listen && r->e_word && r->mode == V32_RX_DATA && !ini_clamped) { r->clamp = 24; ini_clamped = 1; }
-    if (!v32tx_symbol_due(t)) return;
-    switch (ini) {
-    case INI_AC:
-        if (t->mode != V32_TX_AC) v32tx_set_mode(t, V32_TX_AC);
-        else if (t->nsym >= 56) { v32tx_set_mode(t, V32_TX_CA); ini = INI_CA; }
-        break;
-    case INI_CA:
-        if (t->nsym >= 8) {
-            t->scr.reg = 0; t->rword = v32_rate_word(ini_r4);
-            v32tx_set_mode(t, V32_TX_RATE); ini = INI_R4;
-        }
-        break;
-    case INI_R4:
-        if (ini_r5 && t->nsym >= 64 && t->rbit == 0) {
-            unsigned common = ini_r4 & v32_word_rates(ini_r5);
-            int k;
-            for (ini_rate = -1, k = 0; k < V32_NRATES; k++) if (common & (1u << k)) ini_rate = k;
-            t->rword = (uint16_t)(v32_rate_word(ini_rate >= 0 ? 1u << ini_rate : 0) | V32_RW_E);
-            t->nsym = 1;                   /* (counts E from here: RATE goes on) */
-            ini = INI_E;
-        }
-        break;
-    case INI_E:
-        if (t->nsym >= 9 && ini_rate >= 0) { t->rate = ini_rate; v32tx_set_mode(t, V32_TX_ONES); ini = INI_B1; }
-        break;
-    case INI_B1:
-        if (t->nsym >= 24) {
-            v32tx_set_mode(t, V32_TX_DATA);
-            A.rate = ini_rate; A.bitrate = V32_BITRATE(ini_rate);
-            ini = INI_DONE;
-        }
-        break;
-    default:
-        break;
-    }
-}
-
 static double peer(void *u, double rx)
 {
     long q = lrint(rx);
     int16_t tx;
     (void)u;
-    initiator();
     tx = v32_tick(&A, (int16_t)(q > 32767 ? 32767 : q < -32768 ? -32768 : q));
     return a_mute ? 0 : tx;
 }
@@ -154,10 +95,10 @@ static void start(const v32line_cfg *lc, unsigned c_rates, unsigned a_rates)
     v32_cfg cc, ac;
     data_reset();
     memset(&cc, 0, sizeof cc);
-    cc.level = 3000; cc.rates = c_rates; cc.getbit = c_get; cc.putbit = c_put;
+    cc.level = 3000; cc.rates = c_rates; cc.getbit = c_get; cc.putbit = c_put; cc.no_auto_retrain = no_policy;
     v32_init_call(&C, &cc);
     memset(&ac, 0, sizeof ac);
-    ac.level = 3000; ac.rates = a_rates; ac.getbit = a_get; ac.putbit = a_put;
+    ac.level = 3000; ac.rates = a_rates; ac.getbit = a_get; ac.putbit = a_put; ac.no_auto_retrain = no_policy;
     v32_init(&A, &ac);
     v32line_init(&L, lc);
     c_rx = 0; now = 0; a_mute = 0;
@@ -260,44 +201,177 @@ static void retrain(int by_caller)
     data("after the retrain", C.bitrate);
 }
 
-/* 8.2: the answering end asks for a rate renegotiation (by hand, see
- * initiator()); the caller responds */
-static void renegotiate(unsigned c_rates, unsigned r4, int want)
+/* ---- 8: rate renegotiation, either end's, and data mode's policy ---- */
+
+/* both ends in data mode again, no renegotiation or retrain under way (1),
+ * or one gave up / `ms` went by (0) */
+static int back(long ms)
+{
+    long end = now + 8 * ms;
+    while (now < end) {
+        run(1);
+        if (C.state == V32S_FAILED || A.state == V32S_FAILED) return 0;
+        if (!C.rn && !A.rn && C.state == V32S_DATA && A.state == V32S_DATA && C.connected && A.connected
+            && !C.retraining && !A.retraining) return 1;
+    }
+    return 0;
+}
+
+/* a call to data mode, the caller with c_rates; the policy kept out (no
+ * renegotiation or retrain but those asked for) */
+static int reneg_call(const char *name, int impaired, unsigned c_rates)
 {
     v32line_cfg lc;
-    long t0;
     int ok;
-    line_cfg(&lc, 160, 0);
+    line_cfg(&lc, 160, impaired);
+    no_policy = 1;
     start(&lc, c_rates, V32_RALL);
+    no_policy = 0;
     ok = to_data(30000);
+    printf("  %s: data at %d bit/s\n", name, C.bitrate);
     CHECK(ok);
-    if (!ok) return;
+    return ok;
+}
+
+/* one segment sequence of 8.1 (init) or 8.2: preamble 56 + 8 T, the rate
+ * signal 64 T or more in whole sequences, E 8 T, ones 24 T */
+static void rn_segments(const v32_t *m, int init)
+{
+    uint32_t rs = m->seg_len[init ? V32S_RN_R4 : V32S_RN_R5];
+    CHECK_EQ_I(m->seg_len[V32S_RN_PRE1], 56); CHECK_EQ_I(m->seg_len[V32S_RN_PRE2], 8);
+    CHECK(rs >= 64); CHECK_EQ_I(rs % 8, 0);
+    CHECK_EQ_I(m->seg_len[V32S_RN_E], 8); CHECK_EQ_I(m->seg_len[V32S_RN_B1], 24);
+}
+
+/* A rate renegotiation begun by the answerer (who 0), the caller (1), or
+ * both in the same sample (2), asking for rates up to ask_a / ask_c; both
+ * ends end at want (-1: a cleardown, 8 Note 2). Data both ways is checked
+ * before (every bit right up to the request) and after (from 0.5 s on). */
+static void reneg_step(const char *what, int who, int ask_a, int ask_c, int want)
+{
+    long t0;
+    int ok, ro_a = A.reneg_ours, ro_c = C.reneg_ours, rf_a = A.renegotiations, rf_c = C.renegotiations;
+    int rt_a = A.retrains, rt_c = C.retrains;
     run(4000);
-    ini = INI_AC; ini_r4 = r4; ini_r5 = 0; ini_listen = 0; ini_clamped = 0; ini_rate = -1;
+    data_reset();
+    run(8000);
+    CHECK(a_chk.bits > (long)C.bitrate * 3 / 4); CHECK(c_chk.bits > (long)C.bitrate * 3 / 4);
+    CHECK_EQ_I(a_chk.errs, 0); CHECK_EQ_I(c_chk.errs, 0);
     t0 = now;
-    while (now - t0 < 8000L * 3 && C.state != V32S_FAILED && !(ini == INI_DONE && C.state == V32S_DATA && !C.rn)) run(1);
-    printf("  rate renegotiation asked for by the answerer (R4 %04x): caller R5 %04x, E for %d bit/s; after %.0f ms caller state %d at %d bit/s, error %d\n",
-           v32_rate_word(r4), C.r5_word, ini_rate >= 0 ? V32_BITRATE(ini_rate) : 0, (now - t0) / 8.0, C.state, C.bitrate, C.error);
-    CHECK_EQ_I(C.renegotiations, 1);
-    CHECK_EQ_I(C.r4_word, v32_rate_word(r4));
-    CHECK_EQ_I(C.r5_word, ini_r5);
+    if (who != 1) CHECK_EQ_I(v32_renegotiate(&A, ask_a), 0);
+    if (who != 0) CHECK_EQ_I(v32_renegotiate(&C, ask_c), 0);
+    CHECK_EQ_I(v32_renegotiate(who == 1 ? &C : &A, 4), -1);      /* one at a time */
+    ok = back(3000);
+    printf("  %s: R4 %04x, R5 %04x; E for %d bit/s both ways; data again after %.0f ms",
+           what, who == 1 ? C.r4_word : A.r4_word, who == 1 ? C.r5_word : A.r5_word,
+           A.rn_rate >= 0 ? V32_BITRATE(A.rn_rate) : 0, (now - t0) / 8.0);
     if (want < 0) {
-        /* Note 2: no rate in common: E for 64 T, then a cleardown */
-        while (now - t0 < 8000L * 4 && C.state != V32S_FAILED) run(8);
+        /* nothing in common: E repeated for 64 T, then a cleardown, both ends */
+        while (now - t0 < 8000L * 4 && (C.state != V32S_FAILED || A.state != V32S_FAILED)) run(8);
+        printf("; ended: caller error %d, answerer error %d\n", C.error, A.error);
+        CHECK(!ok);
         CHECK_EQ_I(C.state, V32S_FAILED); CHECK_EQ_I(C.error, V32_ERR_NO_RATE);
-        CHECK(C.seg_len[V32S_C_RN_E] >= 64);
+        CHECK_EQ_I(A.state, V32S_FAILED); CHECK_EQ_I(A.error, V32_ERR_NO_RATE);
+        CHECK(C.seg_len[V32S_RN_E] >= 64); CHECK(A.seg_len[V32S_RN_E] >= 64);
         return;
     }
-    CHECK_EQ_I(C.state, V32S_DATA); CHECK_EQ_I(C.rn, 0);
-    CHECK_EQ_I(C.bitrate, V32_BITRATE(want)); CHECK_EQ_I(ini_rate, want);
-    CHECK_EQ_I(C.retrains, 0); CHECK_EQ_I(A.retrains, 0);
-    CHECK_EQ_I(C.connected, 1); CHECK_EQ_I(C.tx_ready, 1); CHECK_EQ_I(C.rx_ready, 1);
-    /* AA 56 T, CC 8 T, R5 64 T or more in whole sequences, E 8 T, ones 24 T */
-    CHECK_EQ_I(C.seg_len[V32S_C_RN_AA], 56); CHECK_EQ_I(C.seg_len[V32S_C_RN_CC], 8);
-    CHECK(C.seg_len[V32S_C_RN_R5] >= 64); CHECK_EQ_I(C.seg_len[V32S_C_RN_R5] % 8, 0);
-    CHECK_EQ_I(C.seg_len[V32S_C_RN_E], 8); CHECK_EQ_I(C.seg_len[V32S_C_RN_B1], 24);
+    printf(", %d / %d bit/s\n", C.bitrate, A.bitrate);
+    CHECK(ok);
+    CHECK_EQ_I(C.bitrate, V32_BITRATE(want)); CHECK_EQ_I(A.bitrate, V32_BITRATE(want));
+    CHECK_EQ_I(A.rx.e_word, v32_rate_word(1u << want) | V32_RW_E);
+    CHECK_EQ_I(C.rx.e_word, v32_rate_word(1u << want) | V32_RW_E);
+    CHECK_EQ_I(A.retrains, rt_a); CHECK_EQ_I(C.retrains, rt_c);
+    CHECK_EQ_I(A.reneg_ours, ro_a + (who != 1)); CHECK_EQ_I(C.reneg_ours, ro_c + (who != 0));
+    CHECK_EQ_I(A.renegotiations, rf_a + (who == 1)); CHECK_EQ_I(C.renegotiations, rf_c + (who == 0));
+    CHECK_EQ_I(A.rn_why, who != 1 ? V32_WHY_OURS : V32_WHY_FAR);
+    CHECK_EQ_I(C.rn_why, who != 0 ? V32_WHY_OURS : V32_WHY_FAR);
+    /* both rate signals as each end read them */
+    if (who == 2) { CHECK_EQ_I(A.r5_word, C.r4_word); CHECK_EQ_I(C.r5_word, A.r4_word); }
+    else { CHECK_EQ_I(A.r4_word, C.r4_word); CHECK_EQ_I(A.r5_word, C.r5_word); }
+    rn_segments(&A, who != 1);
+    rn_segments(&C, who != 0);
     data("then", V32_BITRATE(want));
 }
+
+#ifndef TEST_SHORT
+/* data mode's policy (the default): the line turns noisy, a renegotiation
+ * down (no retrain); quiet again, back up once the hold-off (1 min) and
+ * 10 s with room to spare are over, not before */
+static void policy_line(void)
+{
+    v32line_cfg lc;
+    long t0, t_drop, t_up = -1;
+    int ok;
+    line_cfg(&lc, 160, 0);
+    start(&lc, V32_RALL, V32_RALL);
+    CHECK(to_data(30000));
+    run(8000L * 2);
+    CHECK_EQ_I(C.bitrate, 14400);
+    /* noise into the answerer: some 17 dB (14400 needs about 21) */
+    L.cfg.noise_a_dbm0 = L.cfg.noise_c_dbm0 = -38;
+    t0 = now;
+    ok = 0;
+    while (now - t0 < 8000L * 10 && !ok && !C.retrains && !A.retrains) {
+        run(80);
+        ok = !C.rn && !A.rn && C.state == V32S_DATA && A.state == V32S_DATA && C.rate < 4 && A.rate < 4
+             && C.tx_ready && C.rx_ready && A.tx_ready && A.rx_ready;
+    }
+    t_drop = now;
+    printf("  the line turns noisy (some 17 dB): renegotiated down after %.2f s to %d bit/s (ours: answerer %d, caller %d; retrains %d / %d)\n",
+           (now - t0) / 8000.0, C.bitrate, A.reneg_ours, C.reneg_ours, A.retrains, C.retrains);
+    CHECK(ok);
+    CHECK_EQ_I(A.retrains, 0); CHECK_EQ_I(C.retrains, 0);
+    CHECK(A.reneg_ours + C.reneg_ours >= 1);
+    CHECK(now - t0 > 8000L * 2 && now - t0 < 8000L * 4);         /* 2 s of a poor error, then the exchange */
+    CHECK_EQ_I(C.bitrate, A.bitrate); CHECK(C.bitrate < 14400 && C.bitrate >= 7200);
+    CHECK_EQ_I(A.rn_why == V32_WHY_RX_ERRORS || C.rn_why == V32_WHY_RX_ERRORS, 1);
+    data("on the noisy line", C.bitrate);
+    /* quiet again: no raise inside the hold-off */
+    L.cfg.noise_a_dbm0 = L.cfg.noise_c_dbm0 = -300;
+    while (now - t_drop < 8000L * 90 && t_up < 0) {
+        run(80);
+        if (C.rate == 4 && A.rate == 4 && !C.rn && !A.rn && C.state == V32S_DATA && A.state == V32S_DATA) t_up = now;
+    }
+    printf("  quiet again: back at %d bit/s %.1f s after the drop (ours: answerer %d, caller %d; retrains %d / %d)\n",
+           C.bitrate, (t_up - t_drop) / 8000.0, A.reneg_ours, C.reneg_ours, A.retrains, C.retrains);
+    CHECK(t_up > 0);
+    CHECK(t_up - t_drop > 8000L * 68 && t_up - t_drop < 8000L * 75);     /* 60 s held off, then 10 s of room */
+    CHECK_EQ_I(A.retrains, 0); CHECK_EQ_I(C.retrains, 0);
+    CHECK_EQ_I(C.bitrate, 14400); CHECK_EQ_I(A.bitrate, 14400);
+    data("back up", 14400);
+}
+
+/* a raise the far end's R5 refuses (8 Note 1: the caller has 9600 at most)
+ * doubles the hold-off: one try after a minute and 10 s, the next 2 min
+ * later, never a flap */
+static void policy_refused(void)
+{
+    v32line_cfg lc;
+    long t0, t1 = -1, t2 = -1, other = 0;
+    line_cfg(&lc, 160, 0);
+    start(&lc, V32_R4800 | V32_R7200 | V32_R9600, V32_RALL);
+    CHECK(to_data(30000));
+    CHECK_EQ_I(C.bitrate, 9600);
+    t0 = now;
+    while (now - t0 < 8000L * 215) {
+        run(80);
+        if (t1 < 0 && A.reneg_ours == 1) t1 = now;
+        if (t2 < 0 && A.reneg_ours == 2) t2 = now;
+        if (C.bitrate != 9600 || A.bitrate != 9600) other++;      /* (never another rate) */
+    }
+    printf("  raises refused by the caller's R5 (9600 at most): the answerer asked at %.1f s and %.1f s of data mode, %d in all; hold-off now %u s; retrains %d / %d\n",
+           (t1 - t0) / 8000.0, (t2 - t0) / 8000.0, A.reneg_ours, A.pol.hold_ms / 1000, A.retrains, C.retrains);
+    CHECK(t1 - t0 > 8000L * 69 && t1 - t0 < 8000L * 72);
+    CHECK(t2 - t1 > 8000L * 129 && t2 - t1 < 8000L * 132);
+    CHECK_EQ_I(A.reneg_ours, 2); CHECK_EQ_I(C.reneg_ours, 0); CHECK_EQ_I(C.renegotiations, 2);
+    CHECK_EQ_I((int)A.pol.hold_ms, 240000);
+    CHECK_EQ_I(A.retrains, 0); CHECK_EQ_I(C.retrains, 0);
+    CHECK_EQ_I(A.bitrate, 9600); CHECK_EQ_I((int)other, 0);
+    data("still", 9600);
+}
+#endif
+
+
 
 int main(void)
 {
@@ -314,9 +388,29 @@ int main(void)
 #endif
     retrain(0);
     retrain(1);
-    renegotiate(V32_RALL, V32_R4800 | V32_R7200 | V32_R9600, 2);
-    renegotiate(V32_R4800 | V32_R7200 | V32_R9600, V32_RALL, 2);     /* R5 holds the caller to what it has */
-    renegotiate(V32_R14400, V32_R4800 | V32_R9600, -1);
+    if (reneg_call("rate renegotiation, clean line", 0, V32_RALL)) {
+        reneg_step("the answerer's, down to 9600", 0, 2, 0, 2);
+        reneg_step("the answerer's, up to 14400", 0, 4, 0, 4);
+        reneg_step("the caller's, down to 7200", 1, 0, 1, 1);
+        reneg_step("the caller's, up to 14400", 1, 0, 4, 4);
+        reneg_step("the answerer's, down to 4800", 0, 0, 0, 0);
+        reneg_step("both at once, the answerer's for 14400, the caller's for 9600", 2, 4, 2, 2);
+        reneg_step("the caller's at the same rate", 1, 0, 2, 2);
+    }
+    if (reneg_call("the caller up to 9600", 0, V32_R4800 | V32_R7200 | V32_R9600)) {
+        reneg_step("the answerer's for 14400: the caller's R5 holds it (8 Note 1)", 0, 4, 0, 2);
+        reneg_step("the caller's for 14400: its own R4 stops at 9600", 1, 0, 4, 2);
+    }
+    if (reneg_call("10 dB loss, -45 dBm0 noise, 1 Hz, 100 ppm", 1, V32_RALL)) {
+        reneg_step("the answerer's for 14400: the caller's R5 by its receiver's error", 0, 4, 0, 2);
+        reneg_step("the caller's for 14400: the answerer's R5 the same", 1, 0, 4, 2);
+    }
+    if (reneg_call("the caller 14400 only", 0, V32_R14400))
+        reneg_step("the answerer's for 9600: nothing in common (8 Note 2)", 0, 2, 0, -1);
+#ifndef TEST_SHORT
+    policy_line();
+    policy_refused();
+#endif
 
     printf("  v32_retrain outside data mode: ");
     line_cfg(&lc, 40, 0);

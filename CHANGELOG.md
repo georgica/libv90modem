@@ -50,6 +50,47 @@ Simulation, our own pair and two recorded callers only.
   at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
   both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.
 
+### Added, either role: V.32bis rate renegotiation (8.1, 8.2)
+
+V.32bis changes its rate without a retrain, as section 8 has it. Before,
+only the calling modem answered a renegotiation and nothing began one: a
+poor line always retrained, and a caller's renegotiation was garbage to
+our answerer until it retrained. Simulation and our own pair only.
+- Either role answers the far end's (8.2): its preamble (AA 56 T and CC
+  8 T from a caller, AC and CA from an answerer) found by its reversal,
+  R4, our preamble, R5 for 64 T (the rate our receiver's error allows),
+  E, 24 T of ones, data. Answering, this is new.
+- Either role begins one (8.1): R4 until the far R5 is read, E, ones,
+  data; both ends at once is the same exchange with two R4s. A request no
+  far preamble answers within 1 s and the round trip becomes a retrain,
+  and the far end is asked again only after it renegotiates itself (8
+  Note 3).
+- The decisions sit behind one policy call every 10 ms of data mode
+  (`v32_policy_fn` in `v32/v32.h`), for issue #23's supervisor to take
+  over (`v32_set_policy`). The default: the error over the rate's limit for
+  2 s renegotiates down to the rate it allows (a retrain only at the
+  lowest rate, or with a far end that does not renegotiate; the fourth
+  retrain with no good minute between ends the call, as before); 3 dB of
+  room for a higher rate for 10 s renegotiates up, never within a hold-off
+  of 1 min from the start of data mode and from any drop or retrain,
+  doubled up to 16 min by a raise the far R5 refuses or that falls back
+  within 30 s.
+- The host sees it as for V.34: `V90M_EV_DATA_STOPPED`, `V90M_EV_RATES`,
+  `V90M_EV_DATA_MOVING`; `v90m_stats.renegotiations` now counts answering
+  V.32bis too; `v90m_get_restarts` says whose (the far end's preamble, or
+  ours: `rx_errors` for a drop, `ours` for a raise or a request). Calling,
+  `orig_renegotiate` (the engine's, not public) asks for one.
+- Behaviour: a line that turns bad costs one renegotiation (some 200 ms)
+  where it cost a retrain (some 3 s); against a far end with no section 8
+  the retrain comes 1 s later than before (`test_call`: 3.2 s after the
+  line turned bad, was 2.15 s). On the packet bearer's +-100 ppm as
+  slips, V.32bis now steps down to 9600 and holds 60 s both ways, 83.8 %
+  of the data right (`test_bearer`; +100 ppm was lost after 31 s, -100 ppm
+  64.5 % right), so `V.32bis/drift+100` is off the expected-lost list.
+- Struct sizes: `v32_t` grows by the renegotiation's and the policy's
+  state (96 octets on x86-64); `answer_t` and `orig_t`, whose unions have
+  larger members, and so `v90m_mem_size()`, do not (x86-64 measured).
+
 ## 0.8.1 (2026-12-02)
 
 A patch for hosts that want the symbol rate: 0.8.0 plus this one change,

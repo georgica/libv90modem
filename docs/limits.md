@@ -55,6 +55,24 @@ Each item names where it is recorded.
 
 ## Measured in simulation only
 
+- **V.32bis rate renegotiation (0.9.0, 8.1 and 8.2, either role): our own
+  pair only.** Either end begins one and either answers; both at once
+  works as 8.1's parenthesis has it (each reads the other's R4 as R5). It
+  has run only between this library's calling and answering modems
+  (`v32/test/test_caller`, `test_restarts`) and, unanswered, against
+  `sim/v32call`, which has no section 8. A real modem's preamble, R4 or R5
+  timing has not been seen. The policy's figures are ours, not the
+  Recommendation's, and are set on the simulator only: down after 2 s
+  over the rate's limit, to the rate the error allows; up after 10 s with
+  3 dB of room, never within a hold-off of 1 min (doubled to 16 min by a
+  refused or failed raise); a request no far preamble answers in 1 s and
+  the round trip is a retrain, and the far end is asked for none again
+  until it renegotiates itself (8 Note 3: a V.32 modem may use B4 for
+  something else). Before 0.9.0 a poor line retrained at once; now it
+  first costs one renegotiation (some 200 ms) and, with a far end that
+  never answers, 1 s more of R4 before the retrain (`test_call`: the
+  retrain 3.2 s after the line turned bad, 2.15 s before). Issue #23's
+  supervisor is to take these decisions over (`v32_set_policy`).
 - **V.34 at 3429 symbols a second (0.8.0 F19, on by default): simulation
   and our own pair only.** No real modem has trained with ours at 3429
   yet; the D-Modem and BinModem runs at 3429 are a release gate.
@@ -415,7 +433,10 @@ each way with no error, no lock lost, no retrain.
   dials again.
 - **+-100 ppm as slips** (a sample every 1.25 s): V.32bis 64 to 74 % of
   the data right, some retrains, and with +100 ppm from the start of the
-  call lost after 31 s; V.22bis retrains every 4 s or so (about 35 % right);
+  call lost after 31 s; from 0.9.0 its renegotiation takes it down to
+  9600 instead (two renegotiations, no retrain) and both ways hold 60 s
+  with 83.8 % right (`test_bearer`; not yet through the 900 s
+  `make bearer-soak`); V.22bis retrains every 4 s or so (about 35 % right);
   V.34 retrains and renegotiates all the time (some 10 %), with +100 ppm
   from the start no start-up; V.90 no start-up either way.
 - **An AudioCodes-style gateway** (lateness spikes re-timed over 35 ms, the
@@ -470,6 +491,15 @@ delivered).
   (`dly` 114 to 116) in 40 renegotiations, either end's, and nothing
   wrong delivered in those or in 46 more over eight kinds of line (noise
   40, pads, a strong echo, a bump); at most `dly` / 12 + 3.
+- **V.32bis (0.9.0), both ways: the far preamble decoded as data.** A
+  receiver delivers what it decodes until its detector finds the far
+  preamble's reversal 56 T in; less the Viterbi decoder's delay of 24
+  symbols that is some 40 symbols of the preamble (about 240 bits at
+  14400), wrong bits without error control. Worked out from the design,
+  not counted bit by bit: the tests check every bit up to the request and
+  from 0.5 s after the renegotiation, none in between. The far E's 24 T
+  and our own 24 T of ones are clamped as 8 has it, so nothing wrong
+  follows the exchange.
 - **V.92 upstream: a caller off the designed level.** The answering modem
   measures the caller's gain on B1u and scales what it decodes (within 1 %
   from 0.4 to 3.0 of the design on the simulator), but the constellation

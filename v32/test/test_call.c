@@ -167,15 +167,18 @@ static void carrier_loss(void)
 }
 
 #ifndef TEST_SHORT
-/* the line gets worse in data mode: the answerer retrains by itself and comes
- * back at a rate the line carries */
+/* the line gets worse in data mode: the answerer's policy asks for a lower
+ * rate (8.1), which this caller (sim/v32call has no 8.2) never answers:
+ * after 1 s and the round trip with no preamble back, a retrain (8 Note 3),
+ * and the call comes back at a rate the line carries. The answerer asks
+ * no more renegotiations of this caller. */
 static void auto_retrain(void)
 {
     v32line_cfg lc;
-    long n, t0;
-    int rate0;
+    long n, t0, t_rn = -1;
+    int rate0, rtd;
     double rx_dbm0 = 20 * log10(A_LEVEL / v32line_rms(0)) - 6;
-    printf(" the line turns noisy in data mode (linear, echo; SNR 40 dB, then 19 dB)\n");
+    printf(" the line turns noisy in data mode (linear, echo; SNR 40 dB, then 19 dB); the caller has no renegotiation\n");
     line_defaults(&lc); lc.delay = 200;
     lc.near_db = 15; lc.far_db = 20; lc.c_near_db = 15; lc.c_far_db = 20;
     lc.noise_a_dbm0 = lc.noise_c_dbm0 = rx_dbm0 - 40;
@@ -183,12 +186,22 @@ static void auto_retrain(void)
     CHECK(call_connect(&k, 8000L * 30));
     call_run(&k, 8000L * 2);
     rate0 = k.m.bitrate;
+    rtd = k.m.mt - 64 * 10 / 3;
     CHECK_EQ_I(rate0, 14400); CHECK_EQ_I(k.a_chk.errs, 0); CHECK_EQ_I(k.m.retrains, 0);
     k.line.cfg.noise_a_dbm0 = k.line.cfg.noise_c_dbm0 = rx_dbm0 - 19;
     t0 = k.n;
-    for (n = 0; n < 8000L * 10 && !k.m.retrains; n++) call_tick(&k);
+    for (n = 0; n < 8000L * 10 && !k.m.retrains; n++) {
+        call_tick(&k);
+        if (t_rn < 0 && k.m.rn && k.m.rn_init) t_rn = k.n;
+    }
     CHECK_EQ_I(k.m.retrains, 1);
-    printf("  14400 bit/s; noise up: %ld errors in %ld bits, retrain begun after %.2f s;", k.a_chk.errs, k.a_chk.bits, (k.n - t0) / 8000.0);
+    printf("  14400 bit/s; noise up: %ld errors in %ld bits; renegotiation asked after %.2f s (R4 %04x, %u T of it), unanswered: retrain begun %.0f ms later;",
+           k.a_chk.errs, k.a_chk.bits, (t_rn - t0) / 8000.0, k.m.r4_word, k.m.seg_len[V32S_RN_R4], (k.n - t_rn) / 8.0);
+    CHECK(t_rn - t0 > 8000L * 2 && t_rn - t0 < 8000L * 3);           /* 2 s of a poor error */
+    CHECK_EQ_I(k.m.reneg_ours, 1); CHECK_EQ_I(k.m.rn_why, V32_WHY_RX_ERRORS);
+    CHECK(v32_word_rates(k.m.r4_word) < V32_R14400);                 /* down */
+    CHECK(k.n - t_rn > 8000 + rtd && k.n - t_rn < 8000 + rtd + 80);
+    CHECK_EQ_I(k.m.rt_why, V32_WHY_OURS); CHECK_EQ_I(k.m.reneg_deaf, 1);
     for (n = 0; n < 8000L && !(k.m.retraining && k.c.state != VCS_DATA); n++) call_tick(&k);
     call_reset_data(&k);
     CHECK(call_connect(&k, 8000L * 30));
@@ -197,9 +210,36 @@ static void auto_retrain(void)
     CHECK(k.m.bitrate < rate0);
     CHECK(k.a_chk.bits > (long)k.m.bitrate * (SECS - 1));
     CHECK(k.a_chk.errs <= 5); CHECK(k.c_chk.errs <= 5);
-    CHECK_EQ_I(k.m.retrains, 1);
+    CHECK_EQ_I(k.m.retrains, 1); CHECK_EQ_I(k.m.reneg_ours, 1);
 }
 
+/* v32_renegotiate against a caller that has no 8.2: its R4 is data to the
+ * caller, which goes on; 1 s and the round trip later, a retrain */
+static void unanswered(void)
+{
+    v32line_cfg lc;
+    long n, t0;
+    int rtd;
+    printf(" our renegotiation unanswered (sim/v32call has no 8.2)\n");
+    line_defaults(&lc); lc.mulaw = 1; lc.delay = 200;
+    lc.near_db = 15; lc.far_db = 20; lc.c_near_db = 15; lc.c_far_db = 20;
+    call_init(&k, &lc, V32_RALL, V32_RALL, A_LEVEL, A_LEVEL);
+    CHECK(call_connect(&k, 8000L * 30));
+    call_run(&k, 8000L);
+    rtd = k.m.mt - 64 * 10 / 3;
+    CHECK_EQ_I(v32_renegotiate(&k.m, 2), 0);
+    CHECK_EQ_I(k.m.tx_ready, 0); CHECK_EQ_I(k.m.rx_ready, 1);        /* 106 OFF; 104 until a far preamble */
+    t0 = k.n;
+    for (n = 0; n < 8000L * 3 && !k.m.retrains; n++) call_tick(&k);
+    printf("  retrain %.0f ms after the request (round trip %.1f ms), why %d;", (k.n - t0) / 8.0, rtd / 8.0, k.m.rt_why);
+    CHECK_EQ_I(k.m.retrains, 1); CHECK_EQ_I(k.m.rt_why, V32_WHY_OURS); CHECK_EQ_I(k.m.reneg_deaf, 1);
+    CHECK(k.n - t0 > 8000 + rtd && k.n - t0 < 8000 + rtd + 80);
+    CHECK(call_connect(&k, 8000L * 30));
+    call_reset_data(&k);
+    call_run(&k, 8000L * SECS);
+    printf(" data again at %d bit/s: c->a %ld bits %ld errors, a->c %ld bits %ld errors\n", k.m.bitrate, k.a_chk.bits, k.a_chk.errs, k.c_chk.bits, k.c_chk.errs);
+    CHECK_EQ_I(k.m.bitrate, 14400); CHECK_EQ_I((int)k.a_chk.errs, 0); CHECK_EQ_I((int)k.c_chk.errs, 0);
+}
 #endif
 
 /* nothing in common: the call must end with both ends silent, not hang */
@@ -337,6 +377,7 @@ int main(void)
 #ifndef TEST_SHORT
     io_delay();
     auto_retrain();
+    unanswered();
 #endif
     carrier_loss();
     no_rate();

@@ -24,8 +24,6 @@ extern const uint8_t v32_abcd_label[4], v32_label_abcd[4];
 #define C_TRN_MIN  2560          /* the calling modem's TRN, at least (v32_call.c) */
 #define T_REVERSAL MS(4000)      /* CA / second AC unanswered */
 #define T_TRAIN    MS(10000)     /* no S / R2 / E */
-#define RT_BAD_MS  2000
-#define RT_MAX     3
 #define CD_LOSS_MS 400
 /* three times |y|^2 of the receive filter output is compared with the
  * tone detectors' -43 dBm0 threshold of v32_rx.c (2512^2): 4.8 dB below it */
@@ -39,9 +37,29 @@ int     v32_pick_rate(const v32_t *m, unsigned common);
 /* 10 log10(a / b) in tenths of a dB */
 int32_t v32_db10(int64_t a, int64_t b);
 
+/* state changes, either mode (v32.c): the next state; the end of the call
+ * with error; a retrain from data mode or a renegotiation (why: V32_WHY_*) */
+void v32_go(v32_t *m, v32_state s);
+void v32_fail(v32_t *m, int error);
+void v32_restart(v32_t *m, int why);
+
 /* call mode (v32_call.c): its start, and what v32_tick runs for it */
 void v32c_start(v32_t *m);
 void v32c_tx_control(v32_t *m);
 void v32c_rx_control(v32_t *m);
+
+/* rate renegotiation (8) and data mode's decisions, either mode (v32_rn.c) */
+#define T_RN       MS(3000)      /* a renegotiation not over (data moving) in this and the round trip: retrain */
+#define T_RN_ANS   MS(1000)      /* ours: no far preamble in this and the round trip: unanswered */
+void v32rn_init(v32_t *m);       /* at v32_init / v32_init_call */
+/* data mode, connected, none under way: the far preamble, a renegotiation
+ * of its own (1: heard and begun, the rest of data mode's sample skipped) */
+int  v32rn_heard(v32_t *m);
+void v32rn_watch(v32_t *m);      /* data mode, connected, none under way, every sample: the policy */
+void v32rn_tx(v32_t *m);         /* tx_control in a V32S_RN_* state */
+void v32rn_rx(v32_t *m);         /* rx_control in a V32S_RN_* state, or V32S_DATA with one under way */
+/* the end of rx_control, every sample: the far E of a renegotiation, 104
+ * unclamped, and connected again once data moves both ways */
+void v32rn_tail(v32_t *m);
 
 #endif
