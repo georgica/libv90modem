@@ -10,7 +10,7 @@
  * (ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429: V90M_OPT_V34_NO_3429), and a
  * far end that does not allow 3429, against the hashes of two calls made
  * before 3429 existed (0.8.0 int-080 + F20/F4/F13, 25f6144). With x2
- * offered (0.9.0, cases 13 and 14) a V.34 caller, ours and the test peer,
+ * offered (0.8.2, cases 13 and 14) a V.34 caller, ours and the test peer,
  * gets 3429 as without x2; the opt-out, and a caller without 3429, against
  * the hashes of the same calls made before (b7b0541). */
 #include <stdio.h>
@@ -736,11 +736,11 @@ static void holes(void)
     }
 }
 
-/* ---------------- case 13: x2 offered, our V.34 caller (0.9.0) ---------------- */
+/* ---------------- case 13: x2 offered, our V.34 caller (0.8.2) ---------------- */
 /* An answerer with x2 offered (ANS_MODE_X2: x2's JM, INFO0a with bits 23
  * and 24) sends its INFO0a before it can know whether the caller is an x2
  * client (the client's CM offers V.34 and no PCM, as any V.34 caller's
- * does; x2-facts.md "Phase 1"). From 0.9.0 that INFO0a says 3429 too, and
+ * does; x2-facts.md "Phase 1"). From 0.8.2 that INFO0a says 3429 too, and
  * a caller that goes on as V.34 (INFO1c, no marker) gets it by the
  * probing, as without x2. b7b0541 (before), 14 s of line_real's call: the
  * answerer's and the caller's transmit hashes, "after" from the end of

@@ -50,6 +50,14 @@ Simulation, our own pair and two recorded callers only.
   at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
   both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.
 
+## 0.8.2 (2026-12-03)
+
+A pre-release patch: 0.8.1 plus this one change, nothing else from the
+0.9.0 work. **Not yet run live against an x2 client** (nor the emulated
+Courier) with the new INFO0a: simulation and our own client only. The
+ABI is 0.8.1's (no struct or API change), and the SONAME stays
+`libv90modem.so.0.8`.
+
 ### Changed, answering: V.34 at 3429 with x2 offered
 
 0.8.0's F19 left 3429 out of our INFO0a whenever x2 was offered, to keep
@@ -67,17 +75,23 @@ caller that goes on as V.34 gets 3429 by the probing, as without x2.
   marker"). x2's upstream stays at 3200 baud (the marker's index 4).
 - An x2 call is as before but for our INFO0a's samples: against our own
   x2 client the answerer's octets from the end of its INFO0 state on, the
-  client's samples and the frames each end got are those of b7b0541
-  (`test_orig_x2` `info0a_3429`). Simulation and our own client only: not
-  yet run against a live x2 client or the emulated Courier.
+  client's samples and the frames each end got are those of the code
+  before the change (`test_orig_x2` `info0a_3429`). Simulation and our
+  own client only: not yet run against a live x2 client or the emulated
+  Courier.
 - `V90M_OPT_V34_NO_3429` keeps the call as before, sample for sample
-  (`test_v34_3429` case 13 against b7b0541's hashes); a caller without
-  3429 gets the same call as before but for our INFO0a's samples.
+  (`test_v34_3429` case 13 against the hashes from before the change); a
+  caller without 3429 gets the same call as before but for our INFO0a's
+  samples.
 - `test_v34_3429` cases 13 and 14: our V.34 caller and the test peer
   against an answerer with x2 offered train at 3429, 33600 both ways with
   the MPs past TRN's rule; through mu-law by the rule alone 31200 down /
   28800 up (was 28800 both ways at 3200), without a codec 31200 down /
-  33600 up (was 28800 / 31200).
+  33600 up (was 28800 / 31200). `test_p2ans`: with x2 offered and the
+  default mask INFO0a says 3429 and a clean line trains at 3429; the
+  opt-out's mask keeps 3200.
+- V.90's and V.92's V.34 upstream stay at 3000 / 3200 in 0.8.x (their
+  3429 is 0.9.0's).
 
 ## 0.8.1 (2026-12-02)
 

@@ -157,11 +157,11 @@ static void data_index1(void)
     CHECK_EQ_I(A.modulation, ANS_MOD_X2);
 }
 
-/* 0.9.0: with x2 offered our INFO0a says 3429 too (bits 14 and 19), as a V.34
+/* 0.8.2: with x2 offered our INFO0a says 3429 too (bits 14 and 19), as a V.34
  * caller may yet turn out to be no x2 client. Our x2 client tests bits 23
  * and 24 of it (x2c_server_is_x2; the Courier's own test reads 18 of its
  * INFO0 and 23 / 24 of ours, x2-facts.md "Phase 2 marker") and sends its
- * marker: the x2 call is as before but for our INFO0a's samples. b7b0541 (before 0.9.0's change), data_index1's call for 20 s:
+ * marker: the x2 call is as before but for our INFO0a's samples. b7b0541 (before 0.8.2's change), data_index1's call for 20 s:
  * the hash (FNV-1a) of the answerer's octets, all and from the end of its
  * INFO0 state on, of the caller's samples, and the frames each end got.
  * With ANS_MODE_V34_NO_3429 the answerer's whole call is as before. */
