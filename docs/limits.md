@@ -76,9 +76,18 @@ Each item names where it is recorded.
   differ from 3200's case by case, not by a constant (`test_v34align`:
   the caller hearing 60 ms of noise late, 20.4 % wrong in the 12 s after
   against 8.6 %, and a 5 ms jerk+, 30.1 % against 8.3 %; both recover,
-  as every case does). Not 3429: V.90's and V.92's V.34
-  upstream (`docs/api.md`, the option's row), answering with x2 offered,
-  K56flex's upstream.
+  as every case does). Answering with x2 offered, 3429 as without it
+  (0.8.2; 0.8.0 left it out): our INFO0a goes before the caller can be
+  told from an x2 client, so it says 3429, and a caller that goes on as
+  V.34 gets 3429 by the probing (`test_v34_3429` cases 13 and 14: 33600
+  both ways with the MPs past the rule). The Courier's x2 server test
+  reads bits 23 and 24 of that INFO0a, and the I-modem's own has 14 and
+  19 set (`docs/history/x2-facts.md` "Phase 2 marker"); our x2 call against our
+  client is as before but for our INFO0a's samples (`test_orig_x2`
+  `info0a_3429`). Not yet tried against a live x2 client or the emulated
+  Courier with that INFO0a. Not 3429: V.90's and V.92's V.34 upstream
+  (`docs/api.md`, the option's row), x2's and K56flex's upstream (3200
+  baud, as their clients are built).
 - **V.44 with a history over 4096 (0.8.0) is checked against our own codec
   only.** A caller's offer is taken up to 8192, and a P3 left out with
   P1 2048 is taken as 6144 (Table 10's default, 3 x P1). Our encoder and
