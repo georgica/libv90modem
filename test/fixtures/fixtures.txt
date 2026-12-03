@@ -44,3 +44,12 @@ usrc1.raw.xz -r 3000 -d 0 -s 0   modulation 0, 0 bit/s down, 0 up   U.S. Robotic
 # Sowerbutts (2026-11-26), who gave leave to distribute it under this
 # repository's licence (issue #23, 2026-12-03); see test/fixtures/README.md.
 ht802-move.raw.xz -W -V -r 3000 -s 0   modulation 5, 31200 bit/s down, 28800 up   U.S. Robotics 56K FAX EXT (Sportster), HT802V2   2026-11-26
+#
+# usrb1 is a call that did not connect, kept for what the modem makes of its
+# B1: the caller's E comes 0.237 s after our MP' (0.004 s in calls that go
+# well; why it is late is not known) and the B1 after it has a third or more
+# of its bits wrong on a clean line (36 dB or better). Up to 0.8.2 that ended
+# the call (P34_ERR_B1 at 17.313 s); from 0.9.0 it is a retrain of ours, where
+# the recording ends: the host had hung up. Recorded by the answering host, A-law, through
+# an FXS gateway (SIP, a Cisco VG204, 3 dB of output attenuation).
+usrb1.raw.xz -a -s 2400 -r 3000 -d 0   modulation 0, 0 bit/s down, 0 up   U.S. Robotics Courier V.Everything, Supervisor 2.2.09, DSP 2.0.34 (2006)   2026-12-03

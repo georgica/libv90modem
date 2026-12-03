@@ -87,7 +87,8 @@ enum {
     P34_ERR_CPT,        /* a CPt we cannot use */
     P34_ERR_CP,         /* a CP we cannot use */
     P34_ERR_RATE,       /* no common upstream rate */
-    P34_ERR_B1,         /* the start-up's B1 wrong (no B1 in time: a retrain of ours, 9.4.1) */
+    P34_ERR_B1,         /* not used from 0.9.0: the start-up's B1 wrong is a retrain of ours, as no B1
+                           in time is (9.4.1). Kept: the codes after it are in reports */
     P34_ERR_CLEARDOWN,  /* the caller asked to clear down */
     P34_ERR_CARRIER,    /* upstream signal lost in data mode; or our renegotiation's Rd answered
                            by no S in 9.6.1's time: the caller gone, noise or a tone in its place */

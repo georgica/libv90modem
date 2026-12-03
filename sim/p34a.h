@@ -31,6 +31,9 @@ typedef struct {
     uint16_t up_rates;      /* CP bits 36:48 */
     int ignore_rd;          /* a caller that never answers the digital modem's Rd in data mode
                                (tests: our renegotiation goes unanswered; 0.8.0) */
+    int b1_bad;             /* this many starts of the data transmitter scramble with the call modem's
+                               polynomial (7-1) in place of (7-2): points, rate and level as they should
+                               be, B1's bits not ones (a Courier's, 2026-12) */
     int  (*getbit)(void *user);
     void (*putbit)(void *user, int bit);
     void *user;
