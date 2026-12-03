@@ -1223,7 +1223,7 @@ void v90m_get_negotiation(const v90m_t *m, v90m_negotiation *n)
     n->cm_pcm = cm->has_pcm ? cm->pcm & 7u : 0; n->jm_pcm = jm->has_pcm ? jm->pcm & 7u : 0;
 }
 
-/* v90m_status.tx_sym_rate / rx_sym_rate (0.9.0): the symbols a second of
+/* v90m_status.tx_sym_rate / rx_sym_rate (0.8.1): the symbols a second of
  * the data mode in force or last reached, read from the engine of the
  * modulation that state.modulation names. That modulation is set only in
  * data mode and only ever names the engine that reached it: the calling

@@ -48,8 +48,8 @@ length above 0 is refused the same way: `v90m_process_*` return
 
 | | |
 |---|---|
-| `V90M_VERSION_MAJOR`, `V90M_VERSION_MINOR`, `V90M_VERSION_PATCH` | the header's version: 0, 8, 0 |
-| `const char *v90m_version(void)` | "0.8.0": the version of the library linked in (may differ from the header) |
+| `V90M_VERSION_MAJOR`, `V90M_VERSION_MINOR`, `V90M_VERSION_PATCH` | the header's version: 0, 8, 1 |
+| `const char *v90m_version(void)` | "0.8.1": the version of the library linked in (may differ from the header) |
 
 ## Error codes
 
@@ -683,9 +683,9 @@ V.92, x2 and K56flex calls, and `test_answer_hst` through HST's).
 - It costs the ten getters together: read it once a block (as
   `v90m_process_*` returns), not once a sample. Safe from a callback.
 
-### The symbol rates (0.9.0)
+### The symbol rates (0.8.1)
 
-Appended in 0.9.0, after `line` (the first members appended after 0.8.0;
+Appended in 0.8.1, after `line` (the first members appended after 0.8.0;
 0.9.0's `v90m_echo`, the link supervisor's, comes after them):
 
 | member | |

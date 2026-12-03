@@ -63,8 +63,8 @@ extern "C" {
 
 #define V90M_VERSION_MAJOR 0
 #define V90M_VERSION_MINOR 8
-#define V90M_VERSION_PATCH 0
-/* "0.8.0": the version of the library linked in (may differ from the header) */
+#define V90M_VERSION_PATCH 1
+/* "0.8.1": the version of the library linked in (may differ from the header) */
 const char *v90m_version(void);
 
 /* error codes (negative returns) */
@@ -1213,7 +1213,7 @@ typedef struct {
     v90m_data_end    data_end;
     v90m_negotiation negotiation;
     v90m_line_events line;          /* the host's line events (v90m_line_gap ...) */
-    /* appended only, from here on. The symbol rates (0.9.0) come first;
+    /* appended only, from here on. The symbol rates (0.8.1) come first;
      * 0.9.0 stage 1's v90m_echo (the link supervisor, #23) goes after
      * them, and anything later after that. */
     int              pad_080;       /* always 0. 0.8.0's struct ends here (line, at 348 on
