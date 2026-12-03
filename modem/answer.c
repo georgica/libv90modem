@@ -243,13 +243,6 @@ static int hst_wait_now(const answer_t *a)
     return (a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED) && !(a->v8.qc.flags & V8A_QC_ACCEPTED);
 }
 
-/* is there a start-up of a caller without V.8 to go to (ans_start_no_cm
- * fails the call without one) */
-static int no_v8_start_possible(const answer_t *a)
-{
-    return (hst_wait_now(a) || (a->cfg.modes & (V8_MOD_V22 | V8_MOD_V21 | ANS_V23_MODES)));
-}
-
 /* the start-up of a caller without V.8: HST's back channel first, else V.22 (bis), V.21, V.23 */
 static void ans_start_no_v8(answer_t *a)
 {
@@ -288,13 +281,15 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a, 0, 0);
     else if (a->v8.selected == 11 && (a->cfg.modes & V8_MOD_V23HD)) ans_start_v23(a, 1, 0);
     else if (a->v8.selected == 12) ans_start_v21(a);
-    else if (no_v8_start_possible(a)) {
-        /* nothing in common (0.9.0): as if the caller had not used V.8, so
-         * that an HST-only answerer still reaches an HST caller that sent
-         * CM (a USR Courier does, in HST mode too). With nothing to start
-         * that way: the end it always was */
-        a->used_v8 = 0;
-        ans_start_no_v8(a);
+    else if (hst_wait_now(a) && a->v8.cm.call_function == V8_CALLF_DATA) {
+        /* nothing in common (0.9.0), HST on offer: listen for the caller's HST
+         * back channel, as for a caller without V.8 (a USR Courier sends CM in
+         * HST mode too). V.22, V.21 and V.23 have V.8 code points: a CM
+         * without them says the caller lacks them, so no fall-back to those;
+         * nor for a call function other than data. No back channel heard:
+         * V90M_END_NO_COMMON (modem/ans_hst.c tick_wait) */
+        ans_start_hst_wait(a);
+        a->u.hst.v8_nocommon = 1;
     } else ans_fail(a, ANS_END_NO_COMMON);
     return tx;
 }

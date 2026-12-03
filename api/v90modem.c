@@ -98,7 +98,7 @@ struct v90m {
 /* what the calling side can do: all but HST (V.90 and V.92 as their
  * analogue modem; x2 and K56flex as their client, 0.8.0) */
 #define V90M_MOD_ORIG (V90M_MOD_ALL & ~V90M_MOD_HST)
-/* options valid in .options only (0.9.0: bits 16 and up being all taken, one below the modulations' bits that none uses) */
+/* options valid in .options only (0.9.0: bits 16 and up being all taken, so one below them that no modulation uses) */
 #define V90M_OPTS_FIELD (V90M_OPT_NO_V8)
 /* the option bits (bits 16 and up) */
 #define V90M_OPTS (V90M_OPT_V34_TX_CAP | V90M_OPT_K56_V2_ONLY | V90M_OPT_K56_V1 | V90M_OPT_NO_QC \
@@ -152,6 +152,10 @@ static int check_cfg(const v90m_cfg *c)
     if ((c->modulations & V90M_MOD_X2) && !(c->modulations & V90M_MOD_V34)) return V90M_ENOTSUP;
     /* K56flex's upstream is V.34 too, in either role */
     if ((c->modulations & V90M_MOD_K56) && !(c->modulations & V90M_MOD_V34)) return V90M_ENOTSUP;
+    /* no V.8 answering needs a start-up of a caller without V.8 to answer */
+    if (c->role == V90M_ROLE_ANSWER && (c->options & V90M_OPT_NO_V8)
+        && !(c->modulations & (V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_V32BIS | V90M_MOD_BELL103 | V90M_MOD_V23 | V90M_MOD_HST)))
+        return V90M_EINVAL;
     if (c->role == V90M_ROLE_ORIGINATE) {
         if (!(c->modulations & V90M_MOD_ORIG)) return V90M_ENOTSUP;
         if (c->modulations & ~(V90M_MOD_ORIG | V90M_OPTS)) return V90M_ENOTSUP;     /* the options: ignored */

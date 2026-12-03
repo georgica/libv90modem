@@ -302,9 +302,15 @@ static void test_errors(void)
         bad = c; bad.echo_delay = -2;      CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.modulations |= 0x1000; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);   /* 0x100 is x2, 0x200 K56flex, 0x400 HST, 0x800 V.23 now */
         /* V90M_OPT_NO_V8 (0.9.0): an option of the options field alone, both roles (calling: ignored) */
-        CHECK_EQ_I(V90M_OPT_NO_V8, 0x1000);
+        CHECK_EQ_I(V90M_OPT_NO_V8, 0x8000);
         bad = c; bad.options = V90M_OPT_NO_V8; m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m);
         bad = c; bad.modulations |= V90M_OPT_NO_V8; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
+        /* answering without V.8 with nothing that needs no V.8: V90M_EINVAL; calling: ignored */
+        bad = c; bad.options = V90M_OPT_NO_V8; bad.modulations = V90M_MOD_V34 | V90M_MOD_V90;
+        if (role) { m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m); }
+        else { CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL); }
+        bad.modulations |= V90M_MOD_HST | V90M_MOD_V22;
+        if (!role) { m = v90m_create(&bad, &err); CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(m); }
         /* the V.34 transmit cap (opt-in): an option bit, not a modulation */
         bad = c; bad.modulations = V90M_OPT_V34_TX_CAP; CHECK(v90m_create(&bad, &err) == NULL); CHECK_EQ_I(err, V90M_EINVAL);
         bad = c; bad.modulations |= V90M_OPT_V34_TX_CAP;
@@ -1948,10 +1954,8 @@ static void test_end_codes(void)
     CHECK_EQ_I(st.end, V90M_END_RETRAIN_FAILED);
     CHECK_EQ_I(sx.retrains, 1);
 
-    /* V.8 with nothing in common (the calling side's own case, test_orig); an
-     * answerer with V.22 or V.21 on offer goes on as without V.8 from 0.9.0
-     * (test_answer_hst v8_nocommon), so it has V.34 only */
-    end_pair(V90M_MOD_V21, V90M_MOD_V34, CUT_NEVER, 0, 30, &st, &sx);
+    /* V.8 with nothing in common (the calling side's own case, test_orig) */
+    end_pair(V90M_MOD_V21, V90M_MOD_V22, CUT_NEVER, 0, 30, &st, &sx);
     printf("  V.8, nothing in common: answerer end %d\n", (int)st.end);
     CHECK_EQ_I(st.end, V90M_END_NO_COMMON);
 

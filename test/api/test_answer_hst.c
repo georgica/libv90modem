@@ -176,9 +176,10 @@
  *               connect as with V.8 (same modulation, rates, data); a V.8
  *               caller's CM gets no JM and we listen for its back channel
  *   v8_nocommon a V.8 caller whose CM (V.34) shares nothing with an HST-only
- *               answerer: V.8 completes, then it connects as HST (the call
- *               went on as without V.8); with nothing to fall back to
- *               (V.34, V.90 offered; a CM of V.22 only): V90M_END_NO_COMMON
+ *               answerer: V.8 completes, then it connects as HST (HST's back
+ *               channel listened for); no back channel, a CM of another call
+ *               function, V.22 / V.21 offered without HST, HST not linked,
+ *               V.34 / V.90 offered and a CM of V.22 only: V90M_END_NO_COMMON
  * The no_lr and lost_fwd cases also check v90m_get_diag's error
  * (ANS_ERR_HST_LINK, ANS_ERR_HST_CARRIER).
  *
@@ -554,7 +555,7 @@ typedef struct {
     /* K_V21, K_B103 */
     fsk_t f; int sent;
     /* K_HST after V.8 (v8_hst): the V.8 caller first, the HST caller from the end of V.8 */
-    int v8_on, v8_done; v8call_t v8; long tone_n;
+    int v8_on, v8_done, v8_only; v8call_t v8; long tone_n;
     /* raw bits, every kind but K_HST and the FSK callers */
     uint32_t rawtx, rawh; long rawn;
     int up;                      /* connected, by its own account */
@@ -576,7 +577,7 @@ static int16_t v8hst_tick(cal_t *c, int16_t x)
         if (v8call_tick(&c->v8, x, &y) == V8C_DONE) c->v8_done = 1;
         return y;
     }
-    return hstcall_tick(&HC, x);
+    return c->v8_only ? 0 : hstcall_tick(&HC, x);
 }
 
 static int cal_get(void *u) { cal_t *c = u; c->rawtx = c->rawtx * 22695477u + 1u; return (int)(c->rawtx >> 30) & 1; }
@@ -1156,12 +1157,12 @@ static void tx_ans(int16_t x) { if (++ansd_n <= 3L * FS && ansd_res == ANST_NONE
 static void ans_watch(void) { anst_init(&ansd, 0); ansd_n = 0; ansd_res = ANST_NONE; tx_tap = tx_ans; }
 
 /* the V.8 caller of an HST caller (v8hst_tick), its CM offering modes */
-static void v8_hst_init(const hstcall_cfg *hc, unsigned modes, uint32_t seed)
+static void v8_hst_init(const hstcall_cfg *hc, unsigned modes, int callf, uint32_t seed)
 {
     v8_menu_t cm;
     cal_init_hst(hc, DATA_BACK, DATA_FWD, seed);
     memset(&cm, 0, sizeof cm);
-    cm.call_function = V8_CALLF_DATA; cm.modes = (uint16_t)modes; cm.n_mod_octets = 3;
+    cm.call_function = (uint8_t)callf; cm.modes = (uint16_t)modes; cm.n_mod_octets = 3;
     v8call_init(&C.v8, FS, 3000, &cm);
     C.v8_on = 1;
 }
@@ -1223,7 +1224,7 @@ static void no_v8(void)
             oc.mods = V90M_MOD_V34 | V90M_MOD_HST; oc.opts = k ? 0 : V90M_OPT_NO_V8;
             our_init(&O, &oc);
             line_init(0, 4102u);
-            v8_hst_init(&hc, V8_MOD_V34, 4102u);
+            v8_hst_init(&hc, V8_MOD_V34, V8_CALLF_DATA, 4102u);
             rv_init();
             run_start();
             waiting[k] = 0;
@@ -1252,7 +1253,7 @@ static void v8_nocommon(void)
     oc.mods = V90M_MOD_HST;
     our_init(&O, &oc);
     line_init(0, 4103u);
-    v8_hst_init(&hc, V8_MOD_V34, 4103u);
+    v8_hst_init(&hc, V8_MOD_V34, V8_CALLF_DATA, 4103u);
     rv_init();
     run_start();
     run_ms(1200000L, data_done);
@@ -1264,12 +1265,41 @@ static void v8_nocommon(void)
     oc.mods = V90M_MOD_V34 | V90M_MOD_V90; oc.link = 0;
     our_init(&O, &oc);
     line_init(0, 4104u);
-    v8_hst_init(&hc, V8_MOD_V22, 4104u);
+    v8_hst_init(&hc, V8_MOD_V22, V8_CALLF_DATA, 4104u);
     rv_init();
     run_start();
     run_ms(30000L, ended);
     printf("  ended %d, end %d (V90M_END_NO_COMMON %d), diag error %d\n", O.end_ms >= 0, O.end, V90M_END_NO_COMMON, diag_err());
     bound("the call ends with V90M_END_NO_COMMON", O.end_ms >= 0 && O.end == V90M_END_NO_COMMON && O.conn_ms < 0);
+    /* what falls back, and what does not (0.9.0): the fall-back is HST's alone,
+     * for a data call. V.22 and V.21 have code points in V.8: a CM without them
+     * says the caller lacks them. Each ends V90M_END_NO_COMMON, at the end of V.8
+     * or, with HST's back channel listened for, 650 ms later */
+    {
+        static const struct { unsigned mods; int link; unsigned cm; int callf, only; const char *what; } nc[] = {
+            { V90M_MOD_HST, 1, V8_MOD_V34, V8_CALLF_DATA, 1, "HST linked, a data CM (V.34), no back channel comes" },
+            { V90M_MOD_HST, 1, V8_MOD_V34, 5, 0, "HST linked, a CM of another call function (not data), an HST caller" },
+            { V90M_MOD_V21 | V90M_MOD_V22, 0, V8_MOD_V32, V8_CALLF_DATA, 0, "V.22 and V.21 offered, no HST, a CM of V.32 only" },
+            { V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_HST, 0, V8_MOD_V32, V8_CALLF_DATA, 0, "V.22 and V.21 offered, HST not linked" }
+        };
+        unsigned i;
+        for (i = 0; i < sizeof nc / sizeof nc[0]; i++) {
+            char what[128];
+            hc_defaults(&hc);
+            oc = hst_ours();
+            oc.mods = nc[i].mods; oc.link = nc[i].link;
+            our_init(&O, &oc);
+            line_init(0, 4110u + i);
+            v8_hst_init(&hc, nc[i].cm, nc[i].callf, 4110u + i);
+            C.v8_only = nc[i].only;
+            rv_init();
+            run_start();
+            run_ms(40000L, ended);
+            printf("v8_nocommon: %s: ended %d, end %d (V90M_END_NO_COMMON %d)\n", nc[i].what, O.end_ms >= 0, O.end, V90M_END_NO_COMMON);
+            snprintf(what, sizeof what, "%s: V90M_END_NO_COMMON, never connected", nc[i].what);
+            bound(what, O.end_ms >= 0 && O.end == V90M_END_NO_COMMON && O.conn_ms < 0);
+        }
+    }
 }
 
 /* ===================== block_size ===================== */

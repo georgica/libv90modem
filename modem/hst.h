@@ -946,6 +946,11 @@ typedef struct {
     int32_t       xid;                /* this call came from V.22bis through the XID */
     int32_t       xs;                 /* HST_XS_*: the switch's step, NONE once the back lane is locked */
     int32_t       xt;                 /* samples in that step */
+    /* ANS_HST_WAIT after a V.8 exchange with nothing in common (tick_v8): no back
+     * channel heard ends the call with ANS_END_NO_COMMON, not the start-up of a
+     * caller without V.8. (Placed in the tail: hst_t is not the union's largest
+     * member, answer_t keeps its size) */
+    int32_t       v8_nocommon;
 } hst_t;
 
 #endif

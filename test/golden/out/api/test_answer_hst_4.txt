@@ -129,5 +129,13 @@ v8_nocommon: a V.8 caller whose CM (V.34) shares nothing with an HST-only answer
 v8_nocommon: nothing to fall back to: V.34 and V.90 offered, a CM with V.22 only
   ended 1, end 7 (V90M_END_NO_COMMON 7), diag error 103
   the call ends with V90M_END_NO_COMMON: pass
-v90m_get_status against the getters: 2973 moments, 0 off
-test_answer_hst: 284 checks, 0 failures
+v8_nocommon: HST linked, a data CM (V.34), no back channel comes: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  HST linked, a data CM (V.34), no back channel comes: V90M_END_NO_COMMON, never connected: pass
+v8_nocommon: HST linked, a CM of another call function (not data), an HST caller: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  HST linked, a CM of another call function (not data), an HST caller: V90M_END_NO_COMMON, never connected: pass
+v8_nocommon: V.22 and V.21 offered, no HST, a CM of V.32 only: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  V.22 and V.21 offered, no HST, a CM of V.32 only: V90M_END_NO_COMMON, never connected: pass
+v8_nocommon: V.22 and V.21 offered, HST not linked: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  V.22 and V.21 offered, HST not linked: V90M_END_NO_COMMON, never connected: pass
+v90m_get_status against the getters: 2982 moments, 0 off
+test_answer_hst: 298 checks, 0 failures

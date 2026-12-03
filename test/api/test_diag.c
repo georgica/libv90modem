@@ -221,9 +221,8 @@ static void test_failures(void)
     CHECK(starts(v90m_err_name(c.d.error), "V32_ERR_"));
     CHECK_EQ_I(c.d.phase, V90M_PHASE_TRAIN); CHECK_EQ_I(c.d.selected, V90M_CONN_V32BIS);
 
-    /* V.8 with nothing in common (an answerer with V.22 or V.21 on offer goes
-     * on as without V.8 from 0.9.0: test_answer_hst v8_nocommon) */
-    pair(V90M_MOD_V21, V90M_MOD_V34, CUT_NEVER, DATA_NONE, V90M_CONN_NONE, 30, &c, &a);
+    /* V.8 with nothing in common */
+    pair(V90M_MOD_V21, V90M_MOD_V22, CUT_NEVER, DATA_NONE, V90M_CONN_NONE, 30, &c, &a);
     show("V.8, nothing in common", &c, &a);
     check_failed(&a, V90M_END_NO_COMMON, V90M_PHASE_V8, V90M_CONN_NONE, "V8_ERR_NO_COMMON");
     check_failed(&c, V90M_END_NO_COMMON, V90M_PHASE_V8, V90M_CONN_NONE, "V8_ERR_NO_COMMON");

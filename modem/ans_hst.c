@@ -253,7 +253,11 @@ static int16_t tick_wait(answer_t *a, int16_t rx)
     int det = hst_det_tick(&h->det, rx);
     if (det) { ans_start_hst(a, det); return 0; }
     /* W; past it only while the band's energy holds, up to HST_W_MAX_MS */
-    if (a->t >= MS(HST_W_MS) && (a->t >= MS(HST_W_MAX_MS) || !hst_det_energy(&h->det))) ans_start_no_cm(a);
+    if (a->t >= MS(HST_W_MS) && (a->t >= MS(HST_W_MAX_MS) || !hst_det_energy(&h->det))) {
+        /* a caller that sent V.8 CM with nothing in common (tick_v8): no common mode, as before 0.9.0 */
+        if (h->v8_nocommon) ans_fail(a, ANS_END_NO_COMMON);
+        else ans_start_no_cm(a);
+    }
     return 0;
 }
 
