@@ -723,9 +723,11 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
     }
     /* Tone A asks for a retrain in data mode and in Phase 4 alike: a caller
      * may give a start-up up there (a U.S. Robotics 56K did, 0.7 s into our
-     * MP, and went unheard until T_PHASE4_MS). Not in Phase 3, where the
-     * caller's own signals are not all known to stay clear of 2400 Hz. */
-    if (p->state >= P34_RI && p->state <= P34_RT) {
+     * MP, and went unheard until T_PHASE4_MS). During DIL, require the
+     * guard as well (9.3.1, 9.5.1.2) to reject 2400 Hz energy alone. */
+    if (p->state == P34_DIL && sig == V90TX_DIL && p->s_events == 1 && p->rxmode == RX_SRES) {
+        if (tonedet_tick_guarded(&p->tone_a, x)) { retrain(p, 0); return octet; }
+    } else if (p->state >= P34_RI && p->state <= P34_RT) {
         if (tonedet_tick(&p->tone_a, x)) { retrain(p, 0); return octet; }
     } else if (p->in_reneg && tonedet_tick(&p->tone_a, x)) {
         retrain(p, 0); return octet;
@@ -773,6 +775,7 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
     case P34_DIL:
         if (p->rxmode == RX_SEQ) {
             /* the S-bar that ends Phase 3 has passed */
+            tonedet_init(&p->tone_a, TONEDET_2400);
             if (p->dil.n > 0) (void)v90tx_select(&p->tx, V90TX_RI);     /* at the end of this DIL-segment */
             enter(p, P34_RI);
         } else if (p->t > MS(T_DIL_MS) + MS(1000)) {

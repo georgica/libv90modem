@@ -18,7 +18,7 @@ void tonedet_less_init(tonedet_less_t *l)
  * leaves the run as it is. (tonedet_tick keeps its own copy, as before
  * 0.8.0: x2 and K56flex run it every sample in data mode, and a shared
  * out-of-line body cost x2 0.07 % there) */
-static int tick(tonedet_t *t, int16_t x, int keep)
+static int tick(tonedet_t *t, int16_t x, int keep, int require_guard)
 {
     int32_t c = sintab[((t->ph >> 22) + SIN_N / 4) & SIN_MASK], s = sintab[(t->ph >> 22) & SIN_MASK];
     t->ph += t->dph;
@@ -42,11 +42,19 @@ static int tick(tonedet_t *t, int16_t x, int keep)
         int on = pw > (int64_t)TONEDET_BLOCK * 400
                  && (m * 4 > npw                                    /* more than half */
                      || (m * 20 > npw * 3 && (m + mg) * 5 > npw * 2));  /* over 30 %, with the guard over 80 % */
+        if (require_guard)
+            on = pw > (int64_t)TONEDET_BLOCK * 400
+                 && m * 20 > npw * 3 && mg * 20 > npw && (m + mg) * 5 > npw * 2;
         if (on) t->blocks = t->blocks < INT32_MAX ? t->blocks + 1 : t->blocks;
         else if (!keep) t->blocks = 0;
         t->n = 0; t->re = t->im = t->gre = t->gim = 0; t->pw = 0;
     }
     return t->blocks >= TONEDET_BLOCKS;
+}
+
+int tonedet_tick_guarded(tonedet_t *t, int16_t x)
+{
+    return tick(t, x, 0, 1);
 }
 
 int tonedet_tick(tonedet_t *t, int16_t x)
@@ -116,7 +124,7 @@ int tonedet_tick_less(tonedet_t *t, tonedet_less_t *l, int16_t x)
         l->y2 = l->y1; l->y1 = y;
     }
     {
-        int32_t before = t->blocks, r = tick(t, (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y), keep);
+        int32_t before = t->blocks, r = tick(t, (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y), keep, 0);
         if (t->blocks == 0) l->kept = 0;
         else if (keep && t->n == 0 && t->blocks == before) l->kept++;     /* a block held, not on */
         return r;

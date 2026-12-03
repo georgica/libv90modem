@@ -41,6 +41,7 @@ typedef struct {
     int d_reneg_ms, d_clear_ms;                 /* we do */
     int a_tone_ms;                              /* the caller gives the start-up up this long after we began MP:
                                                    70 ms of silence, then Tone A with its guard tone (0 = never) */
+    int a_tone_dil;                             /* use the same test stimulus after first S-bar in DIL */
     int a_guard;                                /* that guard tone: 0 at the nominal power and Tone A 1 dB under
                                                    it (V.34 10.1.2.1), 1 at 7 dB under the nominal power (the
                                                    INFO sequences' ratio), 2 none */
@@ -172,7 +173,8 @@ static void run(const scen_t *s, out_t *o)
             static int mp_at, trn_at; int since;
             if (i == 0) mp_at = trn_at = -1;
             if (trn_at < 0 && d.state == P34_TRN2D) trn_at = i;
-            if (mp_at < 0 && d.state == P34_MP) mp_at = i;
+            if (mp_at < 0 && (s->a_tone_dil ? d.state == P34_DIL && d.s_events == 1 : d.state == P34_MP))
+                mp_at = i;
             since = mp_at < 0 ? -1 : i - mp_at - s->a_tone_ms * 8;
             if (s->a_trn2d_ms && (mp_at < 0 || mp_at - trn_at >= s->a_trn2d_ms * 8)) since = -1;
             if (s->a_mute_ms) {
@@ -801,5 +803,19 @@ int main(int argc, char **argv)
         s.gone_ms = 0; s.gone_rms = 0; s.seconds = 6;
     }
 
+    for (int k = 0; k < 2; k++) {
+        if (!T_CASE(only, 49 + k)) continue;
+        s.a_tone_dil = 1; s.a_tone_ms = 1; s.a_guard = k ? 2 : 0;
+        s.dil_n = 2; s.alaw = 1; s.seconds = 16;
+        run(&s, &o);
+        report(k ? "unguarded 2400 Hz during DIL" : "guarded Tone A during DIL", &s, &o);
+        CHECK(o.tone_at > 0);
+        if (k) {
+            CHECK_EQ_I(o.state, P34_FAILED); CHECK_EQ_I(o.error, P34_ERR_DIL_END);
+        } else {
+            CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK(!o.retrain_ours);
+            CHECK(o.d_end_at > o.tone_at + 50 * 8 && o.d_end_at < o.tone_at + 200 * 8);
+        }
+    }
     T_REPORT("p34");
 }

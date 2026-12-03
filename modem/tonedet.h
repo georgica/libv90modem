@@ -39,6 +39,9 @@ typedef char tonedet_size_check[sizeof(tonedet_t) == 40 ? 1 : -1];
 void tonedet_init(tonedet_t *t, uint32_t dph);
 /* one sample in; 1 while the tone has been on for TONEDET_BLOCKS blocks */
 int  tonedet_tick(tonedet_t *t, int16_t x);
+/* For a TONEDET_2400 watch: require the guard to account for >10% of
+ * the block power, in addition to the combined-tone test. */
+int  tonedet_tick_guarded(tonedet_t *t, int16_t x);
 
 /* The same watch with a 2100 Hz tone of ours taken out first: the
  * hybrid's echo of our ANSpcm under TONEq (V.92 8.2.5, 9.2.4.3; ANS-B2,
