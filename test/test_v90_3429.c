@@ -19,9 +19,16 @@
  *   6     the opt-out (ANS_MODE_V34_NO_3429, ORIG_OPT_V34_NO_3429:
  *         V90M_OPT_V34_NO_3429) against the hashes of calls made before
  *         0.9.0 (origin/main 9a2e56b, the same lines and seeds): with both
- *         ends opted out, every sample of either direction the same; with
- *         one end, every sample after the INFO0 exchange (INFO0a's bits 14
- *         and 19, or INFO0d's bit 40, are the difference), and 3200 */
+ *         ends opted out, every sample the caller sends the same, and what
+ *         it hears but for INFO0d's bit 25 and INFO1d's projection (same());
+ *         with one end, every sample after the INFO0 exchange (INFO0a's bits
+ *         14 and 19, or INFO0d's bits 40, 14 and 19, are the difference),
+ *         and 3200
+ *   7     INFO1d's projection (p2d_project) on a flat line and on lines 6
+ *         and 10.8 dB down at 3750 Hz: 3000, 3200 and 3429 each from the
+ *         band model (p2common's band), 33600 only with 1664 points, and
+ *         what P2D_3429_TILT_DB10 (or a bench's P2D_3429_FORCE) makes of
+ *         3429 */
 #include <stdio.h>
 #include <inttypes.h>
 #include "test.h"
@@ -29,13 +36,14 @@
 
 #define MS(x) ((int64_t)(x) * 8)
 
-#define NCASES 6
+#define NCASES 7
 #define CASE_RATES_MU 1
 #define CASE_RATES_A  2
 #define CASE_V92      3
 #define CASE_LINES    4
 #define CASE_RENEG    5
 #define CASE_SAME     6
+#define CASE_PROJ     7
 
 static vl_t L;
 
@@ -207,8 +215,9 @@ static void lines(void)
         CHECK_EQ_I(o.up, o3.up); CHECK_EQ_I(o.down, o3.down);
     }
     /* the same top, the line so noisy (-28 dBm0 upstream) that 3000 and
-     * 3200 project 1: 3429 projects 0, "cannot be used", where 1 would be
-     * a tie the caller breaks for 3429 (review of 0.9.0) */
+     * 3200 project the lowest, 2 (4800): 3429 projects 0, "cannot be
+     * used", where 2 would be a tie the caller breaks for 3429 (review of
+     * 0.9.0) */
     {
         vl_t *l = &L;
         base(&c, 77); c.up_line = 1; c.up_noise_dbm0 = -28; c.full = 0; c.caller_orig = 0; c.d3429 = 1;
@@ -217,7 +226,7 @@ static void lines(void)
         printf("  v92chan's response, upstream noise -28 dBm0: INFO1d 3000 %d, 3200 %d, 3429 %d; INFO1a's rate %d\n",
                l->p2.info1d.sr[3].max_rate, l->p2.info1d.sr[4].max_rate, l->p2.info1d.sr[5].max_rate, l->va.p2.sym_rate);
         CHECK_EQ_I(l->p2.state, P2D_DONE);
-        CHECK_EQ_I(l->p2.info1d.sr[4].max_rate, 1);
+        CHECK_EQ_I(l->p2.info1d.sr[4].max_rate, P2D_MIN_RATE);
         CHECK_EQ_I(l->p2.info1d.sr[5].max_rate, 0);
         CHECK(l->va.p2.sym_rate == 3000 || l->va.p2.sym_rate == 3200);
     }
@@ -290,10 +299,17 @@ static void renegs(void)
 /* ---- 6: the opt-out ---- */
 /* origin/main 9a2e56b's calls (before 0.9.0) on these lines and seeds:
  * the caller's transmit and what it heard, every sample and after the
- * INFO0 exchange; mu-law, A-law */
+ * INFO0 exchange; mu-law, A-law. What it heard is no longer 9a2e56b's:
+ * INFO1d's projection is p2common's band model (0.9.0), where 9a2e56b's
+ * was the tones' mean SNR (3000 11 where it was 12, so the INFO1d bits
+ * differ); nothing else of the digital modem's reads INFO1d. And INFO0d
+ * has bit 25 (1664 points) and bits 21:23 0 whatever the opt-out (0.9.0),
+ * so all that was heard differs from the INFO0 exchange on. The heard
+ * hashes are this build's; the caller's transmit, which shows that it
+ * decided all as before, is still 9a2e56b's */
 static const uint32_t OLD[2][4] = {
-    { 0x572d34afu, 0x01676ef2u, 0xfa5d62afu, 0x91eb3220u },
-    { 0xb888c764u, 0xd41d7e28u, 0xe1e5fd64u, 0xd6fc2171u },
+    { 0x572d34afu, 0xc86bfa6fu, 0xfa5d62afu, 0x6a0e6c3eu },
+    { 0xb888c764u, 0x3f3b428fu, 0xe1e5fd64u, 0x8d2353acu },
 };
 
 static void same(void)
@@ -309,8 +325,9 @@ static void same(void)
             base(&c, 91 + (uint32_t)alaw);
             c.alaw = alaw; c.no3429 = w;
             call(&c, 0, 3000, &o, &ho, &hr);
-            printf("  %-6s %-24s %4d %6d %6d  %08" PRIx32 " %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n", alaw ? "A-law" : "mu-law",
-                   who[w], o.sr_a, o.up, o.down, ho.all, hr.all, ho.after, hr.after);
+            printf("  %-6s %-24s %4d %6d %6d  %08" PRIx32 " %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "  INFO1d %d %d %d\n",
+                   alaw ? "A-law" : "mu-law", who[w], o.sr_a, o.up, o.down, ho.all, hr.all, ho.after, hr.after,
+                   L.ans.p2.info1d.sr[3].max_rate, L.ans.p2.info1d.sr[4].max_rate, L.ans.p2.info1d.sr[5].max_rate);
             CHECK(o.ok); CHECK_EQ_I(o.fu, 0); CHECK_EQ_I(o.fd, 0);
             CHECK_EQ_I(o.sr_a, w ? 3200 : 3429);
             CHECK_EQ_I(o.sr_o, o.sr_a);
@@ -323,6 +340,123 @@ static void same(void)
     }
 }
 
+/* ---- 7: INFO1d's projection (p2d_project) ---- */
+/* a probing result: every tone at level 1000 and a noise-limited SNR of
+ * 45 dB up to 3300 Hz, from there falling in a straight line (in dB) to
+ * tilt (0.1 dB, <= 0) at 3750 Hz, the SNR with the level (the noise
+ * flat). The 3750 Hz tone so stands tilt from the tones' mean from 600 to
+ * 3300 Hz, what P2D_3429_TILT_DB10 is set against */
+static void probing(int tilt, int *snr, int *lvl)
+{
+    int m;
+    for (m = 0; m <= PROBE_NBIN; m++) {
+        int f = 150 * m, d = f > 3300 ? tilt * (f - 3300) / 450 : 0;
+        snr[m] = lvl[m] = 0;
+        if (!probe_has_tone(m)) continue;
+        snr[m] = 450 + d;
+        lvl[m] = (int)(1000.0 * pow(10.0, d / 200.0) + 0.5);
+    }
+}
+
+/* INFO1d's 3000, 3200, 3429 for mask (bits 3..5) and a caller with or
+ * without 1664 points; out[0..2] */
+static void proj(int tilt, int mask, int c1664, int *out)
+{
+    p2d_cfg cfg;
+    info0_t i0;
+    info1d_t d;
+    int snr[PROBE_NBIN + 1], lvl[PROBE_NBIN + 1], k;
+    memset(&cfg, 0, sizeof cfg); memset(&i0, 0, sizeof i0); memset(&d, 0, sizeof d);
+    cfg.up_sr_mask = mask; cfg.up_hi_carrier = 1 << 4;
+    i0.sr3429 = i0.allow3429 = 1; i0.c1664 = (uint8_t)c1664;
+    probing(tilt, snr, lvl);
+    p2d_project(&cfg, &i0, snr, lvl, &d);
+    for (k = 0; k < 3; k++) out[k] = d.sr[3 + k].max_rate;
+    CHECK_EQ_I(d.sr[0].max_rate, 0); CHECK_EQ_I(d.sr[1].max_rate, 0); CHECK_EQ_I(d.sr[2].max_rate, 0);
+}
+
+static void projection(void)
+{
+    /* the lines, and each one's own projection (3000, 3200 and 3429 each
+     * alone: neither 3429's gate nor the bench's force in it) with 1664
+     * points. The noise that follows the signal (36 dB under the whole)
+     * holds every band near 37 dB, so 3000 and 3200 project 11.8 and 12.4
+     * (11, 12) on all three; 3429 13.2 flat (13: where the mean of the
+     * tones' SNRs gave 12, the cap, to both), 12.9 with the top 6 dB
+     * down and 12.2 with it 10.8 dB down (12 both: the 3750 Hz tone, the
+     * band's witness past 3673 Hz, takes 0.2 and 0.7 off). 10.8 dB down,
+     * 3000 has 12.0: less of the codec's noise left for the tones under
+     * 3300 Hz when those above are weaker */
+    static const struct { const char *name; int tilt, raw[3]; } L7[3] = {
+        { "flat", 0, { 11, 12, 13 } },
+        { "6 dB down at 3750 Hz", -60, { 11, 12, 12 } },
+        { "10.8 dB down at 3750 Hz", -108, { 12, 12, 12 } },
+    };
+    int i;
+    printf("INFO1d's projection: 3000 3200 3429 (each alone; all three, as sent)\n");
+    for (i = 0; i < 3; i++) {
+        int raw[3], all[3], all12[3], best, gate;
+        proj(L7[i].tilt, 1 << 3, 1, raw);
+        proj(L7[i].tilt, 1 << 4, 1, all); raw[1] = all[1];
+        proj(L7[i].tilt, 1 << 5, 1, all); raw[2] = all[2];
+        proj(L7[i].tilt, (1 << 3) | (1 << 4) | (1 << 5), 1, all);
+        proj(L7[i].tilt, (1 << 3) | (1 << 4) | (1 << 5), 0, all12);
+        printf("  %-24s %2d %2d %2d;  %2d %2d %2d;  without 1664 points %2d %2d %2d\n", L7[i].name,
+               raw[0], raw[1], raw[2], all[0], all[1], all[2], all12[0], all12[1], all12[2]);
+        CHECK_EQ_I(raw[0], L7[i].raw[0]); CHECK_EQ_I(raw[1], L7[i].raw[1]); CHECK_EQ_I(raw[2], L7[i].raw[2]);
+        best = raw[0] > raw[1] ? raw[0] : raw[1];
+        /* the 3750 Hz tone against the mean from 600 to 3300 Hz is the
+         * line's tilt here (probing) */
+        gate = L7[i].tilt < P2D_3429_TILT_DB10;
+        if (P2D_3429_FORCE) {
+            /* the bench's build: 3429 strictly the best, as projected
+             * (28800 at most without 1664 points) */
+            CHECK_EQ_I(all[2], raw[2]);
+            CHECK(all[0] < all[2] && all[1] < all[2]);
+            CHECK_EQ_I(all12[2], 12);
+            CHECK(all12[0] < 12 && all12[1] < 12);
+        } else {
+            CHECK_EQ_I(all[0], raw[0]); CHECK_EQ_I(all[1], raw[1]);
+            CHECK_EQ_I(all[2], gate && raw[2] >= best ? best - 1 : raw[2]);
+            /* without 1664 points, 28800 at most (Table 9 NOTE 1): 3200
+             * and 3429 at that cap, 3429 under P2D_3429_TILT_DB10's gate */
+            CHECK_EQ_I(all12[1], 12);
+            CHECK_EQ_I(all12[2], gate ? 11 : 12);
+        }
+    }
+    /* the gate at its default: flat, 3429 over 3200, the caller's to take;
+     * 6 and 10.8 dB down, 3429 a step under (with the gate off, a bench's
+     * P2D_3429_TILT_DB10 -1000, a tie at 12 there: P2D_3429_FORCE is what
+     * makes a caller that breaks ties low take 3429) */
+    if (!P2D_3429_FORCE && P2D_3429_TILT_DB10 == -30) {
+        int o[3];
+        proj(0, (1 << 3) | (1 << 4) | (1 << 5), 1, o); CHECK(o[2] > o[1]);
+        proj(-60, (1 << 3) | (1 << 4) | (1 << 5), 1, o); CHECK(o[2] < o[1]);
+        proj(-108, (1 << 3) | (1 << 4) | (1 << 5), 1, o); CHECK(o[2] < o[1]);
+    }
+    /* 3429 not allowed by INFO0a (bits 14, 19): 0, whatever the build */
+    {
+        p2d_cfg cfg;
+        info0_t i0;
+        info1d_t d;
+        int snr[PROBE_NBIN + 1], lvl[PROBE_NBIN + 1];
+        memset(&cfg, 0, sizeof cfg); memset(&i0, 0, sizeof i0); memset(&d, 0, sizeof d);
+        cfg.up_sr_mask = (1 << 3) | (1 << 4) | (1 << 5); i0.c1664 = 1; i0.sr3429 = 1;
+        probing(0, snr, lvl);
+        p2d_project(&cfg, &i0, snr, lvl, &d);
+        CHECK_EQ_I(d.sr[5].max_rate, 0); CHECK_EQ_I(d.sr[4].max_rate, 12); CHECK_EQ_I(d.sr[3].max_rate, 11);
+        /* a dead probing (nothing heard): every offered rate the lowest, 2
+         * (4800), and the one step under it "cannot be used" (0): 3429
+         * under 3000 and 3200, or (forced) they under 3429 */
+        memset(snr, 0, sizeof snr); memset(lvl, 0, sizeof lvl);
+        i0.allow3429 = 1;
+        p2d_project(&cfg, &i0, snr, lvl, &d);
+        CHECK_EQ_I(d.sr[5].max_rate, P2D_3429_FORCE ? P2D_MIN_RATE : 0);
+        CHECK_EQ_I(d.sr[4].max_rate, P2D_3429_FORCE ? 0 : P2D_MIN_RATE);
+        CHECK_EQ_I(d.sr[3].max_rate, P2D_3429_FORCE ? 0 : P2D_MIN_RATE);
+    }
+}
+
 int main(int argc, char **argv)
 {
     const int only = t_case_arg(argc, argv, NCASES);
@@ -332,5 +466,6 @@ int main(int argc, char **argv)
     if (T_CASE(only, CASE_LINES)) lines();
     if (T_CASE(only, CASE_RENEG)) renegs();
     if (T_CASE(only, CASE_SAME)) same();
+    if (T_CASE(only, CASE_PROJ)) projection();
     T_REPORT("test_v90_3429");
 }

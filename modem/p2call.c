@@ -115,19 +115,6 @@ static int floor_db10(const p2call_t *p, int r)
     return probe_db10((int64_t)1 << 40, q + ovl / db10_lin(20 * r));
 }
 
-/* each tone against the whole signal spread over 4 kHz in the analyser's
- * 50 Hz (80 bins), 0.1 dB: where the floor of what follows the signal
- * stands for that tone */
-static void shares(const p2call_t *p, int *share)
-{
-    int m;
-    int64_t ptot = 0;
-    for (m = 1; m <= PROBE_NBIN; m++) if (probe_has_tone(m)) ptot += (int64_t)p->rx_level[m] * p->rx_level[m];
-    for (m = 0; m <= PROBE_NBIN; m++)
-        share[m] = m && probe_has_tone(m) && p->rx_level[m] > 0 && ptot > 0
-                   ? probe_db10((int64_t)p->rx_level[m] * p->rx_level[m] * 80, ptot) : 0;
-}
-
 /* Symbol rate k at r dB less power: the carrier the answerer shall use and,
  * with filters != 0, its pre-emphasis filter; returns the SNR so projected,
  * or -1 when k "cannot be used": a rate we do not implement or do not
@@ -178,7 +165,7 @@ void p2call_decide(p2call_t *p)
     info1c_t o;
     int r, a, k, hi, pre, best = -1, best_r = 0, rmax = p->info0a.pwr_reduce ? 7 : 0;
     int share[PROBE_NBIN + 1];
-    shares(p, share);
+    band_shares(p->rx_level, share);
     memset(&o, 0, sizeof o);
     o.freq_off = p->info1c.freq_off;
     /* bits 12:14: the power reduction that gives our receiver most, over

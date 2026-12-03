@@ -155,10 +155,9 @@ static void start_v34_call(answer_t *a)
     if (a->p2.n_info0d > 0) a->info0a = a->p2.info0a;
     ans_v34_cfg(a, &c);
     /* 3429 served too, when up_sr_mask has it (0.9.0): our INFO0d's bits
-     * 14 and 19 do not offer it in V.34 mode, but INFO1d may project it
-     * (for V.90's upstream), and a caller that takes it up for V.34 would
-     * otherwise retrain into the same choice until the retrains run out.
-     * Our V.34 engine has 3429 both ways (0.8.0 F19) */
+     * 14 and 19 offer it in V.34 mode with bit 40, and our V.34 engine has
+     * 3429 both ways (0.8.0 F19). One symbol rate both ways only: INFO0d's
+     * bits 21:23 say 0, and v34_call_cfg_from_v90 refuses up_sr != down_sr */
     if (!(a->cfg.modes & V8_MOD_V34) || sr > 5 || !((a->p2cfg.up_sr_mask >> sr) & 1)
         || v34ans_init_call(&a->v34, &c, &a->p2.info1a, (a->p2cfg.up_hi_carrier >> sr) & 1,
                             a->info0a.c1664, a->p2.rtd) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
@@ -174,8 +173,10 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         /* 9.5.1: silence for 70 +- 5 ms, then Tone B and Phase 2 from 9.2.1.1.3 */
         if (a->t >= MS(70)) {
             p2d_init_retrain(&a->p2, &a->p2cfg);
-            /* the first Phase 2's INFO0a holds (INFO1d's 3429 entry, 0.9.0) */
-            p2d_retrain_3429(&a->p2, a->peer3429);
+            /* the first Phase 2's INFO0a holds (INFO1d's 3429 entry, 0.9.0;
+             * its cap of 28800 or 33600) */
+            p2d_retrain_3429(&a->p2, (a->peer0a & ANS_PEER0A_3429) != 0);
+            p2d_retrain_c1664(&a->p2, (a->peer0a & ANS_PEER0A_C1664) != 0);
             /* "any subsequent retrains shall use Phase 2 of ITU-T V.92" (9.3/V.92):
              * INFO1d of Table 17, its bit 70 saying whether PCM upstream is still on */
             if (a->v92_both) p2d_retrain_v92(&a->p2, a->pcm_up);
@@ -189,7 +190,8 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         /* a retrain's Phase 2 has no INFO0: what the first one found holds */
         if (a->p2.n_info0d > 0) {
             a->v92_both = (a->p2.v92 & P2D_V92_ON) && a->p2.info0a.v92;
-            a->peer3429 = (uint8_t)(a->p2.info0a.sr3429 && a->p2.info0a.allow3429);
+            a->peer0a = (uint8_t)((a->p2.info0a.sr3429 && a->p2.info0a.allow3429 ? ANS_PEER0A_3429 : 0)
+                                  | (a->p2.info0a.c1664 ? ANS_PEER0A_C1664 : 0));
         }
         /* the record of short Phase 2 (9.4.1): run, or begun and gone to the full one */
         if (a->p2.v92 & P2D_V92_SHORT_RAN) a->v8.qc.flags |= V8A_QC_SHORT;

@@ -14,14 +14,31 @@ this library's own answering modem, never against a real modem or server.
 
 The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's
 optional upstream rate, 6.2 the analogue modem's. On by default;
-`V90M_OPT_V34_NO_3429` keeps either end at 3000 / 3200, sample for sample.
-Simulation, our own pair and two recorded callers only.
+`V90M_OPT_V34_NO_3429` keeps either end at 3000 / 3200 (the answerer's
+INFO0d bit 25 and INFO1d's projection aside, below). Simulation, our own
+pair, recorded callers, and one live caller (BinModem 6.2.5, below).
 - Answering: INFO0d says the upstream may be at 3429 (V.90 Table 7 bit
-  40), and INFO1d projects a rate for 3429 to a caller whose INFO0a has
-  bits 14 and 19 (kept through a retrain's Phase 2). The upstream receiver
-  (p34d) runs at 24000 / 7 exactly. INFO0d's bits 14 and 19 (V.34 mode's
-  3429) stay 0: a V.34 INFO1a after V.90's Phase 2 is served at 3000 /
-  3200 as before.
+  40, and with it bits 14 and 19, V.34 mode's 3429 supported and not
+  disallowed), and INFO1d projects a rate for 3429 to a caller whose
+  INFO0a has bits 14 and 19 (kept through a retrain's Phase 2). The
+  upstream receiver (p34d) runs at 24000 / 7 exactly. With the opt-out
+  INFO0d has none of bits 40, 14 and 19.
+- INFO0d's bit 25 (up to 1664-point constellations) is set on every call,
+  opt-out or not; it was 0. Without it a caller holds its V.34 upstream
+  to 28800 (V.90 Table 9 NOTE 1): BinModem 6.2.5, live over SIP to our
+  answerer, took 3429 and ran 28800 without the bit (its CP's upstream
+  rates 0x7ff: 4800 to 28800) and 31200 with it (0x1fff: to 33600, as
+  `v90m_get_phase2`'s `cp_up_rates` read them). Bits 14, 19 and 25
+  are what every server of Gough Lui's recorded calls (2016) sends. In
+  simulation a V.90 caller that chooses V.34 at 3429 runs 31200 both ways
+  where it ran 28800, and at the other symbol rates the same rates with
+  0.5 to 1.1 dB less SNR measured (`test_answer_v90_v34`; the caller's
+  V.34 side taking bit 25: with it pinned to 0 the output is 0.8.x's to
+  the line).
+- INFO0d's bits 21:23 (the symbol rates' greatest difference in V.34
+  mode) say 0, where they said 5: our V.34 engine runs one symbol rate
+  both ways and refuses an INFO1a that asks two, which a caller could
+  have done, and been retrained into again.
 - Our receiver is a linear equaliser on an unprecoded signal, so a line
   whose top falls off does worse at 3429: INFO1d projects 3429 under 3000
   / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
@@ -29,9 +46,41 @@ Simulation, our own pair and two recorded callers only.
   13 dB down cost 3429 one or two steps). As set, it keeps 3429 off every
   recorded real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the
   0.9.0 review): dormant on real lines until it is calibrated live.
-- A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, though our
-  INFO0d does not offer it there) is served at 3429, not retrained into
-  the same choice.
+- INFO1d's projection per symbol rate is p2common's band model, as our
+  calling side's INFO1c and V.34 answerer's choice already were: each
+  tone's SNR held to the floor of the noise that follows the signal (36 dB
+  under the whole), the 3750 Hz tone counted as 3429's top-edge witness;
+  2 (4800, V.90's lowest V.34 upstream) at least, and above 12 only for a
+  caller whose INFO0a has bit 25 (1664 points; kept through a retrain's
+  Phase 2, `p2d_retrain_c1664`), though with that floor no rate projects
+  14: 3200 tops at 12, 3429 at 13. Where 3429's gate (or the bench's
+  force) would put a rate one step under 2, it projects 0, "cannot be
+  used". Before, the
+  tones' mean SNR, capped at 12, gave 3200 and 3429 the same 12 on any
+  good line, and a USR 56K broke that tie for 3200 in every bench call.
+  Now a flat line projects 3429 13, 3200 12, 3000 11 (12 each before);
+  on the recorded USR and Conexant lines (their 3750 Hz tone 6 and 10.7
+  dB down) 3429 has 12.9 and 12.2 to 3200's 12.5, 12 each before the
+  gate, which takes 3429 to 11 there. 3000 is 11 on all of them, where
+  it was 12: our INFO1d's bits change on every V.90 call (the recorded
+  calls' replays and `test_v90_3429`'s opt-out hashes of what the caller
+  heard), and a caller that broke the 3000 / 3200 tie for 3000 now has
+  3200 projected higher.
+  `-DP2D_3429_FORCE=1`, a bench's A/B build only, projects 3429 strictly
+  over every other rate so that the caller must take it. A USR 56K
+  (5.4.62) still took 3200 from that build, as a USR V.92 caller in
+  Gough Lui's recordings did with the server projecting 3429 highest: the
+  choice is the caller's (V.90 Table 10 bits 34:36).
+- `v90m_get_phase2` (new, answering, versioned by size as
+  `v90m_get_status`): a V.90 / V.92 Phase 2's INFO0 both ways (raw and
+  decoded), INFO1d as we sent it, the caller's INFO1a, the probing's tilt
+  at 3750 Hz, the build's 3429 knobs, and the MP / CP and data rates; its
+  struct `v90m_phase2_t` (with `v90m_info0`, `v90m_p2_rate`).
+  `V90M_ESTATE` until the Phase 2 is done, `V90M_ENOTSUP` calling.
+  `make check` runs its test in the bench's build too (`BUILD/force`).
+- A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, which our
+  INFO0d's bits 14 and 19 now offer) is served at 3429, not retrained
+  into the same choice.
 - Calling: our INFO0a has bits 14 and 19; INFO1a takes 3429 when INFO0d
   has bit 40 and INFO1d projects it the most (the higher symbol rate on a
   tie).
@@ -45,7 +94,7 @@ Simulation, our own pair and two recorded callers only.
 - Not 3429: x2's and K56flex's upstream (3200 baud, as their clients are
   built); V.92's PCM upstream has no such rate.
 - Struct sizes: `v90a_cfg` grows an int (`sr_mask`); `answer_t`'s spare
-  octet is `peer3429`. `v90m_mem_size()`: see the commit.
+  octet is `peer0a` (the caller's INFO0a bits a retrain keeps). `v90m_mem_size()`: see the commit.
 - `v90m_status` (0.8.1): answering V.90, rx reads the caller's upstream
   at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
   both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.

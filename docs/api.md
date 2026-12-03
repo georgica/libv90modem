@@ -16,7 +16,7 @@ inside `v90m_process_*()` on the calling thread.
 What a callback may do to the modem that calls it: `v90m_retrain`,
 `v90m_cleardown`, `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 `v90m_get_v34_cap`, `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`,
-`v90m_get_data_end`, `v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status`, `v90m_get_mp_snr` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
+`v90m_get_data_end`, `v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status`, `v90m_get_phase2`, `v90m_get_mp_snr` (and anything on another object: every `v90m_ec_*` and `v90m_async_*` function).
 `v90m_reset` returns `V90M_ESTATE` and changes nothing. `v90m_destroy`
 takes effect at the end of the sample under way: no event after it, the
 rest of the block is silence (linear 0, mu-law 0xFF, A-law 0xD5), the
@@ -30,7 +30,7 @@ that goes on. `v90m_init` on the modem's own memory is not allowed.
 NULL: every function checks the object it is given (and the struct that
 `v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`, `v90m_get_v34_cap`,
 `v90m_get_restarts`, `v90m_get_k56`, `v90m_get_qc`, `v90m_get_data_end`,
-`v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status` and `v90m_ec_get_status` fill): with
+`v90m_get_negotiation`, `v90m_get_x2`, `v90m_get_status`, `v90m_get_phase2` and `v90m_ec_get_status` fill): with
 NULL a function returning `int` returns `V90M_EINVAL`, one returning
 `size_t` or `unsigned long` 0, a `void` one does nothing. Except the four
 called for every bit, `v90m_ec_tx_bit`, `v90m_ec_rx_bit`,
@@ -161,7 +161,7 @@ values. The rule:
 | `V90M_OPT_K56_58_60` | 0x10000000 | an option (added in 0.8.0), off by default, **experimental**, either role, with `V90M_MOD_K56`: 58000 and 60000 (rate codes 14, 15) between two modems of this library only, on tables of our own construction (mu-law; 60000 not behind a 3 dB pad). Answering: served when the client's MP asks (without it, 56000 as before). Calling: our MP asks up to 60000 where the line allows. **Never set it on a line real clients call**: it serves private tables no other modem has |
 | `V90M_OPT_V23_HALF` | 0x20000000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23` (without it, nothing): V.23 half duplex, the forward channel both ways one end at a time, offered in V.8 as V.23 half duplex in place of V.23 duplex; turned round with `v90m_v23_rts`, see "V.23" below |
 | `V90M_OPT_V23_CALLER_FWD` | 0x40000000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23`: the calling end sends the 1200 bit/s forward channel and the answering end the 75 bit/s backward one; V.8 cannot say which end sends forward, so both ends must be set alike |
-| `V90M_OPT_V34_NO_3429` | 0x80000000 | an option (added in 0.8.0), off by default, either role, V.34: no 3429 symbols a second, the call as 0.7.x made it, sample for sample. From 0.8.0 V.34 offers 3429 (33600 bit/s) besides 2400, 3000 and 3200 by default: our INFO0 says it supports 3429 and may send it (V.34 Table 14 bits 14 and 19), and Phase 2 takes it where the far modem says the same and the probing favours it. For a host whose line or far modem misbehaves at 3429. From 0.9.0 it covers V.90's and V.92's V.34 upstream too, either role: answering, our INFO0d says the upstream may be at 3429 (V.90 Table 7 bit 40) and INFO1d projects a rate for 3429 to a caller whose INFO0a has bits 14 and 19; calling, our INFO0a has those bits and INFO1a takes 3429 when INFO1d projects it the most (the higher symbol rate on a tie); with the bit, 3000 and 3200 as 0.8.0 had them, sample for sample (V.92's PCM upstream has no such symbol rate). x2's and K56flex's upstream (3200 baud, as their clients are built) and a calling K56flex agreement are without 3429 whatever it says; answering with x2 offered (from 0.8.2) or K56flex agreed, our INFO0a offers 3429 without the bit: an x2 client goes x2 as before, only a client that takes K56flex up is held to 3200, and a caller that goes on as V.34 may get 3429 |
+| `V90M_OPT_V34_NO_3429` | 0x80000000 | an option (added in 0.8.0), off by default, either role, V.34: no 3429 symbols a second, the call as 0.7.x made it, sample for sample. From 0.8.0 V.34 offers 3429 (33600 bit/s) besides 2400, 3000 and 3200 by default: our INFO0 says it supports 3429 and may send it (V.34 Table 14 bits 14 and 19), and Phase 2 takes it where the far modem says the same and the probing favours it. For a host whose line or far modem misbehaves at 3429. From 0.9.0 it covers V.90's and V.92's V.34 upstream too, either role: answering, our INFO0d says the upstream may be at 3429 (V.90 Table 7 bit 40, with bits 14 and 19) and INFO1d projects a rate for 3429 to a caller whose INFO0a has bits 14 and 19; calling, our INFO0a has those bits and INFO1a takes 3429 when INFO1d projects it the most (the higher symbol rate on a tie); with the bit, 3000 and 3200 as 0.8.0 had them, but that the answerer's INFO0d says 1664 points (bit 25) either way from 0.9.0 and its INFO1d is the band model's (V.92's PCM upstream has no such symbol rate). x2's and K56flex's upstream (3200 baud, as their clients are built) and a calling K56flex agreement are without 3429 whatever it says; answering with x2 offered (from 0.8.2) or K56flex agreed, our INFO0a offers 3429 without the bit: an x2 client goes x2 as before, only a client that takes K56flex up is held to 3200, and a caller that goes on as V.34 may get 3429 |
 
 What each does in each role: [answering.md](answering.md),
 [calling.md](calling.md), and the header's comments above `v90m_role` and
@@ -734,6 +734,68 @@ The 0.7 getters (`v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,
 parts `v90m_get_status` is made of (owner's ruling D-F3): nsdiald, v90d
 and every 0.7 program build unchanged. They are deprecated for new code
 in favour of `v90m_get_status`; none is dropped in 0.8.
+
+## V.90 / V.92 Phase 2: `v90m_get_phase2`
+
+Added in 0.9.0. `int v90m_get_phase2(const v90m_t *m, v90m_phase2_t *p,
+size_t size)` tells what the answering modem's V.90 / V.92 Phase 2 came
+to: what each end said of itself (INFO0), what we projected for the
+caller's upstream symbol rates (INFO1d), what the caller chose (INFO1a),
+how far the line falls off at the top of the probing, and the rates the
+call reached. It is there to see, on a bench or a live line, why a caller
+took the upstream it took.
+
+- Answering only. It is filled once a V.90 / V.92 Phase 2 has ended in
+  this call, and stays until the next one begins: `V90M_ESTATE` before
+  the first, and while a retrain's Phase 2 runs (its own result after);
+  `V90M_ESTATE` for a call that never ran it (V.8 chose V.34, x2,
+  K56flex, V.32bis ...). The calling side: `V90M_ENOTSUP`.
+- Versioned by size, as `v90m_get_status`: pass `sizeof(v90m_phase2_t)`
+  as your program knows it; the library fills `min(size, its own sizeof)`
+  octets, zeroes the rest of a larger `size`, sets `p->size` to the octets
+  filled, and returns its own `sizeof`. Members are only ever appended.
+  `V90M_EINVAL` for a NULL `m` or `p` or a `size` under `sizeof(size_t)`.
+  Nothing is written on any error. Safe from a callback.
+
+| member | |
+|---|---|
+| `mode` | what INFO1a selected: `V90M_P2_V90` (Table 10: PCM down, V.34 up), `V90M_P2_V92` (Table 18/V.92: PCM both ways), `V90M_P2_V34` (Table 11: V.34 both ways) |
+| `short_p2` | 1: V.92's short Phase 2 ran (no probing, no INFO1d: those members 0) |
+| `info0_exchanged` | 1: this Phase 2 began with the INFO0 exchange. 0: a retrain's, which has none: `ours` is what we would have sent, `peer` holds only what the first one kept (`sr3429`, `allow3429`, `c1664`, `v92`), the rest 0 |
+| `ours`, `peer` | our INFO0d and the caller's INFO0a (`v90m_info0`, below). `ours` is made again at the call from what the modem has now (its configuration and V.92 state), which is what this Phase 2's INFO0d said; it is not a copy kept from it |
+| `info1d[6]` | INFO1d as we sent it, for 2400, 2743, 2800, 3000, 3200, 3429: `max_rate` (x 2400 bit/s, 0 "cannot be used"), `hi_carrier`, `preemph` |
+| `info1d_min_pwr_red`, `info1d_add_pwr_red`, `info1d_freq_off` | INFO1d bits 12:14, 15:17 (dB) and 79:88 (0.02 Hz) |
+| `info1d_table17`, `info1d_pcm_up` | 1: INFO1d went in Table 17/V.92's form (both INFO0s said V.92), whose bit 70 says PCM upstream is on offer (`info1d_pcm_up`) instead of carrying 3429's carrier |
+| `up_sr`, `up_sym_rate` | INFO1a bits 34:36, the caller's upstream: 0..5 (2400 ... 3429) or 6 (PCM), and the same in symbols a second |
+| `up_hi_carrier`, `up_preemph`, `up_max_rate` | INFO1d's entry for that rate, which the upstream takes (Table 10 bits 34:36); 0 for PCM |
+| `down_sr`, `info1a_hi_carrier`, `info1a_preemph`, `info1a_max_rate` | Table 11's (V.34 mode): our transmitter's rate, carrier, filter and projection; `down_sr` 6 and the rest 0 in V.90 / V.92 |
+| `info1a_md_len`, `info1a_uinfo`, `info1a_freq_off` | INFO1a bits 18:24 (x 35 ms), Table 10's 25:31 (the 2-point train's Ucode), bits 40:49 (0.02 Hz) |
+| `probed`, `tilt_valid`, `tilt_db10` | the probing we received: its 3750 Hz tone against the tones' mean level from 600 to 3300 Hz, 0.1 dB (valid when both are above 0), what INFO1d's 3429 gate reads |
+| `build_tilt_db10`, `build_force3429` | this library's build: the gate's threshold (`P2D_3429_TILT_DB10`, default -30: 3429 is projected under 3000 / 3200 when `tilt_db10` is below it) and the bench's `P2D_3429_FORCE` (1: 3429 projected strictly over every other rate whenever the caller allows it) |
+| `up_bps`, `down_bps` | the data mode's rates (`v90m_state`'s `rx_bps`, `tx_bps`) |
+| `mp_up_max_bps`, `mp_up_rates` | V.90 mode: our last MP's upstream ceiling (bits 24:27 x 2400) and rates (bits 36:48, bit 0 = 4800) |
+| `cp_up_rates`, `cp_down_bps` | V.90 mode: the caller's last CP, its upstream rates (bits 36:48) and the downstream rate it asked |
+| `reserved0` | always 0. The members before it end 4 octets short of an 8-octet boundary; it fills them, so that a member appended later changes `sizeof` on 64-bit hosts too (276 octets with a 32-bit `size_t`, 280 with a 64-bit one) |
+
+The rates (`up_bps` to `cp_down_bps`) are live: what they are at the call,
+not what Phase 2 left (a rate renegotiation moves them).
+
+`v90m_info0`: `bits`, the sequence from bit 12 on with bit n at bit n - 12
+(INFO0d's 12..41, INFO0a's 12..28, the caller's parsed and coded again);
+then decoded: `sr2743`, `sr2800`, `sr3429` (bits 12, 13, 14: supported in
+V.34 mode), `allow3429` (bit 19: 0 says transmission at 3429 is
+disallowed), `max_sr_diff` (bits 21:23), `c1664` (bit 25), `v92` (INFO0d
+bit 27, INFO0a bit 26), `up3429` (INFO0d bit 40: V.90 with an upstream at
+3429; 0 for INFO0a, which has no such bit).
+
+V.90 leaves the choice of the upstream symbol rate to the caller (Table 10
+bits 34:36: "consistent with information in INFO1d"); nothing obliges it
+to take the one INFO1d projects highest. `test/api/test_phase2.c` reads it
+after a V.90 and a V.92 call between two of the library's modems, checks
+INFO1d against the projection made again from the probing, and, built
+with `-DP2D_3429_TILT_DB10=-1000 -DP2D_3429_FORCE=1` (make check builds
+it so as well, in `BUILD/force`), that 3429 is the one highest and that
+our caller takes it.
 
 ## The host's line events
 

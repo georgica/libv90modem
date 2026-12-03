@@ -37,7 +37,7 @@ lines at 3429
   6 km, -65 dBm0                     3429 3429  28800  38666     86419   0    115971   0
   v92chan's response up              3200 3200  28800  52000     86400   0    156000   0
     ... opted out                    3200 3200  28800  52000     86400   0    156000   0
-  v92chan's response, upstream noise -28 dBm0: INFO1d 3000 1, 3200 1, 3429 0; INFO1a's rate 3200
+  v92chan's response, upstream noise -28 dBm0: INFO1d 3000 2, 3200 2, 3429 0; INFO1a's rate 3200
   p2d + p34d, 3429 offered           3429 3429  31200  52000     93621   0    155961   0
   p2d + p34d, 3429 not offered       3200 3200  28800  52000     86328   0    156000   0
   p2d + p34d, the caller without 3429 3200 3200  28800  52000     86328   0    156000   0
@@ -47,12 +47,16 @@ renegotiation and retrain at 3429, 3 s of data after
   our retrain                        3429 3429  31200  52000     93621   0    155961   0
   the caller's retrain               3429 3429  31200  52000     93621   0    155961   0
 the opt-out against 9a2e56b's calls (hashes: caller tx, heard; all, after INFO0)
-  mu-law default (3429)           3429  28800  50666  5c62c67d 555c733f 7023bc76 53988ab9
-  mu-law the answerer opted out   3200  28800  46666  1d88e6fa b145a248 fa5d62af 91eb3220
-  mu-law the caller opted out     3200  28800  46666  572d34af f4b33db3 fa5d62af 91eb3220
-  mu-law both opted out           3200  28800  46666  572d34af 01676ef2 fa5d62af 91eb3220
-  A-law  default (3429)           3429  31200  48000  abba3362 8b5e17ab 1753e779 af1b9575
-  A-law  the answerer opted out   3200  28800  50666  54b8ad23 196271ea e1e5fd64 d6fc2171
-  A-law  the caller opted out     3200  28800  50666  b888c764 fce406ce e1e5fd64 d6fc2171
-  A-law  both opted out           3200  28800  50666  b888c764 d41d7e28 e1e5fd64 d6fc2171
-test_v90_3429: 381 checks, 0 failures
+  mu-law default (3429)           3429  28800  50666  5c62c67d 8438ed0b 7023bc76 fccdc6de  INFO1d 11 12 13
+  mu-law the answerer opted out   3200  28800  46666  1d88e6fa 0314e00f fa5d62af 6a0e6c3e  INFO1d 11 12 0
+  mu-law the caller opted out     3200  28800  46666  572d34af 290dbeb5 fa5d62af 6a0e6c3e  INFO1d 11 12 0
+  mu-law both opted out           3200  28800  46666  572d34af c86bfa6f fa5d62af 6a0e6c3e  INFO1d 11 12 0
+  A-law  default (3429)           3429  31200  48000  abba3362 3b4f4f2c 1753e779 752e4cae  INFO1d 11 12 13
+  A-law  the answerer opted out   3200  28800  50666  54b8ad23 acf5aef4 e1e5fd64 8d2353ac  INFO1d 11 12 0
+  A-law  the caller opted out     3200  28800  50666  b888c764 cb6f72dd e1e5fd64 8d2353ac  INFO1d 11 12 0
+  A-law  both opted out           3200  28800  50666  b888c764 3f3b428f e1e5fd64 8d2353ac  INFO1d 11 12 0
+INFO1d's projection: 3000 3200 3429 (each alone; all three, as sent)
+  flat                     11 12 13;  11 12 13;  without 1664 points 11 12 12
+  6 dB down at 3750 Hz     11 12 12;  11 12 11;  without 1664 points 11 12 11
+  10.8 dB down at 3750 Hz  12 12 12;  12 12 11;  without 1664 points 12 12 11
+test_v90_3429: 468 checks, 0 failures

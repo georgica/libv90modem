@@ -330,11 +330,12 @@ typedef struct {
                                 line did not carry the lowest PCM upstream rate */
     int16_t    v92_data;     /* this V.92 engine has reached data mode */
     uint8_t    rd_gone;      /* ANS_RD_* (0.8.0): our renegotiation's Rd that no answer met (with
-                                v92_data and peer3429, the int that was v92_data: answer_t keeps
+                                v92_data and peer0a, the int that was v92_data: answer_t keeps
                                 its size) */
-    uint8_t    peer3429;     /* (0.9.0, the octet that was rd_spare) the caller's INFO0a of the
-                                call's first V.90 Phase 2 had bits 14 and 19: a retrain's INFO1d
-                                projects 3429 to it (p2d_retrain_3429) */
+    uint8_t    peer0a;       /* ANS_PEER0A_* (0.9.0 as peer3429, the octet that was rd_spare):
+                                what the caller's INFO0a of the call's first V.90 Phase 2 said,
+                                which a retrain's INFO1d projects to (p2d_retrain_3429,
+                                p2d_retrain_c1664) */
     uint8_t    pcm;          /* the codeword of this sample while V.90 runs */
     /* x2 and K56flex: flags of one octet each, so that the API's modem can
      * hold its HST endpoint's address without growing (v90m_mem_size) */
@@ -368,6 +369,10 @@ typedef struct {
  * where the Rd went unanswered); a second such Rd in the call ends it */
 #define ANS_RD_PENDING 0x01u    /* that retrain is under way, its Phase 2 not done */
 #define ANS_RD_SPENT   0x02u    /* this call has had it */
+
+/* answer_t.peer0a: the caller's INFO0a of the call's first V.90 Phase 2 */
+#define ANS_PEER0A_3429  0x01u  /* bits 14 and 19: 3429 supported and allowed */
+#define ANS_PEER0A_C1664 0x02u  /* bit 25: 1664-point constellations */
 
 /* answer_t.x2_offered */
 #define ANS_X2_OFFERED 0x01u    /* x2 offered in this call (x2_offer) */

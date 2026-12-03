@@ -302,8 +302,10 @@ static uint8_t vl_src(void *ctx)
             if (++l->d_rt_wait >= 8 * 70) {
                 p2d_cfg pc = l->p2.cfg;
                 int peer = l->p2.info0a.sr3429 && l->p2.info0a.allow3429;    /* (the first Phase 2's holds: answer.c) */
+                int c1664 = l->p2.info0a.c1664;
                 p2d_init_retrain(&l->p2, &pc);
                 p2d_retrain_3429(&l->p2, peer);
+                p2d_retrain_c1664(&l->p2, c1664);
                 if (l->cfg.v92) p2d_retrain_v92(&l->p2, l->d_pcm_up);
                 l->dstate = 0;
             }
