@@ -10,6 +10,57 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+### Added, calling: the PCM downstream moves back in step at a reported slip (line E11)
+
+The 0.8.0 follow-up's diagnosis, repaired: a host's `v90m_line_slip` now
+reaches the V.90 and V.92 calling PCM downstream (`modem/v90arx`,
+`v90arx_slip`), which moved by whole symbols at any slip and retrained
+250 ms later (slips 15 s apart ended the call at the fourth). Without a
+report nothing changes, sample for sample.
+- Reported before its samples are given (or within 64 samples of it), an
+  insertion is left out ahead of the interpolator, exactly (no bit wrong);
+  a drop of up to 160 gets as many zeros in its place, a longer one only
+  the 0 to 5 that put the data frame interval back (whole frames lost: a
+  long hole ran the feedback away more often, measured). Reported later,
+  what the receiver learnt goes back to a snapshot from before the slip
+  (both snapshots, for a second late report), the symbol numbers move
+  instead of the stream (by the nearest shift with the same interval), and
+  the decisions since are made again from the outputs they were decided
+  from (the last 1024 kept): a slip reported 20, 60, 100 ms late costs
+  some 750, 2600, 4500 bits (V.90).
+- The echo canceller's reference moves with the stream, and its own
+  history with it (`ec_reline`): the echo reaches the modem through the
+  host's buffer too (a one-sample insertion behind a hybrid at -16 dB
+  retrained without it).
+- The adaptation holds some 54 ms over each (the seam out of both lines,
+  then the check); the check's last 192 decisions, those not held as
+  fill, find a wrong shift (more than 1 in 8 far off), undone the same way
+  (a false report costs some 2000 to 3000 bits). A shift of a multiple of
+  6 cannot be checked and stands. A budget of 4 reports (one back every 5
+  s and for each confirmed shift) bounds a host whose reports are wrong:
+  one every 100 ms for a minute costs about 1 % of the bits and no
+  restart. `V90M_OK` still means taken and counted, not acted on
+  (docs/api.md).
+- V.92's PCM upstream, on this receiver's clock, takes nothing of it: the
+  network clock has not moved, the timing loop's correction stands while
+  held (no bit wrong at the far end in the tests).
+- `test_line_events`: section 3's V.90 and V.92 caller rows act on
+  reports (all ten slips, +-1 to +-480: no restart, no stop, e.g. V.90 +40
+  0 bits wrong against 12749 unreported; the false reports no restart);
+  section 4 adds the caller to the report spam; new section 5: V.90 and
+  V.92 on the clean bearer, mu-law, A-law and behind sim/dschan (2 km,
+  hybrid echo, a 3 dB pad or a robbed bit): +1, -1, +40, -40, +160 15 s
+  apart, 9 of them; every slip at its place up to +-480; reports 20, 60,
+  100 ms late, insertions included; two late reports in a row; false
+  reports; a slip next to a fill. On the clean bearer every one with no
+  restart, but four of V.92's reported 60 or 100 ms late (docs/limits.md);
+  behind sim/dschan insertions the same, drops still one retrain each
+  (finish F3's runaway: with the check's undo disabled the same retrain).
+- Memory: the calling engine's state grows by 6696 octets (the decision
+  history and snapshots; x86-64, armv5 and armv7 alike); `v90m_mem_size`
+  is the answering engine's and does not move (106568 on x86-64, 106256
+  on armv5 and armv7).
+
 ### Added, either role: V.90's and V.92's V.34 upstream at 3429
 
 The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's

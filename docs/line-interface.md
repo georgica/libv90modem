@@ -141,15 +141,52 @@ nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
   slip every 100 ms for a minute brought none on a clean line, and on
   lines with slips or noise bursts the same renegotiations and rate as
   unreported.
+  **The V.90 and V.92 calling PCM downstream (0.9.0, line E11)** moves
+  back in step at the host's figure, with no retrain. Its symbol clock is
+  the sample clock, so a slip moves every symbol after it and the data
+  frame's interval (6 symbols) with them. Reported before the samples are
+  given (or up to 64 samples after: nothing decided out of step yet), the
+  stream is put back where it moved, ahead of the receiver's
+  interpolator: an insertion is left out sample for sample (no bit wrong
+  in `test_line_events`); a drop of up to 160 samples gets as many zeros
+  in its place (its symbols' bits lost), a longer one only the zeros that
+  put the data frame's interval back (0 to 5: whole frames lost). Reported
+  later (the samples after it already decided out of step and adapted
+  on), what the receiver learnt goes back to a snapshot from before the
+  slip, the symbol numbers move instead of the stream, and the decisions
+  since are made again under their true numbers from the outputs they
+  were decided from (kept for the last 1024): a slip reported 20, 60 or
+  100 ms after it costs some 750, 2600 or 4500 bits (V.90 at 46666).
+  The echo canceller's reference moves with the stream, its history with
+  it: the echo reaches the modem through the host's buffer like the rest
+  of what it hears. Either way the adaptation holds for some 54 ms, and
+  its last 24 ms check the decisions (those not held as a bearer's fill):
+  more than one in 8 far off, the report was wrong, and the shift is
+  undone (a false report costs some 2000 to 3000 bits). A shift of a
+  multiple of 6 moves no interval and cannot be checked: it stands. A
+  budget of 4 reports, one back every 5 s and one for each shift the check
+  confirmed, bounds what a host whose reports are wrong can cost (a report
+  every 100 ms for a minute: about 1 % of the bits, no restart). The V.92
+  PCM upstream, on this receiver's clock, takes nothing of a slip (no bit
+  wrong at the far end). `V90M_OK` says a report was taken and counted,
+  not that the receiver acted on it: it does not with its budget spent,
+  with another report ahead still waiting, outside data mode's decision
+  directed operation, or past 960 samples of shift not yet confirmed (two
+  of the host's largest within one hold), and no status says so (the end of `v90m_status` is
+  0.9.0's link supervisor's). A host reports at once: V.92 at 53333
+  retrained at some places of a call on reports 60 and 100 ms late (V.90
+  on none up to 100 ms). Limits in [limits.md](limits.md): on a
+  band-limited analogue line behind the host's buffer a drop still runs
+  the decision feedback away (one retrain, as unreported).
   The other receivers come back in step by their own watches, as without
-  the call (V.32bis and V.22bis ride it out; x2's upstream and the PCM
-  downstream retrain; K56flex ends the call on a whole-frame shift, and
+  the call (V.32bis and V.22bis ride it out; x2's upstream retrains;
+  K56flex ends the call on a whole-frame shift, and
   since the 0.8.0 follow-up 5 s after a one-sample slip too, on a deaf
   watch of its own, `K56D_ERR_DEAF`: its upstream receiver, out of lock
   and unseen by the frame watch, had stayed garbled for the rest of
   `test_line_events`' 120 s; we neither retrain nor renegotiate there).
-  Re-aligning in place at the host's exact figure needs each receiver's
-  slip hook (line E9 to E11), which 0.8.0 does not have.
+  Re-aligning those in place at the host's exact figure needs their slip
+  hooks (line E9 and E10), not done.
 - **`v90m_line_hint(m, approx_delta, at_sample)`**: for a host that cannot
   tell exactly (an ATA's report of a step of more than 4 ms, two to four
   seconds late: `at_sample` may be up to 5 s back). `approx_delta` 0 says

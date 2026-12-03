@@ -1172,11 +1172,23 @@ int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
  * ends sooner (a burst of noise) or none brings nothing, so a report of a
  * slip that did not happen costs nothing, and reports never bring more
  * renegotiations than the line itself does (the error watch's rules and a
- * budget bound them). The other receivers come back in step by their own
- * watches, as without the call (docs/limits.md: V.32bis and V.22bis ride
- * it out, x2's upstream and the PCM downstream retrain; K56flex: see
- * docs/line-interface.md). Re-alignment in place at the host's figure
- * needs the receivers' slip hooks (line E9 to E11), not in this release. */
+ * budget bound them). 0.9.0: the V.90 and V.92 calling PCM downstream
+ * moves back in step at the report, no retrain: an insertion reported
+ * before its samples are given is left out exactly, a drop's symbols are
+ * lost; a report after the fact moves the receiver's symbol numbers and
+ * decides again what it decided since (report at once: V.92 at 53333
+ * retrained at some places on reports 60 ms late, V.90 on none up to
+ * 100 ms in the tests). Its decisions check each shift and undo one that
+ * was wrong (a shift of a multiple of 6 cannot be checked, and stands), and
+ * a budget bounds reports. V90M_OK says the report was taken and counted,
+ * not that the receiver acted on it: it refuses one with its budget spent,
+ * one more ahead while one waits, out of decision directed operation, or
+ * past 960 samples of shift not yet confirmed (two of the largest in one
+ * hold),
+ * and says so nowhere (docs/line-interface.md). The other receivers come back in step by
+ * their own watches, as without the call (docs/limits.md: V.32bis and
+ * V.22bis ride it out, x2's upstream retrains; K56flex: see
+ * docs/line-interface.md); their slip hooks (line E9, E10) are not done. */
 int      v90m_line_slip(v90m_t *m, int32_t delta, uint32_t at_sample);
 /* Advice from a host that cannot tell exactly (an ATA's report of a step,
  * seconds late): a step of about approx_delta samples, signed as

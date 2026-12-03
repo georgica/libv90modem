@@ -85,8 +85,15 @@ int v90a__ec_begin(v90a_t *a, int32_t len)
     return 1;
 }
 
+/* the canceller's delay a host's slip moved it to, within its history
+ * (0.9.0: v90arx_slip's ec_move) */
+static int ec_clamp(int32_t want)
+{
+    return want < 0 ? 0 : want > ECDLY_HIST - EC_NTAP - 2 ? ECDLY_HIST - EC_NTAP - 2 : (int)want;
+}
+
 /* the delay the canceller learns on moves: afresh from the next sample */
-static void ec_move(v90a_t *a, int32_t n)
+static void ec_relearn(v90a_t *a, int32_t n)
 {
     ec_init(&a->rx.ec);
     v90arx_ec(&a->rx, -1);
@@ -124,7 +131,7 @@ static void ec_train(v90a_t *a, int16_t rx)
         int32_t base = ecdly_near_base(a->p2.rtd), far_at = n > base ? n : base;
         a->ecm_srch = 0;
         if (!ec_clear(&a->ecd)) a->ecd.delay = a->ecm_delay;   /* no echo near us */
-        else if (a->ecd.delay != a->ecm_delay) ec_move(a, n);
+        else if (a->ecd.delay != a->ecm_delay) ec_relearn(a, n);
         /* Phase 2's round trip past the search near us: the line's hybrid
          * may be that far (we are on a packet network). Searched for there
          * while the canceller learns on the delay found near us; the
@@ -138,7 +145,7 @@ static void ec_train(v90a_t *a, int16_t rx)
         }
     } else if (a->ecm_srch == 2 && n > a->ecm_far_at && ecdly_measure(&a->ecd, n - a->ecm_far_at, rx, 1)) {
         a->ecm_srch = 0;
-        if (a->ecd.best > a->ecm_best && ec_clear(&a->ecd)) ec_move(a, n);
+        if (a->ecd.best > a->ecm_best && ec_clear(&a->ecd)) ec_relearn(a, n);
         else a->ecd.delay = a->ecm_delay;
     }
     if (a->ecm != 1) return;
@@ -215,11 +222,41 @@ static int16_t tick(v90a_t *a, int16_t rx)
     if (y < -32768) y = -32768;
     if (a->cfg.law) y = v90_octet_linear(a->cfg.law == 2, pcm_encode(a->cfg.law == 2, (int16_t)y));
     ecdly_put(&a->ecd, (int16_t)y);
+    /* the host's slip (v90a_slip, 0.9.0): at its sample, in data mode */
+    if (a->slip_due && a->now == a->slip_at) {
+        a->slip_due = 0;
+        if (a->state == V90A_DATA && a->ds == D_DATA) (void)v90arx_slip(&a->rx, a->slip_d, 0);
+    }
+    /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
+    v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
+    if (a->rx.slip_hold > 0) {
+        /* a slip under way (the only time either is due): the canceller's
+         * reference moves with the stream (ec_move: the echo reaches us
+         * through the host's buffer as the rest does), within the history,
+         * and its own history with it, or its taps would see a seam for
+         * their 12 ms (a one-sample insertion behind a hybrid at -16 dB
+         * retrained, measured); a drop's zeros go in before this sample */
+        if (a->rx.ec_move) {
+            int16_t hx[EC_NTAP];
+            int k;
+            /* the delay as moved, unclamped: an undone move comes back to it
+             * exactly (one clamped at 0 or the history's end then lost what
+             * it could not move by); afresh when another than us set it */
+            if (!a->ec_moved || a->ecd.delay != ec_clamp(a->ec_want)) a->ec_want = a->ecd.delay;
+            a->ec_moved = 1;
+            a->ec_want += a->rx.ec_move;
+            a->ecd.delay = ec_clamp(a->ec_want);
+            a->rx.ec_move = 0;
+            for (k = 0; k < EC_NTAP; k++) hx[k] = ecdly_ref(&a->ecd, 1 + k);
+            ec_reline(&a->rx.ec, hx);
+        }
+        while (a->rx.slip_owed > 0 && (nd = v90arx_owed(&a->rx)) >= 0)
+            for (i = 0; i < nd && a->state != V90A_ENDED; i++) v90a__on_dec(a, &a->rx.out[i]);
+        if (a->state == V90A_ENDED) return 0;
+    }
     ref = ecdly_ref(&a->ecd, 0);
     ecdly_next(&a->ecd);
     if (a->ecm == 1) ec_train(a, rx);
-    /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
-    v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
     nd = v90arx_tick(&a->rx, rx, ref);
     /* the digital modem's retrain: Tone B for more than 50 ms (9.5.2.2 / 9.7.2.2) */
     if (tonedet_tick(&a->tone_b, a->rx.eout)) a->rt_due = 2;
@@ -263,6 +300,16 @@ int16_t v90a_tick(v90a_t *a, int16_t rx)
         return 0;
     }
     return y;
+}
+
+int v90a_slip(v90a_t *a, int delta, int32_t rel)
+{
+    if (a->state != V90A_DATA || a->ds != D_DATA || delta == 0) return -1;
+    if (rel <= 0) return v90arx_slip(&a->rx, delta, -rel);
+    if (a->slip_due) return -1;
+    /* this tick's now is a->now + 1 (v90a_tick counts first) */
+    a->slip_at = a->now + 1 + (uint32_t)rel; a->slip_d = delta; a->slip_due = 1;
+    return 0;
 }
 
 int v90a_tx_rate(const v90a_t *a) { return a->state == V90A_DATA ? a->up_rate : 0; }
