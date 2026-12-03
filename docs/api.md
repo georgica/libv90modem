@@ -821,7 +821,14 @@ value out of range; checked first), or `V90M_ESTATE` (no user data
 moving: before data mode, in a training, retrain or rate renegotiation,
 after the end; nothing done, nothing counted). A slip reported after the
 fact may meet the receiver already retraining for it: `V90M_ESTATE`, which
-is fine. Safe from a callback: they only record.
+is fine. Safe from a callback: they only record. `V90M_OK` is the report
+taken, not acted on: since 0.9.0 the V.90 / V.92 calling PCM downstream
+acts on a slip report, but not with its budget of reports spent, with one
+ahead still waiting, or out of decision directed operation, and a shift it
+acts on may be undone by its own check; none of this is returned or
+counted (a new return code would turn reports hosts take as `V90M_OK`
+into errors, and `v90m_status`'s next members are the link supervisor's).
+See [line-interface.md](line-interface.md#the-hosts-line-events).
 
 `v90m_status.line` (`v90m_line_events`) counts the reports taken since
 the modem was made or reset: `gaps_host`, `slips_host`, `hints`.

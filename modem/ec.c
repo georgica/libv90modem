@@ -103,3 +103,14 @@ int64_t ec_norm(const ec_t *e)
     for (i = 0; i < EC_NTAP; i++) n += (int64_t)e->h[i] * e->h[i] >> 6;
     return n;
 }
+
+void ec_reline(ec_t *e, const int16_t *x)
+{
+    int k;
+    e->energy = 0;
+    for (k = 0; k < EC_NTAP; k++) {
+        int i = (e->pos + k) % EC_NTAP;
+        e->x[i] = e->x[i + EC_NTAP] = x[k];
+        e->energy += (int64_t)x[k] * x[k];
+    }
+}

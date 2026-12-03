@@ -1175,11 +1175,15 @@ int      v90m_line_gap(v90m_t *m, uint32_t first_sample, uint32_t n);
  * budget bound them). 0.9.0: the V.90 and V.92 calling PCM downstream
  * moves back in step at the report, no retrain: an insertion reported
  * before its samples are given is left out exactly, a drop's symbols are
- * lost; a report after the fact (best within 60 ms) moves the receiver's
- * symbol numbers and decides again what it decided since. Its decisions
- * check each shift and undo one that was wrong (a shift of a multiple of 6
- * cannot be checked, and stands), and a budget bounds reports
- * (docs/line-interface.md). The other receivers come back in step by
+ * lost; a report after the fact moves the receiver's symbol numbers and
+ * decides again what it decided since (report at once: V.92 at 53333
+ * retrained at some places on reports 60 ms late, V.90 on none up to
+ * 100 ms in the tests). Its decisions check each shift and undo one that
+ * was wrong (a shift of a multiple of 6 cannot be checked, and stands), and
+ * a budget bounds reports. V90M_OK says the report was taken and counted,
+ * not that the receiver acted on it: it refuses one with its budget spent,
+ * one more ahead while one waits, or out of decision directed operation,
+ * and says so nowhere (docs/line-interface.md). The other receivers come back in step by
  * their own watches, as without the call (docs/limits.md: V.32bis and
  * V.22bis ride it out, x2's upstream retrains; K56flex: see
  * docs/line-interface.md); their slip hooks (line E9, E10) are not done. */

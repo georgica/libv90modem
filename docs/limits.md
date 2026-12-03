@@ -449,27 +449,42 @@ each way with no error, no lock lost, no retrain.
   46666, V.92 at 53333 and 56000); slips of +1, -1, +40, -40, +160 15 s
   apart, 9 of them, leave the call up with no restart, through mu-law and
   A-law, and V.92's PCM upstream without a bit wrong (`test_line_events`
-  section 5). Limits of the hook, measured there and in its sweeps:
+  section 5; behind a 2 km loop with the hybrid's echo the insertions too,
+  the echo canceller's reference moved with the stream). Limits of the hook,
+  measured there and in its sweeps:
   - behind a band-limited analogue path (sim/dschan, 0 to 2 km, a 3 dB
     pad or a robbed bit) a **drop**, reported on time or late, still runs
     the decision feedback away (finish F3's runaway, as after a fill):
     one retrain each, as unreported, but the call no longer ends at the
-    fourth; insertions there are left out with no bit wrong;
-  - a report much later than 60 ms finds the receiver adapted out of step
-    for too long (V.92 at 53333 retrained on some from 50 ms, V.90 from
-    100 ms): a host should report at once;
+    fourth; insertions there are left out with no bit wrong. Not the
+    hook's check: its window finds 161 to 164 of 192 decisions far off
+    under the right shift, and with its undo disabled the receiver
+    retrains all the same (304 ms after a -1 or -40 on time, 358 with the
+    undo);
+  - a large drop at some places of a call runs it away on the clean
+    bearer too: six drops of a size, each at another place, held 6 and 5
+    of 6 (V.90, V.92) at 160 samples with as many zeros, 5 and 4 with the
+    mod 6 zeros alone; at 240 and 480, 6 and 6 with the mod 6 zeros and 6
+    and 4 with a hole of 136. So a drop of up to 160 gets as many zeros, a
+    longer one only its mod 6;
+  - a report long after the slip finds the receiver adapted out of step
+    for too long: V.92 at 53333 retrained at some places on reports 60
+    and 100 ms late (an insertion 5 s into data mode; drops 60 ms late
+    held everywhere tested), V.90 on none up to 100 ms. A host should
+    report at once;
   - a late-reported insertion whose samples were already taken leaves the
     receiver a hole of that many samples; 70 or more at some places of a
     call run the feedback away, as a fill's can (V.90, 93 s into the
     test's call);
   - a shift of a multiple of 6 cannot be checked, so a false one stands:
-    a false -480 cost V.92 a retrain (a hole of 138 zeros on live data);
-    others are undone (some 2000 to 5000 bits), and a budget of 4 reports
-    (one back every 5 s and for each confirmed shift) bounds a host whose
-    reports are wrong (a report every 100 ms for a minute: 1 % of the
-    bits, no restart);
-  - the echo canceller takes every sample: the echo is taken as the
-    line's own, not as passing through the host's buffer.
+    a false -480 moves nothing (no zeros: its frames' interval is the
+    same), a false +6 loses 6 symbols' bits; others are undone (some 2000
+    to 3000 bits), and a budget of 4 reports (one back every 5 s and for
+    each confirmed shift) bounds a host whose reports are wrong (a report
+    every 100 ms for a minute: 1 % of the bits, no restart);
+  - a drop larger than the echo canceller's delay leaves its reference
+    that much off (the delay cannot go below 0); `V90M_OK` says a report
+    was taken, not that the receiver acted on it (docs/api.md).
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
   size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
   that follow (`make bearer-soak`: 80 % of the data right); the frame watch

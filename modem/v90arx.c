@@ -625,7 +625,7 @@ static void timing(v90arx_t *r)
 static void slip_hold_new(v90arx_t *r)
 {
     r->slip_hold = (int16_t)(r->slip_owed + V90ARX_SLIP_SPAN);
-    r->slip_bad = 0; r->slip_ndec = 0;
+    r->slip_bad = r->slip_cnt = 0; r->slip_ndec = 0;
 }
 
 /* Only a symbol's data frame interval (m mod 6) matters to the receiver
@@ -641,14 +641,21 @@ static int32_t slip_mod6(int32_t c)
 
 /* the stream moved by d more samples: + left out, - zeros put in; one owes
  * the other first (nothing has been taken between them), then the hold
- * and its confirmation from the start. A drop's zeros stand for the
- * symbols lost (their tails in the samples after them are unknown either
- * way); past V90ARX_SLIP_HOLE of them the feedback line holds nothing
- * else, and each more is one more symbol decided on nothing: no more are
- * put in than the count with the same data frame interval (the decoder
- * loses whole frames there, not their bits' places) */
+ * and its confirmation from the start. A drop of up to V90ARX_SLIP_HOLE
+ * gets as many zeros: the symbols it took are unknown, and the ones before
+ * it stay at their distance in the feedback line. A longer one is out of
+ * that line's reach either way, and its zeros would only be symbols decided
+ * on nothing and a longer hole to cross: only those that put its data frame
+ * interval back (-d mod 6), the decoder losing whole frames there. (On
+ * test_line_events' calls, six drops each at other places: as many zeros
+ * as the drop held 6 of 6 and 5 of 6 at 160 (V.90, V.92), the mod 6 alone
+ * 5 and 4; at 240 and 480 the mod 6 6 and 6, a hole of 136 6 and 4; the
+ * rest are a fill's limit, docs/limits.md.) The canceller's reference
+ * moves with the stream (ec_move): the echo reaches us through the host's
+ * buffer like everything we hear */
 static void slip_shift(v90arx_t *r, int d)
 {
+    r->ec_move = (int16_t)(r->ec_move + d);
     if (d > 0) {
         int t = d < r->slip_owed ? d : r->slip_owed;
         r->slip_owed = (int16_t)(r->slip_owed - t);
@@ -657,8 +664,7 @@ static void slip_shift(v90arx_t *r, int d)
         int z = -d, t = z < r->slip_skip ? z : r->slip_skip;
         r->slip_skip = (int16_t)(r->slip_skip - t);
         z -= t;
-        if (r->slip_owed + z > V90ARX_SLIP_HOLE) z = V90ARX_SLIP_HOLE + (r->slip_owed + z - V90ARX_SLIP_HOLE) % 6 - r->slip_owed;
-        r->slip_owed = (int16_t)(r->slip_owed + z);
+        r->slip_owed = (int16_t)(r->slip_owed + (z <= V90ARX_SLIP_HOLE ? z : z % 6));
     }
     slip_hold_new(r);
 }
@@ -697,6 +703,7 @@ static void slip_relabel(v90arx_t *r, int32_t c, int n)
     /* the newest decision's symbol number: one a network sample (equalise) */
     int32_t dm = clk_diff(r->n - 1, r->n0) - V90ARX_DFF - (r->cpk - V90ARX_LEAD);
     int a, j;
+    r->ec_move = (int16_t)(r->ec_move - c);      /* (the canceller's reference by the whole shift) */
     c = slip_mod6(c);
     if (n > V90ARX_SLIP_HIST - V90ARX_NB) n = V90ARX_SLIP_HIST - V90ARX_NB;
     memset(dl, 0, sizeof dl);
@@ -759,6 +766,8 @@ int v90arx_slip(v90arx_t *r, int delta, int32_t late)
         for (s = 0; s < 6; s++) if (q->mse_slot[s] < r->mse_slot[s]) r->mse_slot[s] = q->mse_slot[s];
         if (q->mse < r->mse) r->mse = q->mse;
         r->dsn.step = 0;
+        r->snap[0] = *q;            /* (the newer was taken out of step since, maybe: a second late
+                                       report, or the next snapshot's turn, takes the same) */
     }
     if (delta > late) { slip_relabel(r, -late, late - V90ARX_SLIP_LATE); slip_shift(r, delta - late); }
     else { slip_relabel(r, -delta, late - V90ARX_SLIP_LATE); slip_hold_new(r); }
@@ -771,7 +780,8 @@ int v90arx_slip(v90arx_t *r, int delta, int32_t late)
  * real misalignment: V.92 at 53333 after 240 zeros, measured), so it
  * stands, its report not back in the budget.
  * Any other: kept, its report back in the budget, or, its confirmation's
- * decisions far off (no slip, or not that one), undone by the numbers
+ * decisions far off (more than 1 in V90ARX_SLIP_BAD of those not held as
+ * fill, at least half the window counted: no slip, or not that one), undone by the numbers
  * (the decisions since the hold began made again) and not checked again.
  * (Slicing the same outputs on the intervals they had without the shift
  * cannot tell the two apart: out of step, the outputs themselves carry the
@@ -781,17 +791,23 @@ static void slip_done(v90arx_t *r)
     int net = r->slip_net;
     r->slip_net = 0;
     if (net == 0 || net % 6 == 0) return;
-    if (r->slip_bad * V90ARX_SLIP_BAD > V90ARX_SLIP_CHECK) { slip_relabel(r, net, r->slip_ndec - V90ARX_SLIP_LATE); slip_hold_new(r); }
-    else if (r->slip_tokens < V90ARX_SLIP_TOKENS) r->slip_tokens++;
+    if (r->slip_cnt >= V90ARX_SLIP_CHECK / 2 && r->slip_bad * V90ARX_SLIP_BAD > r->slip_cnt) {
+        slip_relabel(r, net, r->slip_ndec - V90ARX_SLIP_LATE);
+        slip_hold_new(r);
+    } else if (r->slip_tokens < V90ARX_SLIP_TOKENS) r->slip_tokens++;
 }
 
-/* each decision of a hold, once it is in the lines (e: its error): the
- * confirmation counts it far off against the gate as it stood before the
- * slip (the gate stands through the hold), and the hold's last one ends it.
- * Out of the equaliser's own code, which runs every symbol */
-static void slip_count(v90arx_t *r, int32_t e)
+/* each decision of a hold, once it is in the lines (e: its error; fill: it
+ * was held as a bearer's fill): the confirmation counts the ones of its
+ * window that are not fill, and those far off against the gate as it stood
+ * before the slip (the gate stands through the hold); the hold's last one
+ * ends it. Out of the equaliser's own code, which runs every symbol */
+static void slip_count(v90arx_t *r, int32_t e, int fill)
 {
-    if (r->slip_hold <= V90ARX_SLIP_CHECK && (int64_t)e * e > 16 * r->gmse) r->slip_bad++;
+    if (r->slip_hold <= V90ARX_SLIP_CHECK && !fill) {
+        r->slip_cnt++;
+        if ((int64_t)e * e > 16 * r->gmse) r->slip_bad++;
+    }
     if (r->slip_ndec < V90ARX_SLIP_HIST) r->slip_ndec++;
     if (--r->slip_hold == 0) slip_done(r);
 }
@@ -803,7 +819,7 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
     const int16_t *x, *dl;
     int64_t acc = 0, acc2 = 0;
     int32_t m, y, lev, e, ec, es;
-    int i, uc = 0, pos = 1, known = 0, slot, g, gate, fill, held, infill, slip;
+    int i, uc = 0, pos = 1, known = 0, slot, g, gate, fill, held, infill, slip, fill0;
     v90arx_dec_t *o;
 
     if (--r->xpos < 0) r->xpos = V90ARX_NF - 1;
@@ -834,6 +850,7 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
     /* a host's slip under way (v90arx_slip): held as fill is, and counted
      * as fill by the owner's watch */
     slip = r->slip_hold > 0;
+    fill0 = fill;
     if (slip) { r->fill_seen = 1; r->slew = 0; fill = 1; }
     x = &r->x[r->xpos]; dl = &r->d[r->dpos];
 
@@ -960,11 +977,11 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
         /* what has been learnt, now and V90ARX_SLIP_SNAP before (a slip
          * reported late takes the older back: v90arx_slip) */
         if ((r->neq & (V90ARX_SLIP_SNAP - 1)) == 0 && r->state == V90ARX_DD && !r->hold) {
-            v90arx_snap_t *q = &r->snap[0];
-            r->snap[1] = *q;
-            memcpy(q->f, r->f, sizeof q->f); memcpy(q->b, r->b, sizeof q->b); memcpy(q->h, r->h, sizeof q->h);
-            memcpy(q->mse_slot, r->mse_slot, sizeof q->mse_slot);
-            q->mse = r->mse; q->gmse = r->gmse; q->valid = 1;
+            v90arx_snap_t *sn = &r->snap[0];
+            r->snap[1] = *sn;
+            memcpy(sn->f, r->f, sizeof sn->f); memcpy(sn->b, r->b, sizeof sn->b); memcpy(sn->h, r->h, sizeof sn->h);
+            memcpy(sn->mse_slot, r->mse_slot, sizeof sn->mse_slot);
+            sn->mse = r->mse; sn->gmse = r->gmse; sn->valid = 1;
         }
     }
 
@@ -994,7 +1011,7 @@ static void equalise(v90arx_t *r, int32_t k, int16_t q)
         if (r->dsn.step != DSN_IDLE) { (void)dsn_step(r); r->dsn_ran = 1; }
         else if (r->state == V90ARX_DD && ((r->neq & (uint32_t)(rc - 1)) == 0 || r->redo)) { r->redo = 0; (void)dsn_start(r); r->dsn_ran = 1; }
     } else r->hnext_m0 = -1;
-    if (slip) slip_count(r, e);
+    if (slip) slip_count(r, e, fill0);
 
     if (r->nout >= 2) return;
     o = &r->out[r->nout++];

@@ -148,28 +148,35 @@ nothing (Review Focus 3 of the 0.8.0 plan, `test/api/test_line_events.c`).
   given (or up to 64 samples after: nothing decided out of step yet), the
   stream is put back where it moved, ahead of the receiver's
   interpolator: an insertion is left out sample for sample (no bit wrong
-  in `test_line_events`), a drop gets zeros in its place (its symbols'
-  bits lost; past 136 zeros, the count with the same interval). Reported
+  in `test_line_events`); a drop of up to 160 samples gets as many zeros
+  in its place (its symbols' bits lost), a longer one only the zeros that
+  put the data frame's interval back (0 to 5: whole frames lost). Reported
   later (the samples after it already decided out of step and adapted
   on), what the receiver learnt goes back to a snapshot from before the
   slip, the symbol numbers move instead of the stream, and the decisions
   since are made again under their true numbers from the outputs they
-  were decided from (kept for the last 1024): a drop reported 60 ms after
-  it costs some 60 to 80 ms of bits. Either way the adaptation holds for
-  some 46 ms, and the last 24 ms of that check the decisions: far off,
-  the report was wrong, and the shift is undone (a false report costs
-  some 2000 to 5000 bits). A shift of a multiple of 6 moves no interval
-  and cannot be checked: it stands. A budget of 4 reports, one back every
-  5 s and one for each shift the check confirmed, bounds what a host whose
-  reports are wrong can cost (a report every 100 ms for a minute: about 1
-  % of the bits, no restart). The V.92 PCM upstream, on this receiver's
-  clock, takes nothing of a slip (no bit wrong at the far end). A host
-  reports at once: much later than 60 ms (V.92 at 53333 from about 50 ms,
-  V.90 from about 100 ms) the receiver has adapted too long out of step.
-  Limits in [limits.md](limits.md): on a band-limited analogue line behind
-  the host's buffer a drop still runs the decision feedback away (one
-  retrain, as unreported); the echo is taken as the line's own, not as
-  passing through the host's buffer.
+  were decided from (kept for the last 1024): a slip reported 20, 60 or
+  100 ms after it costs some 750, 2600 or 4500 bits (V.90 at 46666).
+  The echo canceller's reference moves with the stream, its history with
+  it: the echo reaches the modem through the host's buffer like the rest
+  of what it hears. Either way the adaptation holds for some 54 ms, and
+  its last 24 ms check the decisions (those not held as a bearer's fill):
+  more than one in 8 far off, the report was wrong, and the shift is
+  undone (a false report costs some 2000 to 3000 bits). A shift of a
+  multiple of 6 moves no interval and cannot be checked: it stands. A
+  budget of 4 reports, one back every 5 s and one for each shift the check
+  confirmed, bounds what a host whose reports are wrong can cost (a report
+  every 100 ms for a minute: about 1 % of the bits, no restart). The V.92
+  PCM upstream, on this receiver's clock, takes nothing of a slip (no bit
+  wrong at the far end). `V90M_OK` says a report was taken and counted,
+  not that the receiver acted on it: it does not with its budget spent,
+  with another report ahead still waiting, or outside data mode's decision
+  directed operation, and no status says so (the end of `v90m_status` is
+  0.9.0's link supervisor's). A host reports at once: V.92 at 53333
+  retrained at some places of a call on reports 60 and 100 ms late (V.90
+  on none up to 100 ms). Limits in [limits.md](limits.md): on a
+  band-limited analogue line behind the host's buffer a drop still runs
+  the decision feedback away (one retrain, as unreported).
   The other receivers come back in step by their own watches, as without
   the call (V.32bis and V.22bis ride it out; x2's upstream retrains;
   K56flex ends the call on a whole-frame shift, and

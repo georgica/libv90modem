@@ -183,6 +183,9 @@ typedef struct {
     /* the host's slip (v90arx_slip; 0.9.0): what is still to do of it */
     int16_t slip_skip;          /* our samples still to leave out (an insertion) */
     int16_t slip_owed;          /* zero samples still to put in (a drop): v90arx_owed() */
+    int16_t ec_move;            /* samples the owner moves its canceller's reference later by (the
+                                   echo shifted with the stream: v90arx_slip), then zeroes */
+    int16_t slip_cnt;           /* decisions counted in the confirmation window */
     int16_t slip_hold;          /* decisions left to hold the adaptation for; 0: none under way */
     int64_t hnext;              /* the estimate's next sum but its newest tap, formed by its last step ... */
     int32_t hnext_m0;           /* ... for the step on m0 = hnext_m0; -1: none (code that writes
@@ -305,19 +308,23 @@ static inline int v90arx_fill_take(v90arx_t *r) { int s = r->fill_seen; r->fill_
  * back ahead of the interpolator, where it was moved:
  *   delta > 0 (delta samples inserted, the stream later): the next delta of
  *     our samples are left out, as if they had never come (the canceller
- *     still takes them: the echo is our own line's, not the bearer's);
+ *     still takes them, its reference moved by as many: below);
  *   delta < 0 (-delta samples dropped, the stream earlier): zero samples
- *     are put in where they were, -delta of them up to V90ARX_SLIP_HOLE and
- *     past that the count with the same interval (the feedback line holds
- *     nothing but the hole's zeros by then), which the owner takes by
- *     v90arx_owed() before its next sample; the symbols of the hole are
- *     decided on the zeros (their bits lost).
+ *     are put in where they were, -delta of them for a drop up to
+ *     V90ARX_SLIP_HOLE, for a longer one only -delta mod 6 (the samples
+ *     before it are out of the feedback line's reach either way), which the
+ *     owner takes by v90arx_owed() before its next sample; the symbols of
+ *     the zeros are decided on them (their bits lost).
+ * The owner moves its canceller's reference by ec_move (the whole delta),
+ * its own history with it (ec_reline): the echo reaches us through the
+ * host's buffer as the rest does.
  * late: samples since the slip when the report comes after it. Past
  * V90ARX_SLIP_LATE some decisions were made out of step (each sliced on
  * another interval's constellation, and fed back) and adapted on: what was
- * learnt goes back to the older snapshot (snap[1]: before the slip for a
- * report up to V90ARX_SLIP_SNAP late), the symbol numbers move instead of
- * the stream (n0: by the shift with the same interval nearest to none),
+ * learnt goes back to the older snapshot (snap[1], snap[0] too: before
+ * the slip for a report up to V90ARX_SLIP_SNAP late), the symbol numbers
+ * move instead of the stream (n0: by the shift with the same interval
+ * nearest to none),
  * and the decisions since are made again under their true numbers from
  * the outputs they were decided from (hy[]: at most V90ARX_SLIP_HIST
  * - V90ARX_NB of them). An insertion still under way moves the numbers by
@@ -328,9 +335,10 @@ static inline int v90arx_fill_take(v90arx_t *r) { int s = r->fill_seen; r->fill_
  * timing loop have the hole or the seam in their spans, and the
  * confirmation's decisions may be wrong), no error counted (as for fill:
  * v90arx_fill_take), the timing loop's phase correction stopped. Over the
- * last V90ARX_SLIP_CHECK of them the decisions far off their point (over 4
- * sigma of the error adapted on before) are counted: more than
- * V90ARX_SLIP_CHECK / V90ARX_SLIP_BAD, and the shift was wrong (a report
+ * last V90ARX_SLIP_CHECK of them (the seam out of both lines by then),
+ * those not held as fill, the decisions far off their point (over 4
+ * sigma of the error adapted on before) are counted: more than one in
+ * V90ARX_SLIP_BAD of at least half the window, and the shift was wrong (a report
  * of a slip that did not happen, or not of that size): it is undone by
  * the numbers, the decisions of the hold made again, held as long, not
  * checked again. A shift of a multiple of 6 moves no interval: it cannot
@@ -348,11 +356,12 @@ static inline int v90arx_fill_take(v90arx_t *r) { int s = r->fill_seen; r->fill_
 #define V90ARX_SLIP_MAX    960      /* samples: two of the host's largest (V90M_LINE_SLIP_MAX) */
 #define V90ARX_SLIP_CHECK  192      /* decisions of the confirmation (32 data frames) */
 #define V90ARX_SLIP_BAD    8        /* ... wrong when more than 1 / this of them are far off */
-#define V90ARX_SLIP_SPAN   (V90ARX_NF + V90ARX_NB + V90ARX_SLIP_CHECK)  /* decisions held */
+#define V90ARX_SLIP_SPAN   (V90ARX_SLIP_LATE + V90ARX_NF + V90ARX_NB + V90ARX_SLIP_CHECK)  /* decisions held: the
+                                       seam to the decision point, out of both lines, then the check */
 #define V90ARX_SLIP_LATE   64       /* samples from a slip to the first decision out of step (the
                                        interpolator's delay and the cursor's, V90ARX_DFF) */
 #define V90ARX_SLIP_SNAP   512      /* decisions between snapshots (snap[]; a power of two) */
-#define V90ARX_SLIP_HOLE   (V90ARX_NB + 8)  /* a drop's zeros: no more than this, and 5 */
+#define V90ARX_SLIP_HOLE   (V90ARX_NB + V90ARX_DFF)  /* a drop of up to this many: as many zeros; of more: mod 6 */
 #define V90ARX_SLIP_TOKENS 4        /* the reports' budget */
 #define V90ARX_SLIP_REFILL 40000    /* ... one back every 5 s */
 #define V90ARX_HY_FILL     INT32_MIN    /* hy[]: a decision held as fill */

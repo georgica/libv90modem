@@ -215,20 +215,35 @@ static int16_t tick(v90a_t *a, int16_t rx)
     if (y < -32768) y = -32768;
     if (a->cfg.law) y = v90_octet_linear(a->cfg.law == 2, pcm_encode(a->cfg.law == 2, (int16_t)y));
     ecdly_put(&a->ecd, (int16_t)y);
-    ref = ecdly_ref(&a->ecd, 0);
-    ecdly_next(&a->ecd);
-    if (a->ecm == 1) ec_train(a, rx);
-    /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
-    v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
-    /* the host's slip (v90a_slip, 0.9.0): at its sample, in data mode; a
-     * drop's zeros go in before this sample */
+    /* the host's slip (v90a_slip, 0.9.0): at its sample, in data mode */
     if (a->slip_due && a->now == a->slip_at) {
         a->slip_due = 0;
         if (a->state == V90A_DATA && a->ds == D_DATA) (void)v90arx_slip(&a->rx, a->slip_d, 0);
     }
-    while (a->rx.slip_owed > 0 && (nd = v90arx_owed(&a->rx)) >= 0)
-        for (i = 0; i < nd && a->state != V90A_ENDED; i++) v90a__on_dec(a, &a->rx.out[i]);
-    if (a->state == V90A_ENDED) return 0;
+    /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
+    v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
+    if (a->rx.slip_hold > 0) {
+        /* a slip under way (the only time either is due): the canceller's
+         * reference moves with the stream (ec_move: the echo reaches us
+         * through the host's buffer as the rest does), within the history,
+         * and its own history with it, or its taps would see a seam for
+         * their 12 ms (a one-sample insertion behind a hybrid at -16 dB
+         * retrained, measured); a drop's zeros go in before this sample */
+        if (a->rx.ec_move) {
+            int16_t hx[EC_NTAP];
+            int dl = a->ecd.delay + a->rx.ec_move, k;
+            a->ecd.delay = dl < 0 ? 0 : dl > ECDLY_HIST - EC_NTAP - 2 ? ECDLY_HIST - EC_NTAP - 2 : dl;
+            a->rx.ec_move = 0;
+            for (k = 0; k < EC_NTAP; k++) hx[k] = ecdly_ref(&a->ecd, 1 + k);
+            ec_reline(&a->rx.ec, hx);
+        }
+        while (a->rx.slip_owed > 0 && (nd = v90arx_owed(&a->rx)) >= 0)
+            for (i = 0; i < nd && a->state != V90A_ENDED; i++) v90a__on_dec(a, &a->rx.out[i]);
+        if (a->state == V90A_ENDED) return 0;
+    }
+    ref = ecdly_ref(&a->ecd, 0);
+    ecdly_next(&a->ecd);
+    if (a->ecm == 1) ec_train(a, rx);
     nd = v90arx_tick(&a->rx, rx, ref);
     /* the digital modem's retrain: Tone B for more than 50 ms (9.5.2.2 / 9.7.2.2) */
     if (tonedet_tick(&a->tone_b, a->rx.eout)) a->rt_due = 2;
