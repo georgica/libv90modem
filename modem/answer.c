@@ -168,7 +168,9 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
     a->echo_delay = 0; a->max_down = a->max_up = 0;
     v32_aadet_init(&a->aadet);
     a->p2cfg.tx_dbm0 = -12; a->p2cfg.max_tx_code = cfg->max_tx_code >= 1 && cfg->max_tx_code <= 31 ? cfg->max_tx_code : V90_MAX_TX_CODE; a->p2cfg.alaw = 0; a->p2cfg.io_delay = 0;
-    a->p2cfg.up_sr_mask = (1 << 4) | (1 << 3);
+    /* the V.90 / V.92 upstream at 3000 and 3200, and 3429 (0.9.0, INFO0d bit
+     * 40) but with ANS_MODE_V34_NO_3429 */
+    a->p2cfg.up_sr_mask = (1 << 4) | (1 << 3) | ((cfg->modes & ANS_MODE_V34_NO_3429) ? 0 : 1 << 5);
     a->p2cfg.up_hi_carrier = (1 << 4) | (1 << 3);
     /* LAPM is echoed when the caller asks for it (V.8 6.4). Offering V.90 as
      * the digital modem only means something to the caller if we also say
@@ -181,7 +183,7 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
     ans_enter(a, ANS_V8); a->t = 0; a->t_phase = 0; a->used_v8 = 0;
     a->connected = 0; a->modulation = ANS_MOD_NONE; a->bitrate = 0; a->rx_bitrate = 0; a->pcm = 0xFF; a->end = ANS_END_NONE; a->retrains = 0; a->retraining = 0; a->rt_recent = 0; a->rt_clock = 0;
     a->fbit = 1; a->cd_run = 0; a->cd_thresh = 0;
-    a->info0a.c1664 = 0; a->v34.from_v90 = 0;
+    a->info0a.c1664 = 0; a->v34.from_v90 = 0; a->peer3429 = 0;
     /* V.92 9.1: Phase 1 is that of V.90, and V.8 cannot say V.92 (the NOTE
      * there; Table 5/V.8 has one bit for "V.90 or V.92 digital modem"), so
      * nothing above depends on ANS_MODE_V92. Phase 2 says it. */

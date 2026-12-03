@@ -18,7 +18,8 @@
 #                                     gough-lui-v90-v92-modem-sounds; owner's
 #                                     permission 2026-11-30): checked against
 #                                     test/golden/gough-recs.sha256, each pair
-#                                     converted (tools/g711pair2rec.py), the
+#                                     converted (tools/g711pair2rec.py; a WAV's
+#                                     two channels encoded to G.711, 0.9.0), the
 #                                     Gough sets replayed into BUILD/gough/<set>/
 #                                     <rec>.{txt,bits,rc} and hashed against
 #                                     test/golden/gough.sha256
@@ -106,8 +107,22 @@ GMAN=$ROOT/test/golden/gough-recs.sha256
 GOUT=$ROOT/test/golden/gough.sha256
 gough_ok() { [ -d "$GOUGH" ] && (cd "$GOUGH" && sha256sum -c --quiet "$GMAN" >/dev/null 2>&1); }
 
-# Gough's sets: SET RECORDING (a converted pair, BUILD/gough/rec/<rec>.raw) FLAGS
-GSETS='x2u x2-42667-U -x -s 18400'
+# Gough's recordings as converted: REC LAW HEARD SENT (tools/g711pair2rec.py:
+# LAW -a or -; HEARD, SENT under GOUGH, a G.711 file or WAV:channel), into
+# BUILD/gough/rec/<rec>.raw. The PCtel's WAV has the caller on the left (the
+# 2019 post), the 2016 set's G.711 files the caller on _R; both A-law (the
+# PAP2T's G.711a)
+GRECS='x2-42667-U - U/x2-42667_R.g711 U/x2-42667_L.g711
+pctel-A -a pctel-handshake.wav:0 pctel-handshake.wav:1
+agere-sv92-nc-A -a A/Agere-SV92-NC_R.g711 A/Agere-SV92-NC_L.g711'
+
+# Gough's sets: SET RECORDING (BUILD/gough/rec/<rec>.raw) FLAGS. pctel and
+# agere-nc (0.9.0): V.90 and V.92 callers whose INFO1a chose the upstream at
+# 3429 (the recorded servers allowed it), each from its answer tone's
+# onset less 1600
+GSETS='x2u x2-42667-U -x -s 18400
+pctel pctel-A -a -s 23040
+agere-nc agere-sv92-nc-A -a -9 -s 26880'
 
 # the calling side's sets: SET FILE FLAGS (call-replay)
 CSETS='x2-call U/x2-42667_L.g711 -x
@@ -134,8 +149,12 @@ if [ "$mode" = gough ]; then
     make -s "$BUILD/v90m-replay" BUILD="$BUILD" >&2 || { echo "replay proof: build failed"; exit 1; }
     GO=$BUILD/gough
     rm -rf "$GO"; mkdir -p "$GO/rec" || exit 1
-    python3 -I "$ROOT/tools/g711pair2rec.py" "$GOUGH/U/x2-42667_R.g711" "$GOUGH/U/x2-42667_L.g711" "$GO/rec/x2-42667-U.raw" \
-        > "$GO/rec/x2-42667-U.onset" || exit 1
+    echo "$GRECS" | while read -r rec law heard sent; do
+        [ "$law" = - ] && law=
+        # shellcheck disable=SC2086
+        python3 -I "$ROOT/tools/g711pair2rec.py" $law "$GOUGH/$heard" "$GOUGH/$sent" "$GO/rec/$rec.raw" \
+            > "$GO/rec/$rec.onset" || exit 1
+    done || exit 1
     echo "$GSETS" | while read -r set rec flags; do
         mkdir -p "$GO/$set/$rec.d" || exit 1
         # shellcheck disable=SC2086
@@ -145,7 +164,7 @@ if [ "$mode" = gough ]; then
         rm -rf "$GO/$set/$rec.d"
     done
     (cd "$GO" && echo "$GSETS" | while read -r set rec flags; do
-        echo "rec/$rec.onset"; echo "$set/$rec.txt"; echo "$set/$rec.bits"; echo "$set/$rec.rc"; done | xargs sha256sum | sort -k2) \
+        echo "rec/$rec.onset"; echo "$set/$rec.txt"; echo "$set/$rec.bits"; echo "$set/$rec.rc"; done | sort -u | xargs sha256sum | sort -k2) \
         > "$BUILD/gough.sha256.now"
     if [ "$2" = record ]; then
         cp "$BUILD/gough.sha256.now" "$GOUT" && echo "replay proof: Gough sets recorded in test/golden/gough.sha256"; exit $?

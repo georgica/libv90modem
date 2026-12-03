@@ -89,6 +89,12 @@ typedef struct {
     int caller_level;
     int caller_v92;                 /* it offers V.92 */
     uint32_t seed;
+    /* the V.34 upstream at 3429 (0.9.0): bit 0 the digital modem without it
+       (ANS_MODE_V34_NO_3429; p2d + p34d: up_sr_mask without bit 5), bit 1
+       the analogue modem (ORIG_OPT_V34_NO_3429; v90a: sr_mask 3000 and 3200).
+       p2d + p34d offer 3429 only with d3429 (their mask, as before 0.9.0,
+       is 3000 and 3200) */
+    int no3429, d3429;
     /* the caller behind an ATA (0.8.0 F20): the ATA's hybrid returns our
        downstream, after its own decoder, into its encoder with the caller's
        signal, so that the network codec quantises the two together. The
@@ -189,6 +195,7 @@ static void vl_start_p34(vl_t *l)
     c.max_up_rate = l->cfg.max_up;
     c.getbit = vl_get_down; c.putbit = vl_put_up; c.user = l;
     if (sr == 3) { c.sym_rate = 3000; c.car_num = 3; c.car_den = 5; }
+    else if (sr == 5) { c.sym_rate = 3429; c.car_num = 4; c.car_den = 7; }     /* (0.9.0) */
     else { c.sym_rate = 3200; c.car_num = 4; c.car_den = 7; }
     if (l->cfg.max_down > 0) {
         int r; uint32_t m = 0;
@@ -294,7 +301,9 @@ static uint8_t vl_src(void *ctx)
             out = v90_pcm_octet(alaw, 0, 1);
             if (++l->d_rt_wait >= 8 * 70) {
                 p2d_cfg pc = l->p2.cfg;
+                int peer = l->p2.info0a.sr3429 && l->p2.info0a.allow3429;    /* (the first Phase 2's holds: answer.c) */
                 p2d_init_retrain(&l->p2, &pc);
+                p2d_retrain_3429(&l->p2, peer);
                 if (l->cfg.v92) p2d_retrain_v92(&l->p2, l->d_pcm_up);
                 l->dstate = 0;
             }
@@ -373,7 +382,8 @@ static void vl_init(vl_t *l, const vl_cfg *c)
         answer_cfg ac;
         p2d_cfg pc;
         memset(&ac, 0, sizeof ac);
-        ac.level = 3000; ac.modes = V8_MOD_V34 | V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21 | ANS_MODE_V90 | (c->v92 ? ANS_MODE_V92 : 0);
+        ac.level = 3000; ac.modes = V8_MOD_V34 | V8_MOD_V32 | V8_MOD_V22 | V8_MOD_V21 | ANS_MODE_V90 | (c->v92 ? ANS_MODE_V92 : 0)
+                                  | ((c->no3429 & 1) ? ANS_MODE_V34_NO_3429 : 0);
         ac.getbit = vl_get_down; ac.putbit = vl_put_up; ac.user = l;
         answer_init(&l->ans, &ac);
         pc = l->ans.p2cfg; pc.alaw = c->alaw;
@@ -382,7 +392,8 @@ static void vl_init(vl_t *l, const vl_cfg *c)
     } else {
         p2d_cfg pc;
         memset(&pc, 0, sizeof pc);
-        pc.tx_dbm0 = -12; pc.max_tx_code = ANS_MAX_TX_CODE; pc.alaw = c->alaw; pc.up_sr_mask = (1 << 3) | (1 << 4);
+        pc.tx_dbm0 = -12; pc.max_tx_code = ANS_MAX_TX_CODE; pc.alaw = c->alaw;
+        pc.up_sr_mask = (1 << 3) | (1 << 4) | (c->d3429 && !(c->no3429 & 1) ? 1 << 5 : 0);
         p2d_init(&l->p2, &pc);
         if (c->v92) p2d_offer_v92(&l->p2, 1);
     }
@@ -392,6 +403,7 @@ static void vl_init(vl_t *l, const vl_cfg *c)
         oc.level = c->caller_level ? c->caller_level : 3000;
         oc.modes = V8_MOD_V34 | V8_MOD_V22 | V8_MOD_V21 | ORIG_MODE_V90 | (c->caller_v92 ? ORIG_MODE_V92 : 0);
         oc.echo_delay = 0; oc.law = 0;
+        if (c->no3429 & 2) oc.opts = ORIG_OPT_V34_NO_3429;
         oc.getbit = vl_get_up; oc.putbit = vl_put_down; oc.user = l;
         orig_init(&l->org, &oc);
     } else {
@@ -399,6 +411,7 @@ static void vl_init(vl_t *l, const vl_cfg *c)
         memset(&vc, 0, sizeof vc);
         vc.level = c->caller_level ? c->caller_level : 3000;
         vc.v92 = c->caller_v92;
+        if (c->no3429 & 2) vc.sr_mask = P2N_SR_3000 | P2N_SR_3200;
         vc.getbit = vl_get_up; vc.putbit = vl_put_down; vc.user = l;
         v90a_init(&l->va, &vc);
     }

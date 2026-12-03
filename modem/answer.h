@@ -201,7 +201,9 @@ typedef enum {
 #define ANS_MODE_HST_XID 0x10000000u
 /* with V8_MOD_V34: V.34 without 3429 symbols a second, as before 0.8.0
  * (V90M_OPT_V34_NO_3429, 0.8.0 F19): our INFO0a says neither 3429 nor that
- * we may send it, and Phase 2 chooses among 2400, 3000 and 3200 */
+ * we may send it, and Phase 2 chooses among 2400, 3000 and 3200. V.90's
+ * and V.92's V.34 upstream likewise (0.9.0): our INFO0d's bit 40 is 0 and
+ * INFO1d projects nothing for 3429, as before 0.9.0 */
 #define ANS_MODE_V34_NO_3429 0x80000000u
 /* V.23 (with V8_MOD_V23 or V8_MOD_V23HD, the V.8 bits that offer it) */
 #define ANS_V23_MODES (V8_MOD_V23 | V8_MOD_V23HD)
@@ -328,9 +330,11 @@ typedef struct {
                                 line did not carry the lowest PCM upstream rate */
     int16_t    v92_data;     /* this V.92 engine has reached data mode */
     uint8_t    rd_gone;      /* ANS_RD_* (0.8.0): our renegotiation's Rd that no answer met (with
-                                v92_data and rd_spare, the int that was v92_data: answer_t keeps
+                                v92_data and peer3429, the int that was v92_data: answer_t keeps
                                 its size) */
-    uint8_t    rd_spare;
+    uint8_t    peer3429;     /* (0.9.0, the octet that was rd_spare) the caller's INFO0a of the
+                                call's first V.90 Phase 2 had bits 14 and 19: a retrain's INFO1d
+                                projects 3429 to it (p2d_retrain_3429) */
     uint8_t    pcm;          /* the codeword of this sample while V.90 runs */
     /* x2 and K56flex: flags of one octet each, so that the API's modem can
      * hold its HST endpoint's address without growing (v90m_mem_size) */

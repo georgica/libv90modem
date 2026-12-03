@@ -390,11 +390,17 @@ typedef enum {
  * and 19), and Phase 2 takes it wherever the far modem does the same and
  * the line probing favours it. With this bit our INFO0 says neither, and
  * the call goes as 0.7.x's did, sample for sample: for a host whose line
- * or far modem turns out to misbehave at 3429. Not part of V.90's or
- * V.92's start-up (their upstream stays at 3000 and 3200), nor of x2's or
- * K56flex's (their upstream is 3200). Answering with x2 offered, and
- * calling after a K56flex agreement, our INFO0 stays without 3429 whatever
- * this bit says. Answering with K56flex agreed, our INFO0a does offer 3429
+ * or far modem turns out to misbehave at 3429. From 0.9.0 V.90's and
+ * V.92's V.34 upstream as well, either role: answering, our INFO0d says
+ * the upstream may be at 3429 (V.90 Table 7 bit 40) and INFO1d projects a
+ * rate for it to a caller whose INFO0a has bits 14 and 19; calling, our
+ * INFO0a has them, and INFO1a chooses 3429 when INFO1d projects it the
+ * most (on a tie the higher symbol rate). With this bit, neither end of
+ * that does: 3000 and 3200, as before 0.9.0, sample for sample. V.92's
+ * PCM upstream has no symbol rate of this kind. Not x2's or K56flex's
+ * upstream (3200 baud, which their clients are built for). Answering with
+ * x2 offered, and calling after a K56flex agreement, our INFO0 stays
+ * without 3429 whatever this bit says. Answering with K56flex agreed, our INFO0a does offer 3429
  * (without this bit), and a client whose INFO1c takes K56flex up gets 3200
  * and the flagged INFO1a as before; one that declines it may get 3429. */
 #define V90M_OPT_V34_NO_3429    0x80000000u

@@ -44,7 +44,8 @@ typedef struct {
     int io_delay;       /* round-trip delay of our own sample path to the line terminals
                            and back, samples (a driver's buffering) */
     int sr_mask;        /* symbol rates INFO1c may offer (P2N_SR_*); 0 = V.34 P2N_SR_DEFAULT (3429
-                           too, 0.8.0 F19, and INFO0c then says so), V.90 3000 and 3200 */
+                           too, 0.8.0 F19, and INFO0c then says so); V.90 3000, 3200 and
+                           3429 (0.9.0; INFO0a's bits 14 and 19 then say so) */
     int max_rate;       /* ceiling for the projected answer -> call rate, bit/s; 0 = none */
     /* V.90 (p2call_init_v90) only */
     int uinfo;          /* INFO1a bits 25:31 */

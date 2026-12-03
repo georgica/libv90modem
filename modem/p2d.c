@@ -31,7 +31,10 @@ static void send_info0d(p2d_t *p, int ack)
     i.tx_power = (uint8_t)(-6 - p->cfg.tx_dbm0);
     i.max_tx_power = (uint8_t)p->cfg.max_tx_code;
     i.alaw = (uint8_t)p->cfg.alaw;
-    i.v92 = (uint8_t)((p->v92 & P2D_V92_ON) != 0);  /* Table 15/V.92 bit 27 */
+    /* bit 40: V.90's (V.92's) upstream at 3429 when our receiver offers it
+     * (0.9.0); bits 14 and 19, V.34 mode's 3429, stay 0 */
+    i.up3429 = (uint8_t)((p->cfg.up_sr_mask >> 5) & 1);
+    i.v92 =(uint8_t)((p->v92 & P2D_V92_ON) != 0);  /* Table 15/V.92 bit 27 */
     /* bit 26, short Phase 2 (9.4): asked for by p2d_offer_short, and no more
      * once it has gone to the full Phase 2 */
     i.short_p2 = (uint8_t)((p->v92 & (P2D_V92_ON | P2D_V92_SHORT | P2D_V92_SHORT_FULL)) == (P2D_V92_ON | P2D_V92_SHORT));
@@ -80,6 +83,11 @@ void p2d_init_retrain(p2d_t *p, const p2d_cfg *cfg)
     p->got0a = 1;
     dpsktx_on(&p->tx);
     go(p, P2D_WAIT_REV1);
+}
+
+void p2d_retrain_3429(p2d_t *p, int peer)
+{
+    p->info0a.sr3429 = p->info0a.allow3429 = (uint8_t)(peer != 0);
 }
 
 void p2d_offer_v92(p2d_t *p, int pcm_up)
@@ -201,6 +209,9 @@ static void probe_result(p2d_t *p)
         p->info1d.sr[k].preemph = 0;
         p->info1d.sr[k].max_rate = 0;
         if (!((p->cfg.up_sr_mask >> k) & 1)) continue;
+        /* 3429: only for a caller whose INFO0a says it has the rate and may
+         * send it (bits 14 and 19; Table 9's "consistent with ... INFO0a") */
+        if (k == 5 && !(p->info0a.sr3429 && p->info0a.allow3429)) continue;
         for (m = 1; m <= PROBE_NBIN; m++) {
             if (!probe_has_tone(m) || 150 * m < lo_f || 150 * m > hi_f) continue;
             sum += p->snr[m]; n++;
@@ -212,6 +223,29 @@ static void probe_result(p2d_t *p)
         if (rate > 12) rate = 12;
         if (rate < 0) rate = 0;
         p->info1d.sr[k].max_rate = (uint8_t)rate;
+    }
+    /* 3429 (0.9.0) reaches 3845 Hz (Table 2's 1959 Hz, 10 % excess band).
+     * Where the line falls off up there, our receiver (a linear equaliser,
+     * the caller's upstream not precoded) does worse at 3429 than at 3200.
+     * In simulation (test/v90link.h's lines, 0.9.0): the 3750 Hz tone 9 to
+     * 13 dB under the band, 3429 a step or two less than 3200 on most
+     * loops; 3.7 to 8 dB under, the same rate with 2 to 3 dB less margin;
+     * within 2.2 dB, a step more on half the seeds; flat, a step more on
+     * most lines. The SNR of the tones shows none of it (the probing never
+     * reaches 3845 Hz, and the noise that follows the signal is not in
+     * it). So 3429 is projected
+     * under the best of 3000 and 3200 (a caller choosing the highest takes
+     * one of them; none for it when they project 1) unless the 3750 Hz tone is within P2D_3429_TILT_DB10 of
+     * the tones' mean level from 600 to 3300 Hz. */
+    if (p->info1d.sr[5].max_rate > 0) {
+        int64_t s = 0;
+        int n = 0, best = p->info1d.sr[3].max_rate > p->info1d.sr[4].max_rate ? p->info1d.sr[3].max_rate : p->info1d.sr[4].max_rate;
+        for (m = 1; m <= PROBE_NBIN; m++)
+            if (probe_has_tone(m) && 150 * m >= 600 && 150 * m <= 3300) { s += p->rx_level[m]; n++; }
+        if (best > 0 && (s <= 0 || p->rx_level[25] <= 0
+                         || probe_db10((int64_t)p->rx_level[25] * p->rx_level[25] * n * n, s * s) < P2D_3429_TILT_DB10)
+            && p->info1d.sr[5].max_rate >= best)
+            p->info1d.sr[5].max_rate = (uint8_t)(best - 1);    /* (0: "cannot be used", no tie at 1) */
     }
     p->info1d.freq_off = (int16_t)proberx_freq_off(&p->prx);
 }

@@ -33,7 +33,8 @@ typedef void (*p34d_putbit_fn)(void *user, int bit);
 
 typedef struct {
     int alaw;               /* law of our codec */
-    int sym_rate;           /* upstream symbol rate from INFO1a: 3000 or 3200 */
+    int sym_rate;           /* upstream symbol rate from INFO1a: 3000, 3200 or 3429 (0.9.0;
+                               24000 / 7, v34sr.h) */
     int car_num, car_den;   /* its carrier as a ratio of the symbol rate */
     int uinfo;              /* INFO1a bits 25:31 */
     int md_len;             /* INFO1a bits 18:24, units of 35 ms */

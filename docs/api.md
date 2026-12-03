@@ -161,7 +161,7 @@ values. The rule:
 | `V90M_OPT_K56_58_60` | 0x10000000 | an option (added in 0.8.0), off by default, **experimental**, either role, with `V90M_MOD_K56`: 58000 and 60000 (rate codes 14, 15) between two modems of this library only, on tables of our own construction (mu-law; 60000 not behind a 3 dB pad). Answering: served when the client's MP asks (without it, 56000 as before). Calling: our MP asks up to 60000 where the line allows. **Never set it on a line real clients call**: it serves private tables no other modem has |
 | `V90M_OPT_V23_HALF` | 0x20000000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23` (without it, nothing): V.23 half duplex, the forward channel both ways one end at a time, offered in V.8 as V.23 half duplex in place of V.23 duplex; turned round with `v90m_v23_rts`, see "V.23" below |
 | `V90M_OPT_V23_CALLER_FWD` | 0x40000000 | an option (added in 0.8.0), off by default, either role, only with `V90M_MOD_V23`: the calling end sends the 1200 bit/s forward channel and the answering end the 75 bit/s backward one; V.8 cannot say which end sends forward, so both ends must be set alike |
-| `V90M_OPT_V34_NO_3429` | 0x80000000 | an option (added in 0.8.0), off by default, either role, V.34: no 3429 symbols a second, the call as 0.7.x made it, sample for sample. From 0.8.0 V.34 offers 3429 (33600 bit/s) besides 2400, 3000 and 3200 by default: our INFO0 says it supports 3429 and may send it (V.34 Table 14 bits 14 and 19), and Phase 2 takes it where the far modem says the same and the probing favours it. For a host whose line or far modem misbehaves at 3429. V.90 and V.92 (their V.34 upstream stays at 3000 and 3200), an answering offer with x2 and a calling K56flex agreement (their upstream is 3200) are without 3429 whatever it says; answering with K56flex agreed, our INFO0a offers 3429 and only a client that takes K56flex up is held to 3200 |
+| `V90M_OPT_V34_NO_3429` | 0x80000000 | an option (added in 0.8.0), off by default, either role, V.34: no 3429 symbols a second, the call as 0.7.x made it, sample for sample. From 0.8.0 V.34 offers 3429 (33600 bit/s) besides 2400, 3000 and 3200 by default: our INFO0 says it supports 3429 and may send it (V.34 Table 14 bits 14 and 19), and Phase 2 takes it where the far modem says the same and the probing favours it. For a host whose line or far modem misbehaves at 3429. From 0.9.0 it covers V.90's and V.92's V.34 upstream too, either role: answering, our INFO0d says the upstream may be at 3429 (V.90 Table 7 bit 40) and INFO1d projects a rate for 3429 to a caller whose INFO0a has bits 14 and 19; calling, our INFO0a has those bits and INFO1a takes 3429 when INFO1d projects it the most (the higher symbol rate on a tie); with the bit, 3000 and 3200 as 0.8.0 had them, sample for sample (V.92's PCM upstream has no such symbol rate). x2's and K56flex's upstream (3200 baud, as their clients are built), an answering offer with x2 and a calling K56flex agreement are without 3429 whatever it says; answering with K56flex agreed, our INFO0a offers 3429 and only a client that takes K56flex up is held to 3200 |
 
 What each does in each role: [answering.md](answering.md),
 [calling.md](calling.md), and the header's comments above `v90m_role` and
@@ -706,13 +706,13 @@ ways.
 | data mode | answering tx / rx | calling tx / rx |
 |---|---|---|
 | V.34 | the symbol rate / the same (this modem uses one rate both ways) | the same |
-| V.90 (V.92 with V.34 upstream too) | 8000 / the caller's upstream, 3000 or 3200 | upstream / 8000 |
+| V.90 (V.92 with V.34 upstream too) | 8000 / the caller's upstream, 3000, 3200 or (0.9.0) 3429 | upstream / 8000 |
 | V.92 with PCM upstream | 8000 / 8000 | 8000 / 8000 |
 | x2, K56flex | 8000 / the client's upstream, 3200 | 3200 / 8000 |
 
 A V.90 caller whose INFO1a selects V.34 is a V.34 call (`V90M_CONN_V34`):
 its rate both ways. With `V90M_OPT_V34_NO_3429`, or a far modem that does
-not allow 3429, V.34 reads 3200 at most.
+not allow 3429, V.34 and V.90's upstream read 3200 at most.
 
 Through a retrain the engine's figure stays until the retrain's Phase 3
 begins; a retrain that settles on another symbol rate shows it from there,
@@ -724,7 +724,8 @@ members compares `v90m_get_status`'s return (the library's own `sizeof`)
 with `offsetof(v90m_status, rx_sym_rate) + sizeof(int)`: a 0.8 library
 returns less, and the two read 0 there (past its `sizeof`, zeroed).
 `test/api/test_getters_compat.c` shows 3429 both ways at 33600 in a V.34
-call, 3200 with `V90M_OPT_V34_NO_3429`, a V.90 call's upstream, V.92's,
+call, 3200 with `V90M_OPT_V34_NO_3429`, a V.90 call's upstream (3429, and
+3200 with the option at both ends), V.92's,
 x2's and K56flex's, and 0.8.0's size getting its prefix alone.
 
 The 0.7 getters (`v90m_get_state`, `v90m_get_stats`, `v90m_get_diag`,

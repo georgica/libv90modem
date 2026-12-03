@@ -707,8 +707,11 @@ int main(void)
         CHECK_EQ_I(v34_call_cfg_from_v90(&i, 1, 1, 44, &ac, &d), -1);  /* that is a V.90 INFO1a */
         i.v90 = 0; i.up_sr = 4; i.down_sr = 3;
         CHECK_EQ_I(v34_call_cfg_from_v90(&i, 1, 1, 44, &ac, &d), -1);  /* two symbol rates: not done */
-        i.up_sr = i.down_sr = 5;
-        CHECK_EQ_I(v34_call_cfg_from_v90(&i, 1, 1, 44, &ac, &d), -1);  /* 3429 */
+        i.up_sr = i.down_sr = 5;                                        /* 3429 (0.9.0): taken, 4/7 */
+        CHECK_EQ_I(v34_call_cfg_from_v90(&i, 1, 1, 44, &ac, &d), 0);
+        CHECK_EQ_I(d.sym_rate, 3429); CHECK_EQ_I(d.tx_car_num, 4); CHECK_EQ_I(d.tx_car_den, 7);
+        i.up_sr = i.down_sr = 2;
+        CHECK_EQ_I(v34_call_cfg_from_v90(&i, 1, 1, 44, &ac, &d), -1);  /* 2800: not done */
         i.up_sr = i.down_sr = 4; i.hi_carrier = 0; i.preemph = 3; i.min_pwr_red = 2;
         CHECK_EQ_I(v34_call_cfg_from_v90(&i, 1, 1, 44, &ac, &d), 0);
         CHECK_EQ_I(d.answer, 0); CHECK_EQ_I(d.sym_rate, 3200); CHECK_EQ_I(d.law, 1);

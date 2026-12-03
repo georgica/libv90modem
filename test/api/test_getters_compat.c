@@ -15,7 +15,8 @@
  *     HST's in test_answer_hst (once a second of every case);
  *   - 0.8.1's appended tx_sym_rate / rx_sym_rate: V.34 at 3429 both ways
  *     at 33600 and at 3200 with V90M_OPT_V34_NO_3429, both ends; V.90's
- *     V.34 upstream and PCM downstream, V.92's PCM both ways, x2's and
+ *     V.34 upstream (3429, the answerer's rx and the caller's tx; 3200
+ *     with the option at both ends) and PCM downstream, V.92's PCM both ways, x2's and
  *     K56flex's 3200 upstream; 0 before data mode, held after the end; a
  *     program built against 0.8.0's v90m_status gets its prefix alone.
  * 0.7.7's examples as released (test/fixtures/examples-0.7.7, from the
@@ -88,20 +89,20 @@ static void sym_of(const v90m_t *m, int *tx, int *rx)
 }
 
 /* in data mode of a V.90 or V.92 call between two of ours: the PCM
- * direction 8000, V.90's V.34 upstream 3000 or 3200 (never 3429: V.90 5.2,
- * our INFO0d), the same at both ends */
-static void sym_pair_check(const v90m_t *a, const v90m_t *b, v90m_conn conn)
+ * direction 8000, V.90's V.34 upstream want_up (3429 by default since
+ * 0.9.0, 3200 with V90M_OPT_V34_NO_3429), the same at both ends */
+static void sym_pair_check(const v90m_t *a, const v90m_t *b, v90m_conn conn, int want_up)
 {
     int atx, arx, btx, brx;
     sym_of(a, &atx, &arx); sym_of(b, &btx, &brx);
     printf("  symbols a second: answerer tx %d rx %d, caller tx %d rx %d\n", atx, arx, btx, brx);
     CHECK_EQ_I(atx, 8000); CHECK_EQ_I(brx, 8000);
     if (conn == V90M_CONN_V92) { CHECK_EQ_I(arx, 8000); CHECK_EQ_I(btx, 8000); }
-    else { CHECK(arx == 3000 || arx == 3200); CHECK_EQ_I(btx, arx); }
+    else { CHECK_EQ_I(arx, want_up); CHECK_EQ_I(btx, arx); }
 }
 
 /* a call between two of ours: both ends looked at */
-static void pair(const char *name, unsigned mods, v90m_conn conn)
+static void pair(const char *name, unsigned mods, v90m_conn conn, int want_up)
 {
     static cpair_t p;
     bearer_cfg bc;
@@ -116,7 +117,7 @@ static void pair(const char *name, unsigned mods, v90m_conn conn)
     }
     CHECK(p.t_data >= 0);
     getters_same(p.a.m, "data"); getters_same(p.b.m, "data");
-    sym_pair_check(p.a.m, p.b.m, conn);
+    sym_pair_check(p.a.m, p.b.m, conn, want_up);
     k_end = p.k + 8000L;
     while (p.k < k_end && cp_step(&p)) ;
     getters_same(p.a.m, "data + 1 s"); getters_same(p.b.m, "data + 1 s");
@@ -355,8 +356,9 @@ int main(void)
 {
     prefix();
     options_field();
-    pair("v90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90);
-    pair("v92", V90M_MOD_V90 | V90M_MOD_V92 | V90M_MOD_V34, V90M_CONN_V92);
+    pair("v90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 3429);
+    pair("v90, V90M_OPT_V34_NO_3429 both ends", V90M_MOD_V90 | V90M_MOD_V34 | V90M_OPT_V34_NO_3429, V90M_CONN_V90, 3200);
+    pair("v92", V90M_MOD_V90 | V90M_MOD_V92 | V90M_MOD_V34, V90M_CONN_V92, 0);
     client("x2", 0);
     client("k56flex", 1);
     printf("every call: %ld moments, %ld with a member off its getter\n", sc_points, sc_bad);

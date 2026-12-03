@@ -182,7 +182,7 @@ int main(void)
             vl_echo_run(&L, &c, 0, 40000, 3000, &g); eprint("  ... given (0)", &g);
             measured_ok(&m);
             CHECK(g.ok);
-            CHECK(m.down >= g.down - 1333);         /* (a step: 8000 / 6 bit/s) */
+            CHECK(m.down >= g.down - 1334);         /* (a step: 8000 / 6 bit/s, 1333 or 1334 as the rates round) */
         }
         c.echo_db = -200;
         for (seed = 1; seed <= 4; seed++) {
