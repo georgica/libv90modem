@@ -27,7 +27,7 @@
  * What a callback may do to the modem that calls it: v90m_retrain,
  * v90m_cleardown, v90m_get_state, v90m_get_stats, v90m_get_diag,
  * v90m_get_v34_cap, v90m_get_restarts, v90m_get_k56, v90m_get_qc,
- * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_status, v90m_get_mp_snr (and anything on another object: every v90m_ec_* and
+ * v90m_get_data_end, v90m_get_negotiation, v90m_get_x2, v90m_get_status, v90m_get_phase2, v90m_get_mp_snr (and anything on another object: every v90m_ec_* and
  * v90m_async_* function).
  * v90m_reset returns V90M_ESTATE and changes nothing. v90m_destroy takes effect at the end of
  * the sample under way: no event after it, the rest of the block is
@@ -42,7 +42,7 @@
  * NULL: every function checks the object it is given (and the struct that
  * v90m_get_state, v90m_get_stats, v90m_get_diag, v90m_get_v34_cap,
  * v90m_get_restarts, v90m_get_k56, v90m_get_qc, v90m_get_data_end,
- * v90m_get_negotiation, v90m_get_x2, v90m_get_status and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
+ * v90m_get_negotiation, v90m_get_x2, v90m_get_status, v90m_get_phase2 and v90m_ec_get_status fill): with NULL a function returning int returns V90M_EINVAL, one
  * returning size_t or unsigned long 0, a void one does nothing; the three that
  * read as yes or no give the answer that ends a wait on them: v90m_ec_tx_idle
  * 1 (nothing is owed), v90m_ec_tx_busy and v90m_ec_get_break 0. A NULL buffer with a length above 0 is refused the same way:
@@ -1242,6 +1242,104 @@ typedef struct {
     int              rx_sym_rate;
 } v90m_status;
 int      v90m_get_status(const v90m_t *m, v90m_status *s, size_t size);
+
+/* V.90 / V.92 Phase 2 as the answering modem saw it (0.9.0): what each end
+ * said of itself (INFO0), what we projected for the caller's upstream
+ * (INFO1d), what the caller chose from it (INFO1a), the probing's tilt,
+ * and the rates the call came to. For a bench that needs to see why a
+ * caller took the upstream symbol rate it took.
+ *
+ * Answering only, once a V.90 / V.92 Phase 2 (9.2 of V.90, 9.3 / 9.4 of
+ * V.92) is done in this call, and until the next one begins (a retrain's
+ * Phase 2: V90M_ESTATE while it runs, its own result after). Not V.34's
+ * Phase 2 (a V.8 call that chose V.34: V90M_ESTATE), not the calling
+ * side (V90M_ENOTSUP). Versioned by size as v90m_get_status is: give
+ * sizeof(v90m_phase2_t) as the program knows it; the library fills
+ * min(size, its own sizeof) octets, zeroes the rest of a larger size,
+ * sets p->size to the octets filled and returns its own sizeof (later
+ * releases append members at the end only). NULL m or p, or a size under
+ * sizeof(size_t): V90M_EINVAL; V90M_ESTATE and V90M_ENOTSUP as above;
+ * nothing written on any error. Safe from a callback. */
+#define V90M_P2_V34 0       /* INFO1a of Table 11/V.90: V.34 both ways */
+#define V90M_P2_V90 1       /* Table 10/V.90: PCM downstream, V.34 upstream */
+#define V90M_P2_V92 2       /* Table 18/V.92: PCM both ways */
+/* an INFO0 sequence: ours (INFO0d, Table 7/V.90, Table 15/V.92) or the
+ * caller's (INFO0a, Table 8/V.90, Table 16/V.92) */
+typedef struct {
+    uint32_t bits;          /* the sequence's bits from 12 on, bit n at bit n - 12: INFO0d's
+                               12..41, INFO0a's 12..28 (the caller's as parsed and coded
+                               again: its bits 26 and 27 as V.92 defines them) */
+    int32_t  sr2743;        /* bit 12: 2743 supported in V.34 mode */
+    int32_t  sr2800;        /* bit 13: 2800 supported in V.34 mode */
+    int32_t  sr3429;        /* bit 14: 3429 supported in V.34 mode */
+    int32_t  allow3429;     /* bit 19: 0 says "transmission with a symbol rate of 3429 is
+                               disallowed" */
+    int32_t  max_sr_diff;   /* bits 21:23 */
+    int32_t  c1664;         /* bit 25: up to 1664-point constellations */
+    int32_t  v92;           /* V.92: INFO0d bit 27, INFO0a bit 26 */
+    int32_t  up3429;        /* INFO0d bit 40: V.90 with an upstream at 3429 (0 in INFO0a,
+                               which has no such bit) */
+} v90m_info0;
+/* INFO1d's entry for one symbol rate (Table 9/V.90) */
+typedef struct {
+    int32_t  max_rate;      /* projected maximum data rate, x 2400 bit/s; 0 "cannot be used" */
+    int32_t  hi_carrier;    /* the high carrier (for 3429 under Table 17/V.92: not sent) */
+    int32_t  preemph;       /* pre-emphasis filter index, 0..10 */
+} v90m_p2_rate;
+typedef struct {
+    size_t       size;          /* octets filled (set by v90m_get_phase2) */
+    int32_t      mode;          /* V90M_P2_*: what the caller's INFO1a selected */
+    int32_t      short_p2;      /* 1: V.92's short Phase 2 (9.4/V.92) ran: no probing and no
+                                   INFO1d (their members 0) */
+    int32_t      info0_exchanged;   /* 1: this Phase 2 began with the INFO0 exchange. 0: a
+                                   retrain's, which has none: ours is what it would have
+                                   sent, the caller's holds only what the first one's kept
+                                   (sr3429, allow3429, c1664, v92), the rest 0 */
+    v90m_info0   ours;          /* INFO0d (bit 28, ack, as 0) */
+    v90m_info0   peer;          /* the caller's INFO0a */
+    /* INFO1d as we sent it: [0..5] for 2400, 2743, 2800, 3000, 3200, 3429 */
+    v90m_p2_rate info1d[6];
+    int32_t      info1d_min_pwr_red;    /* bits 12:14, dB */
+    int32_t      info1d_add_pwr_red;    /* bits 15:17, dB */
+    int32_t      info1d_freq_off;       /* bits 79:88, 0.02 Hz; -512 not measured */
+    int32_t      info1d_table17;        /* 1: in Table 17/V.92's form (both INFO0s said V.92):
+                                           bit 70 is info1d_pcm_up, not 3429's carrier */
+    int32_t      info1d_pcm_up;         /* Table 17 bit 70: PCM upstream on offer */
+    /* the caller's INFO1a as received */
+    int32_t      up_sr;         /* bits 34:36: the upstream's symbol rate, 0..5 (2400 ...
+                                   3429), 6 PCM upstream (Table 18/V.92) */
+    int32_t      up_sym_rate;   /* the same in symbols a second: 2400 ... 3429, or 8000 */
+    int32_t      up_hi_carrier; /* the upstream's carrier, pre-emphasis filter and projected */
+    int32_t      up_preemph;    /*  rate: INFO1d's entry for up_sr, which INFO1a takes (Table */
+    int32_t      up_max_rate;   /*  10/V.90 bits 34:36); 0 for a PCM upstream */
+    int32_t      down_sr;       /* bits 37:39: 0..5 in V.34 mode (Table 11), else 6 */
+    int32_t      info1a_hi_carrier; /* Table 11 (V.34 mode) only, our transmitter's: bit 25, */
+    int32_t      info1a_preemph;    /*  bits 26:29, bits 30:33 (0 otherwise; Table 19/V.92 */
+    int32_t      info1a_max_rate;   /*  has the carrier in bit 33) */
+    int32_t      info1a_md_len;     /* bits 18:24, x 35 ms */
+    int32_t      info1a_uinfo;      /* Table 10 bits 25:31 (V.90 mode): the 2-point train's Ucode */
+    int32_t      info1a_freq_off;   /* bits 40:49, 0.02 Hz (not in Table 18) */
+    /* the probing (L1 / L2) we received */
+    int32_t      probed;        /* 1: analysed (0: V.92's short Phase 2) */
+    int32_t      tilt_valid;    /* 1: tilt_db10 is measured (both levels above 0) */
+    int32_t      tilt_db10;     /* its 3750 Hz tone against the tones' mean level from 600
+                                   to 3300 Hz, 0.1 dB: what INFO1d's 3429 gate reads */
+    /* this library's build: the 3429 gate's threshold (P2D_3429_TILT_DB10,
+     * 0.1 dB; INFO1d projects 3429 under 3000 / 3200 when tilt_db10 is
+     * below it) and the bench's P2D_3429_FORCE (1: 3429 projected strictly
+     * over every other rate whenever the caller allows it) */
+    int32_t      build_tilt_db10;
+    int32_t      build_force3429;
+    /* the rates (0 until data mode; V.90's MP and CP, 0 in V.34 and V.92
+     * modes) */
+    int32_t      up_bps;        /* data mode's upstream, bit/s (v90m_state.rx_bps) */
+    int32_t      down_bps;      /* data mode's downstream (v90m_state.tx_bps) */
+    int32_t      mp_up_max_bps; /* our last MP: the upstream's ceiling (bits 24:27 x 2400) */
+    uint32_t     mp_up_rates;   /* our last MP: upstream rates bits 36:48, bit 0 = 4800 */
+    uint32_t     cp_up_rates;   /* the caller's last CP: its upstream rates, bits 36:48 */
+    int32_t      cp_down_bps;   /* the caller's last CP: the downstream rate it asked */
+} v90m_phase2_t;
+int      v90m_get_phase2(const v90m_t *m, v90m_phase2_t *p, size_t size);
 
 /* ------------------------------------- start-stop characters (V.14 basic)
  * Characters (1 start, 8 data LSB first, 1 stop, mark idle) on the bit pump

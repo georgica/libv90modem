@@ -1289,3 +1289,92 @@ int v90m_get_status(const v90m_t *m, v90m_status *s, size_t size)
     if (size > n) memset((uint8_t *)s + n, 0, size - n);
     return (int)sizeof t;
 }
+
+/* an INFO0 as v90m_info0 has it: i, and its bits from 12 to last */
+static void info0_of(const info0_t *i, int ours, v90m_info0 *o)
+{
+    uint8_t bits[INFO_MAX_BITS];
+    int k, last = ours ? 41 : 28;
+    if (ours) (void)info0d_build(i, bits); else (void)info0a_build(i, bits);
+    o->bits = 0;
+    for (k = 12; k <= last; k++) o->bits |= (uint32_t)(bits[k] & 1) << (k - 12);
+    o->sr2743 = i->sr2743; o->sr2800 = i->sr2800; o->sr3429 = i->sr3429;
+    o->allow3429 = i->allow3429; o->max_sr_diff = i->max_sr_diff; o->c1664 = i->c1664;
+    o->v92 = i->v92; o->up3429 = ours ? i->up3429 : 0;
+}
+
+/* 0.9.0: the answerer's V.90 / V.92 Phase 2 (p2d_t), as include/v90modem.h
+ * describes v90m_phase2_t */
+int v90m_get_phase2(const v90m_t *m, v90m_phase2_t *p, size_t size)
+{
+    static const int32_t sr_hz[6] = { 2400, 2743, 2800, 3000, 3200, 3429 };
+    v90m_phase2_t t;
+    const answer_t *a;
+    const p2d_t *d;
+    info0_t i0;
+    size_t n;
+    int k;
+    if (!m || !p || size < sizeof t.size) return V90M_EINVAL;
+    if (ORIGINATING(m)) return V90M_ENOTSUP;
+    a = &m->u.a; d = &a->p2;
+    /* done in this call (a V.8 call that chose V.34, x2 or K56flex never
+     * runs p2d: v90m_init and v90m_reset leave it zeroed, P2D_INFO0) */
+    if (d->state != P2D_DONE) return V90M_ESTATE;
+    memset(&t, 0, sizeof t);
+    t.mode = d->mode == P2D_MODE_V92 ? V90M_P2_V92 : d->mode == P2D_MODE_V90 ? V90M_P2_V90 : V90M_P2_V34;
+    t.short_p2 = (d->v92 & P2D_V92_SHORT_RAN) != 0;
+    t.info0_exchanged = d->n_info0d > 0;
+    p2d_info0d(d, 0, &i0);
+    info0_of(&i0, 1, &t.ours);
+    info0_of(&d->info0a, 0, &t.peer);
+    if (!t.short_p2) {
+        for (k = 0; k < 6; k++) {
+            t.info1d[k].max_rate = d->info1d.sr[k].max_rate;
+            t.info1d[k].hi_carrier = d->info1d.sr[k].hi_carrier;
+            t.info1d[k].preemph = d->info1d.sr[k].preemph;
+        }
+        t.info1d_min_pwr_red = d->info1d.min_pwr_red;
+        t.info1d_add_pwr_red = d->info1d.add_pwr_red;
+        t.info1d_freq_off = d->info1d.freq_off;
+        /* as send_info1d chose the form */
+        t.info1d_table17 = (d->v92 & P2D_V92_ON) && d->peer_v92;
+        t.info1d_pcm_up = t.info1d_table17 && d->pcm_up;
+        t.probed = 1;
+        t.tilt_valid = p2d_tilt_db10(d->rx_level, &k);
+        t.tilt_db10 = k;
+    }
+    t.up_sr = d->info1a.up_sr;
+    t.up_sym_rate = d->info1a.up_sr <= 5 ? sr_hz[d->info1a.up_sr] : d->info1a.up_sr == 6 ? PCM_SYMS : 0;
+    if (d->info1a.up_sr <= 5 && !t.short_p2) {
+        t.up_hi_carrier = d->info1d.sr[d->info1a.up_sr].hi_carrier;
+        t.up_preemph = d->info1d.sr[d->info1a.up_sr].preemph;
+        t.up_max_rate = d->info1d.sr[d->info1a.up_sr].max_rate;
+    }
+    t.down_sr = d->info1a.v90 ? 6 : d->info1a.down_sr;
+    t.info1a_hi_carrier = d->info1a.hi_carrier;
+    t.info1a_preemph = d->info1a.preemph;
+    t.info1a_max_rate = d->info1a.max_rate;
+    t.info1a_md_len = d->info1a.md_len;
+    t.info1a_uinfo = d->info1a.v90 ? d->info1a.uinfo : 0;
+    t.info1a_freq_off = d->info1a.pcm ? 0 : d->info1a.freq_off;
+    t.build_tilt_db10 = P2D_3429_TILT_DB10;
+    t.build_force3429 = P2D_3429_FORCE;
+    {
+        v90m_state st;
+        v90m_get_state(m, &st);
+        t.up_bps = st.rx_bps;
+        t.down_bps = st.tx_bps;
+    }
+    if (a->modulation == ANS_MOD_V90) {
+        const p34d_t *q = &a->p34;
+        t.mp_up_max_bps = q->mp.max_rate * 2400;
+        t.mp_up_rates = q->mp.rates;
+        t.cp_up_rates = q->peer_up_rates;
+        t.cp_down_bps = q->down_rate;   /* from the caller's last CP (p34d's on_cp) */
+    }
+    n = size < sizeof t ? size : sizeof t;
+    t.size = n;
+    memcpy(p, &t, n);
+    if (size > n) memset((uint8_t *)p + n, 0, size - n);
+    return (int)sizeof t;
+}

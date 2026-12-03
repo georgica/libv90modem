@@ -47,6 +47,16 @@ Simulation, our own pair and two recorded callers only.
   3200 projected higher.
   `-DP2D_3429_FORCE=1`, a bench's A/B build only, projects 3429 strictly
   over every other rate so that the caller must take it.
+  `-DP2D_INFO0D_REF_BITS=1`, also a bench's only, sets INFO0d's bits 14,
+  19 and 25 (3429 in V.34 mode, 3429 not disallowed, 1664 points), which
+  every server of Gough Lui's recorded calls sets and ours leaves 0.
+- `v90m_get_phase2` (new, answering, versioned by size as
+  `v90m_get_status`): a V.90 / V.92 Phase 2's INFO0 both ways (raw and
+  decoded), INFO1d as we sent it, the caller's INFO1a, the probing's tilt
+  at 3750 Hz, the build's 3429 knobs, and the MP / CP and data rates; its
+  struct `v90m_phase2_t` (with `v90m_info0`, `v90m_p2_rate`).
+  `V90M_ESTATE` until the Phase 2 is done, `V90M_ENOTSUP` calling.
+  `make check` runs its test in the bench's build too (`BUILD/force`).
 - A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, though our
   INFO0d does not offer it there) is served at 3429, not retrained into
   the same choice.

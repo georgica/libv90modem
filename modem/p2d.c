@@ -18,26 +18,34 @@ static void fail(p2d_t *p, int why)
     p->error = why; dpsktx_off(&p->tx); p->probing = 0; go(p, P2D_FAILED);
 }
 
+void p2d_info0d(const p2d_t *p, int ack, info0_t *i)
+{
+    int k;
+    for (k = 0; k < (int)sizeof *i; k++) ((uint8_t *)i)[k] = 0;
+    /* bits 15..18 describe a V.34 transmitter; see v90d's PROGRESS.md (V.34 fallback) */
+    i->lo3000 = i->hi3000 = i->lo3200 = i->hi3200 = 1;
+    i->max_sr_diff = 5;
+    i->ack = (uint8_t)ack;
+    i->tx_power = (uint8_t)(-6 - p->cfg.tx_dbm0);
+    i->max_tx_power = (uint8_t)p->cfg.max_tx_code;
+    i->alaw = (uint8_t)p->cfg.alaw;
+    /* bit 40: V.90's (V.92's) upstream at 3429 when our receiver offers it
+     * (0.9.0); bits 14 and 19, V.34 mode's 3429, stay 0 */
+    i->up3429 = (uint8_t)((p->cfg.up_sr_mask >> 5) & 1);
+    /* the bench's P2D_INFO0D_REF_BITS: bits 14 and 19 with bit 40, and 25 */
+    if (P2D_INFO0D_REF_BITS) { i->sr3429 = i->allow3429 = i->up3429; i->c1664 = 1; }
+    i->v92 = (uint8_t)((p->v92 & P2D_V92_ON) != 0);  /* Table 15/V.92 bit 27 */
+    /* bit 26, short Phase 2 (9.4): asked for by p2d_offer_short, and no more
+     * once it has gone to the full Phase 2 */
+    i->short_p2 = (uint8_t)((p->v92 & (P2D_V92_ON | P2D_V92_SHORT | P2D_V92_SHORT_FULL)) == (P2D_V92_ON | P2D_V92_SHORT));
+}
+
 static void send_info0d(p2d_t *p, int ack)
 {
     info0_t i;
     uint8_t bits[INFO_MAX_BITS];
-    int k, n;
-    for (k = 0; k < (int)sizeof i; k++) ((uint8_t *)&i)[k] = 0;
-    /* bits 15..18 describe a V.34 transmitter; see v90d's PROGRESS.md (V.34 fallback) */
-    i.lo3000 = i.hi3000 = i.lo3200 = i.hi3200 = 1;
-    i.max_sr_diff = 5;
-    i.ack = (uint8_t)ack;
-    i.tx_power = (uint8_t)(-6 - p->cfg.tx_dbm0);
-    i.max_tx_power = (uint8_t)p->cfg.max_tx_code;
-    i.alaw = (uint8_t)p->cfg.alaw;
-    /* bit 40: V.90's (V.92's) upstream at 3429 when our receiver offers it
-     * (0.9.0); bits 14 and 19, V.34 mode's 3429, stay 0 */
-    i.up3429 = (uint8_t)((p->cfg.up_sr_mask >> 5) & 1);
-    i.v92 =(uint8_t)((p->v92 & P2D_V92_ON) != 0);  /* Table 15/V.92 bit 27 */
-    /* bit 26, short Phase 2 (9.4): asked for by p2d_offer_short, and no more
-     * once it has gone to the full Phase 2 */
-    i.short_p2 = (uint8_t)((p->v92 & (P2D_V92_ON | P2D_V92_SHORT | P2D_V92_SHORT_FULL)) == (P2D_V92_ON | P2D_V92_SHORT));
+    int n;
+    p2d_info0d(p, ack, &i);
     n = info0d_build(&i, bits);
     dpsktx_send(&p->tx, bits, n);
     p->n_info0d++;
@@ -206,7 +214,7 @@ static int reach_top(int k, int hi)
 
 void p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, const int *rx_level, info1d_t *d)
 {
-    int m, k, share[PROBE_NBIN + 1];
+    int k, share[PROBE_NBIN + 1];
     /* above 12 (28800) only for a caller with 1664-point constellations
      * (INFO0a bit 22; Table 9 NOTE 1) */
     const int cap = info0a->c1664 ? 14 : 12;
@@ -261,15 +269,22 @@ void p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, cons
      * project 1) unless the 3750 Hz tone is within P2D_3429_TILT_DB10 of
      * the tones' mean level from 600 to 3300 Hz. */
     {
-        int64_t s = 0;
-        int n = 0, best = d->sr[3].max_rate > d->sr[4].max_rate ? d->sr[3].max_rate : d->sr[4].max_rate;
-        for (m = 1; m <= PROBE_NBIN; m++)
-            if (probe_has_tone(m) && 150 * m >= 600 && 150 * m <= 3300) { s += rx_level[m]; n++; }
-        if (best > 0 && (s <= 0 || rx_level[25] <= 0
-                         || probe_db10((int64_t)rx_level[25] * rx_level[25] * n * n, s * s) < P2D_3429_TILT_DB10)
-            && d->sr[5].max_rate >= best)
+        int tilt, best = d->sr[3].max_rate > d->sr[4].max_rate ? d->sr[3].max_rate : d->sr[4].max_rate;
+        if (best > 0 && (!p2d_tilt_db10(rx_level, &tilt) || tilt < P2D_3429_TILT_DB10) && d->sr[5].max_rate >= best)
             d->sr[5].max_rate = (uint8_t)(best - 1);    /* (0: "cannot be used", no tie at 1) */
     }
+}
+
+int p2d_tilt_db10(const int *rx_level, int *db10)
+{
+    int64_t s = 0;
+    int m, n = 0;
+    *db10 = 0;
+    for (m = 1; m <= PROBE_NBIN; m++)
+        if (probe_has_tone(m) && 150 * m >= 600 && 150 * m <= 3300) { s += rx_level[m]; n++; }
+    if (s <= 0 || rx_level[PROBE_NBIN] <= 0) return 0;
+    *db10 = probe_db10((int64_t)rx_level[PROBE_NBIN] * rx_level[PROBE_NBIN] * n * n, s * s);
+    return 1;
 }
 
 /* turn the probing measurements into INFO1d */

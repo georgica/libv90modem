@@ -244,6 +244,17 @@ static void test_cfg(void)
     CHECK_EQ_I(sizeof(v90m_cfg), 88);
 #endif
     CHECK_EQ_I(sizeof(v90m_ec_cfg), 136);
+    /* v90m_phase2_t (0.9.0): size_t, then 32-bit members only (v90m_info0
+     * 36, v90m_p2_rate 12): 272 after a 32-bit size_t, 280 after a 64-bit
+     * one (276, padded to its alignment) */
+    CHECK_EQ_I(sizeof(v90m_info0), 36); CHECK_EQ_I(sizeof(v90m_p2_rate), 12);
+    CHECK_EQ_I(offsetof(v90m_phase2_t, mode), sizeof(size_t));
+    CHECK_EQ_I(offsetof(v90m_phase2_t, cp_down_bps), sizeof(size_t) + 264);
+#if SIZE_MAX == 0xFFFFFFFFu
+    CHECK_EQ_I(sizeof(v90m_phase2_t), 272);
+#else
+    CHECK_EQ_I(sizeof(v90m_phase2_t), 280);
+#endif
 #if ULONG_MAX == 0xFFFFFFFFu && SIZE_MAX == 0xFFFFFFFFu
     CHECK_EQ_I(sizeof(v90m_ec_status), 208);
 #elif ULONG_MAX == 0xFFFFFFFFu

@@ -82,6 +82,15 @@ enum { P2D_OK = 0, P2D_ERR_INFO0 = 1, P2D_ERR_REV, P2D_ERR_TONE_A, P2D_ERR_INFO1
 #ifndef P2D_3429_FORCE
 #define P2D_3429_FORCE 0
 #endif
+/* A bench's build only, never a release: 1 sets INFO0d's bits 14 (3429
+ * supported in V.34 mode), 19 (3429 not disallowed) and 25 (1664-point
+ * constellations), as every server in the recorded calls of Gough Lui's
+ * 2016 set sets them, beside bit 40, for a caller that reads them before
+ * it takes an upstream at 3429 or above 28800. 0 (the default): all three
+ * 0, as INFO0d has had them */
+#ifndef P2D_INFO0D_REF_BITS
+#define P2D_INFO0D_REF_BITS 0
+#endif
 /* INFO1d's projection: the noise that follows the caller's signal (the
  * network codec's quantisation, what our receiver leaves) taken as this
  * far under the whole received signal, 0.1 dB; p2ans's P2N_FLOOR_DB10,
@@ -162,6 +171,14 @@ void    p2d_retrain_c1664(p2d_t *p, int c1664);
  * then 3429's rules (P2D_3429_TILT_DB10, or P2D_3429_FORCE) may take a
  * rate that projects 1 to 0. What p2d_tick puts in INFO1d; for tests */
 void    p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, const int *rx_level, info1d_t *d);
+/* the probing's 3750 Hz tone against the tones' mean level from 600 to
+ * 3300 Hz, 0.1 dB, from rx_level (PROBE_NBIN + 1 entries): what
+ * P2D_3429_TILT_DB10 is set against. 1 and *db10, or 0 (and *db10 0) when
+ * either is silent (no probing heard: the gate holds 3429 down) */
+int     p2d_tilt_db10(const int *rx_level, int *db10);
+/* our INFO0d as p2d sends it now, with bit 28 (ack) as given: what this
+ * Phase 2's INFO0d said, the ack aside (a retrain's Phase 2 sends none) */
+void    p2d_info0d(const p2d_t *p, int ack, info0_t *i);
 /* Optional, right after p2d_init() and before the first tick: indicate
  * V.92 capability in INFO0d (bit 27 of Table 15/V.92). If INFO0a has its
  * bit 26 set as well, INFO1d takes the form of Table 17/V.92 with bit 70 =

@@ -187,7 +187,7 @@ SPLIT_TESTS := test_p34 test_orig_v92 test_orig_seeds test_orig_bell test_hstcal
 HST_PARTS := 1 2 3 4 5 6
 # test_answer_hst_xid likewise, three parts (-DHSTX_PART=k)
 HSTX_PARTS := 1 2 3
-API_TESTS := test_api test_ec_fields test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 test_v23_api test_call_pcm $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
+API_TESTS := test_api test_ec_fields test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 test_v23_api test_call_pcm test_phase2 $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
 SUBS     := v34 v90 v92 v42 v32
 
 .PHONY: test-x2-courier test-k56-sm56 test-fixtures test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
@@ -380,7 +380,7 @@ API_INC := -Iinclude -Itest -Isim -Imodem -Iv90 -Iv92 -Iv34
 # sim/bert, test/callpair.h); test_slips: repeated slips and the rate
 # after them (the same harness); test_line_events: the host's gaps, slips and
 # hints (v90m_line_*; the same harness, and the fill watch's test switch)
-API_DEV_TESTS := test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_qc test_mnp_call test_ec_hstlink test_rideout test_bearer test_call_pcm
+API_DEV_TESTS := test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_qc test_mnp_call test_ec_hstlink test_rideout test_bearer test_call_pcm test_phase2
 $(addprefix $(BUILD)/api_,$(API_DEV_TESTS)): $(BUILD)/api_%: test/api/%.c $(DEV) $(LIB_HDR) $(HDRS)
 	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L $(API_INC) -Iapi -o $@ $< $(DEV) $(LDLIBS)
 # the HST answering branch against sim/hstcall and the legacy callers,
@@ -480,8 +480,20 @@ endif
 test-times:
 	@tools/par-run.sh --merge $(BUILD)/test-times.txt tools/test-times.txt && echo "tools/test-times.txt: from $(BUILD)/test-times.txt"
 
-check: test-all test-api test-examples test-fixtures check-symbols check-soname check-version check-headers check-diag-names check-hst-bm check-deps
+check: test-all test-api test-examples test-fixtures check-symbols check-soname check-version check-headers check-diag-names check-hst-bm check-3429-force check-deps
 	@echo "ALL HOST CHECKS PASS"
+# The bench's 3429 A/B build (0.9.0; never a release): INFO1d's 3429 gate
+# off, P2D_3429_FORCE on and INFO0d's P2D_INFO0D_REF_BITS (modem/p2d.h), a
+# test build only: P2D_FORCE_TESTS, library code and all, built with them in
+# $(BUILD)/force and run there; their logs in $(BUILD)/log/force, their
+# golden files test/golden/out/force/
+P2D_FORCE_TESTS := api_test_phase2
+.PHONY: check-3429-force
+check-3429-force:
+	@$(MAKE) -s BUILD=$(BUILD)/force EXTRA_CPPFLAGS="$(strip $(EXTRA_CPPFLAGS) -DP2D_3429_TILT_DB10=-1000 -DP2D_3429_FORCE=1 -DP2D_INFO0D_REF_BITS=1)" $(addprefix $(BUILD)/force/,$(P2D_FORCE_TESTS))
+	@echo "== the bench's 3429 build (P2D_3429_FORCE) =="; mkdir -p $(BUILD)/log/force; fail=0; for t in $(P2D_FORCE_TESTS); do \
+	   $(abspath $(BUILD))/force/$$t > $(BUILD)/log/force/$$t.log 2>&1 || fail=1; cat $(BUILD)/log/force/$$t.log; \
+	 done; [ $$fail -eq 0 ]
 # HST's BinModem profile (-DHST_PROFILE_BM; docs/history/hst-facts.md
 # "Training"), a test build only: HST_BM_TESTS, library code and all, built
 # with it in $(BUILD)/bm and run there; their logs in $(BUILD)/log/bm, their
@@ -526,6 +538,7 @@ print-golden:
 	@for d in $(SUBS); do $(MAKE) -s --no-print-directory -C $$d BUILD=$(SUB_BUILD) print-tests | sed "s|^.*/\([^/]*\)$$|$$d/\1 &|" || exit 1; done
 	@for t in $(API_TESTS); do echo api/$$t $(abspath $(BUILD))/api_$$t; done
 	@for t in $(HST_BM_TESTS); do echo bm/$$t $(abspath $(BUILD))/bm/$$t; done
+	@for t in $(P2D_FORCE_TESTS); do echo force/$$t $(abspath $(BUILD))/force/$$t; done
 	@echo examples/call_loop $(abspath $(BUILD))/call_loop
 # the benches' tx and rx hashes against test/golden/bench.txt (host only)
 bench-hashes:
