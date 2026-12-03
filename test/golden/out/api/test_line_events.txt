@@ -257,14 +257,14 @@
     9 slips, up; the far end: 0 of 4274379 bits wrong
   V.90, A-law, a (46666 bit/s received):
     slip    +1: 0 of 700000 bits wrong (bound 6), restarts 0, stops 0, up
-    slip    -1 60 ms late: 2616 of 697384 bits wrong (bound 8633), restarts 0, stops 0, up
+    slip    -1 60 ms late: 2617 of 697383 bits wrong (bound 8633), restarts 0, stops 0, up
     slip   +40: 0 of 699755 bits wrong (bound 234), restarts 0, stops 0, up
-    slip   -40 60 ms late: 2608 of 697392 bits wrong (bound 8633), restarts 0, stops 0, up
+    slip   -40 60 ms late: 2607 of 697393 bits wrong (bound 8633), restarts 0, stops 0, up
     slip  +160: 0 of 699055 bits wrong (bound 934), restarts 0, stops 0, up
     slip    +1: 0 of 700000 bits wrong (bound 6), restarts 0, stops 0, up
-    slip    -1 60 ms late: 2608 of 697392 bits wrong (bound 8633), restarts 0, stops 0, up
+    slip    -1 60 ms late: 2625 of 697375 bits wrong (bound 8633), restarts 0, stops 0, up
     slip   +40: 0 of 699790 bits wrong (bound 234), restarts 0, stops 0, up
-    slip   -40 60 ms late: 2649 of 697351 bits wrong (bound 8633), restarts 0, stops 0, up
+    slip   -40 60 ms late: 2638 of 697362 bits wrong (bound 8633), restarts 0, stops 0, up
     9 slips, up; the far end: 0 of 4274379 bits wrong
   V.90, 2 km, 3 dB pad, a (37333 bit/s received):
     slip    +1: 0 of 560000 bits wrong (bound 5), restarts 0, stops 0, up
@@ -398,15 +398,15 @@
     9 slips, up; the far end: 0 of 5114704 bits wrong
   V.92, A-law, a (56000 bit/s received):
     slip    +1: 0 of 840000 bits wrong (bound 8), restarts 0, stops 0, up
-    slip    -1 60 ms late: 3105 of 836895 bits wrong (bound 10360), restarts 0, stops 0, up
+    slip    -1 60 ms late: 3096 of 836904 bits wrong (bound 10360), restarts 0, stops 0, up
     slip   +40: 0 of 839748 bits wrong (bound 281), restarts 0, stops 0, up
-    slip   -40 60 ms late: 3131 of 836869 bits wrong (bound 10360), restarts 0, stops 0, up
+    slip   -40 60 ms late: 3136 of 836864 bits wrong (bound 10360), restarts 0, stops 0, up
     slip  +160: 0 of 838908 bits wrong (bound 1121), restarts 0, stops 0, up
     slip    +1: 0 of 840000 bits wrong (bound 8), restarts 0, stops 0, up
-    slip    -1 60 ms late: 3118 of 836882 bits wrong (bound 10360), restarts 0, stops 0, up
+    slip    -1 60 ms late: 3094 of 836906 bits wrong (bound 10360), restarts 0, stops 0, up
     slip   +40: 0 of 839706 bits wrong (bound 281), restarts 0, stops 0, up
-    slip   -40 60 ms late: 3070 of 836930 bits wrong (bound 10360), restarts 0, stops 0, up
-    9 slips, up; the far end: 0 of 5662708 bits wrong
+    slip   -40 60 ms late: 3087 of 836913 bits wrong (bound 10360), restarts 0, stops 0, up
+    9 slips, up; the far end: 0 of 5297372 bits wrong
   V.92, 2 km, 3 dB pad, a (37333 bit/s received):
     slip    +1: 0 of 559972 bits wrong (bound 5), restarts 0, stops 0, up
     slip    -1 60 ms late: 13517 of 170499 bits wrong (bound 6906), restarts 1, stops 1, up
