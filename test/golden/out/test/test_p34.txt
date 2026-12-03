@@ -95,4 +95,10 @@
     peer: up state 14, down state 6; sdbar 1 jd 9 jd' 1 ri 1 ribar 1 mp 1 mp' 0 ed 0
     digital: rxmode 5, s_events 2, cpt 1 cp 0 cp' 0 e 0, tx signal 0, mse 72
     call ended 6.12 s after the caller went
-p34: 516 checks, 0 failures
+  guarded Tone A during DIL: state 16 err 0, data at -0.00 s, down 0 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 0.0 dB
+    peer: up state 9, down state 3; sdbar 1 jd 9 jd' 1 ri 0 ribar 0 mp 0 mp' 0 ed 0
+    digital: rxmode 4, s_events 1, cpt 0 cp 0 cp' 0 e 0, tx signal 6, mse 276
+  unguarded 2400 Hz during DIL: state 17 err 5, data at -0.00 s, down 0 bit/s (0 bits, 0 bad), up 0 bit/s (0 bits, 0 bad), up SNR 0.0 dB
+    peer: up state 12, down state 3; sdbar 1 jd 9 jd' 1 ri 0 ribar 0 mp 0 mp' 0 ed 0
+    digital: rxmode 4, s_events 1, cpt 0 cp 0 cp' 0 e 0, tx signal 0, mse 0
+p34: 526 checks, 0 failures
