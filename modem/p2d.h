@@ -70,10 +70,23 @@ enum { P2D_OK = 0, P2D_ERR_INFO0 = 1, P2D_ERR_REV, P2D_ERR_TONE_A, P2D_ERR_INFO1
 #define P2D_MAX_RESTART 2       /* such returns to INFO0; a later INFO0a is ignored */
 /* INFO1d projects 3429 at least as high as 3000 and 3200 only when the
  * probing's 3750 Hz tone stands no further than this under the tones' mean
- * level from 600 to 3300 Hz, 0.1 dB (0.9.0; p2d.c, probe_result) */
+ * level from 600 to 3300 Hz, 0.1 dB (0.9.0; p2d_project) */
 #ifndef P2D_3429_TILT_DB10
 #define P2D_3429_TILT_DB10 (-30)
 #endif
+/* A bench's A/B build only, never a release: 1 makes INFO1d project 3429,
+ * when the caller's INFO0a allows it, strictly over every other symbol
+ * rate (they are lowered under it, to 0 when it projects 1), so that a
+ * caller choosing the highest must take it; P2D_3429_TILT_DB10 then plays
+ * no part. 0 (the default): the projection as it is */
+#ifndef P2D_3429_FORCE
+#define P2D_3429_FORCE 0
+#endif
+/* INFO1d's projection: the noise that follows the caller's signal (the
+ * network codec's quantisation, what our receiver leaves) taken as this
+ * far under the whole received signal, 0.1 dB; p2ans's P2N_FLOOR_DB10,
+ * p2call's FLOOR_DB10 */
+#define P2D_FLOOR_DB10 360
 
 /* how the call goes on after P2D_DONE (p2d_t.mode) */
 enum { P2D_MODE_V34 = 0,    /* INFO1a of Table 11/V.90: V.34 (V.90 9.2.1.1.8) */
@@ -135,6 +148,20 @@ void    p2d_init_retrain(p2d_t *p, const p2d_cfg *cfg);
  * INFO1d's 3429 entry follows them (0.9.0). Without this call a retrain's
  * INFO1d projects nothing for 3429. */
 void    p2d_retrain_3429(p2d_t *p, int peer);
+/* Optional, right after p2d_init_retrain(): c1664 1 when the caller's
+ * INFO0a of the call's first Phase 2 had bit 22 (1664-point
+ * constellations), which holds in a retrain as bits 14 and 19 do: INFO1d
+ * may then project above 28800 (Table 9 NOTE 1). Without this call a
+ * retrain's INFO1d projects 28800 at most. */
+void    p2d_retrain_c1664(p2d_t *p, int c1664);
+/* INFO1d's entries per symbol rate (hi_carrier, preemph, max_rate) from a
+ * probing result: snr and rx_level, PROBE_NBIN + 1 entries (0.1 dB, RMS;
+ * p2d_t's), what our receiver offers (cfg's up_sr_mask, up_hi_carrier) and
+ * the caller's INFO0a (bits 14, 19 and 22). Every rate up_sr_mask offers
+ * (3429 only when INFO0a allows it) projects 1 at least, the others 0;
+ * then 3429's rules (P2D_3429_TILT_DB10, or P2D_3429_FORCE) may take a
+ * rate that projects 1 to 0. What p2d_tick puts in INFO1d; for tests */
+void    p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, const int *rx_level, info1d_t *d);
 /* Optional, right after p2d_init() and before the first tick: indicate
  * V.92 capability in INFO0d (bit 27 of Table 15/V.92). If INFO0a has its
  * bit 26 set as well, INFO1d takes the form of Table 17/V.92 with bit 70 =

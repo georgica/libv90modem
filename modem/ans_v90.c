@@ -174,8 +174,10 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         /* 9.5.1: silence for 70 +- 5 ms, then Tone B and Phase 2 from 9.2.1.1.3 */
         if (a->t >= MS(70)) {
             p2d_init_retrain(&a->p2, &a->p2cfg);
-            /* the first Phase 2's INFO0a holds (INFO1d's 3429 entry, 0.9.0) */
-            p2d_retrain_3429(&a->p2, a->peer3429);
+            /* the first Phase 2's INFO0a holds (INFO1d's 3429 entry, 0.9.0;
+             * its cap of 28800 or 33600) */
+            p2d_retrain_3429(&a->p2, (a->peer0a & ANS_PEER0A_3429) != 0);
+            p2d_retrain_c1664(&a->p2, (a->peer0a & ANS_PEER0A_C1664) != 0);
             /* "any subsequent retrains shall use Phase 2 of ITU-T V.92" (9.3/V.92):
              * INFO1d of Table 17, its bit 70 saying whether PCM upstream is still on */
             if (a->v92_both) p2d_retrain_v92(&a->p2, a->pcm_up);
@@ -189,7 +191,8 @@ static int16_t tick_p2(answer_t *a, int16_t rx)
         /* a retrain's Phase 2 has no INFO0: what the first one found holds */
         if (a->p2.n_info0d > 0) {
             a->v92_both = (a->p2.v92 & P2D_V92_ON) && a->p2.info0a.v92;
-            a->peer3429 = (uint8_t)(a->p2.info0a.sr3429 && a->p2.info0a.allow3429);
+            a->peer0a = (uint8_t)((a->p2.info0a.sr3429 && a->p2.info0a.allow3429 ? ANS_PEER0A_3429 : 0)
+                                  | (a->p2.info0a.c1664 ? ANS_PEER0A_C1664 : 0));
         }
         /* the record of short Phase 2 (9.4.1): run, or begun and gone to the full one */
         if (a->p2.v92 & P2D_V92_SHORT_RAN) a->v8.qc.flags |= V8A_QC_SHORT;

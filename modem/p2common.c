@@ -7,13 +7,6 @@ const int8_t p2_car[6][2][2] = {
     { {3, 5}, {2, 3} }, { {4, 7}, {3, 5} }, { {4, 7}, {4, 7} } };
 const int8_t p2_top[6] = { 9, 10, 10, 12, 13, 14 };
 
-/* 1600 1800, 1646 1829, 1680 1867, 1800 2000, 1829 1920, 1959 1959 */
-int p2_carrier_hz(int k, int hi)
-{
-    int d = p2_car[k][hi][0], e = p2_car[k][hi][1];
-    return (p2_sr[k] * d + e / 2) / e;
-}
-
 int tone_under_probe(proberx_t *prx, int *tone_blocks, int16_t x, int m)
 {
     proberx_tick(prx, x);
@@ -59,20 +52,31 @@ int template_db10(int idx, int f, int s)
     return beta + gamma * (x - 800) / 400;
 }
 
+void band_shares(const int *rx_level, int *share)
+{
+    int m;
+    int64_t ptot = 0;
+    for (m = 1; m <= PROBE_NBIN; m++) if (probe_has_tone(m)) ptot += (int64_t)rx_level[m] * rx_level[m];
+    for (m = 0; m <= PROBE_NBIN; m++)
+        share[m] = m && probe_has_tone(m) && rx_level[m] > 0 && ptot > 0
+                   ? probe_db10((int64_t)rx_level[m] * rx_level[m] * 80, ptot) : 0;
+}
+
 /* 1 / mean(1 / (1 + SNR)) over the tones of the band, as p2ans's band_snr.
  * Each tone's SNR is its noise-limited one (r dB less) or the floor of the
  * noise that follows the signal (f_db10 below the whole signal, spread over
  * 4 kHz), the lower; the filter tilts both alike, the transmit power
  * staying the same. The carrier is Table 2's d / e of the symbol rate,
  * truncated (as v34_carrier gives it). */
-int band(const int *snr, const int *rx_level, int k, int c, int idx, int r, int f_db10, const int *share)
+int band_reach(const int *snr, const int *rx_level, int k, int c, int idx, int r, int f_db10, const int *share,
+               int reach)
 {
     int s = p2_sr[k], fc = s * p2_car[k][c ? 1 : 0][0] / p2_car[k][c ? 1 : 0][1];
     int m, n = 0, tbar = 0, t[PROBE_NBIN + 1];
     int64_t sum = 0, tsum = 0;
     for (m = 1; m <= PROBE_NBIN; m++) {
         t[m] = 0;
-        if (!probe_has_tone(m) || 150 * m < fc - s / 2 - 75 || 150 * m > fc + s / 2 + 75) continue;
+        if (!probe_has_tone(m) || 150 * m < fc - s / 2 - reach || 150 * m > fc + s / 2 + reach) continue;
         t[m] = template_db10(idx, 150 * m, s);
         tsum += lin_q16(t[m]);
         n++;
@@ -81,7 +85,7 @@ int band(const int *snr, const int *rx_level, int k, int c, int idx, int r, int 
     tbar = probe_db10(tsum, (int64_t)n << 16);
     for (m = 1; m <= PROBE_NBIN; m++) {
         int v, lim;
-        if (!probe_has_tone(m) || 150 * m < fc - s / 2 - 75 || 150 * m > fc + s / 2 + 75) continue;
+        if (!probe_has_tone(m) || 150 * m < fc - s / 2 - reach || 150 * m > fc + s / 2 + reach) continue;
         v = snr[m] - 10 * r;
         lim = rx_level[m] > 0 ? share[m] + f_db10 : 0;
         if (v > lim) v = lim;
@@ -95,4 +99,9 @@ int band(const int *snr, const int *rx_level, int k, int c, int idx, int r, int 
      * 50 Hz: a signal that fills s Hz with the same power has 21 * 50 / s
      * of the per-tone SNR */
     return probe_db10((int64_t)n << 40, sum) + probe_db10(1050, s);
+}
+
+int band(const int *snr, const int *rx_level, int k, int c, int idx, int r, int f_db10, const int *share)
+{
+    return band_reach(snr, rx_level, k, c, idx, r, f_db10, share, 75);
 }

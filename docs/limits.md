@@ -91,7 +91,16 @@ Each item names where it is recorded.
   with 2 to 3 dB less margin). As set it keeps 3429 off every recorded
   real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the 0.9.0
   review): dormant there until calibrated on live calls. A real caller chooses by its own rule from
-  INFO1d. Calling, ours takes 3429 when INFO1d projects it the most, on a
+  INFO1d; a USR 56K (5.4.62) took 3200 on a 3200 / 3429 tie in 4 of 4
+  bench calls. INFO1d projects each symbol rate with p2common's band
+  model (the tones' SNRs, each held to the floor of the noise that
+  follows the signal, 36 dB under the whole; 3429 with the 3750 Hz tone
+  as its top edge's witness), up to 33600 for a caller with 1664 points:
+  a flat line projects 3429 a step over 3200 (13 against 12), a line 6 or
+  10.8 dB down at 3750 Hz a tie at 12 before the gate (`test_v90_3429`
+  case 7). For an A/B measurement on a bench, `-DP2D_3429_FORCE=1` makes
+  INFO1d project 3429 strictly over every other rate (never a release
+  build). Calling, ours takes 3429 when INFO1d projects it the most, on a
   tie the higher symbol rate. Gough Lui's PCtel and Agere SV92 calls,
   whose INFO1a chose 3429 from the server they were recorded with, now
   pass Phase 3 at 3429 and decode the caller's CP (`tools/replay-proof.sh

@@ -29,6 +29,24 @@ Simulation, our own pair and two recorded callers only.
   13 dB down cost 3429 one or two steps). As set, it keeps 3429 off every
   recorded real line (their 3750 Hz tone 4.9 to 41.7 dB down, per the
   0.9.0 review): dormant on real lines until it is calibrated live.
+- INFO1d's projection per symbol rate is p2common's band model, as our
+  calling side's INFO1c and V.34 answerer's choice already were: each
+  tone's SNR held to the floor of the noise that follows the signal (36 dB
+  under the whole), the 3750 Hz tone counted as 3429's top-edge witness,
+  and up to 14 (33600) for a caller whose INFO0a has bit 22 (1664 points;
+  kept through a retrain's Phase 2, `p2d_retrain_c1664`). Before, the
+  tones' mean SNR, capped at 12, gave 3200 and 3429 the same 12 on any
+  good line, and a USR 56K broke that tie for 3200 in every bench call.
+  Now a flat line projects 3429 13, 3200 12, 3000 11 (12 each before);
+  on the recorded USR and Conexant lines (their 3750 Hz tone 6 and 10.7
+  dB down) 3429 has 12.9 and 12.2 to 3200's 12.5, 12 each before the
+  gate, which takes 3429 to 11 there. 3000 is 11 on all of them, where
+  it was 12: our INFO1d's bits change on every V.90 call (the recorded
+  calls' replays and `test_v90_3429`'s opt-out hashes of what the caller
+  heard), and a caller that broke the 3000 / 3200 tie for 3000 now has
+  3200 projected higher.
+  `-DP2D_3429_FORCE=1`, a bench's A/B build only, projects 3429 strictly
+  over every other rate so that the caller must take it.
 - A V.90 caller whose INFO1a takes 3429 for V.34 (Table 11, though our
   INFO0d does not offer it there) is served at 3429, not retrained into
   the same choice.
@@ -45,7 +63,7 @@ Simulation, our own pair and two recorded callers only.
 - Not 3429: x2's and K56flex's upstream (3200 baud, as their clients are
   built); V.92's PCM upstream has no such rate.
 - Struct sizes: `v90a_cfg` grows an int (`sr_mask`); `answer_t`'s spare
-  octet is `peer3429`. `v90m_mem_size()`: see the commit.
+  octet is `peer0a` (the caller's INFO0a bits a retrain keeps). `v90m_mem_size()`: see the commit.
 - `v90m_status` (0.8.1): answering V.90, rx reads the caller's upstream
   at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
   both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.

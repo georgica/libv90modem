@@ -148,5 +148,5 @@ answer tone at 6.336 s in the recording; the modem starts 0.200 s before it
  20.624 s    modem connected 1 moving 1 retraining 0
 modulation 4, 54666 bit/s down, 28800 up, SNR 36.6 dB, round trip 285, echo delay 263, 0 retrains, 0 renegotiations; 432 bits received
   second 9: 181 samples differ
-  second 10: 389 samples differ
-165120 samples; after the answer our transmit differs from the recording in 570 (first at 9.255 s)
+  second 10: 517 samples differ
+165120 samples; after the answer our transmit differs from the recording in 698 (first at 9.255 s)
