@@ -13,7 +13,7 @@
  *     of the library's modems (test/callpair.h, both ends), an x2 call
  *     (sim/x2call) and a K56flex one (sim/k56call) against the answerer;
  *     HST's in test_answer_hst (once a second of every case);
- *   - 0.9.0's appended tx_sym_rate / rx_sym_rate: V.34 at 3429 both ways
+ *   - 0.8.1's appended tx_sym_rate / rx_sym_rate: V.34 at 3429 both ways
  *     at 33600 and at 3200 with V90M_OPT_V34_NO_3429, both ends; V.90's
  *     V.34 upstream and PCM downstream, V.92's PCM both ways, x2's and
  *     K56flex's 3200 upstream; 0 before data mode, held after the end; a
@@ -78,7 +78,7 @@ static void prefix(void)
     v90m_destroy(m);
 }
 
-/* 0.9.0: v90m_status.tx_sym_rate / rx_sym_rate of one end */
+/* 0.8.1: v90m_status.tx_sym_rate / rx_sym_rate of one end */
 static void sym_of(const v90m_t *m, int *tx, int *rx)
 {
     v90m_status s;
@@ -193,7 +193,7 @@ static void client(const char *name, int k56)
            sc_points - n0, sc_bad - b0, data_at / 8000.0, (int)st.end);
     CHECK(sc_points - n0 >= 6);
     {
-        /* 0.9.0: PCM down, the client's V.34 upstream at 3200 (x2's marker
+        /* 0.8.1: PCM down, the client's V.34 upstream at 3200 (x2's marker
          * index 4; K56flex 3200 only); 0 before data mode, held after the end */
         int etx, erx;
         sym_of(m, &etx, &erx);
@@ -280,7 +280,7 @@ static void top_mp(v34dx_t *d, int force_n)
     if (*rx < force_n) *rx = (uint8_t)force_n;
 }
 
-/* 0.9.0: a V.34 call between two of ours on a clean line (no noise), the
+/* 0.8.1: a V.34 call between two of ours on a clean line (no noise), the
  * symbol rates of both ends: 3429 both ways at 33600 by default (the MPs
  * asking 33600, above); with V90M_OPT_V34_NO_3429 at the answerer (and so a
  * caller whose far end does not allow 3429) 3200, by the rule alone. 0

@@ -8,7 +8,13 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## Unreleased (0.9.0)
+## 0.8.1 (2026-12-02)
+
+A patch for hosts that want the symbol rate: 0.8.0 plus this one change,
+nothing else from the 0.9.0 work. It is ABI-additive: `v90m_status` is
+appended to (a program reads it through `v90m_get_status`'s size, so a
+0.8.0 build keeps working), the SONAME stays `libv90modem.so.0.8`, and
+the modem's signal is the same.
 
 ### Added
 
@@ -18,8 +24,8 @@ this library's own answering modem, never against a real modem or server.
   size asks for): `pad_080` (always 0; it takes the 4 octets of padding
   that ended 0.8.0's struct on a 64-bit host, so that what follows starts
   past every 0.8.0 library's `sizeof`), then `tx_sym_rate` and
-  `rx_sym_rate`. These come first among 0.9.0's appended members; the
-  link supervisor's `v90m_echo` (stage 1) follows them. A V.34 direction
+  `rx_sym_rate`. These come first among the members appended after 0.8.0;
+  0.9.0's `v90m_echo` (the link supervisor, stage 1) goes after them. A V.34 direction
   reads its symbol rate (2400, 3000, 3200, 3429; V.34 Table 1 also has
   2743 and 2800, which this modem does not use), a PCM direction 8000,
   any other modulation 0, and 0 before data mode; the data mode's in
