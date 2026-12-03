@@ -332,6 +332,7 @@ static void reneg_step(const char *what, int who, int ask_a, int ask_c, int want
     data("then", V32_BITRATE(want));
 }
 
+#ifndef TEST_SHORT
 /* Data straight through on lines that are not flat (0.9.0 review): the cut
  * where the preamble began (V32_RX_DLY) was measured on flat lines; a loop
  * filter or the band edge's group delay moves the equaliser's main tap off
@@ -371,6 +372,7 @@ static void reneg_shaped(void)
     printf("  lines not flat: %d of %d directions out of step after a renegotiation\n", across_bad, across_n);
     across_shaped = 0;
 }
+#endif
 
 #ifndef TEST_SHORT
 /* data mode's policy (the default): the line turns noisy, a renegotiation
