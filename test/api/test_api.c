@@ -245,13 +245,15 @@ static void test_cfg(void)
 #endif
     CHECK_EQ_I(sizeof(v90m_ec_cfg), 136);
     /* v90m_phase2_t (0.9.0): size_t, then 32-bit members only (v90m_info0
-     * 36, v90m_p2_rate 12): 272 after a 32-bit size_t, 280 after a 64-bit
-     * one (276, padded to its alignment) */
+     * 36, v90m_p2_rate 12), reserved0 last so that no tail padding hides
+     * an appended member: 276 after a 32-bit size_t, 280 after a 64-bit
+     * one, both without padding */
     CHECK_EQ_I(sizeof(v90m_info0), 36); CHECK_EQ_I(sizeof(v90m_p2_rate), 12);
     CHECK_EQ_I(offsetof(v90m_phase2_t, mode), sizeof(size_t));
     CHECK_EQ_I(offsetof(v90m_phase2_t, cp_down_bps), sizeof(size_t) + 264);
+    CHECK_EQ_I(sizeof(v90m_phase2_t), offsetof(v90m_phase2_t, reserved0) + 4);
 #if SIZE_MAX == 0xFFFFFFFFu
-    CHECK_EQ_I(sizeof(v90m_phase2_t), 272);
+    CHECK_EQ_I(sizeof(v90m_phase2_t), 276);
 #else
     CHECK_EQ_I(sizeof(v90m_phase2_t), 280);
 #endif

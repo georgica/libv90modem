@@ -29,7 +29,16 @@ pair, recorded callers, and one live caller (BinModem 6.2.5, below).
   answerer, took 3429 and ran 28800 without the bit (its CP's upstream
   rates 0x7ff: 4800 to 28800) and 31200 with it (0x1fff: to 33600, as
   `v90m_get_phase2`'s `cp_up_rates` read them). Bits 14, 19 and 25
-  are what every server of Gough Lui's recorded calls (2016) sends.
+  are what every server of Gough Lui's recorded calls (2016) sends. In
+  simulation a V.90 caller that chooses V.34 at 3429 runs 31200 both ways
+  where it ran 28800, and at the other symbol rates the same rates with
+  0.5 to 1.1 dB less SNR measured (`test_answer_v90_v34`; the caller's
+  V.34 side taking bit 25: with it pinned to 0 the output is 0.8.x's to
+  the line).
+- INFO0d's bits 21:23 (the symbol rates' greatest difference in V.34
+  mode) say 0, where they said 5: our V.34 engine runs one symbol rate
+  both ways and refuses an INFO1a that asks two, which a caller could
+  have done, and been retrained into again.
 - Our receiver is a linear equaliser on an unprecoded signal, so a line
   whose top falls off does worse at 3429: INFO1d projects 3429 under 3000
   / 3200 unless the probing's 3750 Hz tone is within 3 dB of the band
@@ -40,9 +49,13 @@ pair, recorded callers, and one live caller (BinModem 6.2.5, below).
 - INFO1d's projection per symbol rate is p2common's band model, as our
   calling side's INFO1c and V.34 answerer's choice already were: each
   tone's SNR held to the floor of the noise that follows the signal (36 dB
-  under the whole), the 3750 Hz tone counted as 3429's top-edge witness,
-  and up to 14 (33600) for a caller whose INFO0a has bit 22 (1664 points;
-  kept through a retrain's Phase 2, `p2d_retrain_c1664`). Before, the
+  under the whole), the 3750 Hz tone counted as 3429's top-edge witness;
+  2 (4800, V.90's lowest V.34 upstream) at least, and above 12 only for a
+  caller whose INFO0a has bit 25 (1664 points; kept through a retrain's
+  Phase 2, `p2d_retrain_c1664`), though with that floor no rate projects
+  14: 3200 tops at 12, 3429 at 13. Where 3429's gate (or the bench's
+  force) would put a rate one step under 2, it projects 0, "cannot be
+  used". Before, the
   tones' mean SNR, capped at 12, gave 3200 and 3429 the same 12 on any
   good line, and a USR 56K broke that tie for 3200 in every bench call.
   Now a flat line projects 3429 13, 3200 12, 3000 11 (12 each before);

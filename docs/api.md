@@ -762,7 +762,7 @@ took the upstream it took.
 | `mode` | what INFO1a selected: `V90M_P2_V90` (Table 10: PCM down, V.34 up), `V90M_P2_V92` (Table 18/V.92: PCM both ways), `V90M_P2_V34` (Table 11: V.34 both ways) |
 | `short_p2` | 1: V.92's short Phase 2 ran (no probing, no INFO1d: those members 0) |
 | `info0_exchanged` | 1: this Phase 2 began with the INFO0 exchange. 0: a retrain's, which has none: `ours` is what we would have sent, `peer` holds only what the first one kept (`sr3429`, `allow3429`, `c1664`, `v92`), the rest 0 |
-| `ours`, `peer` | our INFO0d and the caller's INFO0a (`v90m_info0`, below) |
+| `ours`, `peer` | our INFO0d and the caller's INFO0a (`v90m_info0`, below). `ours` is made again at the call from what the modem has now (its configuration and V.92 state), which is what this Phase 2's INFO0d said; it is not a copy kept from it |
 | `info1d[6]` | INFO1d as we sent it, for 2400, 2743, 2800, 3000, 3200, 3429: `max_rate` (x 2400 bit/s, 0 "cannot be used"), `hi_carrier`, `preemph` |
 | `info1d_min_pwr_red`, `info1d_add_pwr_red`, `info1d_freq_off` | INFO1d bits 12:14, 15:17 (dB) and 79:88 (0.02 Hz) |
 | `info1d_table17`, `info1d_pcm_up` | 1: INFO1d went in Table 17/V.92's form (both INFO0s said V.92), whose bit 70 says PCM upstream is on offer (`info1d_pcm_up`) instead of carrying 3429's carrier |
@@ -775,6 +775,10 @@ took the upstream it took.
 | `up_bps`, `down_bps` | the data mode's rates (`v90m_state`'s `rx_bps`, `tx_bps`) |
 | `mp_up_max_bps`, `mp_up_rates` | V.90 mode: our last MP's upstream ceiling (bits 24:27 x 2400) and rates (bits 36:48, bit 0 = 4800) |
 | `cp_up_rates`, `cp_down_bps` | V.90 mode: the caller's last CP, its upstream rates (bits 36:48) and the downstream rate it asked |
+| `reserved0` | always 0. The members before it end 4 octets short of an 8-octet boundary; it fills them, so that a member appended later changes `sizeof` on 64-bit hosts too (276 octets with a 32-bit `size_t`, 280 with a 64-bit one) |
+
+The rates (`up_bps` to `cp_down_bps`) are live: what they are at the call,
+not what Phase 2 left (a rate renegotiation moves them).
 
 `v90m_info0`: `bits`, the sequence from bit 12 on with bit n at bit n - 12
 (INFO0d's 12..41, INFO0a's 12..28, the caller's parsed and coded again);

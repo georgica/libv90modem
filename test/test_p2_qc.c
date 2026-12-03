@@ -1,8 +1,8 @@
 /* V.92 short Phase 2 (9.4.1, 9.4.2, Figure 9), the digital modem: p2d
  * against the simulated caller (sim/p2a) over sim/channel, at a round-trip
  * delay of 0, 400 and 2400 samples. INFO0d with bit 26 (and 0.7.3's but
- * for bit 25, 1664 points, from 0.9.0), the short exchange
- * ended by INFO1a of Table 18 or Table 19, a caller that does not ask for it,
+ * for bits 21:23 and 25, from 0.9.0), the short exchange ended by INFO1a
+ * of Table 18 or Table 19, a caller that does not ask for it,
  * and the recoveries of 9.4.1.2.2 and 9.4.1.2.3 into the full Phase 2. */
 #include <string.h>
 #include "test.h"
@@ -21,13 +21,15 @@
 static const char info0d_073_mu[] = "11110111001000011110010100010011011101000001100100000010011111";
 static const char info0d_073_a[]  = "11110111001000011110010100010011011101010000100100100011011111";
 
-/* INFO0d as 0.7.3's but for bit 25 (1664 points), which 0.9.0 sets on
- * every call, and so its CRC (bits 42:57), which must check out */
+/* INFO0d as 0.7.3's but for bits 21:23 (the symbol rates' greatest
+ * difference in V.34 mode), which 0.9.0 makes 0 where 0.7.3 had 5, and
+ * bit 25 (1664 points), which 0.9.0 sets on every call; and so its CRC
+ * (bits 42:57), which must check out */
 static int info0d_as_073(const char *got, const char *old)
 {
     uint8_t pay[INFO_PAYLOAD(INFO0D_BITS)];
-    int k, ok = got[25] == '1';
-    for (k = 0; k < 42; k++) if (k != 25) ok &= got[k] == old[k];
+    int k, ok = got[25] == '1' && got[21] == '0' && got[22] == '0' && got[23] == '0';
+    for (k = 0; k < 42; k++) if (k != 25 && (k < 21 || k > 23)) ok &= got[k] == old[k];
     for (k = 58; k < INFO0D_BITS; k++) ok &= got[k] == old[k];
     for (k = 0; k < INFO_PAYLOAD(INFO0D_BITS); k++) pay[k] = (uint8_t)(got[INFO_HDR_BITS + k] - '0');
     return ok && info_check(pay, INFO_PAYLOAD(INFO0D_BITS));

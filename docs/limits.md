@@ -108,8 +108,10 @@ Each item names where it is recorded.
   each end said and chose. INFO1d projects each symbol rate with p2common's band
   model (the tones' SNRs, each held to the floor of the noise that
   follows the signal, 36 dB under the whole; 3429 with the 3750 Hz tone
-  as its top edge's witness), up to 33600 for a caller with 1664 points:
-  a flat line projects 3429 a step over 3200 (13 against 12), a line 6 or
+  as its top edge's witness), from 4800 up; above 28800 only for a caller
+  with 1664 points, and even then the 36 dB floor holds 3200 to 28800 and
+  3429 to 31200 (13): no line projects 33600. A flat line projects 3429 a
+  step over 3200 (13 against 12), a line 6 or
   10.8 dB down at 3750 Hz a tie at 12 before the gate (`test_v90_3429`
   case 7). For an A/B measurement on a bench, `-DP2D_3429_FORCE=1` makes
   INFO1d project 3429 strictly over every other rate (never a release

@@ -372,7 +372,7 @@ typedef struct {
 
 /* answer_t.peer0a: the caller's INFO0a of the call's first V.90 Phase 2 */
 #define ANS_PEER0A_3429  0x01u  /* bits 14 and 19: 3429 supported and allowed */
-#define ANS_PEER0A_C1664 0x02u  /* bit 22: 1664-point constellations */
+#define ANS_PEER0A_C1664 0x02u  /* bit 25: 1664-point constellations */
 
 /* answer_t.x2_offered */
 #define ANS_X2_OFFERED 0x01u    /* x2 offered in this call (x2_offer) */

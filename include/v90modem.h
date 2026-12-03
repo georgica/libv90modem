@@ -1297,7 +1297,9 @@ typedef struct {
                                    retrain's, which has none: ours is what it would have
                                    sent, the caller's holds only what the first one's kept
                                    (sr3429, allow3429, c1664, v92), the rest 0 */
-    v90m_info0   ours;          /* INFO0d (bit 28, ack, as 0) */
+    v90m_info0   ours;          /* INFO0d (bit 28, ack, as 0): made again at the call from
+                                   what the modem has now (its configuration and V.92 state),
+                                   which is what this Phase 2's INFO0d said; not a copy kept */
     v90m_info0   peer;          /* the caller's INFO0a */
     /* INFO1d as we sent it: [0..5] for 2400, 2743, 2800, 3000, 3200, 3429 */
     v90m_p2_rate info1d[6];
@@ -1332,14 +1334,19 @@ typedef struct {
      * over every other rate whenever the caller allows it) */
     int32_t      build_tilt_db10;
     int32_t      build_force3429;
-    /* the rates (0 until data mode; V.90's MP and CP, 0 in V.34 and V.92
-     * modes) */
+    /* the rates, live: as they stand at the call, not as Phase 2 left them
+     * (a rate renegotiation moves them; 0 until data mode; V.90's MP and
+     * CP, 0 in V.34 and V.92 modes) */
     int32_t      up_bps;        /* data mode's upstream, bit/s (v90m_state.rx_bps) */
     int32_t      down_bps;      /* data mode's downstream (v90m_state.tx_bps) */
     int32_t      mp_up_max_bps; /* our last MP: the upstream's ceiling (bits 24:27 x 2400) */
     uint32_t     mp_up_rates;   /* our last MP: upstream rates bits 36:48, bit 0 = 4800 */
     uint32_t     cp_up_rates;   /* the caller's last CP: its upstream rates, bits 36:48 */
     int32_t      cp_down_bps;   /* the caller's last CP: the downstream rate it asked */
+    int32_t      reserved0;     /* always 0: the members above end 4 octets short of an
+                                   8-octet boundary, so a 64-bit host's sizeof would hide
+                                   the next member appended in its padding; with this, any
+                                   member appended changes sizeof on every host */
 } v90m_phase2_t;
 int      v90m_get_phase2(const v90m_t *m, v90m_phase2_t *p, size_t size);
 

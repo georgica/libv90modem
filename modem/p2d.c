@@ -24,7 +24,10 @@ void p2d_info0d(const p2d_t *p, int ack, info0_t *i)
     for (k = 0; k < (int)sizeof *i; k++) ((uint8_t *)i)[k] = 0;
     /* bits 15..18 describe a V.34 transmitter; see v90d's PROGRESS.md (V.34 fallback) */
     i->lo3000 = i->hi3000 = i->lo3200 = i->hi3200 = 1;
-    i->max_sr_diff = 5;
+    /* bits 21:23: one symbol rate both ways in V.34 mode (0.9.0; it was
+     * 5): our V.34 engine runs one rate both ways, and serves no other
+     * (v34_call_cfg_from_v90 refuses INFO1a's up_sr != down_sr) */
+    i->max_sr_diff = 0;
     i->ack = (uint8_t)ack;
     i->tx_power = (uint8_t)(-6 - p->cfg.tx_dbm0);
     i->max_tx_power = (uint8_t)p->cfg.max_tx_code;
@@ -123,6 +126,7 @@ void p2d_offer_v92(p2d_t *p, int pcm_up)
 void p2d_retrain_v92(p2d_t *p, int pcm_up)
 {
     p->v92 = 1; p->pcm_up = pcm_up != 0; p->peer_v92 = 1;
+    p->info0a.v92 = 1;      /* the first INFO0a's bit 26, as peer_v92 */
 }
 
 void p2d_offer_short(p2d_t *p)
@@ -219,11 +223,19 @@ static int reach_top(int k, int hi)
     return r > 75 ? r : 75;
 }
 
+/* a projected rate one step under r, or 0 ("cannot be used") where that
+ * would be under P2D_MIN_RATE */
+static uint8_t under(int r)
+{
+    return (uint8_t)(r - 1 >= P2D_MIN_RATE ? r - 1 : 0);
+}
+
 void p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, const int *rx_level, info1d_t *d)
 {
     int k, share[PROBE_NBIN + 1];
     /* above 12 (28800) only for a caller with 1664-point constellations
-     * (INFO0a bit 22; Table 9 NOTE 1) */
+     * (INFO0a bit 25; Table 9 NOTE 1). With the floor below, 3200 tops at
+     * 12 and 3429 at 13: 14 is never reached */
     const int cap = info0a->c1664 ? 14 : 12;
     band_shares(rx_level, share);
     for (k = 0; k < 6; k++) {
@@ -246,20 +258,21 @@ void p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, cons
         v = band_reach(snr, rx_level, k, hi, 0, 0, P2D_FLOOR_DB10, share, k == 5 ? reach_top(k, hi) : 75);
         /* 9 dB for the first bit, 3 dB for each further bit per symbol, in
          * 2400 bit/s; Table 8's top for the symbol rate within the cap;
-         * 2400 at least, as p2call and p2ans project (0 is "cannot be
-         * used", for a rate the caller cannot or may not send) */
+         * P2D_MIN_RATE (4800) at least, the lowest V.34 upstream of V.90
+         * (MP drn 2..14; p34d's and v34dx's lowest at 3000 and above). 0 is
+         * "cannot be used", for a rate the caller cannot or may not send */
         rate = (int)((int64_t)(v - 90) * p2_sr[k] / (30 * 2400));
         if (rate > top) rate = top;
-        if (rate < 1) rate = 1;
+        if (rate < P2D_MIN_RATE) rate = P2D_MIN_RATE;
         d->sr[k].max_rate = (uint8_t)rate;
     }
     if (d->sr[5].max_rate == 0) return;
     if (P2D_3429_FORCE) {
         /* the bench's A/B (P2D_3429_FORCE): 3429 the one best rate, so that
          * a caller taking the highest must take it; the others under it
-         * (0 when it projects 1) */
+         * (0, not offered, when it projects the lowest) */
         for (k = 0; k < 5; k++)
-            if (d->sr[k].max_rate >= d->sr[5].max_rate) d->sr[k].max_rate = (uint8_t)(d->sr[5].max_rate - 1);
+            if (d->sr[k].max_rate >= d->sr[5].max_rate) d->sr[k].max_rate = under(d->sr[5].max_rate);
         return;
     }
     /* 3429 (0.9.0) reaches 3845 Hz (Table 2's 1959 Hz, 10 % excess band).
@@ -273,12 +286,12 @@ void p2d_project(const p2d_cfg *cfg, const info0_t *info0a, const int *snr, cons
      * is its one witness past 3673 Hz, and the probing never reaches 3845
      * Hz). So 3429 is projected under the best of 3000 and 3200 (a caller
      * choosing the highest takes one of them; none for it when they
-     * project 1) unless the 3750 Hz tone is within P2D_3429_TILT_DB10 of
-     * the tones' mean level from 600 to 3300 Hz. */
+     * project the lowest) unless the 3750 Hz tone is within
+     * P2D_3429_TILT_DB10 of the tones' mean level from 600 to 3300 Hz. */
     {
         int tilt, best = d->sr[3].max_rate > d->sr[4].max_rate ? d->sr[3].max_rate : d->sr[4].max_rate;
         if (best > 0 && (!p2d_tilt_db10(rx_level, &tilt) || tilt < P2D_3429_TILT_DB10) && d->sr[5].max_rate >= best)
-            d->sr[5].max_rate = (uint8_t)(best - 1);    /* (0: "cannot be used", no tie at 1) */
+            d->sr[5].max_rate = under(best);    /* (0 "cannot be used": no tie at the lowest) */
     }
 }
 

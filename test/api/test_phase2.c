@@ -13,7 +13,10 @@
  *     as v90m_state has them, the 3429 gate as built (build_tilt_db10)
  *     applied to the tilt the getter reports;
  *   - V90M_OPT_V34_NO_3429: INFO0d without bits 40, 14 and 19, still 25;
- *   - V.92 (PCM upstream): Table 17's form, bit 70, INFO1a's 6;
+ *   - V.92 (PCM upstream): Table 17's form, bit 70, INFO1a's 6; then our
+ *     retrain: V90M_ESTATE while its Phase 2 runs, after it no INFO0
+ *     exchange and the caller's INFO0a as the first one left it (V.92,
+ *     3429, 1664 points);
  *   - versioned by size: a cut size gets its prefix and nothing past it,
  *     a larger one zeros past the library's sizeof;
  *   - built with P2D_3429_FORCE (make check builds it so in BUILD/force,
@@ -166,6 +169,7 @@ static void v90(void)
     CHECK_EQ_I(ph.up_bps, st.state.rx_bps); CHECK_EQ_I(ph.down_bps, st.state.tx_bps);
     CHECK(ph.mp_up_max_bps >= ph.up_bps);
     CHECK(ph.cp_down_bps > 0);
+    CHECK_EQ_I(ph.reserved0, 0);
     /* versioned by size: a cut at info1d gets the prefix alone */
     {
         size_t cut = offsetof(v90m_phase2_t, info1d), i;
@@ -252,6 +256,30 @@ static void v92(void)
     CHECK_EQ_I(ph.up_sr, 6); CHECK_EQ_I(ph.up_sym_rate, 8000);
     CHECK_EQ_I(ph.up_max_rate, 0);
     CHECK_EQ_I(ph.mp_up_max_bps, 0);
+    /* our retrain: V90M_ESTATE while its Phase 2 runs, then that Phase 2,
+     * which has no INFO0 exchange: the caller's INFO0a as the first one
+     * left it (V.92, 3429 and 1664 points), the rest 0 */
+    {
+        int r, gone = 0;
+        long k_end;
+        CHECK_EQ_I(v90m_retrain(p.a.m), V90M_OK);
+        k_end = p.k + 8000L * 30;
+        while (p.k < k_end && cp_step(&p)) {
+            r = v90m_get_phase2(p.a.m, &ph, sizeof ph);
+            if (r == V90M_ESTATE) gone = 1;
+            else if (gone && r == (int)sizeof ph) break;
+        }
+        CHECK(gone);
+        CHECK_EQ_I(v90m_get_phase2(p.a.m, &ph, sizeof ph), (int)sizeof ph);
+        printf("  after our retrain:\n");
+        print_p2(&ph);
+        CHECK_EQ_I(ph.info0_exchanged, 0);
+        CHECK_EQ_I(ph.peer.v92, 1); CHECK_EQ_I(ph.peer.sr3429, 1); CHECK_EQ_I(ph.peer.allow3429, 1);
+        CHECK_EQ_I(ph.peer.c1664, 1);
+        CHECK_EQ_I(ph.ours.v92, 1); CHECK_EQ_I(ph.ours.c1664, 1);
+        CHECK_EQ_I(ph.info1d_table17, 1);
+        info0_agree(&ph.peer, 0);
+    }
     cp_free(&p);
 }
 

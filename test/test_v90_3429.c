@@ -215,8 +215,9 @@ static void lines(void)
         CHECK_EQ_I(o.up, o3.up); CHECK_EQ_I(o.down, o3.down);
     }
     /* the same top, the line so noisy (-28 dBm0 upstream) that 3000 and
-     * 3200 project 1: 3429 projects 0, "cannot be used", where 1 would be
-     * a tie the caller breaks for 3429 (review of 0.9.0) */
+     * 3200 project the lowest, 2 (4800): 3429 projects 0, "cannot be
+     * used", where 2 would be a tie the caller breaks for 3429 (review of
+     * 0.9.0) */
     {
         vl_t *l = &L;
         base(&c, 77); c.up_line = 1; c.up_noise_dbm0 = -28; c.full = 0; c.caller_orig = 0; c.d3429 = 1;
@@ -225,7 +226,7 @@ static void lines(void)
         printf("  v92chan's response, upstream noise -28 dBm0: INFO1d 3000 %d, 3200 %d, 3429 %d; INFO1a's rate %d\n",
                l->p2.info1d.sr[3].max_rate, l->p2.info1d.sr[4].max_rate, l->p2.info1d.sr[5].max_rate, l->va.p2.sym_rate);
         CHECK_EQ_I(l->p2.state, P2D_DONE);
-        CHECK_EQ_I(l->p2.info1d.sr[4].max_rate, 1);
+        CHECK_EQ_I(l->p2.info1d.sr[4].max_rate, P2D_MIN_RATE);
         CHECK_EQ_I(l->p2.info1d.sr[5].max_rate, 0);
         CHECK(l->va.p2.sym_rate == 3000 || l->va.p2.sym_rate == 3200);
     }
@@ -444,13 +445,15 @@ static void projection(void)
         probing(0, snr, lvl);
         p2d_project(&cfg, &i0, snr, lvl, &d);
         CHECK_EQ_I(d.sr[5].max_rate, 0); CHECK_EQ_I(d.sr[4].max_rate, 12); CHECK_EQ_I(d.sr[3].max_rate, 11);
-        /* a dead probing (nothing heard): every offered rate 1, as p2call
-         * and p2ans project, 3429 under them (0) unless forced */
+        /* a dead probing (nothing heard): every offered rate the lowest, 2
+         * (4800), and the one step under it "cannot be used" (0): 3429
+         * under 3000 and 3200, or (forced) they under 3429 */
         memset(snr, 0, sizeof snr); memset(lvl, 0, sizeof lvl);
         i0.allow3429 = 1;
         p2d_project(&cfg, &i0, snr, lvl, &d);
-        CHECK_EQ_I(d.sr[5].max_rate, P2D_3429_FORCE ? 1 : 0);
-        CHECK_EQ_I(d.sr[4].max_rate, P2D_3429_FORCE ? 0 : 1);
+        CHECK_EQ_I(d.sr[5].max_rate, P2D_3429_FORCE ? P2D_MIN_RATE : 0);
+        CHECK_EQ_I(d.sr[4].max_rate, P2D_3429_FORCE ? 0 : P2D_MIN_RATE);
+        CHECK_EQ_I(d.sr[3].max_rate, P2D_3429_FORCE ? 0 : P2D_MIN_RATE);
     }
 }
 

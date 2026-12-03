@@ -155,10 +155,9 @@ static void start_v34_call(answer_t *a)
     if (a->p2.n_info0d > 0) a->info0a = a->p2.info0a;
     ans_v34_cfg(a, &c);
     /* 3429 served too, when up_sr_mask has it (0.9.0): our INFO0d's bits
-     * 14 and 19 do not offer it in V.34 mode, but INFO1d may project it
-     * (for V.90's upstream), and a caller that takes it up for V.34 would
-     * otherwise retrain into the same choice until the retrains run out.
-     * Our V.34 engine has 3429 both ways (0.8.0 F19) */
+     * 14 and 19 offer it in V.34 mode with bit 40, and our V.34 engine has
+     * 3429 both ways (0.8.0 F19). One symbol rate both ways only: INFO0d's
+     * bits 21:23 say 0, and v34_call_cfg_from_v90 refuses up_sr != down_sr */
     if (!(a->cfg.modes & V8_MOD_V34) || sr > 5 || !((a->p2cfg.up_sr_mask >> sr) & 1)
         || v34ans_init_call(&a->v34, &c, &a->p2.info1a, (a->p2cfg.up_hi_carrier >> sr) & 1,
                             a->info0a.c1664, a->p2.rtd) != 0) { ans_fail(a, ans_retrain_or(a, ANS_END_FAILED)); return; }
