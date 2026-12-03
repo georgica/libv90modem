@@ -163,6 +163,9 @@ answer tone at 5.550 s in the recording; the modem starts 0.200 s before it
  25.379 s    modem connected 1 moving 1 retraining 0
  25.379 s    V.34 state 8 (error 0), rates tx 28800 rx 28800
 modulation 5, 28800 bit/s down, 28800 up, SNR 48.1 dB, round trip 284, echo delay -1, 1 retrains, 0 renegotiations; 288 bits received
+  second 8: 181 samples differ
+  second 10: 389 samples differ
   second 18: 4368 samples differ
   second 19: 1405 samples differ
-203120 samples; after the answer our transmit differs from the recording in 5773 (first at 18.425 s)
+  second 20: 395 samples differ
+203120 samples; after the answer our transmit differs from the recording in 6738 (first at 8.484 s)

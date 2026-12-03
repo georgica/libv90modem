@@ -28,7 +28,7 @@
   V.90 to data mode, then our cleardown:
     answerer end 4: none, data, V.90, data reached 1
     caller end 3: none, data, V.90, data reached 1
-    sd_phase48: answerer 21, caller -1
+    sd_phase48: answerer 18, caller -1
     in data mode: answerer data V.90, error none, data reached 1; caller data V.90, error none, data reached 1
   V.90 to data mode, then our retrain into silence:
     answerer end 8: P2D_ERR_REV, data, V.90, data reached 1
