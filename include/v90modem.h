@@ -679,8 +679,8 @@ typedef struct {
     unsigned   renegotiations;  /* rate renegotiations that stopped the data, this call:
                                    counted when data moves again, when it becomes a retrain,
                                    or when the call ends in it (not a cleardown's stop, ours
-                                   or the far end's) (answering: V.34, V.90, V.92, x2, K56flex; calling:
-                                   V.32bis, V.34, V.90, V.92) */
+                                   or the far end's) (answering: V.34, V.90, V.92, x2, K56flex,
+                                   V.32bis from 0.9.0; calling: V.32bis, V.34, V.90, V.92) */
     unsigned   reversals;       /* (appended) HST: channel reversals, this call; 0 otherwise */
 } v90m_stats;
 void     v90m_get_stats(const v90m_t *m, v90m_stats *st);
@@ -814,8 +814,8 @@ void     v90m_get_v34_cap(const v90m_t *m, v90m_v34_cap *c);
  * is retrains (calling, after a V.22bis or V.32bis call has ended, when
  * v90m_stats.retrains reads 0, these still read the call's). A
  * renegotiation is the far end's when its signal stopped the data (its S,
- * its Rd or Ru; x2's and K56flex's clients, a V.32bis answerer's preamble:
- * always), else ours. A retrain is the far end's when its signal began it
+ * its Rd or Ru, V.32bis's preamble; x2's and K56flex's clients: always),
+ * else ours. A retrain is the far end's when its signal began it
  * (Tone A or Tone B, V.32bis's 1800 Hz or AC, V.22bis's S1, K56flex's
  * tone B, an x2 client's Tone A, HST: the far end's 0x2R or 0x3R carried out with training, ours
  * granted or its own), else ours. V.22bis: calling only (answering, its
@@ -830,7 +830,8 @@ typedef enum {
     V90M_CAUSE_OURS,        /* ours: a step of a start-up, retrain or renegotiation
                                failed or ran out of time, a failed V.92 start-up,
                                HST's training after MNP's agreement, its upshift,
-                               the V.90 / V.92 caller's renegotiation back up
+                               the V.90 / V.92 caller's and (0.9.0) V.32bis's
+                               renegotiation back up
                                once the line is good again, or a modulation
                                that says no more */
     V90M_CAUSE_RX_ERRORS,   /* ours: our receiver's errors too many for the rate
@@ -838,7 +839,8 @@ typedef enum {
                                renegotiation or, with no lower rate, a retrain;
                                the V.90 / V.92 caller's watch on its receiver,
                                as a renegotiation down or a retrain;
-                               V.32bis's; HST's frame errors) */
+                               V.32bis's, from 0.9.0 a renegotiation down or, at
+                               its lowest rate, a retrain; HST's frame errors) */
     V90M_CAUSE_RX_LOST,     /* ours: our receiver lost the far end's data or
                                signal (V.34's and V.90's dead receiver, HST's
                                receiver out of data or its carrier gone) */

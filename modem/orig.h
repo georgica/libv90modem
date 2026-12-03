@@ -274,10 +274,11 @@ int     orig_retrains(const orig_t *o);
 /* v90m_get_restarts: on the sample data stops for a rate renegotiation, who
  * began it and why (CEV_* of callev.h) */
 int     orig_reneg_cev(const orig_t *o);
-/* V.34, V.90, V.92 data mode: rate renegotiation (V.34 11.6, V.90 9.6.2.1,
- * V.92 9.8.2.1), max_rx_bps > 0 a new ceiling for what we receive (V.90 /
- * V.92: never above the configured one; 0 keeps the ceiling and designs the
- * downstream anew on the line as it is); cleardown (11.7, 9.7, 9.11), the
+/* V.34, V.90, V.92, V.32bis data mode: rate renegotiation (V.34 11.6, V.90
+ * 9.6.2.1, V.92 9.8.2.1, V.32bis 8.1), max_rx_bps > 0 a new ceiling for what
+ * we receive (V.90 / V.92: never above the configured one; 0 keeps the
+ * ceiling and designs the downstream anew on the line as it is; V.32bis: R4
+ * up to the highest rate within it, both ways); cleardown (11.7, 9.7, 9.11), the
  * phase goes to ORIG_FAILED by itself with ORIG_END_HANGUP. 0, or -1 (other
  * modulations have neither) */
 int     orig_renegotiate(orig_t *o, int max_rx_bps);

@@ -833,7 +833,8 @@ int orig_reneg_cev(const orig_t *o)
         if (o->e.v90.clearing) return CEV_NONE;
         return o->e.v90.reneg_ours == 0 ? CEV_FAR : o->e.v90.reneg_ours == 2 ? CEV_OF(WHY_RX_ERRORS) : CEV_OF(WHY_OURS);   /* 3: up */
     }
-    if (o->phase == ORIG_V32) return CEV_FAR;      /* only the answerer begins one (8.2) */
+    if (o->phase == ORIG_V32)       /* the answerer's preamble heard, else ours (v32_t.rn_why) */
+        return o->e.leg.v32.rn_why == V32_WHY_FAR ? CEV_FAR : CEV_OF(o->e.leg.v32.rn_why);
     return CEV_OF(WHY_OURS);
 }
 
@@ -862,6 +863,12 @@ int orig_renegotiate(orig_t *o, int max_rx_bps)
 {
     if (o->phase == ORIG_V90) return o->connected ? v90a_renegotiate(&o->e.v90, max_rx_bps) : -1;
     if (o->phase == ORIG_X2) return x2c_renegotiate(&o->e.x2, max_rx_bps);
+    if (o->phase == ORIG_V32) {
+        /* (8.1) one rate both ways: up to the highest within max_rx_bps (0: none) */
+        int k = V32_NRATES - 1;
+        while (k > 0 && max_rx_bps > 0 && V32_BITRATE(k) > max_rx_bps) k--;
+        return o->connected ? v32_renegotiate(&o->e.leg.v32, k) : -1;
+    }
     return o->phase == ORIG_V34 && o->connected ? v34orig_renegotiate(&o->e.v34, max_rx_bps) : -1;
 }
 

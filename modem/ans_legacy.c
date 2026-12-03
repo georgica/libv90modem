@@ -289,6 +289,11 @@ static int16_t tick(answer_t *a, int16_t rx)
 
 static int retrain(answer_t *a) { return a->phase == ANS_V32 ? v32_retrain(&a->u.v32) : -1; }
 
+/* V.32bis: a rate renegotiation (8) stops the data in data mode: from our
+ * transmitter's preamble (106 OFF) or the far one's (104 clamped) until both
+ * move again (the others: whenever connected and not retraining) */
+static int moving(const answer_t *a) { return a->phase != ANS_V32 || (a->u.v32.tx_ready && a->u.v32.rx_ready); }
+
 static int snr_den(const answer_t *a, int64_t *num, int64_t *den)
 {
     if (a->modulation != ANS_MOD_V22 && a->modulation != ANS_MOD_V22BIS) return -1;
@@ -298,4 +303,4 @@ static int snr_den(const answer_t *a, int64_t *num, int64_t *den)
     return 0;
 }
 
-const ans_scheme_t ans_legacy = { tick, NULL, retrain, NULL, snr_den, NULL, NULL, 0 };
+const ans_scheme_t ans_legacy = { tick, NULL, retrain, moving, snr_den, NULL, NULL, 0 };

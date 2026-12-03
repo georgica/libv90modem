@@ -377,6 +377,8 @@ int answer_reneg_cev(const answer_t *a)
         return v34dx_reneg_cev(&a->v34.dx);
     case ANS_X2: case ANS_K56:      /* only the client renegotiates */
         return CEV_FAR;
+    case ANS_V32:   /* the caller's preamble heard, else ours (v32_t.rn_why) */
+        return a->u.v32.rn_why == V32_WHY_FAR ? CEV_FAR : CEV_OF(a->u.v32.rn_why);
     default:
         return CEV_OF(WHY_OURS);
     }
