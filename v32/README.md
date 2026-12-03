@@ -29,7 +29,7 @@ verified").
 | 7.2 retrain, either end | `v32.c` | `v32_retrain()`, the caller's AA in data mode, and by itself when reception stays poor at the lowest rate (the policy, below) |
 | 6.1 call mode start-up | `v32_call.c` | AA; AC and its first reversal; CC 64 +- 2 T after it at the line; second reversal: NT, silence; receiver trained on S, S-bar, TRN; R1; S for NT, S 256 T, S-bar, TRN (echo canceller, extended while it gains); R2 within R1, our rates and what our receiver took R1 at (cleardown when none); on R3 E, B1 until 128 T after the answerer's E; data |
 | 7.1 retrain, call mode | `v32_call.c` | `v32_retrain()`, the answerer's AC for more than 128 T in data mode, and by itself when reception stays poor at the lowest rate |
-| 8.2 rate renegotiation, responding, either mode | `v32_rn.c` | the far preamble (AC 56 T, CA 8 T from the answerer; AA 56 T, CC 8 T from the caller; its reversal, which a retrain's has not) clamps 104; R4; our preamble, R5 (scrambler from zero) for 64 T: the rate our receiver's error in data mode allows and those below it, and always the lowest rate of R4 that we have, E naming the highest rate common to R4 and R5, ones 24 T, data; the far E unclamps 104 after 24 T; nothing in common: E for 64 T, then cleardown |
+| 8.2 rate renegotiation, responding, either mode | `v32_rn.c` | the far preamble (AC 56 T, CA 8 T from the answerer; AA 56 T, CC 8 T from the caller; its reversal, which a retrain's has not) clamps 104; R4; our preamble, R5 (scrambler from zero) for 64 T: the rate our receiver's error in data mode allows and those below it, never below the lowest rate of R4 that we have (with all ours below it, as 8.2 asks), E naming the highest rate common to R4 and R5, ones 24 T, data; the far E unclamps 104 after 24 T; nothing in common: E for 64 T, then cleardown |
 | 8.1 rate renegotiation, initiating, either mode | `v32_rn.c` | `v32_renegotiate()` or the policy: 106 OFF, our preamble, R4 (the rate asked for and our enabled rates below it) until the far rate signal is read and R4 has gone on 64 T; the far preamble clamps 104; E, ones 24 T, data; both ends at once: each reads the other's R4 as R5. Not begun when no rate of R4 is one the far end's own rate signal had (R1 calling, R2 answering). Ending in a retrain for any reason (no far preamble within 1 s and the round trip, no end within 3 s and the round trip, the far end's retrain): the policy asks for no more until the far end renegotiates (8 Note 3) |
 | data mode's decisions | `v32_rn.c` | every 10 ms of data mode one policy call (`v32_policy_fn`, default `v32_policy_default`) gets the measurements (`v32_meas`) and returns the action: renegotiate (down for a poor error, up when there is room), retrain, give up. A link supervisor takes over with `v32_set_policy` |
 | AC / CA detector (call mode) | `v32_rx.c` (`ac_detect`) | the alternating part of the T/2 samples, in which any 1800 Hz (our own AA / CC echo) cancels; reversals with their latency `V32_AC_LAT` |
@@ -210,7 +210,7 @@ the calls above and, for callers without V.8, `v32_aadet_init/tick`.
 | `test_call` | end-to-end bit error counts, both directions, each rate: clean line, G.711 mu-law (through `sim/channel`), hybrid echo, -30 dBm0, +-100 ppm clock offset, +2 / -7 Hz carrier offset, white noise from 32 down to 9 dB SNR; retrain from each end; the line turning noisy: our renegotiation down, which this caller does not answer, then a retrain by itself (8 Note 3); a renegotiation of ours unanswered; driver buffering; carrier loss; no common rate |
 | `test_v8` | V.8 (`modem/v8ans` against `sim/v8call`) handing over to V.32bis; the AA detector; a caller without V.8 |
 | `test_acdet` | call mode's AC / CA detector alone, under our own AA echo: the reversal latency over all sampling phases (`V32_AC_LAT`), weak AC, and what is not AC (our echo alone, tones from 1200 to 3300 Hz, S, data, noise) |
-| `test_caller` | call mode (`v32_init_call`) against the answering mode over `sim/v32line`: the 64 +- 2 T turn-round at both ends, NT against the line's round trip, every segment the caller sends, R1 R2 R3 E; data both ways at the agreed rate on clean, impaired and long-delay lines; rate sets of the caller; retrain from each end; the answerer going silent; no rate in common; R3 calling for a cleardown; no answerer; rate renegotiation (8) begun by either end and by both at once, down and back up, every segment's length, both rate signals, data checked before, straight through (nothing lost or added, on six lines from 5 ms to a satellite hop) and after; R5 holding a request lower (8 Note 1), R5 keeping the lowest rate of R4 (8.2), nothing in common: refused before it begins, and (made to) 8 Note 2; the policy: a line turning noisy renegotiated down with no retrain, back up only after the hold-off, a raise the far R5 refuses doubling the hold-off; callers with one or few rates (a drop only to a rate they have, else a retrain, never a cleardown); a far end that hears our preamble and never completes (a retrain counted as one, no more of ours, no loop) |
+| `test_caller` | call mode (`v32_init_call`) against the answering mode over `sim/v32line`: the 64 +- 2 T turn-round at both ends, NT against the line's round trip, every segment the caller sends, R1 R2 R3 E; data both ways at the agreed rate on clean, impaired and long-delay lines; rate sets of the caller; retrain from each end; the answerer going silent; no rate in common; R3 calling for a cleardown; no answerer; rate renegotiation (8) begun by either end and by both at once, down and back up, every segment's length, both rate signals, data checked before, straight through (nothing lost or added, on six flat lines from 5 ms to a satellite hop; reported only on a loop filter and the band edge's group delay) and after; R5 holding a request lower (8 Note 1), R5 reaching at least the lowest rate of R4 (8.2), nothing in common: refused before it begins, and (made to) 8 Note 2; the policy: a line turning noisy renegotiated down with no retrain, back up only after the hold-off, a raise the far R5 refuses doubling the hold-off; callers with one or few rates (a drop only to a rate they have, else a retrain, never a cleardown); a far end that hears our preamble and never completes (a retrain counted as one, no more of ours, no loop) |
 | `test_policy` | the default policy alone on made-up measurements: drops to a rate both ends have, a retrain when none, a refused drop retrained, failed renegotiations counted as retrains up to the give-up, the hold-off doubled by a raise refused, failed or undone within 30 s and halved by one that holds |
 | `test_soak` | 30 min of data at 4800 on a clean line, the policy off: false far-preamble starts at either end (none seen), how often the receivers held their bits for a suspected one, every bit checked |
 | `test_bench` | not a test: records a call for `make cost-arm` and proves the ARM build produces the host's transmit samples bit for bit |
@@ -587,10 +587,12 @@ filter bank. None of it has been optimised.
   answerer of this library (`test_caller`) and against `sim/v32call`,
   which has no section 8 and so tests the unanswered case only. No
   independent V.32bis modem has renegotiated with it. Data runs straight
-  through (`test_caller`: nothing lost or added in 23 renegotiations on six
-  lines; a few wrong bits may come where the far data ended, decided with
-  the preamble behind them), by a cut whose timing (`V32_RX_DLY`,
-  `V32_RX_DLY_VIT`) was measured on these simulated lines (docs/limits.md).
+  through on flat lines (`test_caller`: nothing lost or added in 23
+  renegotiations on six of them; a few wrong bits may come where the far
+  data ended, decided with the preamble behind them), by a cut whose
+  timing (`V32_RX_DLY`, `V32_RX_DLY_VIT`) was measured there; a band edge
+  with 0.5 ms of group delay (a call at 4800) put 9 of 30 directions out
+  of step by some 12 bits (docs/limits.md).
 * **V.32 (non-bis) interworking is not complete.** This directory has the
   V.32bis text only. A caller whose rate signal has B4 or B8 clear (i.e. not
   a V.32bis rate signal) is offered 4800 bit/s only, which is uncoded and
@@ -702,10 +704,11 @@ a candidate for a mistake that the tests cannot see.
     to take an unsuccessful one into account): no far preamble within 1 s
     plus the round trip, no end within 3 s plus the round trip, or the far
     end's retrain; the policy asks the same far end for none again until it
-    renegotiates itself. Responding, R5 always has the lowest rate of R4
-    that we have (8.2 asks R5 for "the desired rate ... and all lower
-    rates"; the lowest common one is kept so that our error alone never
-    turns a rate in common into 8 Note 2's cleardown).
+    renegotiates itself. Responding, the rate R5 asks for is the one our
+    error allows, but never below the lowest rate of R4 that we have, with
+    all our rates below it (8.2 asks R5 for "the desired rate ... and all
+    lower rates"; our error alone must not turn a rate in common into 8
+    Note 2's cleardown).
 19. **The far preamble** is found by its phase reversal (AA to CC at the
     answerer's 1800 Hz detector, AC to CA at the caller's AC detector),
     which a retrain's AA or AC lacks; 56 T of the preamble is well under

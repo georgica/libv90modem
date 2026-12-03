@@ -103,6 +103,73 @@ V.32bis calling modem against the answering modem
   the caller's, up from 4800 to 9600: R4 0fd1, R5 0ff1; E for 9600 bit/s both ways; data again after 223 ms, 9600 / 9600 bit/s
     across it: caller -> answerer 9795 bits 0 errors, answerer -> caller 10461 bits 0 errors; in flight +270 / +276 bits on before
     then: caller -> answerer 28287 bits 0 errors, answerer -> caller 28283 bits 0 errors
+  loop filter 0.3 1 -0.5 0.3: data at 14400 bit/s
+  the caller's at the same rate: R4 0ff9, R5 0ff9; E for 14400 bit/s both ways; data again after 213 ms, 14400 / 14400 bit/s
+    across it: caller -> answerer 22207 bits 0 errors, answerer -> caller 23683 bits 0 errors; in flight +0 / +0 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 42517 bits 0 errors, answerer -> caller 42505 bits 0 errors
+  the answerer's, down to 4800: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 204 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 18649 bits 0 errors, answerer -> caller 17407 bits 0 errors; in flight -462 / -462 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 14173 bits 0 errors, answerer -> caller 14173 bits 0 errors
+  the caller's, up from 4800 to 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
+    across it: caller -> answerer 9759 bits 0 errors, answerer -> caller 10375 bits 0 errors; in flight +250 / +256 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28315 bits 0 errors
+  band edge group delay 0.25 ms toward the answerer: data at 14400 bit/s
+  the caller's at the same rate: R4 0ff9, R5 0ff9; E for 14400 bit/s both ways; data again after 213 ms, 14400 / 14400 bit/s
+    across it: caller -> answerer 22207 bits 0 errors, answerer -> caller 23683 bits 0 errors; in flight -6 / +0 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 42517 bits 0 errors, answerer -> caller 42505 bits 0 errors
+  the answerer's, down to 4800: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 204 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 18651 bits 0 errors, answerer -> caller 17407 bits 0 errors; in flight -458 / -466 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 14175 bits 0 errors, answerer -> caller 14171 bits 0 errors
+  the caller's, up from 4800 to 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
+    across it: caller -> answerer 9757 bits 0 errors, answerer -> caller 10375 bits 0 errors; in flight +252 / +256 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28315 bits 0 errors
+  band edge group delay 0.5 ms toward the answerer: data at 4800 bit/s
+  the caller's at the same rate: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 200 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 7357 bits 0 errors, answerer -> caller 7857 bits 1274 errors; in flight +0 / -12 bits on before
+      0.5 s on: in step / OUT OF STEP
+    then: caller -> answerer 14175 bits 0 errors, answerer -> caller 14183 bits 0 errors
+  the answerer's, down to 4800: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 198 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 7831 bits 0 errors, answerer -> caller 7371 bits 1194 errors; in flight +0 / -12 bits on before
+      0.5 s on: in step / OUT OF STEP
+    then: caller -> answerer 14175 bits 0 errors, answerer -> caller 14183 bits 0 errors
+  the caller's, up from 4800 to 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 210 ms, 9600 / 9600 bit/s
+    across it: caller -> answerer 9759 bits 0 errors, answerer -> caller 10379 bits 2534 errors; in flight +252 / +232 bits on before
+      0.5 s on: in step / OUT OF STEP
+    then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28339 bits 0 errors
+  band edge group delay 0.25 ms both ways, and the loop filter: data at 14400 bit/s
+  the caller's at the same rate: R4 0ff9, R5 0ff9; E for 14400 bit/s both ways; data again after 213 ms, 14400 / 14400 bit/s
+    across it: caller -> answerer 22207 bits 0 errors, answerer -> caller 23683 bits 0 errors; in flight +0 / +0 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 42511 bits 0 errors, answerer -> caller 42505 bits 0 errors
+  the answerer's, down to 4800: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 204 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 18649 bits 0 errors, answerer -> caller 17407 bits 0 errors; in flight -462 / -466 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 14173 bits 0 errors, answerer -> caller 14171 bits 0 errors
+  the caller's, up from 4800 to 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
+    across it: caller -> answerer 9761 bits 0 errors, answerer -> caller 10375 bits 0 errors; in flight +254 / +260 bits on before
+      0.5 s on: in step / in step
+    then: caller -> answerer 28319 bits 0 errors, answerer -> caller 28311 bits 0 errors
+  band edge group delay 0.5 ms both ways: data at 4800 bit/s
+  the caller's at the same rate: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 195 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 7369 bits 1206 errors, answerer -> caller 7833 bits 1267 errors; in flight -12 / -12 bits on before
+      0.5 s on: OUT OF STEP / OUT OF STEP
+    then: caller -> answerer 14185 bits 0 errors, answerer -> caller 14183 bits 0 errors
+  the answerer's, down to 4800: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 195 ms, 4800 / 4800 bit/s
+    across it: caller -> answerer 7819 bits 1260 errors, answerer -> caller 7369 bits 1195 errors; in flight +2 / -12 bits on before
+      0.5 s on: OUT OF STEP / OUT OF STEP
+    then: caller -> answerer 14183 bits 0 errors, answerer -> caller 14183 bits 0 errors
+  the caller's, up from 4800 to 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 204 ms, 9600 / 9600 bit/s
+    across it: caller -> answerer 9767 bits 2414 errors, answerer -> caller 10337 bits 2522 errors; in flight +230 / +232 bits on before
+      0.5 s on: OUT OF STEP / OUT OF STEP
+    then: caller -> answerer 28343 bits 0 errors, answerer -> caller 28339 bits 0 errors
+  band edge group delay 1 ms toward the answerer: no start-up (caller error 0, answerer error 1)
+  lines not flat: 9 of 30 directions out of step after a renegotiation
   the caller 14400 only: data at 14400 bit/s
   the answerer's for 9600, the caller's R2 14400 alone: refused (0), no cleardown
     still: caller -> answerer 42517 bits 0 errors, answerer -> caller 42511 bits 0 errors
@@ -127,4 +194,4 @@ V.32bis calling modem against the answering modem
   nothing in common: R2 0991; caller state 18 error 3, answerer error 3
   R3 calling for a cleardown: caller state 18 error 3
   no answerer: caller state 18 error 1
-test_caller: 1280 checks, 0 failures
+test_caller: 1850 checks, 0 failures

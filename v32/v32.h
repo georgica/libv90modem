@@ -246,7 +246,7 @@ void v32rx_set_mode(v32rx_t *r, v32_rxmode mode);
 /* received line level, RMS in 16-bit sample units */
 int  v32rx_level(const v32rx_t *r);
 /* data mode: from now on decided symbols are held, not delivered (a full
- * hold delivers what it holds and goes on holding); release: the held ones
+ * hold delivers its oldest symbol and goes on holding); release: the held ones
  * delivered, holding ends */
 void v32rx_hold(v32rx_t *r);
 void v32rx_release(v32rx_t *r);
@@ -256,13 +256,14 @@ void v32rx_cut(v32rx_t *r, uint32_t t);
 /* the held symbols dropped (a retrain); holding ends */
 void v32rx_drop(v32rx_t *r);
 /* samples from a data symbol's pulse centre at the receiver's input to the
- * moment its bits are decided: at 4800 the filter bank's centre and the
- * equaliser's centre tap; at the trellis rates 23 symbols more, the
- * Viterbi decoder's V32_VDEPTH less the one it decides on. Measured, not
- * derived: test_caller's data straight through renegotiations comes out
- * with no bit lost or added over a window of 3 samples at 4800 (-1 .. +1
- * about 43) and 2 at the trellis rates (119 .. 120); these are its middles
- * (as near as whole samples go) */
+ * moment its bits are decided, on a flat line: at 4800 the filter bank's
+ * centre (16) and the equaliser's centre tap (16 T/2 taps, 26.67): 42.67;
+ * at the trellis rates the Viterbi decoder's V32_VDEPTH less the one it
+ * decides on, 23 symbols more (76.67): 119.33. test_caller's data straight
+ * through renegotiations comes out with no bit lost or added over a window
+ * of 3 samples at 4800 (42 .. 44) and 2 at the trellis rates (119 .. 120),
+ * which agrees. A line that is not flat moves the equaliser's main tap
+ * off its centre, and this with it (docs/limits.md) */
 #define V32_RX_DLY     43
 #define V32_RX_DLY_VIT 120
 

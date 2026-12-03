@@ -507,19 +507,37 @@ delivered).
   (`dly` 114 to 116) in 40 renegotiations, either end's, and nothing
   wrong delivered in those or in 46 more over eight kinds of line (noise
   40, pads, a strong echo, a bump); at most `dly` / 12 + 3.
-- **V.32bis (0.9.0), both ways: the bits at the far preamble.** A receiver
-  holds its data bits back from the first sign of a far preamble (its
-  detector's run; any later and preamble symbols get through, measured)
-  and, once the reversal is heard, delivers those decided before the
-  preamble began (by the reversal's time, less 56 T and the decision delay
-  `V32_RX_DLY` / `V32_RX_DLY_VIT`) and drops the rest. The cut has a window
-  of 2 samples at the trellis rates and 3 at 4800, set by measurement, not
-  derived; within it nothing is lost or added (`test_caller`: 23
-  renegotiations on six lines, 5 ms to 300 ms each way, 100 ppm, the
-  checkers never set back). The last data symbols are decided by the
-  Viterbi decoder with the preamble behind them: a few may come out wrong
-  (2 bits in one of those 23). A false sign costs only delay: what was
-  held goes out in order 2 ms after the detector's run ends.
+- **V.32bis (0.9.0), both ways: the bits at the far preamble; flat lines
+  only.** A receiver holds its data bits back from the first sign of a
+  far preamble (its detector's run) and, once the reversal is heard,
+  delivers those decided before the preamble began (by the reversal's
+  time, less 56 T and the decision delay `V32_RX_DLY` 43 /
+  `V32_RX_DLY_VIT` 120 samples) and drops the rest. The delay is
+  derivable: the filter bank's centre (16 samples) and the equaliser's
+  centre tap (16 T/2 taps: 26.67 samples) make 42.67; the trellis rates
+  add the Viterbi decoder's 23 symbols (76.67), 119.33. The constants were
+  measured on flat lines (a window of 3 samples at 4800, 2 at the trellis
+  rates), and agree. A line that is not flat moves the equaliser's main
+  tap off its centre, and the cut with it.
+  - Flat lines (`test_caller`: 23 renegotiations on six lines, 5 ms to
+    300 ms each way, 100 ppm, the checkers never set back): nothing lost
+    or added; the last data symbols, decided with the preamble behind them,
+    gave 2 wrong bits once.
+  - Not flat (`test_caller`, reported, not checked): the loop filter
+    0.3 1 -0.5 0.3, and the band edge's group delay of 0.25 ms (one way;
+    both ways with that filter), in step after every renegotiation; a
+    group delay of 0.5 ms (the start-up takes 4800 there) left 9 of 30
+    directions out of step, each some 12 bits added (about 6 preamble
+    symbols at 4800 let through: the hold begun late or the cut late; not
+    told apart); 1 ms has no start-up at all (the answerer's
+    `V32_ERR_NO_TONE`: the start-up's limit, not the renegotiation's).
+  - At 4800 the hold starts with under 2 symbols of margin: there is no
+    Viterbi delay to hide the detector's own, and holding from 2 symbols
+    into its run already lets preamble symbols through on flat lines.
+  - A false sign costs only delay: what was held goes out in order 2 ms
+    after the detector's run ends (a run of 96 symbols delivers the oldest
+    one by one).
+  Not fixed in 0.9.0; with error control the frame is sent again.
 - **V.92 upstream: a caller off the designed level.** The answering modem
   measures the caller's gain on B1u and scales what it decodes (within 1 %
   from 0.4 to 3.0 of the design on the simulator), but the constellation

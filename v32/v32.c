@@ -81,12 +81,11 @@ void v32_init_call(v32_t *m, const v32_cfg *cfg) { init(m, cfg, 1); }
 
 void v32_restart(v32_t *m, int why)
 {
-    if (!m->rn) m->rn_from = m->rate;       /* (a renegotiation's: the rate before it) */
+    if (!m->rn && !m->rn_failed) m->rn_from = m->rate;   /* (a renegotiation's, failed or not: the rate before it) */
     /* a renegotiation of ours that ends in a retrain, for whatever reason
      * (unanswered, never completed, met by the far end's retrain), is a
      * failure: 8 Note 3, and the policy is told (V32_PEV_RN_FAILED) */
-    m->rn_failed = m->rn && m->rn_init;
-    if (m->rn_failed) m->reneg_deaf = 1;
+    if (m->rn && m->rn_init) { m->rn_failed = 1; m->reneg_deaf = 1; }   /* (cleared only when data moves again) */
     v32rx_drop(&m->rx);
     m->retrains++; m->retraining = 1; m->rn = 0; m->rt_why = why;
     m->seg_len[m->state] = m->seg;

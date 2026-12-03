@@ -174,7 +174,13 @@ static void data_bits(v32rx_t *r, int label)
     for (i = n - 1; i >= 0; i--) d = (d << 1) | v32_descramble(&r->dscr, !r->answer, (q >> i) & 1);
     if (r->clamp) { r->clamp--; return; }
     if (r->hold) {
-        if (r->held_s == V32_HELD_SYMS) { int h = r->hold; v32rx_release(r); r->hold = h; }  /* full: out it goes */
+        if (r->held_s == V32_HELD_SYMS) {
+            /* full: the oldest goes out, the rest stay held (a run this long
+             * is the far end's retrain or a slow false sign) */
+            deliver(r, r->held_q[0], n);
+            for (i = 1; i < r->held_s; i++) { r->held_t[i - 1] = r->held_t[i]; r->held_q[i - 1] = r->held_q[i]; }
+            r->held_s--;
+        }
         r->held_t[r->held_s] = r->nsamp; r->held_q[r->held_s] = (uint8_t)d; r->held_s++;
     } else deliver(r, d, n);
 }

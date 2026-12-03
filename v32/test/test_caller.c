@@ -51,6 +51,8 @@ static src_t c_src, a_src; static chk_t c_chk, a_chk;
 static int16_t c_rx; static long now;
 static int a_mute;
 static int c_cut;                /* c_out(): the caller's R5, E and ones cut off */
+static int across_shaped;        /* reneg_step: the data straight through reported, not checked */
+static int across_bad, across_n; /* ... directions out of step after it, of those reported */
 static int no_policy;            /* start(): cfg.no_auto_retrain, both ends */
 
 static long n_cget, n_cput, n_aget, n_aput;   /* bits taken to send and delivered, each end, since start() */
@@ -304,9 +306,15 @@ static void reneg_step(const char *what, int who, int ask_a, int ask_c, int want
         printf("    across it: caller -> answerer %ld bits %ld errors, answerer -> caller %ld bits %ld errors; in flight %+ld / %+ld bits on before\n",
                a_chk.bits, a_chk.errs, c_chk.bits, c_chk.errs, (n_cget - n_aput) - fly_ca, (n_aget - n_cput) - fly_ac);
         CHECK(a_chk.bits > ab); CHECK(c_chk.bits > cb);
-        CHECK(ae <= 12); CHECK(ce <= 12);
+        if (!across_shaped) { CHECK(ae <= 12); CHECK(ce <= 12); }
         run(8000);
-        CHECK_EQ_I(a_chk.errs, ae); CHECK_EQ_I(c_chk.errs, ce);
+        if (!across_shaped) { CHECK_EQ_I(a_chk.errs, ae); CHECK_EQ_I(c_chk.errs, ce); }
+        else {
+            /* reported: bits lost or added put every bit after them out of
+             * step, about half of them wrong */
+            printf("      0.5 s on: %s / %s\n", a_chk.errs > ae ? "OUT OF STEP" : "in step", c_chk.errs > ce ? "OUT OF STEP" : "in step");
+            across_bad += (a_chk.errs > ae) + (c_chk.errs > ce); across_n += 2;
+        }
     }
     CHECK_EQ_I(C.bitrate, V32_BITRATE(want)); CHECK_EQ_I(A.bitrate, V32_BITRATE(want));
     CHECK_EQ_I(A.rx.e_word, v32_rate_word(1u << want) | V32_RW_E);
@@ -322,6 +330,46 @@ static void reneg_step(const char *what, int who, int ask_a, int ask_c, int want
     rn_segments(&A, who != 1);
     rn_segments(&C, who != 0);
     data("then", V32_BITRATE(want));
+}
+
+/* Data straight through on lines that are not flat (0.9.0 review): the cut
+ * where the preamble began (V32_RX_DLY) was measured on flat lines; a loop
+ * filter or the band edge's group delay moves the equaliser's main tap off
+ * its centre, and with it the moment each symbol is decided. Reported, not
+ * checked: how many directions came out of step (a bit lost or added) */
+static void reneg_shaped(void)
+{
+    static const double loop4[] = { 0.3, 1.0, -0.5, 0.3 };
+    static const struct { const char *name; int taps; double gd; int both; } sh[] = {
+        { "loop filter 0.3 1 -0.5 0.3", 1, 0, 0 },
+        { "band edge group delay 0.25 ms toward the answerer", 0, 0.25, 0 },
+        { "band edge group delay 0.5 ms toward the answerer", 0, 0.5, 0 },
+        { "band edge group delay 0.25 ms both ways, and the loop filter", 1, 0.25, 1 },
+        { "band edge group delay 0.5 ms both ways", 0, 0.5, 1 },
+        { "band edge group delay 1 ms toward the answerer", 0, 1.0, 0 },
+    };
+    unsigned i;
+    across_shaped = 1; across_bad = 0; across_n = 0;
+    for (i = 0; i < sizeof sh / sizeof sh[0]; i++) {
+        v32line_cfg lc;
+        line_cfg(&lc, 160, 0);
+        if (sh[i].taps) { lc.taps = loop4; lc.ntaps = 4; }
+        lc.edge_gd_ms = sh[i].gd; lc.edge_both = sh[i].both;
+        no_policy = 1;
+        start(&lc, V32_RALL, V32_RALL);
+        no_policy = 0;
+        if (!to_data(30000)) {
+            /* (the start-up's own limit, not the renegotiation's) */
+            printf("  %s: no start-up (caller error %d, answerer error %d)\n", sh[i].name, C.error, A.error);
+            continue;
+        }
+        printf("  %s: data at %d bit/s\n", sh[i].name, C.bitrate);
+        reneg_step("the caller's at the same rate", 1, 0, C.rate, C.rate);
+        reneg_step("the answerer's, down to 4800", 0, 0, 0, 0);
+        reneg_step("the caller's, up from 4800 to 9600", 1, 0, 2, 2);
+    }
+    printf("  lines not flat: %d of %d directions out of step after a renegotiation\n", across_bad, across_n);
+    across_shaped = 0;
 }
 
 #ifndef TEST_SHORT
@@ -405,7 +453,8 @@ static void policy_few_rates(const char *name, unsigned c_rates, int noise_s)
     }
 }
 
-/* 8.2: the responder keeps the lowest rate of R4 it has in R5, whatever its
+/* 8.2: the responder's R5 reaches at least the lowest rate of R4 it has (with
+ * all of its rates below it), whatever its
  * error says: the caller (12000 and 14400 only) asks for 12000, R4 12000
  * alone; the answerer's receiver, in noise, takes 9600 at most, so its R5
  * by the error alone would have nothing in common with R4 (8 Note 2's
@@ -554,6 +603,9 @@ int main(void)
             reneg_step("the caller's, up from 4800 to 9600", 1, 0, 2, 2);
         }
     }
+#ifndef TEST_SHORT
+    reneg_shaped();
+#endif
     if (reneg_call("the caller 14400 only", 160, 0, V32_R14400)) {
         /* R2 had 14400 alone: no R4 up to 9600 can meet it, so none is begun */
         CHECK_EQ_I(v32_renegotiate(&A, 2), -1); CHECK_EQ_I(A.rn, 0); CHECK_EQ_I(A.reneg_ours, 0);

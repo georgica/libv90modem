@@ -68,16 +68,19 @@ our answerer until it retrained. Simulation and our own pair only.
   preamble within 1 s and the round trip, no end within 3 s and the round
   trip, or the far end's retrain) makes the policy ask that far end for
   none again until it renegotiates itself (8 Note 3).
-- Responding, R5 keeps the lowest rate of R4 that we have whatever our
-  receiver's error says, so a rate in common is never lost to it.
-- Data straight through: a receiver holds its data bits back from the
-  first sign of a far preamble (its detector's run) and, once the
-  preamble's reversal is heard, delivers those decided before the preamble
-  began and drops the rest; a false sign gives them all back in order. In
-  `test_caller` nothing is lost or added across 23 renegotiations on six
-  lines (5 ms to a satellite hop, 100 ppm), a few wrong bits at most at the
-  boundary (the Viterbi decoder decides the last data symbols with the
-  preamble behind them: 2 bits in one of the 23).
+- Responding, the rate R5 asks for is the one our receiver's error allows
+  but never below the lowest rate of R4 that we have, with all our rates
+  below it (8.2), so a rate in common is never lost to our error.
+- Data straight through, on flat lines: a receiver holds its data bits
+  back from the first sign of a far preamble (its detector's run) and,
+  once the preamble's reversal is heard, delivers those decided before the
+  preamble began and drops the rest; a false sign gives them all back in
+  order. In `test_caller` nothing is lost or added across 23
+  renegotiations on six flat lines (5 ms to a satellite hop, 100 ppm), a
+  few wrong bits at most at the boundary (2 bits in one of the 23). Not
+  flat: a loop filter and 0.25 ms of band-edge group delay stay in step;
+  0.5 ms (a call at 4800) left 9 of 30 directions some 12 bits out of step
+  (docs/limits.md; not fixed in 0.9.0).
 - The decisions sit behind one policy call every 10 ms of data mode
   (`v32_policy_fn` in `v32/v32.h`), for issue #23's supervisor to take
   over (`v32_set_policy`). The default: the error over the rate's limit for

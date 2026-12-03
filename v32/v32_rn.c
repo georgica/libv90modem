@@ -62,14 +62,6 @@ static int fit_rate(unsigned have, int32_t mse, int room)
     return top >= 0 ? top : low;
 }
 
-/* R5 (8.2): the rates of `have` up to the one an error of mse allows (the
- * lowest at least) */
-static unsigned rates_up_to(unsigned have, int32_t mse)
-{
-    int top = fit_rate(have, mse, 0);
-    return top < 0 ? 0 : have & ((2u << top) - 1);
-}
-
 /* 10 log10(a / b), a >= b > 0, in tenths of a dB, 0 .. 600 */
 static int32_t db10_fine(int64_t a, int64_t b)
 {
@@ -330,14 +322,18 @@ void v32rn_rx(v32_t *m)
     switch (m->state) {
     case V32S_RN_HEARD:
         if (r->mode == V32_RX_DD4 && r->rate_seen >= 2) {
-            /* R4: 106 OFF, our preamble, then R5: the rate our receiver
-             * wants (by its error in data mode) and those below it that we
-             * have, whatever R4 says; and always the lowest rate of R4 we
-             * have, so that a rate in common is never lost to our error
-             * (8 Note 2's cleardown is for nothing in common) */
+            /* R4: 106 OFF, our preamble, then R5 (8.2): the rate we want
+             * and all lower rates we have, whatever R4 says. The rate we
+             * want is what our receiver's error in data mode allows, but
+             * never below the lowest rate of R4 we have, so that a rate in
+             * common is never lost to our error (8 Note 2's cleardown is
+             * for nothing in common) */
             unsigned low = m->cfg.rates & v32_word_rates(r->rate_word);
+            int top = fit_rate(m->cfg.rates, m->mse_data, 0), k;
+            for (k = 0; k < V32_NRATES && !(low & (1u << k)); k++) ;
+            if (k < V32_NRATES && k > top) top = k;
             m->r4_word = r->rate_word;
-            m->r5_word = v32_rate_word(rates_up_to(m->cfg.rates, m->mse_data) | (low & (0u - low)));
+            m->r5_word = v32_rate_word(top < 0 ? 0 : m->cfg.rates & ((2u << top) - 1));
             common_rate(m);
             m->tx_ready = 0;
             preamble(m);
