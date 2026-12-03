@@ -144,7 +144,7 @@ static void common_init(p2ans_t *p, const p2ans_cfg *cfg)
     memset(p, 0, sizeof *p);
     p->cfg = *cfg;
     if (!p->cfg.sr_mask) p->cfg.sr_mask = P2N_SR_DEFAULT;
-    /* x2 offered: 3429 as without it (0.9.0; 0.8.0 F19 left it out). Our
+    /* x2 offered: 3429 as without it (0.8.2; 0.8.0 F19 left it out). Our
      * INFO0a goes before we can know whether the caller is an x2 client
      * (its CM offers V.34 and no PCM, as any V.34 caller's does), so it
      * says 3429 for the caller that turns out to be a V.34 modem. The
