@@ -220,6 +220,15 @@ static int16_t tick(v90a_t *a, int16_t rx)
     if (a->ecm == 1) ec_train(a, rx);
     /* a packet bearer's fill held as a hole of zeros: in data mode only (0.8.0) */
     v90arx_fill_watch(&a->rx, a->state == V90A_DATA && a->ds == D_DATA);
+    /* the host's slip (v90a_slip, 0.9.0): at its sample, in data mode; a
+     * drop's zeros go in before this sample */
+    if (a->slip_due && a->now == a->slip_at) {
+        a->slip_due = 0;
+        if (a->state == V90A_DATA && a->ds == D_DATA) (void)v90arx_slip(&a->rx, a->slip_d, 0);
+    }
+    while (a->rx.slip_owed > 0 && (nd = v90arx_owed(&a->rx)) >= 0)
+        for (i = 0; i < nd && a->state != V90A_ENDED; i++) v90a__on_dec(a, &a->rx.out[i]);
+    if (a->state == V90A_ENDED) return 0;
     nd = v90arx_tick(&a->rx, rx, ref);
     /* the digital modem's retrain: Tone B for more than 50 ms (9.5.2.2 / 9.7.2.2) */
     if (tonedet_tick(&a->tone_b, a->rx.eout)) a->rt_due = 2;
@@ -263,6 +272,16 @@ int16_t v90a_tick(v90a_t *a, int16_t rx)
         return 0;
     }
     return y;
+}
+
+int v90a_slip(v90a_t *a, int delta, int32_t rel)
+{
+    if (a->state != V90A_DATA || a->ds != D_DATA || delta == 0) return -1;
+    if (rel <= 0) return v90arx_slip(&a->rx, delta, -rel);
+    if (a->slip_due) return -1;
+    /* this tick's now is a->now + 1 (v90a_tick counts first) */
+    a->slip_at = a->now + 1 + (uint32_t)rel; a->slip_d = delta; a->slip_due = 1;
+    return 0;
 }
 
 int v90a_tx_rate(const v90a_t *a) { return a->state == V90A_DATA ? a->up_rate : 0; }

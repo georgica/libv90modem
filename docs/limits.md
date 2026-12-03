@@ -408,7 +408,8 @@ each way with no error, no lock lost, no retrain.
   with zeros; before E2: 72 and 18): the decision feedback runs away from
   the first symbols after the fill (finish F3's runaway), and 7 zero-fill
   cases the earlier code held now retrain. Duplicated and late packets
-  shift the PCM stream: still a retrain each (E11).
+  shift the PCM stream: still a retrain each unreported; reported, the
+  receiver moves back in step (0.9.0, line E11; below).
 - **A late packet played late** (the fill inserted and the stream that much
   later: a jitter buffer that ran dry and then plays the late packet; the
   case of the report): V.32bis holds (at 60 ms a few re-locks of the data);
@@ -429,23 +430,46 @@ each way with no error, no lock lost, no retrain.
   watch, x2 retrains on its deaf watch, and K56flex ends the call 5 s
   after it on a deaf watch of its own (`K56D_ERR_DEAF`, 0.8.0 follow-up;
   before, its upstream stayed garbled to the end).
-  V.90's PCM downstream retrains instead, and recovers. It has no slip
-  recovery of its own (0.8.0 follow-up, diagnosed): at 8000 symbols a
-  second a slip of any size, one sample included, moves it by whole
-  symbols, its error goes 12 dB over the design (collapsed) and its watch
-  retrains 250 ms later (some 12000 bits lost, then about 7.5 s without
-  data, V.90 and V.92 alike). A same-rate renegotiation does not bring it
-  back (tried: the renegotiation never completes, the receiver a symbol
-  off). Every such retrain counts toward `V90A_MAX_RETRAINS` (3 without a
-  minute of data mode between them), so slips 15 s apart end the call
-  with our cleardown at the fourth (`V90A_ERR_RETRAINS`, orderly, so
-  `v90m_diag.error` 0: `test_line_events`' -40 row, after +1, -1 and +40).
-  The repair is the receiver's slip hook (line E9 to E11), not in 0.8.0:
-  at the host's exact report, shift the receiver's symbol count and data
-  frame phase (6 symbols) by the slip, hold the equaliser's and the
-  feedback filter's adaptation over the shifted span, and let the
-  descrambler find its way; about one to two days with V.92's PCM
-  upstream (whose transmitter runs on this receiver's clock) and tests.
+  V.90's PCM downstream, unreported, retrains instead, and recovers: at
+  8000 symbols a second a slip of any size, one sample included, moves it
+  by whole symbols, its error goes 12 dB over the design (collapsed) and
+  its watch retrains 250 ms later (some 12000 bits lost, then about 7.5 s
+  without data, V.90 and V.92 alike). A same-rate renegotiation does not
+  bring it back (tried: the renegotiation never completes, the receiver a
+  symbol off). Every such retrain counts toward `V90A_MAX_RETRAINS` (3
+  without a minute of data mode between them), so unreported slips 15 s
+  apart end the call with our cleardown at the fourth
+  (`V90A_ERR_RETRAINS`, orderly, so `v90m_diag.error` 0:
+  `test_line_events`' -40 row, after +1, -1 and +40; unchanged in 0.9.0,
+  which guesses nothing). **Reported** (`v90m_line_slip`, 0.9.0, line
+  E11; [line-interface.md](line-interface.md)), the receiver moves back
+  in step with no retrain: an insertion reported before its samples are
+  given is left out sample for sample, no bit wrong; a drop costs its own
+  symbols' bits, or reported 60 ms late some 2600 to 3100 bits (V.90 at
+  46666, V.92 at 53333 and 56000); slips of +1, -1, +40, -40, +160 15 s
+  apart, 9 of them, leave the call up with no restart, through mu-law and
+  A-law, and V.92's PCM upstream without a bit wrong (`test_line_events`
+  section 5). Limits of the hook, measured there and in its sweeps:
+  - behind a band-limited analogue path (sim/dschan, 0 to 2 km, a 3 dB
+    pad or a robbed bit) a **drop**, reported on time or late, still runs
+    the decision feedback away (finish F3's runaway, as after a fill):
+    one retrain each, as unreported, but the call no longer ends at the
+    fourth; insertions there are left out with no bit wrong;
+  - a report much later than 60 ms finds the receiver adapted out of step
+    for too long (V.92 at 53333 retrained on some from 50 ms, V.90 from
+    100 ms): a host should report at once;
+  - a late-reported insertion whose samples were already taken leaves the
+    receiver a hole of that many samples; 70 or more at some places of a
+    call run the feedback away, as a fill's can (V.90, 93 s into the
+    test's call);
+  - a shift of a multiple of 6 cannot be checked, so a false one stands:
+    a false -480 cost V.92 a retrain (a hole of 138 zeros on live data);
+    others are undone (some 2000 to 5000 bits), and a budget of 4 reports
+    (one back every 5 s and for each confirmed shift) bounds a host whose
+    reports are wrong (a report every 100 ms for a minute: 1 % of the
+    bits, no restart);
+  - the echo canceller takes every sample: the echo is taken as the
+    line's own, not as passing through the host's buffer.
 - **Grandstream HT802v2's SNTP jerk** (40 samples dropped at once; the real
   size is not known): before 0.7.7 V.34 the same, out of step for the 600 s
   that follow (`make bearer-soak`: 80 % of the data right); the frame watch
@@ -473,7 +497,8 @@ each way with no error, no lock lost, no retrain.
   Each shift still costs about half a second of data in both
   directions; the decoder is not yet realigned in place (line E's E10, for
   0.8.0). x2 retrains on it (spec X1), K56flex ends the call (it never
-  retrains). V.90's PCM downstream retrains on a shift (E11, not done).
+  retrains). V.90's PCM downstream retrains on a shift unreported, and
+  moves back in step on the host's report (0.9.0, E11, above).
 - **A slip during x2 or K56flex's Phase 4.** One in the client's MP (its
   first 2 s) is held (`V34UP_GATE_LOCK`: the carrier and timing loops
   decide on the quadrant out of lock). One in the client's MP' or E, which
@@ -496,8 +521,9 @@ For a host: these say what the usual advice says, now with figures: a
 fixed jitter buffer, no packet loss concealment or comfort noise, no
 voice activity detection, no adaptive playout. Since 0.8.0 the V.90
 calling receiver holds through comfort noise as through silence (E2); what
-is left is the sample slip (line E9 to E11: not done in 0.8.0's line E so
-far) and the shift realigned in place.
+is left is the sample slip (line E9 and E10, not done; E11, the V.90 /
+V.92 calling downstream, realigns in place on the host's report since
+0.9.0) and the shift realigned in place elsewhere.
 
 ## Data across a rate renegotiation or cleardown (no error control)
 

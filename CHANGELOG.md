@@ -10,6 +10,43 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+### Added, calling: the PCM downstream moves back in step at a reported slip (line E11)
+
+The 0.8.0 follow-up's diagnosis, repaired: a host's `v90m_line_slip` now
+reaches the V.90 and V.92 calling PCM downstream (`modem/v90arx`,
+`v90arx_slip`), which moved by whole symbols at any slip and retrained
+250 ms later (slips 15 s apart ended the call at the fourth). Without a
+report nothing changes, sample for sample.
+- Reported before its samples are given (or within 64 samples of it), an
+  insertion is left out ahead of the interpolator, exactly (no bit wrong);
+  a drop gets zeros in its place (past 136, the count with the same data
+  frame interval). Reported later, what the receiver learnt goes back to a
+  snapshot from before the slip, the symbol numbers move instead of the
+  stream (by the nearest shift with the same interval), and the decisions
+  since are made again from the outputs they were decided from (the last
+  1024 kept): a drop reported 60 ms late costs some 2600 to 3100 bits.
+- The adaptation holds some 46 ms over each; its last 24 ms check the
+  decisions, and a shift they find wrong is undone the same way (a false
+  report costs some 2000 to 5000 bits). A shift of a multiple of 6 cannot
+  be checked and stands. A budget of 4 reports (one back every 5 s and for
+  each confirmed shift) bounds a host whose reports are wrong: one every
+  100 ms for a minute costs about 1 % of the bits and no restart.
+- V.92's PCM upstream, on this receiver's clock, takes nothing of it: the
+  network clock has not moved, the timing loop's correction stands while
+  held (no bit wrong at the far end in the tests).
+- `test_line_events`: section 3's V.90 and V.92 caller rows now act on
+  reports (+1 ... +-480: no restart for most, e.g. V.90 +40 0 bits wrong
+  against 12749 unreported); section 4 adds the caller to the report spam;
+  new section 5: +1, -1, +40, -40, +160 15 s apart, 9 of them, V.90 and
+  V.92 on the clean bearer, mu-law and A-law: the call up, no restart,
+  insertions no bit wrong, drops reported 60 ms late within 125 ms of bits;
+  behind sim/dschan with a 3 dB pad or a robbed bit insertions the same,
+  drops still one retrain each (finish F3's runaway; docs/limits.md).
+- Memory: the calling engine's state grows by 6688 octets (the decision
+  history and snapshots; x86-64, armv5 and armv7 alike); `v90m_mem_size`
+  is the answering engine's and does not move (106568 on x86-64, 106256
+  on armv5 and armv7).
+
 ### Added, either role: V.90's and V.92's V.34 upstream at 3429
 
 The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's

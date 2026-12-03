@@ -25,19 +25,23 @@
  *      drop 60 ms after), with a false slip, a false gap and two hints (one
  *      of them 0: alignment lost) reported before them where nothing
  *      happened. Where the receiver acts on a report (V.34 either way, the
- *      V.34 upstream of V.90 / V.92: 0.8.0 follow-up) the slips reported
+ *      V.34 upstream of V.90 / V.92: 0.8.0 follow-up; the V.90 / V.92 PCM
+ *      downstream, 0.9.0: section 5) the slips reported
  *      cost no more restarts than unreported and fewer bits wrong (80 % in
  *      a row at most, 60 % in all), and the
  *      false reports at most one renegotiation; elsewhere the call with the
  *      reports and the call without them are the same call, sample for
  *      sample. What each slip cost is printed against the plan's bar (data
  *      on, no more bits wrong than the slip's): rows that miss it wait for
- *      in-place re-alignment (line E9 to E11, not in 0.8.0; docs/limits.md);
+ *      in-place re-alignment (line E9, E10; docs/limits.md);
  *   4. report spam: a slip report and an alignment-lost hint every 100 ms
  *      for 60 s, V.34 and V.90 answering, on a clean line (at most one
  *      renegotiation), with real +-40 slips every 6 s, and with noise bursts
  *      of 250 ms and 100 ms (no more restarts
- *      than unreported and one more at most, the rate within a step).
+ *      than unreported and one more at most, the rate within a step); the
+ *      V.90 and V.92 caller hearing, clean and with the slips (no restart
+ *      more than unreported, 2 % of the bits at most on a clean line);
+ *   5. the PCM downstream's slips in place (0.9.0, line E11): see there.
  * Linked with the development archive (the fill watch's test switch). */
 #include <stdio.h>
 #include <string.h>
@@ -89,39 +93,69 @@ typedef struct {
     jb_t jb;
     int hear_b;                     /* 1: the caller (B) hears through jb; 0: the answerer (A) */
     uint32_t hash;                  /* every sample either end sent */
+    long bk;                        /* B's count (its samples given): p.k but behind sim/dschan */
 } lt_t;
 
 static cp_end_t *hearer(lt_t *t) { return t->hear_b ? &t->p.b : &t->p.a; }
+/* the hearing end's count: the sample it is given next */
+static long hk(const lt_t *t) { return t->hear_b ? t->bk : t->p.k; }
 
-static int lt_init(lt_t *t, unsigned mods_a, unsigned mods_b, v90m_conn conn, int hear_b)
+/* law: the bearer's codec (-1 none, 0 mu-law, 1 A-law); dc: B behind
+ * sim/dschan (NULL: the clean bearer) */
+static int lt_init_line(lt_t *t, unsigned mods_a, unsigned mods_b, v90m_conn conn, int hear_b, int law, const dschan_cfg *dc)
 {
     bearer_cfg bc;
     memset(t, 0, sizeof *t);
     bearer_cfg_clear(&bc);
+    bc.law = law;
     if (cp_init(&t->p, mods_a, mods_b, conn, &bc)) return -1;
+    if (dc) cp_set_dschan(&t->p, dc);
     jb_init(&t->jb);
     t->hear_b = hear_b;
     t->hash = 2166136261u;
     return 0;
 }
+static int lt_init(lt_t *t, unsigned mods_a, unsigned mods_b, v90m_conn conn, int hear_b)
+{
+    return lt_init_line(t, mods_a, mods_b, conn, hear_b, -1, NULL);
+}
 
 /* one sample both ends (test/callpair.h's cp_step, the jitter buffer on one
- * way in); 1 while both go on */
+ * way in; behind sim/dschan the caller hears through it); 1 while both go on */
 static int lt_step(lt_t *t)
 {
     cpair_t *p = &t->p;
     int16_t a_in = p->a_rx, b_in = p->b_rx, a_tx, b_tx;
-    if (t->hear_b) b_in = jb_play(&t->jb, b_in, p->k);
-    else a_in = jb_play(&t->jb, a_in, p->k);
-    v90m_process_linear(p->a.m, &a_in, &a_tx, 1);
-    v90m_process_linear(p->b.m, &b_in, &b_tx, 1);
-    t->hash = (t->hash ^ (uint16_t)a_tx) * 16777619u;
-    t->hash = (t->hash ^ (uint16_t)b_tx) * 16777619u;
-    bearer_step(&p->line, a_tx, b_tx, &p->a_rx, &p->b_rx);
+    long steps = 1;
+    if (p->use_ch) {
+        /* (test/callpair.h's cp_step): B's samples until A has made one */
+        long a0 = p->a_steps;
+        while (p->a_steps == a0) {
+            double u[4];
+            int j, m;
+            p->b_rx = jb_play(&t->jb, dschan_tick(&p->ch, p->b_last), t->bk);
+            v90m_process_linear(p->b.m, &p->b_rx, &b_tx, 1);
+            t->bk++;
+            t->hash = (t->hash ^ (uint16_t)b_tx) * 16777619u;
+            m = sresamp_push(&p->ru, b_tx, u, 4);
+            for (j = 0; j < m && p->uq_n < 16; j++) p->upq[(p->uq_r + p->uq_n++) & 15] = cp_clip(u[j]);
+            p->b_last = b_tx;
+        }
+        steps = p->a_steps - a0;
+    } else {
+        if (t->hear_b) b_in = jb_play(&t->jb, b_in, p->k);
+        else a_in = jb_play(&t->jb, a_in, p->k);
+        v90m_process_linear(p->a.m, &a_in, &a_tx, 1);
+        v90m_process_linear(p->b.m, &b_in, &b_tx, 1);
+        t->bk++;
+        t->hash = (t->hash ^ (uint16_t)a_tx) * 16777619u;
+        t->hash = (t->hash ^ (uint16_t)b_tx) * 16777619u;
+        bearer_step(&p->line, a_tx, b_tx, &p->a_rx, &p->b_rx);
+    }
     cp_watch(&p->a, p->t_data >= 0); cp_watch(&p->b, p->t_data >= 0);
     if (p->t_data < 0 && p->a.s.moving && p->b.s.moving && p->a.s.modulation == p->conn && p->b.s.modulation == p->conn)
         p->t_data = p->k;
-    p->k++;
+    p->k += steps;
     return p->a.s.end == V90M_END_NONE && p->b.s.end == V90M_END_NONE;
 }
 
@@ -453,9 +487,9 @@ static void slips(void)
         { "x2, answerer hearing", V90M_MOD_V34 | V90M_MOD_X2, V90M_MOD_V34 | V90M_MOD_X2, V90M_CONN_X2, 0, 0 },
         { "K56flex, answerer hearing", V90M_MOD_V34 | V90M_MOD_K56, V90M_MOD_V34 | V90M_MOD_V90 | V90M_MOD_K56,
           V90M_CONN_K56FLEX, 0, 0 },
-        { "V.90, caller hearing", V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 1, 0 },
+        { "V.90, caller hearing", V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 1, 1 },
         { "V.92, caller hearing", V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34, V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34,
-          V90M_CONN_V92, 1, 0 },
+          V90M_CONN_V92, 1, 1 },
     };
     size_t i;
     long tot_r = 0, tot_u = 0;
@@ -532,26 +566,30 @@ static void slips(void)
  * and the rate at the end within a step (2400 bit/s) of unreported's:
  * reports never make a resync the receiver's own runs do not call for,
  * and never hold up a drop the line calls for (0.8.0 follow-up review) */
-typedef struct { unsigned rst; int ended, rx_end; long n_rep; } spam_res;
+typedef struct { unsigned rst; int ended, rx_end; long n_rep, errs, bits; } spam_res;
 enum { SP_CLEAN, SP_SLIPS, SP_B250, SP_B100, NSP };
 static const char *const SP_NAME[] = { "clean line", "+-40 every 6 s", "250 ms bursts every 2.5 s",
                                          "100 ms bursts every 3 s" };
-static void spam_call(unsigned mods, v90m_conn conn, int what, int report, spam_res *o)
+static void spam_call(unsigned mods, v90m_conn conn, int hear_b, int what, int report, spam_res *o)
 {
     lt_t t;
     long t0, next_rep, next_slip;
     int sign = 1;
     unsigned r0;
+    cp_end_t *h;
+    cp_ber_t b0, d;
     memset(o, 0, sizeof *o);
-    if (lt_init(&t, mods, mods, conn, 0) || lt_to_data(&t) || !lt_run(&t, t.p.t_data + 3 * SEC)) { o->ended = -1; return; }
-    r0 = restarts_of(t.p.a.m);
+    if (lt_init(&t, mods, mods, conn, hear_b) || lt_to_data(&t) || !lt_run(&t, t.p.t_data + 3 * SEC)) { o->ended = -1; return; }
+    h = hearer(&t);
+    b0 = cp_ber(h);
+    r0 = restarts_of(h->m);
     t0 = t.p.k; next_rep = t0; next_slip = t0 + 2 * SEC;
     while (t.p.k < t0 + 60 * SEC) {
         long ph = t.p.k - t0 - 2 * SEC;
         if (report && t.p.k >= next_rep) {
             uint32_t now = (uint32_t)t.p.k;
-            if (v90m_line_slip(t.p.a.m, (o->n_rep & 1) ? -480 : 1, now) == V90M_OK) o->n_rep++;
-            (void)v90m_line_hint(t.p.a.m, 0, now);
+            if (v90m_line_slip(h->m, (o->n_rep & 1) ? -480 : 1, now) == V90M_OK) o->n_rep++;
+            (void)v90m_line_hint(h->m, 0, now);
             next_rep += SEC / 10;
         }
         if (what == SP_SLIPS && t.p.k >= next_slip) {
@@ -562,40 +600,161 @@ static void spam_call(unsigned mods, v90m_conn conn, int what, int report, spam_
         if (what == SP_B100) t.p.line.c.noise_a = ph >= 0 && ph % (3 * SEC) < SEC / 10 ? 250 : 0;
         if (!lt_step(&t)) { o->ended = 1; break; }
     }
-    o->rst = restarts_of(t.p.a.m) - r0;
-    o->rx_end = t.p.a.s.rx_bps;
+    o->rst = restarts_of(h->m) - r0;
+    d = cp_ber_since(h, b0);
+    o->errs = d.errs + d.unlocked; o->bits = d.bits;
+    o->rx_end = h->s.rx_bps;
     cp_free(&t.p);
 }
 
 static void spam(void)
 {
-    static const struct { const char *name; unsigned mods; v90m_conn conn; } M[] = {
-        { "V.34", V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34 },
-        { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
+    /* hear_b: the caller hearing (the PCM downstream, 0.9.0): on a clean
+     * line and with the real slips, the bits its hold and undoing of each
+     * report taken cost (at most V90ARX_SLIP_TOKENS, then one every 5 s) */
+    static const struct { const char *name; unsigned mods; v90m_conn conn; int hear_b; } M[] = {
+        { "V.34", V90M_MOD_V34 | V90M_MOD_V22, V90M_CONN_V34, 0 },
+        { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 0 },
+        { "V.90 caller hearing", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90, 1 },
+        { "V.92 caller hearing", V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V92, 1 },
     };
     size_t i;
     int w;
-    printf("4. report spam: a slip report and a hint every 100 ms for 60 s, the answerer hearing\n");
+    printf("4. report spam: a slip report and a hint every 100 ms for 60 s, the answerer hearing (and the caller)\n");
     for (i = 0; i < sizeof M / sizeof M[0]; i++)
-        for (w = 0; w < NSP; w++) {
+        for (w = 0; w < (M[i].hear_b ? SP_B250 : NSP); w++) {
             spam_res s, u;
-            spam_call(M[i].mods, M[i].conn, w, 1, &s);
-            spam_call(M[i].mods, M[i].conn, w, 0, &u);
-            printf("  %s %s: %ld reports taken, restarts %u (unreported %u), %s, %d bit/s at the end (unreported %d)\n",
+            spam_call(M[i].mods, M[i].conn, M[i].hear_b, w, 1, &s);
+            spam_call(M[i].mods, M[i].conn, M[i].hear_b, w, 0, &u);
+            printf("  %s %s: %ld reports taken, restarts %u (unreported %u), %s, %d bit/s at the end (unreported %d)",
                    M[i].name, SP_NAME[w], s.n_rep, s.rst, u.rst, s.ended ? "ENDED" : "up", s.rx_end, u.rx_end);
-            CHECK_EQ_I(s.ended, u.ended); CHECK(s.n_rep >= 400);
+            if (M[i].hear_b) printf("; %ld of %ld bits wrong (unreported %ld of %ld)", s.errs, s.bits, u.errs, u.bits);
+            printf("\n");
+            CHECK_EQ_I(s.ended, u.ended);
             if (w == SP_CLEAN) CHECK(s.rst <= 1);
             CHECK(s.rst <= u.rst + 1);
             CHECK(s.rx_end >= u.rx_end - 2400 && s.rx_end <= u.rx_end + 2400);
+            if (!M[i].hear_b || w == SP_CLEAN) CHECK(s.n_rep >= 400);
+            /* the caller: no restart for the reports, and 2 % of the bits at most */
+            if (M[i].hear_b) { CHECK(s.rst <= u.rst); if (w == SP_CLEAN) CHECK(s.errs * 50 <= s.bits); }
         }
+}
+
+/* ------------------------------------------------ 5. the PCM downstream's slips in place */
+/* Line E11 (0.9.0): the V.90 and V.92 caller hearing slips of +1, -1, +40,
+ * -40 and +160 samples 15 s apart, round again, 9 of them (120 s from the
+ * first to the last), each reported as section 3 reports them (an
+ * insertion before its samples are given, a drop 60 ms after it): on the
+ * clean bearer (the caller a softmodem on the PCM stream, the host's
+ * jitter buffer in front of it), through mu-law and A-law, and behind
+ * sim/dschan (2 km of loop, noise at -65 dBm0; the host's buffer between
+ * the A/D and the modem, so no hybrid echo: an echo through the host's
+ * buffer is not this hook's case, docs/line-interface.md) with a 3 dB pad
+ * and with a robbed bit. Each slip: the call up, no restart, the data
+ * never stopped, and its wrong bits within the bound: an insertion
+ * reported before it, the slip's own (the plan's bar: the bits of the
+ * samples moved; left out exactly, none); a drop reported 60 ms after it,
+ * those of 125 ms (the 60 ms decided out of step, which the receiver
+ * cannot have back, the decisions made again, the descrambler's and the
+ * checker's resync). Behind the loop a drop, reported or not, still runs
+ * the decision feedback away (finish F3; docs/limits.md): one retrain
+ * each, the call up. The far end's bits are printed: our transmitter takes
+ * nothing of a slip (V.92's PCM upstream runs on this receiver's clock).
+ * On the clean bearer the same call unreported: the receiver retrains on
+ * each slip and the call ends at the fourth, as before (printed). */
+static const int S5[] = { 1, -1, 40, -40, 160 };
+#define N5 9
+typedef struct { const char *name; int law, dsch, rbs; double pad; } line5_t;
+
+static void s5_call(const char *mname, unsigned mods, v90m_conn conn, const line5_t *L, int report)
+{
+    lt_t t;
+    dschan_cfg dc;
+    cp_end_t *h;
+    cp_ber_t a0, da;
+    long t0, rx;
+    int i, up = 1, n = 0;
+    memset(&dc, 0, sizeof dc);
+    dc.loop_km = 2; dc.level_db = -6; dc.noise_dbm0 = -65; dc.echo_db = -300; dc.phase = 0.3; dc.seed = 7;
+    dc.pad_db = L->pad; dc.rbs = L->rbs;
+    if (lt_init_line(&t, mods, mods, conn, 1, L->law, L->dsch ? &dc : NULL) || lt_to_data(&t)
+        || !lt_run(&t, t.p.t_data + 3 * SEC)) {
+        printf("  %s, %s: no data mode\n", mname, L->name);
+        CHECK(0);
+        cp_free(&t.p);
+        return;
+    }
+    h = &t.p.b;
+    rx = h->s.rx_bps;
+    printf("  %s, %s (%ld bit/s received)%s:\n", mname, L->name, rx, report ? "" : ", unreported");
+    t0 = t.p.k + 2 * SEC;
+    a0 = cp_ber(&t.p.a);
+    for (i = 0; i < N5 && up; i++) {
+        int s = S5[i % 5];
+        long at_k = t0 + (long)i * 15 * SEC, at, bound, e;
+        cp_ber_t b0, d;
+        unsigned r0;
+        long s0;
+        up = lt_run(&t, at_k);
+        if (!up) break;
+        at = hk(&t);                    /* the slip before the caller's next sample */
+        if (s > 0) t.jb.ins_left = s;
+        else if (jb_drop(&t.jb, -s)) { CHECK(0); break; }
+        if (report && s > 0) CHECK_EQ_I(v90m_line_slip(h->m, s, (uint32_t)at), V90M_OK);
+        b0 = cp_ber(h); r0 = restarts_of(h->m); s0 = h->stops;
+        up = lt_run(&t, at_k + (s < 0 ? 480 : 0));
+        if (up && report && s < 0) CHECK_EQ_I(v90m_line_slip(h->m, s, (uint32_t)at), V90M_OK);
+        if (up) up = lt_run(&t, at_k + 15 * SEC);
+        d = cp_ber_since(h, b0);
+        e = d.errs + d.unlocked;
+        bound = s > 0 ? rx * s / 8000 + 1 : rx / 8;
+        n++;
+        printf("    %+4d: %ld of %ld bits wrong (bound %ld), restarts %u, stops %ld, %s\n", s, e, d.bits, bound,
+               restarts_of(h->m) - r0, h->stops - s0, up ? "up" : "ENDED");
+        /* behind the loop a drop still runs the feedback away (finish F3):
+         * one retrain, as unreported, but never the end of the call; an
+         * insertion there is left out as anywhere (its bits within the
+         * bound), its 15 s may hold the renegotiation back up after the
+         * drop's retrain */
+        if (report && !L->dsch) {
+            CHECK(up); CHECK_EQ_I(restarts_of(h->m) - r0, 0); CHECK_EQ_I(h->stops - s0, 0);
+            CHECK(e <= bound);
+        } else if (report) { CHECK(up && restarts_of(h->m) - r0 <= 1); if (s > 0) CHECK(e <= bound); }
+    }
+    da = cp_ber_since(&t.p.a, a0);
+    printf("    %d slips, %s; the far end: %ld of %ld bits wrong\n", n, up ? "up" : "ENDED", da.errs + da.unlocked, da.bits);
+    if (report) { CHECK_EQ_I(n, N5); CHECK(up); }
+    cp_free(&t.p);
+}
+
+static void pcm_slips(void)
+{
+    static const struct { const char *name; unsigned mods; v90m_conn conn; } M[] = {
+        { "V.90", V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V90 },
+        { "V.92", V90M_MOD_V92 | V90M_MOD_V90 | V90M_MOD_V34, V90M_CONN_V92 },
+    };
+    static const line5_t L[] = {
+        { "clean bearer", -1, 0, 0, 0 },
+        { "mu-law", 0, 0, 0, 0 },
+        { "A-law", 1, 0, 0, 0 },
+        { "2 km, 3 dB pad", 0, 1, 0, 3 },
+        { "2 km, robbed bit", 0, 1, 1, 0 },
+    };
+    size_t i, j;
+    printf("5. the PCM downstream's slips in place: +1, -1, +40, -40, +160 15 s apart, 9 of them, reported\n");
+    for (i = 0; i < sizeof M / sizeof M[0]; i++) {
+        for (j = 0; j < sizeof L / sizeof L[0]; j++) s5_call(M[i].name, M[i].mods, M[i].conn, &L[j], 1);
+        s5_call(M[i].name, M[i].mods, M[i].conn, &L[0], 0);
+    }
 }
 
 int main(int argc, char **argv)
 {
-    int only = t_case_arg(argc, argv, 4);
+    int only = t_case_arg(argc, argv, 5);
     if (T_CASE(only, 1)) ranges_states();
     if (T_CASE(only, 2)) gaps();
     if (T_CASE(only, 3)) slips();
     if (T_CASE(only, 4)) spam();
+    if (T_CASE(only, 5)) pcm_slips();
     T_REPORT("line_events");
 }

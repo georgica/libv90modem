@@ -259,6 +259,11 @@ int     orig_moving(const orig_t *o);
  * the V.90 / V.92 downstream's fill watch (v90arx_fill_host); the other
  * receivers ride a fill out by themselves */
 void    orig_line_fill(orig_t *o, int on);
+/* the host's slip (v90m_line_slip): delta samples inserted (> 0) or
+ * dropped (< 0) at the sample rel from the one given next; the V.90 / V.92
+ * PCM downstream moves back in step there (v90a_slip, 0.9.0); 0, or -1
+ * (another receiver, or nothing done) */
+int     orig_line_slip(orig_t *o, int delta, int32_t rel);
 /* the receiver's signal to error ratio in data mode, 0.1 dB (0..600), as
  * answer_snr_db10; -1 where there is none (V.21) */
 int     orig_snr_db10(const orig_t *o);

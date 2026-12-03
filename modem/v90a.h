@@ -282,10 +282,21 @@ typedef struct {
     int        best_rate;           /* the highest downstream of this call */
     int        rt_why;              /* the last retrain begun: 0 the digital modem's, else ours,
                                        why (WHY_* of callev.h) */
+    uint32_t   slip_at;             /* the host's slip ahead (v90a_slip): the tick (now) it is at, */
+    int16_t    slip_d;              /* its size (v90arx_slip's delta), */
+    uint8_t    slip_due;            /* 1 while it waits */
 } v90a_t;
 
 void    v90a_init(v90a_t *a, const v90a_cfg *cfg);
 int16_t v90a_tick(v90a_t *a, int16_t rx);
+/* The host's slip of the received stream (0.9.0, line E11): delta samples
+ * inserted (> 0) or dropped (< 0) at the sample rel from the next one
+ * given (0: the next; < 0: one already given). The PCM downstream's
+ * receiver moves back in step there, or at once when that is past
+ * (v90arx_slip: how, and how a wrong report is undone). In data mode
+ * only; one ahead at a time. 0, or -1 (nothing done: not in data mode,
+ * one already waiting, or the receiver's own refusal). */
+int     v90a_slip(v90a_t *a, int delta, int32_t rel);
 /* data signalling rates, bit/s, 0 outside data mode: tx = upstream, rx = downstream */
 int     v90a_tx_rate(const v90a_t *a);
 int     v90a_rx_rate(const v90a_t *a);
