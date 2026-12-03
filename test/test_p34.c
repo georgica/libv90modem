@@ -267,7 +267,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 48
+#define NCASES 50
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the

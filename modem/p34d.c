@@ -725,7 +725,9 @@ uint8_t p34d_tick(p34d_t *p, int16_t rxs)
     /* Tone A asks for a retrain in data mode and in Phase 4 alike: a caller
      * may give a start-up up there (a U.S. Robotics 56K did, 0.7 s into our
      * MP, and went unheard until T_PHASE4_MS). During DIL, require the
-     * guard as well (9.3.1, 9.5.1.2) to reject 2400 Hz energy alone. */
+     * guard as well (Tone A is sent with it: V.34 10.1.2.1, by way of V.90
+     * 8.2.1) to reject 2400 Hz energy alone; the retrain itself is 9.3.1,
+     * 9.5.1.2 */
     if (p->state == P34_DIL && sig == V90TX_DIL && p->s_events == 1 && p->rxmode == RX_SRES) {
         if (tonedet_tick_guarded(&p->tone_a, x)) { retrain(p, 0); return octet; }
     } else if (p->state >= P34_RI && p->state <= P34_RT) {
