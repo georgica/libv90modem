@@ -157,6 +157,60 @@ static void data_index1(void)
     CHECK_EQ_I(A.modulation, ANS_MOD_X2);
 }
 
+/* 0.8.2: with x2 offered our INFO0a says 3429 too (bits 14 and 19), as a V.34
+ * caller may yet turn out to be no x2 client. Our x2 client tests bits 23
+ * and 24 of it (x2c_server_is_x2; the Courier's own test reads 18 of its
+ * INFO0 and 23 / 24 of ours, x2-facts.md "Phase 2 marker") and sends its
+ * marker: the x2 call is as before but for our INFO0a's samples. b7b0541 (before 0.8.2's change), data_index1's call for 20 s:
+ * the hash (FNV-1a) of the answerer's octets, all and from the end of its
+ * INFO0 state on, of the caller's samples, and the frames each end got.
+ * With ANS_MODE_V34_NO_3429 the answerer's whole call is as before. */
+#define X3_A_ALL   0x37153a9bu
+#define X3_A_AFTER 0xe72e3d4fu
+#define X3_O_ALL   0xe3f10b94u
+#define X3_GOOD_O  1015L
+#define X3_GOOD_A  960L
+
+typedef struct { uint32_t a_all, a_after, o_all; int on; } x3h_t;
+static void fnv(uint32_t *h, unsigned v) { *h = (*h ^ v) * 16777619u; }
+
+static void x3_call(unsigned amodes, x3h_t *h)
+{
+    lc_reset(); LC.max_rx = 32000;
+    start(X2A | amodes, X2O, 0, 0);
+    h->a_all = h->a_after = h->o_all = 2166136261u; h->on = 0;
+    while (L.n < 8000L * 20 && O.phase != ORIG_FAILED && A.phase != ANS_FAILED) {
+        step();
+        if ((A.phase == ANS_V34 && A.v34.state == V34A_PHASE2 && A.v34.p2.state != P2N_INFO0) || A.phase == ANS_X2)
+            h->on = 1;
+        fnv(&h->a_all, L.down[(L.n - 1) & (DL - 1)]);
+        if (h->on) fnv(&h->a_after, L.down[(L.n - 1) & (DL - 1)]);
+        fnv(&h->o_all, (uint16_t)L.up[(L.n - 1) & (DL - 1)]);
+    }
+    printf("  x2 call%s: A %08x after %08x, O %08x; frames caller %ld good %ld bad, answerer %ld good %ld bad;"
+           " %d down / %d up, INFO0a %s 3429\n", amodes ? " (opt-out)" : "", (unsigned)h->a_all, (unsigned)h->a_after,
+           (unsigned)h->o_all, HO.good, HO.bad, HA.good, HA.bad, O.rx_bitrate, O.bitrate,
+           (A.v34.p2.cfg.sr_mask & P2N_SR_3429) ? "with" : "without");
+    CHECK_EQ_I(O.modulation, ORIG_MOD_X2); CHECK_EQ_I(A.modulation, ANS_MOD_X2);
+    CHECK_EQ_I(A.v34.p2.x2_marker, X2C_MARKER_BODY);
+    CHECK(orig_moving(&O) && answer_moving(&A));
+    CHECK_EQ_I(O.rx_bitrate, 32000); CHECK_EQ_I(O.bitrate, 28800);
+    CHECK_EQ_I(HO.bad, 0); CHECK_EQ_I(HA.bad, 0);
+    CHECK_EQ_I(HO.good, X3_GOOD_O); CHECK_EQ_I(HA.good, X3_GOOD_A);
+    CHECK_EQ_I(h->o_all, X3_O_ALL);
+}
+
+static void info0a_3429(void)
+{
+    x3h_t h;
+    x3_call(0, &h);
+    CHECK((A.v34.p2.cfg.sr_mask & P2N_SR_3429) != 0);
+    CHECK(h.a_all != X3_A_ALL); CHECK_EQ_I(h.a_after, X3_A_AFTER);
+    x3_call(ANS_MODE_V34_NO_3429, &h);
+    CHECK_EQ_I(A.v34.p2.cfg.sr_mask & P2N_SR_3429, 0);
+    CHECK_EQ_I(h.a_all, X3_A_ALL); CHECK_EQ_I(h.a_after, X3_A_AFTER);
+}
+
 static void fall_forward(void)
 {
     lc_reset(); LC.max_rx = 54666;
@@ -375,7 +429,7 @@ int main(int argc, char **argv)
         { "up28800_default", up28800_default }, { "up31200", up31200 }, { "record_switch", record_switch },
         { "our_retrain", our_retrain }, { "server_retrain", server_retrain }, { "retrain_third", retrain_third },
         { "reneg_bad_b1", reneg_bad_b1 }, { "alaw", alaw }, { "alaw_transcoded", alaw_transcoded },
-        { "lost_index14", lost_index14 }, { "bounded_waits", bounded_waits },
+        { "lost_index14", lost_index14 }, { "bounded_waits", bounded_waits }, { "info0a_3429", info0a_3429 },
     };
     int ncases = (int)(sizeof cases / sizeof cases[0]), only = t_case_arg(argc, argv, ncases), i;
     for (i = 0; i < ncases; i++) {

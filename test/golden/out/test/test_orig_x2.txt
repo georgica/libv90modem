@@ -55,4 +55,7 @@ lost_index14:
 bounded_waits:
   an endless L1: ended after 15.00 s, error 6
   records without the acknowledge: ended after 12.00 s, error 2
-test_orig_x2: 162 checks, 0 failures
+info0a_3429:
+  x2 call: A cb882bf1 after e72e3d4f, O e3f10b94; frames caller 1015 good 0 bad, answerer 960 good 0 bad; 32000 down / 28800 up, INFO0a with 3429
+  x2 call (opt-out): A 37153a9b after e72e3d4f, O e3f10b94; frames caller 1015 good 0 bad, answerer 960 good 0 bad; 32000 down / 28800 up, INFO0a without 3429
+test_orig_x2: 190 checks, 0 failures

@@ -63,8 +63,8 @@ extern "C" {
 
 #define V90M_VERSION_MAJOR 0
 #define V90M_VERSION_MINOR 8
-#define V90M_VERSION_PATCH 1
-/* "0.8.1": the version of the library linked in (may differ from the header) */
+#define V90M_VERSION_PATCH 2
+/* "0.8.2": the version of the library linked in (may differ from the header) */
 const char *v90m_version(void);
 
 /* error codes (negative returns) */
@@ -398,11 +398,13 @@ typedef enum {
  * most (on a tie the higher symbol rate). With this bit, neither end of
  * that does: 3000 and 3200, as before 0.9.0, sample for sample. V.92's
  * PCM upstream has no symbol rate of this kind. Not x2's or K56flex's
- * upstream (3200 baud, which their clients are built for). Answering with
- * x2 offered, and calling after a K56flex agreement, our INFO0 stays
- * without 3429 whatever this bit says. Answering with K56flex agreed, our INFO0a does offer 3429
- * (without this bit), and a client whose INFO1c takes K56flex up gets 3200
- * and the flagged INFO1a as before; one that declines it may get 3429. */
+ * upstream (3200 baud, which their clients are built for). Calling after
+ * a K56flex agreement, our INFO0c stays without 3429 whatever this bit
+ * says. Answering with x2 offered (from 0.8.2) or K56flex agreed, our
+ * INFO0a does offer 3429 (without this bit): an x2 client sends its marker
+ * and goes x2 as before, a client whose INFO1c takes K56flex up gets 3200
+ * and the flagged INFO1a as before, and a caller that goes on as V.34 may
+ * get 3429. */
 #define V90M_OPT_V34_NO_3429    0x80000000u
 
 /* the modulation of a connection (v90m_state.modulation) */
