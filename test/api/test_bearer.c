@@ -34,9 +34,11 @@
  * (line E2: the calling receiver holds through comfort noise); V.90/late
  * and V.90/dup shift the PCM stream by a packet (E11); V.34/drift+100 came
  * off with 3429 (0.8.0 F19: up at 14400 / 12000, 22.7 % delivered right,
- * where at 3200 no data mode came) */
+ * where at 3200 no data mode came); V.32bis/drift+100 came off with its
+ * rate renegotiation (0.9.0: up at 9600, 83.8 % delivered right, where it
+ * retrained three times and was lost after 31 s) */
 static const char *const XLOST[] = {
-    "V.32bis/drift+100", "V.90/late", "V.90/dup", "V.90/drift+100", "V.90/drift-100",
+    "V.90/late", "V.90/dup", "V.90/drift+100", "V.90/drift-100",
 };
 
 static inline int is_xlost(const char *key)

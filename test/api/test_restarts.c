@@ -8,7 +8,10 @@
  *    line noisier into it): ours for its errors there, the far end's at the
  *    caller;
  *  - v90m_retrain on either end: the host's there, the far end's at the
- *    other (V.34, V.90, V.32bis).
+ *    other (V.34, V.90, V.32bis);
+ *  - V.32bis (0.9.0): the caller's renegotiation, and the answerer's
+ *    policy taking the rate down for its errors (ours there for its
+ *    errors, the far end's at the caller).
  * Each time the split adds up to v90m_stats' counts, and the last one's
  * time is where the data stopped. HST's 0x2R / 0x3R are test_answer_hst's
  * (down, retrain_by_2R, retrain_back, up); the V.90 caller's watch on its
@@ -69,6 +72,8 @@ static int16_t noise(int rms)
 }
 
 enum { ASK_RENEG, NOISE, RETRAIN_CALLER, RETRAIN_ANSWERER };
+/* V.32bis: noise into the answerer that 14400 does not carry (its policy goes down) */
+#define V32_NOISE 300
 
 /* the call to data mode in conn, one event 1 s later, then until both ends
  * have moved data again for 2 s (at most 40 s); the stops seen */
@@ -207,6 +212,18 @@ int main(void)
     call("V.32bis", V90M_MOD_V32BIS, V90M_CONN_V32BIS, RETRAIN_CALLER, 0, &c, &a);
     CHECK_EQ_I(c.retrain_ours, 1); CHECK_EQ_I(c.retrain_host, 1); CHECK_EQ_I(c.retrain_far, 0); CHECK_EQ_I(c.last, V90M_CAUSE_HOST);
     CHECK_EQ_I(a.retrain_ours, 0); CHECK_EQ_I(a.retrain_far, 1); CHECK_EQ_I(a.last, V90M_CAUSE_FAR);
+
+    /* V.32bis (8.1, 0.9.0): the caller's renegotiation asked for, ours
+     * there and the far end's at the answerer; the line noisier into the
+     * answerer, its policy's renegotiation down, ours for its errors */
+    call("V.32bis", V90M_MOD_V32BIS, V90M_CONN_V32BIS, ASK_RENEG, 0, &c, &a);
+    CHECK_EQ_I(c.reneg_ours, 1); CHECK_EQ_I(c.reneg_far, 0); CHECK_EQ_I(c.last, V90M_CAUSE_OURS); CHECK_EQ_I(c.last_retrain, 0);
+    CHECK_EQ_I(a.reneg_ours, 0); CHECK_EQ_I(a.reneg_far, 1); CHECK_EQ_I(a.last, V90M_CAUSE_FAR); CHECK_EQ_I(a.last_retrain, 0);
+    CHECK_EQ_I(c.retrain_ours + c.retrain_far + a.retrain_ours + a.retrain_far, 0);
+    call("V.32bis", V90M_MOD_V32BIS, V90M_CONN_V32BIS, NOISE, V32_NOISE, &c, &a);
+    CHECK_EQ_I(a.reneg_ours, 1); CHECK_EQ_I(a.reneg_far, 0); CHECK_EQ_I(a.last, V90M_CAUSE_RX_ERRORS); CHECK_EQ_I(a.last_retrain, 0);
+    CHECK_EQ_I(c.reneg_ours, 0); CHECK_EQ_I(c.reneg_far, 1); CHECK_EQ_I(c.last, V90M_CAUSE_FAR);
+    CHECK_EQ_I(c.retrain_ours + c.retrain_far + a.retrain_ours + a.retrain_far, 0);
 
     cleardown_deaf();
 
