@@ -491,16 +491,20 @@ int main(void)
 
         memset(&s, 0, sizeof s);
         s.d_ca = 20; s.d_ac = 24; s.g_ca = 0.5; s.g_ac = 0.5; s.noise = 2.0;
-        /* INFO0a with x2: max_sr_diff = 4 (bit 23 of 21..23) and cme (bit 24);
+        /* the default mask (3429 too), as a host that offers x2 has it */
+        ac.sr_mask = 0;
+        /* INFO0a with x2: max_sr_diff = 4 (bit 23 of 21..23) and cme (bit 24),
+         * and 3429 (bits 14 and 19) as without x2 (0.8.0 F19 left it out);
          * the rest, and the call, as without */
         ac.x2 = 1; g_slot = 0;
         run(&s, &r, &ac, &cc);
         CHECK_EQ_I(r.a.state, P2N_DONE); CHECK_EQ_I(r.c.state, P2C_DONE);
         CHECK_EQ_I(r.c.info0a.max_sr_diff, 4); CHECK_EQ_I(r.c.info0a.cme, 1);
         CHECK_EQ_I(r.c.info0a.c1664, 1); CHECK_EQ_I(r.c.info0a.pwr_reduce, 1);
-        CHECK_EQ_I(r.c.info0a.lo3200, 1); CHECK_EQ_I(r.c.info0a.hi3200, 1); CHECK_EQ_I(r.c.info0a.allow3429, 0);
+        CHECK_EQ_I(r.c.info0a.lo3200, 1); CHECK_EQ_I(r.c.info0a.hi3200, 1);
+        CHECK_EQ_I(r.c.info0a.sr3429, 1); CHECK_EQ_I(r.c.info0a.allow3429, 1);
         CHECK_EQ_I(r.a.x2_marker, -1);
-        CHECK_EQ_I(r.a.sym_rate, 3200);
+        CHECK_EQ_I(r.a.sym_rate, 3429);
         {
             info0_t i0; uint8_t f[INFO_MAX_BITS];
             memset(&i0, 0, sizeof i0); i0.max_sr_diff = 4; i0.cme = 1;
@@ -515,6 +519,17 @@ int main(void)
         same = r0.ntx == r.ntx;
         for (k = 0; k < r.ntx && k < r0.ntx; k++) if (txlog[0][k] != txlog[1][k]) same = 0;
         CHECK(same);
+        CHECK_EQ_I(r0.a.sym_rate, 3429);
+        /* the opt-out's mask (V90M_OPT_V34_NO_3429) with x2: INFO0a without
+         * 3429, and 3200, as 0.8.0 had it */
+        ac.x2 = 1; g_slot = 0; ac.sr_mask = SR_OLD;
+        run(&s, &r0, &ac, &cc);
+        CHECK_EQ_I(r0.a.state, P2N_DONE); CHECK_EQ_I(r0.c.state, P2C_DONE);
+        CHECK_EQ_I(r0.c.info0a.max_sr_diff, 4); CHECK_EQ_I(r0.c.info0a.cme, 1);
+        CHECK_EQ_I(r0.c.info0a.sr3429, 0); CHECK_EQ_I(r0.c.info0a.allow3429, 0);
+        CHECK_EQ_I(r0.a.x2_marker, -1);
+        CHECK_EQ_I(r0.a.sym_rate, 3200);
+        ac.sr_mask = 0;
 
         /* the marker 4d 170 ms after our L1 began: x2 */
         ac.x2 = 1; g_slot = 0;
@@ -589,6 +604,7 @@ int main(void)
         CHECK(same);
         s = keep;
         ac.x2 = 0; g_slot = 0;
+        ac.sr_mask = SR_OLD;            /* what follows is about 2400, 3000 and 3200 */
     }
 
     /* ---- K56flex (k56 design, decision 6; k56-facts.md "Phase 2") ---- */
