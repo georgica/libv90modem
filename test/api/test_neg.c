@@ -195,8 +195,9 @@ static void test_v8(void)
     CHECK(find(&a, V90M_CONN_V90, V90M_BASIS_V8) != NULL);
     end_free(&c); end_free(&a);
 
-    /* nothing in common: what the caller offered is still told */
-    pair(&c, &a, V90M_MOD_V21, V90M_MOD_V22);
+    /* nothing in common: what the caller offered is still told (the answerer
+     * has no V.22 or V.21: it would go on as without V.8 from 0.9.0) */
+    pair(&c, &a, V90M_MOD_V21, V90M_MOD_V34);
     printf("  V.8, nothing in common:\n"); show("answerer", &a); show("caller", &c);
     v90m_get_negotiation(a.m, &an);
     CHECK_EQ_I(an.far_menu, 1);

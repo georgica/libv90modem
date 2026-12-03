@@ -10,6 +10,28 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+### Added, answering: no V.8 (`V90M_OPT_NO_V8`), and a V.8 with nothing in common goes on without V.8 (issue #44)
+
+Found on the bench with a USR Courier calling a v90d port in HST mode: it
+sends V.8 CM, and an HST-only answerer found nothing in common and hung up
+in 2 to 3 s, so HST was never tried.
+- `V90M_OPT_NO_V8` (0x1000, `v90m_cfg.options` only: every option bit from
+  16 up is taken), off by default. Answering: plain ANS (2100 Hz with the
+  phase reversals, no 15 Hz modulation), the caller's CI and CM ignored, no
+  JM, then the start-up of a caller without V.8 (HST's back channel, V.32bis,
+  V.22bis, V.21, Bell 103, V.23) after the same 5 s of tone. V.34, V.90,
+  V.92, x2 and K56flex are not offered. Calling: ignored.
+- Without it, a V.8 exchange that ends with no mode in common (it was
+  `V90M_END_NO_COMMON`) now goes on as a call without V.8 when HST (linked),
+  V.22, V.21 or V.23 is on offer; with none of them on offer the end is as
+  before. An answerer that offers V.34 or V.32bis is unchanged: V.8 still
+  picks the faster mode.
+- Simulation only: `test_answer_hst` `no_v8` (V.32bis, V.22bis and HST
+  callers against the option, the tone read by the calling modem's detector,
+  a caller's CM left without a JM) and `v8_nocommon` (a V.8 caller whose CM
+  shares nothing with an HST-only answerer connects as HST; nothing to
+  fall back to ends as before). Not yet against a real Courier.
+
 ### Added, calling: the PCM downstream moves back in step at a reported slip (line E11)
 
 The 0.8.0 follow-up's diagnosis, repaired: a host's `v90m_line_slip` now

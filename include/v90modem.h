@@ -408,6 +408,22 @@ typedef enum {
  * and the flagged INFO1a as before, and a caller that goes on as V.34 may
  * get 3429. */
 #define V90M_OPT_V34_NO_3429    0x80000000u
+/* Not a modulation (added in 0.9.0): an option bit, off by default, valid
+ * in v90m_cfg.options ONLY (every option bit from 16 up is taken: this one
+ * is bit 12 of the field, which no modulation uses there; in .modulations
+ * it is V90M_EINVAL). Answering: no V.8. Our answer tone is plain ANS (2100
+ * Hz with the phase reversals, no 15 Hz modulation), the caller's CI and CM
+ * are not listened for, no JM is sent, and the call goes on as if the caller
+ * had never used V.8: HST's back channel first (V90M_MOD_HST with an
+ * endpoint linked), V.32bis (a caller's AA), V.22bis, V.21, Bell 103 and
+ * V.23 by what the caller itself starts, after the same 5 s of tone. What
+ * needs V.8 is not offered: V.34, V.90, V.92 (and Quick Connect), x2 and
+ * K56flex. For a host whose caller sends CM but wants HST (a USR Courier),
+ * or that wants no V.8 per port. Without it, a V.8 caller whose CM shares
+ * no mode with ours (from 0.9.0) goes on as a caller without V.8 too,
+ * instead of V90M_END_NO_COMMON, when one of the above is on offer.
+ * Calling: ignored. */
+#define V90M_OPT_NO_V8          0x1000u
 
 /* the modulation of a connection (v90m_state.modulation) */
 typedef enum {

@@ -2009,8 +2009,10 @@ The history of these counts:
 - A public call for a rate renegotiation of the calling side's own: the
   analogue V.90 / V.92 modem does one by itself when its receiver needs it.
 - V.8 never falls back to Bell: a caller that has heard ANSam with a V.8
-  modulation on offer goes V.8, and a V.8 exchange with nothing in common
-  ends the call (`V90M_END_NO_COMMON`).
+  modulation on offer goes V.8. A V.8 exchange with nothing in common
+  goes on, from 0.9.0, as a call without V.8 when one is on offer (HST's
+  back channel, V.22bis, V.21, V.23: "The start of a call"), and ends the
+  call (`V90M_END_NO_COMMON`) only when none is.
 - A V.8 CJ cut short by the caller (its carrier ending inside the third
   zero octet) is taken from 0.7.6 when, after two zero octets, the V.21(L)
   carrier falls below our squelch (about -46 dBm0) before a third octet or

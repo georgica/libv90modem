@@ -339,10 +339,16 @@ int main(void)
     CHECK_EQ_I(o.modulation, ANS_MOD_V22); CHECK_EQ_I(o.bitrate, 1200);
     CHECK(!strcmp(o.got_a, msg_c)); CHECK(!strcmp(o.got_c, msg_a));
 
-    /* 5. V.8 caller with nothing in common (V.32 only): clean failure */
-    run(1, V8_MOD_V32, 0, ours, 14, 3000, &o);
+    /* 5. V.8 caller with nothing in common (V.32 only): clean failure when no
+     * start-up of a caller without V.8 is on offer (V.22, V.21, V.23, HST);
+     * with one (0.9.0), the call goes on as without V.8: V.22 (the caller
+     * says nothing more, so the last phase is V.22 or then V.21) */
+    run(1, V8_MOD_V32, 0, ours & ~(V8_MOD_V22 | V8_MOD_V21), 14, 3000, &o);
     CHECK(o.connected_at < 0);
     CHECK_EQ_I(o.phase, ANS_FAILED);
+    run(1, V8_MOD_V32, 0, ours, 14, 3000, &o);
+    CHECK(o.connected_at < 0);
+    CHECK(o.phase == ANS_V22 || o.phase == ANS_V21);
 
     /* 6. a Bell 103 caller: no V.8, and its mark is 1270 Hz where a V.21
      * caller's is 980 Hz. We answer on 2225 / 2025 Hz, 300 bit/s. */

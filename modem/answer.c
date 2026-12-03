@@ -127,7 +127,7 @@ static int32_t phase_budget(const answer_t *a)
  * line as well (spec X4) */
 static void x2_offer(answer_t *a)
 {
-    int on = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34)
+    int on = (a->cfg.modes & ANS_MODE_X2) && (a->cfg.modes & V8_MOD_V34) && !(a->cfg.v8_opts & ANS_V8_OPT_NO_V8)
              && (!a->p2cfg.alaw || (a->cfg.modes & ANS_MODE_X2_ALAW));
     a->x2_offered = (uint8_t)((a->x2_offered & ANS_X2_UP31200) | (on ? ANS_X2_OFFERED : 0u));
     if (on) v8ans_offer_x2(&a->v8);
@@ -140,7 +140,7 @@ static void x2_offer(answer_t *a)
  * sample. */
 static void k56_offer(answer_t *a)
 {
-    a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34)
+    a->k56_offered = (a->cfg.modes & ANS_MODE_K56) && (a->cfg.modes & V8_MOD_V34) && !(a->cfg.v8_opts & ANS_V8_OPT_NO_V8)
                      && (!a->p2cfg.alaw || (a->cfg.k56_opts & ANS_K56_OPT_ALAW));
     if (a->t != 0 || (a->phase != ANS_V8 && a->phase != ANS_V8BIS)) return;
     if (a->k56_offered) {
@@ -194,6 +194,8 @@ void answer_init(answer_t *a, const answer_cfg *cfg)
      * ANS_MODE_NO_QC answers it as 0.7.3 did; a K56flex agreement takes
      * it away (modem/ans_k56.c) */
     v8ans_offer_qc(&a->v8, (cfg->modes & ANS_MODE_V90) && (cfg->modes & ANS_MODE_V92) && !(cfg->modes & ANS_MODE_NO_QC));
+    /* no V.8 (V90M_OPT_NO_V8): plain ANS, nothing of the caller's heard */
+    if (cfg->v8_opts & ANS_V8_OPT_NO_V8) v8ans_no_v8(&a->v8);
     a->x2_offered = 0;
     x2_offer(a);
     a->k56 = 0;
@@ -233,6 +235,28 @@ void ans_start_no_cm(answer_t *a)
     else ans_fail(a, ANS_END_FAILED);
 }
 
+/* HST offered, and an endpoint linked now (decision 18): listen for its back
+ * channel first; not after a QC1a was taken, which decided HST
+ * (answer_hst_decided) and may have outlived the endpoint */
+static int hst_wait_now(const answer_t *a)
+{
+    return (a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED) && !(a->v8.qc.flags & V8A_QC_ACCEPTED);
+}
+
+/* is there a start-up of a caller without V.8 to go to (ans_start_no_cm
+ * fails the call without one) */
+static int no_v8_start_possible(const answer_t *a)
+{
+    return (hst_wait_now(a) || (a->cfg.modes & (V8_MOD_V22 | V8_MOD_V21 | ANS_V23_MODES)));
+}
+
+/* the start-up of a caller without V.8: HST's back channel first, else V.22 (bis), V.21, V.23 */
+static void ans_start_no_v8(answer_t *a)
+{
+    if (hst_wait_now(a)) ans_start_hst_wait(a);
+    else ans_start_no_cm(a);
+}
+
 static int16_t tick_v8(answer_t *a, int16_t rx)
 {
     int16_t tx = 0;
@@ -244,14 +268,8 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
         return 0;
     }
     if (v8ans_tick(&a->v8, rx, &tx) != V8A_DONE) return tx;
-    if (a->v8.result == V8A_RES_NO_CM) {           /* pre-V.8 caller */
-        /* HST offered, and an endpoint linked now (decision 18): listen
-         * for its back channel first; not after a QC1a was taken, which
-         * decided HST (answer_hst_decided) and may have outlived the
-         * endpoint */
-        if ((a->cfg.modes & ANS_MODE_HST) && (a->cfg.modes & ANS_MODE_HST_LINKED)
-            && !(a->v8.qc.flags & V8A_QC_ACCEPTED)) ans_start_hst_wait(a);
-        else ans_start_no_cm(a);
+    if (a->v8.result == V8A_RES_NO_CM) {           /* pre-V.8 caller (or V90M_OPT_NO_V8) */
+        ans_start_no_v8(a);
         return tx;
     }
     a->used_v8 = 1;
@@ -270,7 +288,14 @@ static int16_t tick_v8(answer_t *a, int16_t rx)
     else if (a->v8.selected == 10 && (a->cfg.modes & V8_MOD_V23)) ans_start_v23(a, 0, 0);
     else if (a->v8.selected == 11 && (a->cfg.modes & V8_MOD_V23HD)) ans_start_v23(a, 1, 0);
     else if (a->v8.selected == 12) ans_start_v21(a);
-    else ans_fail(a, ANS_END_NO_COMMON);               /* nothing in common */
+    else if (no_v8_start_possible(a)) {
+        /* nothing in common (0.9.0): as if the caller had not used V.8, so
+         * that an HST-only answerer still reaches an HST caller that sent
+         * CM (a USR Courier does, in HST mode too). With nothing to start
+         * that way: the end it always was */
+        a->used_v8 = 0;
+        ans_start_no_v8(a);
+    } else ans_fail(a, ANS_END_NO_COMMON);
     return tx;
 }
 

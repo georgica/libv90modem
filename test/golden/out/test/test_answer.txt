@@ -2,6 +2,7 @@
   answer: V.8 + V.21 connected at 2.75 s
   answer: legacy V.22bis connected at 6.93 s
   not connected: answer phase 3 (v8 state 4 result 1, v22 state 6) peer phase 3
+  not connected: answer phase 2 (v8 state 4 result 1, v22 state 0) peer phase 3
   answer: Bell 103 connected at 5.58 s, "caller says hello, 0123456789" / "answerer replies: ~{}[] OK"
   answer: Bell 103 without V.22 connected at 5.44 s
   answer: Bell 212A connected at 10.96 s, "caller says hello, 0123456789" / "answerer replies: ~{}[] OK"
@@ -17,4 +18,4 @@
   answer: V.34, the 5th retrain in a row, never connected: end 1
   answer: V.90, the 4th retrain in a row, after data mode: end 6
   answer: V.34, the 5th retrain in a row, after data mode: end 6
-answer: 115 checks, 0 failures
+answer: 117 checks, 0 failures
