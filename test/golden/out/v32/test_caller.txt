@@ -27,14 +27,42 @@ V.32bis calling modem against the answering modem
     after the retrain: caller -> answerer 28283 bits 0 errors, answerer -> caller 28283 bits 0 errors
   retrain asked for by the caller: both ends retraining 94 ms later; data again after 3.46 s at 9600 bit/s
     after the retrain: caller -> answerer 28283 bits 0 errors, answerer -> caller 28283 bits 0 errors
-  rate renegotiation asked for by the answerer (R4 0fd1): caller R5 0ff9, E for 9600 bit/s; after 213 ms caller state 16 at 9600 bit/s, error 0
+  rate renegotiation, clean line: data at 14400 bit/s
+  the answerer's, down to 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
     then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28319 bits 0 errors
-  rate renegotiation asked for by the answerer (R4 0ff9): caller R5 0fd1, E for 9600 bit/s; after 213 ms caller state 16 at 9600 bit/s, error 0
+  the answerer's, up to 14400: R4 0ff9, R5 0ff9; E for 14400 bit/s both ways; data again after 213 ms, 14400 / 14400 bit/s
+    then: caller -> answerer 42517 bits 0 errors, answerer -> caller 42511 bits 0 errors
+  the caller's, down to 7200: R4 0dd1, R5 0ff9; E for 7200 bit/s both ways; data again after 213 ms, 7200 / 7200 bit/s
+    then: caller -> answerer 21226 bits 0 errors, answerer -> caller 21220 bits 0 errors
+  the caller's, up to 14400: R4 0ff9, R5 0ff9; E for 14400 bit/s both ways; data again after 213 ms, 14400 / 14400 bit/s
+    then: caller -> answerer 42517 bits 0 errors, answerer -> caller 42505 bits 0 errors
+  the answerer's, down to 4800: R4 0d91, R5 0ff9; E for 4800 bit/s both ways; data again after 204 ms, 4800 / 4800 bit/s
+    then: caller -> answerer 14175 bits 0 errors, answerer -> caller 14173 bits 0 errors
+  both at once, the answerer's for 14400, the caller's for 9600: R4 0ff9, R5 0fd1; E for 9600 bit/s both ways; data again after 136 ms, 9600 / 9600 bit/s
+    then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28315 bits 0 errors
+  the caller's at the same rate: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
+    then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28315 bits 0 errors
+  the caller up to 9600: data at 9600 bit/s
+  the answerer's for 14400: the caller's R5 holds it (8 Note 1): R4 0ff9, R5 0fd1; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
     then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28319 bits 0 errors
-  rate renegotiation asked for by the answerer (R4 0f91): caller R5 0999, E for 0 bit/s; after 157 ms caller state 18 at 14400 bit/s, error 3
+  the caller's for 14400: its own R4 stops at 9600: R4 0fd1, R5 0ff9; E for 9600 bit/s both ways; data again after 213 ms, 9600 / 9600 bit/s
+    then: caller -> answerer 28323 bits 0 errors, answerer -> caller 28315 bits 0 errors
+  10 dB loss, -45 dBm0 noise, 1 Hz, 100 ppm: data at 9600 bit/s
+  the answerer's for 14400: the caller's R5 by its receiver's error: R4 0ff9, R5 0fd1; E for 9600 bit/s both ways; data again after 224 ms, 9600 / 9600 bit/s
+    then: caller -> answerer 28283 bits 0 errors, answerer -> caller 28279 bits 0 errors
+  the caller's for 14400: the answerer's R5 the same: R4 0ff9, R5 0fd1; E for 9600 bit/s both ways; data again after 224 ms, 9600 / 9600 bit/s
+    then: caller -> answerer 28287 bits 0 errors, answerer -> caller 28279 bits 0 errors
+  the caller 14400 only: data at 14400 bit/s
+  the answerer's for 9600: nothing in common (8 Note 2): R4 0fd1, R5 0999; E for 0 bit/s both ways; data again after 157 ms; ended: caller error 3, answerer error 3
+  the line turns noisy (some 17 dB): renegotiated down after 2.24 s to 9600 bit/s (ours: answerer 1, caller 0; retrains 0 / 0)
+    on the noisy line: caller -> answerer 28323 bits 0 errors, answerer -> caller 28319 bits 0 errors
+  quiet again: back at 14400 bit/s 70.1 s after the drop (ours: answerer 2, caller 1; retrains 0 / 0)
+    back up: caller -> answerer 42517 bits 0 errors, answerer -> caller 42511 bits 0 errors
+  raises refused by the caller's R5 (9600 at most): the answerer asked at 70.0 s and 200.1 s of data mode, 2 in all; hold-off now 240 s; retrains 0 / 0
+    still: caller -> answerer 28323 bits 0 errors, answerer -> caller 28319 bits 0 errors
   v32_retrain outside data mode: -1
   the answerer silent: caller state 18 error 4 after 439 ms
   nothing in common: R2 0991; caller state 18 error 3, answerer error 3
   R3 calling for a cleardown: caller state 18 error 3
   no answerer: caller state 18 error 1
-test_caller: 247 checks, 0 failures
+test_caller: 659 checks, 0 failures
