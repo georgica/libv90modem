@@ -8,43 +8,7 @@ change is listed here. Rebuild against the new header with every version;
 "Simulation and own answerer only" means: tried against simulated lines and
 this library's own answering modem, never against a real modem or server.
 
-## 0.8.1 (2026-12-02)
-
-A patch for hosts that want the symbol rate: 0.8.0 plus this one change,
-nothing else from the 0.9.0 work. It is ABI-additive: `v90m_status` is
-appended to (a program reads it through `v90m_get_status`'s size, so a
-0.8.0 build keeps working), the SONAME stays `libv90modem.so.0.8`, and
-the modem's signal is the same.
-
-### Added
-
-- The symbol rate of each direction in `v90m_status` (the ISP's request:
-  a host can log whether a call used 3429 baud). Appended after `line`, so
-  a 0.8 program keeps working (`v90m_get_status` fills the prefix its
-  size asks for): `pad_080` (always 0; it takes the 4 octets of padding
-  that ended 0.8.0's struct on a 64-bit host, so that what follows starts
-  past every 0.8.0 library's `sizeof`), then `tx_sym_rate` and
-  `rx_sym_rate`. These come first among the members appended after 0.8.0;
-  0.9.0's `v90m_echo` (the link supervisor, stage 1) goes after them. A V.34 direction
-  reads its symbol rate (2400, 3000, 3200, 3429; V.34 Table 1 also has
-  2743 and 2800, which this modem does not use), a PCM direction 8000,
-  any other modulation 0, and 0 before data mode; the data mode's in
-  force or last reached, as `state.tx_bps` (docs/api.md "The symbol
-  rates"). Answering V.90, x2 and K56flex: tx 8000, rx the caller's V.34
-  upstream (V.90 3000, 3200 or, below, 3429; x2 and K56flex 3200); calling, the other
-  way round; V.92 with PCM upstream 8000 both ways.
-  `v90m_status` grows from 352 to 360 octets on x86-64 (344 to 356 on
-  i386); no other struct changes size, `v90m_mem_size()` is unchanged, and
-  nothing the modem sends changes. `test_getters_compat`: a V.34 call
-  between two of ours at 33600 reads 3429 both ways at both ends (the MPs
-  pushed to 33600 as `test_v34_3429` does: through the API both ends send
-  codec values, and the rate rule stops at 31200), 3200 at 28800 with
-  `V90M_OPT_V34_NO_3429`, V.90's 3200 upstream with 8000 down, V.92's 8000
-  both ways, x2's and K56flex's 3200 upstream; 0 before data mode, held
-  after the end; 0.8.0's size gets its prefix alone. Simulation and own
-  answerer only. `test_getters_compat` also reads V.90's upstream at
-  3429 at both ends (answerer rx, caller tx), and 3200 with
-  `V90M_OPT_V34_NO_3429` at both ends.
+## Unreleased (0.9.0)
 
 ### Added, either role: V.90's and V.92's V.34 upstream at 3429
 
@@ -82,6 +46,45 @@ Simulation, our own pair and two recorded callers only.
   built); V.92's PCM upstream has no such rate.
 - Struct sizes: `v90a_cfg` grows an int (`sr_mask`); `answer_t`'s spare
   octet is `peer3429`. `v90m_mem_size()`: see the commit.
+- `v90m_status` (0.8.1): answering V.90, rx reads the caller's upstream
+  at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
+  both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.
+
+## 0.8.1 (2026-12-02)
+
+A patch for hosts that want the symbol rate: 0.8.0 plus this one change,
+nothing else from the 0.9.0 work. It is ABI-additive: `v90m_status` is
+appended to (a program reads it through `v90m_get_status`'s size, so a
+0.8.0 build keeps working), the SONAME stays `libv90modem.so.0.8`, and
+the modem's signal is the same.
+
+### Added
+
+- The symbol rate of each direction in `v90m_status` (the ISP's request:
+  a host can log whether a call used 3429 baud). Appended after `line`, so
+  a 0.8 program keeps working (`v90m_get_status` fills the prefix its
+  size asks for): `pad_080` (always 0; it takes the 4 octets of padding
+  that ended 0.8.0's struct on a 64-bit host, so that what follows starts
+  past every 0.8.0 library's `sizeof`), then `tx_sym_rate` and
+  `rx_sym_rate`. These come first among the members appended after 0.8.0;
+  0.9.0's `v90m_echo` (the link supervisor, stage 1) goes after them. A V.34 direction
+  reads its symbol rate (2400, 3000, 3200, 3429; V.34 Table 1 also has
+  2743 and 2800, which this modem does not use), a PCM direction 8000,
+  any other modulation 0, and 0 before data mode; the data mode's in
+  force or last reached, as `state.tx_bps` (docs/api.md "The symbol
+  rates"). Answering V.90, x2 and K56flex: tx 8000, rx the caller's V.34
+  upstream (V.90 3000 or 3200; x2 and K56flex 3200); calling, the other
+  way round; V.92 with PCM upstream 8000 both ways.
+  `v90m_status` grows from 352 to 360 octets on x86-64 (344 to 356 on
+  i386); no other struct changes size, `v90m_mem_size()` is unchanged, and
+  nothing the modem sends changes. `test_getters_compat`: a V.34 call
+  between two of ours at 33600 reads 3429 both ways at both ends (the MPs
+  pushed to 33600 as `test_v34_3429` does: through the API both ends send
+  codec values, and the rate rule stops at 31200), 3200 at 28800 with
+  `V90M_OPT_V34_NO_3429`, V.90's 3200 upstream with 8000 down, V.92's 8000
+  both ways, x2's and K56flex's 3200 upstream; 0 before data mode, held
+  after the end; 0.8.0's size gets its prefix alone. Simulation and own
+  answerer only.
 
 ## 0.8.0 (2026-12-02)
 
