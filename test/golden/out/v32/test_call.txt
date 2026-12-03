@@ -48,7 +48,7 @@
   0.2 Hz + far echo, any rate         9600 bit/s  c->a  76231 bits     0 errors   a->c  76735 bits     0 errors   echo 28 dB  mse  140
   1.0 Hz + far echo, any rate        12000 bit/s  c->a  95305 bits     0 errors   a->c  95935 bits     0 errors   echo 19 dB  mse  916
   2.0 Hz + far echo, any rate        12000 bit/s  c->a  95305 bits     0 errors   a->c  95935 bits     0 errors   echo 17 dB  mse  452
-  7.0 Hz + far echo, any rate        14400 bit/s  c->a 114379 bits     0 errors   a->c 115135 bits     0 errors   echo 16 dB  mse  358
+  7.0 Hz + far echo, any rate        14400 bit/s  c->a 114355 bits     0 errors   a->c 115135 bits     0 errors   echo 16 dB  mse  358
  white noise at both receivers (signal -20.4 dBm0), mu-law, echo; one rate offered
   SNR 32 dB, 14400                   14400 bit/s  c->a 114433 bits     0 errors   a->c 115135 bits     0 errors   echo 22 dB  mse  112
   SNR 26 dB, 14400                   14400 bit/s  c->a 114433 bits     0 errors   a->c 115135 bits     0 errors   echo 16 dB  mse  331

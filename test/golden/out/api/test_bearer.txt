@@ -7,9 +7,9 @@ bearer: a packet bearer's faults through 60 s of data mode, both directions
       faults A->B: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 1; B->A: lost 0, late 4, dup 0, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 1
   V.32bis dup          up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1725611 bits checked, 0 wrong, 2389 unchecked, 8 lock losses; 99.8 % delivered right
       faults A->B: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 4, slips 0/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
-  V.32bis drift+100    up after 60 s of data; rates 9600/9600; data stopped 2x, retrains 0, renegotiations 2; 965990 bits checked, 42 wrong, 204172 unchecked, 105 lock losses; 83.8 % delivered right
+  V.32bis drift+100    up after 60 s of data; rates 9600/9600; data stopped 2x, retrains 0, renegotiations 2; 965988 bits checked, 42 wrong, 203856 unchecked, 105 lock losses; 83.8 % delivered right
       faults A->B: lost 0, late 0, dup 0, slips 55/0, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 55/0, jerks 0, spikes 0/0, underruns 0, re-centres 0
-  V.32bis drift-100    up after 60 s of data; rates 9600/9600; data stopped 2x, retrains 0, renegotiations 2; 965547 bits checked, 46 wrong, 204355 unchecked, 111 lock losses; 83.8 % delivered right
+  V.32bis drift-100    up after 60 s of data; rates 9600/9600; data stopped 2x, retrains 0, renegotiations 2; 965545 bits checked, 46 wrong, 204039 unchecked, 111 lock losses; 83.8 % delivered right
       faults A->B: lost 0, late 0, dup 0, slips 0/55, jerks 0, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 0, late 0, dup 0, slips 0/55, jerks 0, spikes 0/0, underruns 0, re-centres 0
   V.32bis ht802v2      up after 60 s of data; rates 14400/14400; data stopped 0x, retrains 0, renegotiations 0; 1726173 bits checked, 0 wrong, 1827 unchecked, 4 lock losses; 99.8 % delivered right
       faults A->B: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0 re-timed, underruns 0, re-centres 0; B->A: lost 1, late 0, dup 0, slips 0/0, jerks 1, spikes 0/0, underruns 0, re-centres 0

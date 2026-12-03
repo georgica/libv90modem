@@ -1,0 +1,13 @@
+V.32bis data mode's default policy, made-up measurements
+  poor error at 14400, fit 9600: op 1 rate 2 why 2 after 2010 ms
+  poor error at 14400, both ends 14400 alone: op 2 after 2010 ms
+  poor error at 14400, both ends 4800 / 12000 / 14400: op 1 rate 0
+  that renegotiation refused: op 2 at the next tick, retrains counted 1
+  ours failed into a retrain, the line still poor: 0 renegotiations more, 2 retrains, then given up
+  every renegotiation down fails into a retrain: 3 asked, then given up
+  room for 14400 at 9600: raise asked at 70000 ms
+  that raise undone by a retrain 10 s on: hold-off 120 s
+  the next undone by the far end's renegotiation down 20 s on: hold-off 240 s
+  the next held 30 s: hold-off 120 s
+  a raise of ours ending in a retrain: hold-off 240 s, retrains counted 0
+test_policy: 42 checks, 0 failures
