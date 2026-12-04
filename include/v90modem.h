@@ -518,6 +518,14 @@ typedef struct {
                                        joined with any in .modulations (still taken there
                                        in 0.8); a bit that is no V90M_OPT_* is V90M_EINVAL.
                                        Default 0 */
+    int            qc_level_db10;   /* EXPERIMENTAL (appended in 0.9.0). Answering V.92 Quick Connect:
+                                       the ANSpcm level (V.92 Table 13's LM), in 0.1 dBm0: -95, -120,
+                                       -150 or -180; 0 (the default): the nearest to our Phase 2
+                                       power, as before (anything else is V90M_EINVAL, either role).
+                                       Never above what INFO0d allows (max_tx_code): then the next
+                                       lower one; v90m_get_qc tells the level used. Nothing else
+                                       changes: not INFO0d, not Phase 2's or data mode's power.
+                                       Calling: ignored */
 } v90m_cfg;
 
 /* Memory for v90m_init() / v90m_ec_init() / v90m_async_init() as part of a

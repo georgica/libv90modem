@@ -60,9 +60,17 @@ int qc_lm_db10(int lm)
     return lm_db10[lm & 3];
 }
 
+/* lm, or the first lower level at or under the maximum INFO0d advertises */
+static int lm_capped(int lm, int max_tx_code)
+{
+    int32_t cap = -5 - 5 * (int32_t)max_tx_code;
+    while (lm < 3 && lm_db10[lm] > cap) lm++;
+    return lm;
+}
+
 int qc_lm(int tx_dbm0, int max_tx_code)
 {
-    int32_t want = (int32_t)tx_dbm0 * 10, cap = -5 - 5 * (int32_t)max_tx_code;
+    int32_t want = (int32_t)tx_dbm0 * 10;
     int lm = 0, k;
     int32_t best = -1;
     for (k = 0; k < 4; k++) {
@@ -71,8 +79,15 @@ int qc_lm(int tx_dbm0, int max_tx_code)
         /* the later (lower) level wins a tie */
         if (best < 0 || d <= best) { best = d; lm = k; }
     }
-    while (lm < 3 && lm_db10[lm] > cap) lm++;
-    return lm;
+    return lm_capped(lm, max_tx_code);
+}
+
+int qc_lm_at(int level_db10, int tx_dbm0, int max_tx_code)
+{
+    int k;
+    for (k = 0; k < 4; k++)
+        if (lm_db10[k] == level_db10) return lm_capped(k, max_tx_code);
+    return qc_lm(tx_dbm0, max_tx_code);
 }
 
 uint8_t qc_qts_octet(int alaw, int ucode, int i)

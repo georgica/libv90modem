@@ -5,6 +5,34 @@ qc_full
 lapm_off
   lapm_off                       QCA1d 0x83 4 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
   lapm_off                       V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+level_150
+  level_150                      QCA1d 0x47 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
+  level_150                      asked -150, sent -148.8 (0.1 dBm0)
+  level_150                      V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+level_150_alaw
+  level_150_alaw                 QCA1d 0x47 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 610 samples after ANSpcm
+  level_150_alaw                 asked -150, sent -149.6 (0.1 dBm0)
+  level_150_alaw                 V.92: 50666 bit/s down, 40000 bit/s up; 152000 / 120000 bits, 0 / 0 bad
+level_150_short
+  level_150_short                QCA1d 0x47 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
+  level_150_short                asked -150, sent -148.8 (0.1 dBm0)
+  level_150_short                V.90: 50666 bit/s down, 28800 bit/s up; 152000 / 86400 bits, 0 / 0 bad
+level_150_short_alaw
+  level_150_short_alaw           QCA1d 0x47 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 610 samples after ANSpcm
+  level_150_short_alaw           asked -150, sent -149.6 (0.1 dBm0)
+  level_150_short_alaw           V.90: 50666 bit/s down, 26400 bit/s up; 152000 / 79200 bits, 0 / 0 bad
+level_180_alaw
+  level_180_alaw                 QCA1d 0xC7 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 610 samples after ANSpcm
+  level_180_alaw                 asked -180, sent -179.8 (0.1 dBm0)
+  level_180_alaw                 V.92: 50666 bit/s down, 40000 bit/s up; 152000 / 120000 bits, 0 / 0 bad
+level_120
+  level_120                      QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
+  level_120                      asked -120, sent -119.1 (0.1 dBm0)
+  level_120                      V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+level_95_at_maximum
+  level_95_at_maximum            QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
+  level_95_at_maximum            asked -95, sent -119.1 (0.1 dBm0)
+  level_95_at_maximum            V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
 v90_choice
   v90_choice                     QCA1d 0x87 5 samples after QC1a, 600 silent, QTS at 1.709 s, 959 ANSpcm codewords, TONEq at 197 ms, INFO0d 607 samples after ANSpcm
   v90_choice                     V.90: 50666 bit/s down, 28800 bit/s up; 152000 / 86400 bits, 0 / 0 bad
@@ -105,6 +133,9 @@ qc2a_k56_both
 qc2a_no_qc
   qc2a_no_qc                     QC2a heard, not taken (Quick Connect off); V.8
   qc2a_no_qc                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
+qc2a_level
+  qc2a_level                     QCA2d 2D E1 heard by the caller, QTS at 1.222 s, TONEq at 197 ms
+  qc2a_level                     V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
 qc2a_then_qc1a
   QCA2d, no TONEq, ANSam; QC1a and CM: QCA1d 0x87, TONEq at 197 ms, flags 0xCF
   qc2a_then_qc1a                 V.92: 50666 bit/s down, 38666 bit/s up; 152000 / 116000 bits, 0 / 0 bad
@@ -117,4 +148,4 @@ qc2a_echo_6
 qc2a_echo_10
   CRe's echo -10 dB: QC2a taken (QCA2d, Quick Connect); V.92 data
   qc2a_echo_10                   V.92: 50666 bit/s down, 34666 bit/s up; 152000 / 104000 bits, 0 / 0 bad
-test_answer_qc: 820 checks, 0 failures
+test_answer_qc: 1071 checks, 0 failures

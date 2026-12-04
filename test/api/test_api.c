@@ -239,7 +239,7 @@ static void test_cfg(void)
     CHECK_EQ_I(sizeof(v90m_data_end), 48); CHECK_EQ_I(sizeof(v90m_negotiation), 28);
     CHECK_EQ_I(sizeof(v90m_qc), 40);
 #if UINTPTR_MAX == 0xFFFFFFFFu
-    CHECK_EQ_I(sizeof(v90m_cfg), 64);
+    CHECK_EQ_I(sizeof(v90m_cfg), 68);
 #else
     CHECK_EQ_I(sizeof(v90m_cfg), 88);
 #endif
@@ -350,11 +350,30 @@ static void test_errors(void)
             bad = c; bad.k56_shift = 23;   k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
         }
 
+        /* qc_level_db10 (0.9.0): 0 (the default), -95, -120, -150, -180, in
+         * either role; nothing else */
+        {
+            static const int ok[] = { 0, -95, -120, -150, -180 }, no[] = { 1, 95, 150, -1, -12, -15, -94, -149, -151, -181, -32768, 65536 - 150 };
+            v90m_t *k;
+            size_t j;
+            CHECK_EQ_I(c.qc_level_db10, 0);
+            for (j = 0; j < sizeof ok / sizeof *ok; j++) {
+                bad = c; bad.qc_level_db10 = ok[j];
+                k = v90m_create(&bad, &err); CHECK(k != NULL); CHECK_EQ_I(err, V90M_OK); v90m_destroy(k);
+            }
+            for (j = 0; j < sizeof no / sizeof *no; j++) {
+                bad = c; bad.qc_level_db10 = no[j];
+                k = v90m_create(&bad, &err); CHECK(k == NULL); CHECK_EQ_I(err, V90M_EINVAL); if (k) v90m_destroy(k);
+            }
+        }
+
         m = v90m_init(mem.b, sizeof mem.b, &c, &err);
         CHECK(m != NULL); CHECK_EQ_I(err, V90M_OK);
         if (!m) continue;
         /* v90m_reset: the same checks as create, and the modem kept as it was */
         bad = c; bad.tx_level = -1;
+        CHECK_EQ_I(v90m_reset(m, &bad), V90M_EINVAL);
+        bad = c; bad.qc_level_db10 = -149;
         CHECK_EQ_I(v90m_reset(m, &bad), V90M_EINVAL);
         CHECK_EQ_I(v90m_reset(m, NULL), V90M_EINVAL);
         /* the block calls */

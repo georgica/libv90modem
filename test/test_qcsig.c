@@ -112,6 +112,17 @@ static void lm(void)
     CHECK_EQ_I(qc_lm(-14, 23), 2);
     CHECK_EQ_I(qc_lm(-21, 23), 3);
     CHECK_EQ_I(qc_lm(-21, 31), 3);
+    /* a level asked for (v90m_cfg.qc_level_db10), never above INFO0d's maximum */
+    CHECK_EQ_I(qc_lm_at(0, -12, 23), 1);        /* 0: qc_lm's choice */
+    CHECK_EQ_I(qc_lm_at(0, -14, 23), 2);
+    CHECK_EQ_I(qc_lm_at(-120, -12, 23), 1);
+    CHECK_EQ_I(qc_lm_at(-150, -12, 23), 2);
+    CHECK_EQ_I(qc_lm_at(-180, -12, 23), 3);
+    CHECK_EQ_I(qc_lm_at(-120, -21, 23), 1);     /* louder than qc_lm's, under the maximum */
+    CHECK_EQ_I(qc_lm_at(-95, -12, 23), 1);      /* -12 dBm0 is the maximum: the next lower */
+    CHECK_EQ_I(qc_lm_at(-95, -12, 18), 0);      /* -9.5 allowed */
+    CHECK_EQ_I(qc_lm_at(-95, -12, 24), 2);      /* -12.5: -15 */
+    CHECK_EQ_I(qc_lm_at(-120, -12, 31), 3);     /* -16: -18 */
     CHECK_EQ_I(qc_lm_db10(0), -95);
     CHECK_EQ_I(qc_lm_db10(1), -120);
     CHECK_EQ_I(qc_lm_db10(2), -150);

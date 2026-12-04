@@ -58,6 +58,7 @@ typedef struct {
     int no_qc1a, lapm, no_toneq, short_p2;
     const uint8_t *bis; int nbis;
     const uint8_t *qc2a; int nqc2a;     /* its QC2a after our CRe (0.8.0 F9) */
+    int level_db10;             /* ours: v90m_cfg.qc_level_db10 */
 } scen_t;
 
 static v92call_t C;
@@ -71,7 +72,7 @@ static v90m_t *start(const scen_t *s)
     v90m_cfg c; v92call_cfg cc; int err, i;
     memset(&UA, 0, sizeof UA); memset(&UC, 0, sizeof UC); UA.tx = 1; UC.tx = 77;
     v90m_cfg_default(&c);
-    c.modulations |= s->mods;
+    c.modulations |= s->mods; c.qc_level_db10 = s->level_db10;
     c.getbit = p_get; c.putbit = p_put; c.user = &UA;
     memset(&cc, 0, sizeof cc);
     cc.v92 = 1; cc.pcm_up = 1;
@@ -175,6 +176,24 @@ static void accepted(void)
         v90m_qc e; v90m_get_qc(m, &e);
         CHECK(memcmp(&e, &q, sizeof e) == 0);
     }
+    v90m_destroy(m);
+}
+
+/* v90m_cfg.qc_level_db10 (0.9.0): the level asked for is the one reported,
+ * or the next lower under INFO0d's maximum (-12 dBm0 by default) */
+static void level(const char *name, int level_db10, int want)
+{
+    scen_t s; v90m_t *m; v90m_state st; v90m_qc q;
+    printf("%s\n", name);
+    memset(&s, 0, sizeof s); s.mods = V90M_MOD_V92; s.lapm = 1; s.short_p2 = 1; s.level_db10 = level_db10;
+    m = start(&s);
+    CHECK(m != NULL);
+    if (!m) return;
+    CHECK_EQ_I(to_data(m, &st), 1);
+    CHECK_EQ_I((int)st.modulation, (int)V90M_CONN_V92);
+    v90m_get_qc(m, &q);
+    show(name, &q, &st);
+    CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.level_db10, want); CHECK_EQ_I(q.fallback, 0); CHECK_EQ_I(q.short_p2, 1);
     v90m_destroy(m);
 }
 
@@ -326,6 +345,9 @@ int main(void)
     printf("qc: v90m_get_qc, V.92 Quick Connect answering\n");
     CHECK_EQ_I((int)sizeof(v90m_qc), (int)(10 * sizeof(int)));
     accepted();
+    level("level_150", -150, -150);
+    level("level_180", -180, -180);
+    level("level_95", -95, -120);
     fallback("fallback", 1);
     fallback("fallback_nolapm", 0);
     not_taken("default_mods", 0, V90M_CONN_V90);

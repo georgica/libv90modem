@@ -419,7 +419,8 @@ server (30 of 30 QC requests accepted); other V.92 clients (U.S. Robotics
 5686, Conexant) are not yet tested live ([limits.md](limits.md)). Quick
 Connect is part of `V90M_MOD_V92`: it is offered whenever `V90M_MOD_V90` and `V90M_MOD_V92`
 are both on, unless K56flex was agreed in the call or `V90M_OPT_NO_QC` is
-set. There is no other setting. A caller that sends no QC1a is answered
+set. The one other setting is the ANSpcm level
+(`v90m_cfg.qc_level_db10`, 0.9.0, below). A caller that sends no QC1a is answered
 exactly as in 0.7.3.
 
 - **What we listen for.** The V.8 receiver we already run during ANSam
@@ -445,6 +446,13 @@ exactly as in 0.7.3.
      transmit power (a tie goes to the lower), moved down while it is
      above the maximum our INFO0d will advertise, never below -18 dBm0.
      It goes on until TONEq comes or the 2 s run out.
+     `v90m_cfg.qc_level_db10` (0.9.0, experimental, off by default) asks
+     for one of the four instead, under the same maximum; QCA1d names it.
+     Why it exists: one U.S. Robotics Courier V.Everything (supervisor
+     2.2.09, DSP 2.0.34, A-law, one line) asked for a two-segment DIL of
+     Ucode 86 in redials answered at -12 dBm0, and hung up on it, and
+     never asked for it in redials answered at -15 or -18. Why it does
+     either is not known ([limits.md](limits.md)).
   5. On TONEq, 75 ms of silence and Phase 2, with INFO0d bit 26 set: the
      short Phase 2 below.
 - **TONEq** is 980 Hz held for at least 100 ms (6 blocks of the tone

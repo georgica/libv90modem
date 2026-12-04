@@ -57,6 +57,9 @@ int qc_frame_bits(uint8_t oct, int trailing_ones, uint8_t *bits);
  * then the next lower while above the maximum INFO0d advertises, -0.5 -
  * 0.5 x max_tx_code dBm0; never below LM 3 (Readings 3) */
 int qc_lm(int tx_dbm0, int max_tx_code);
+/* the same for a level asked for (v90m_cfg.qc_level_db10: -95, -120, -150
+ * or -180), under the same maximum; 0: qc_lm */
+int qc_lm_at(int level_db10, int tx_dbm0, int max_tx_code);
 /* LM's level in 0.1 dBm0: -95, -120, -150, -180 */
 int qc_lm_db10(int lm);
 

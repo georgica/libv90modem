@@ -3,6 +3,15 @@ accepted
     data both ways from 6.76 s; then 2 s: 77372 bits up, 101346 down, 0 bad
   accepted       heard 1 uqts 70 lapm 1 accepted 1 level -120 toneq (0, 2000] fallback 0 bypass 1 short 1 v8bis_ack 0; V.92, odp_bypass 1
   phases: tone v8 phase2 phase3 phase4 data
+level_150
+    data both ways from 6.76 s; then 2 s: 77372 bits up, 101346 down, 0 bad
+  level_150      heard 1 uqts 70 lapm 1 accepted 1 level -150 toneq (0, 2000] fallback 0 bypass 1 short 1 v8bis_ack 0; V.92, odp_bypass 1
+level_180
+    data both ways from 6.76 s; then 2 s: 77372 bits up, 101346 down, 0 bad
+  level_180      heard 1 uqts 70 lapm 1 accepted 1 level -180 toneq (0, 2000] fallback 0 bypass 1 short 1 v8bis_ack 0; V.92, odp_bypass 1
+level_95
+    data both ways from 6.76 s; then 2 s: 77372 bits up, 101346 down, 0 bad
+  level_95       heard 1 uqts 70 lapm 1 accepted 1 level -120 toneq (0, 2000] fallback 0 bypass 1 short 1 v8bis_ack 0; V.92, odp_bypass 1
 fallback
     data both ways from 12.58 s; then 2 s: 77314 bits up, 101308 down, 0 bad
   fallback       heard 1 uqts 70 lapm 1 accepted 1 level -120 toneq 0 fallback 1 bypass 1 short 0 v8bis_ack 0; V.92, odp_bypass 1
@@ -28,4 +37,4 @@ plain
 null_and_reset
     data both ways from 8.46 s; then 2 s: 77314 bits up, 101308 down, 0 bad
   NULL: untouched; after v90m_reset and calling: all 0
-test_qc: 5476 checks, 0 failures
+test_qc: 6823 checks, 0 failures

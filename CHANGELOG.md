@@ -102,6 +102,17 @@ report nothing changes, sample for sample.
   is the answering engine's and does not move (106568 on x86-64, 106256
   on armv5 and armv7).
 
+### Added, answering: the Quick Connect answer tone's level (experimental)
+
+`v90m_cfg.qc_level_db10` (`int`, appended; default 0, nothing changes):
+the ANSpcm level of V.92 Quick Connect, -95, -120, -150 or -180 (0.1
+dBm0), in ANSpcm and in the LM of QCA1d or QCA2d. Never above INFO0d's
+maximum (`max_tx_code`), where the next lower level is sent. INFO0d, Phase
+2 and data mode are as without it. Any other value is `V90M_EINVAL`.
+`v90m-replay -q` sets it. `v90m_cfg` grows 64 -> 68 on 32-bit hosts and
+stays 88 on 64-bit ones. For one Courier that hangs up after a short DIL
+(docs/limits.md); tried live with that one modem only.
+
 ### Added, either role: V.90's and V.92's V.34 upstream at 3429
 
 The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's

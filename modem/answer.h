@@ -17,7 +17,8 @@
  * V.92 Quick Connect (with ANS_MODE_V90 and ANS_MODE_V92, not after a
  * K56flex agreement, not with ANS_MODE_NO_QC): a QC1a heard during ANSam
  * (modem/v8ans) ends V.8 at once; ANS_QC (modem/ans_qc.c, modem/qcd) sends
- * QCA1d (our P the caller's, LM from our Phase 2 power), QTS and ANSpcm,
+ * QCA1d (our P the caller's, LM from our Phase 2 power or
+ * answer_cfg.qc_level_db10), QTS and ANSpcm,
  * and on TONEq goes to Phase 2 (9.2.4.1); with no TONEq within 2 s, ANSam
  * again and V.8 as above (9.2.4.3), the QC1a no longer taken. The data
  * frame grid of every Phase 3 of such a call is QTS's (8.3.6); V.42's
@@ -273,6 +274,9 @@ typedef struct {
                                 0 = the default, ANS_MAX_TX_CODE (-12 dBm0) (a byte since
                                 0.9.0: it was an int, and v8_opts takes the room) */
     uint8_t       v8_opts;   /* ANS_V8_OPT_*: V.8's way */
+    int16_t       qc_level_db10; /* Quick Connect's ANSpcm level asked for (qc_lm_at), 0.1 dBm0;
+                                0: the nearest to tx_dbm0. (The last two octets of the int
+                                max_tx_code was: answer_t keeps its size, 0.9.0) */
 } answer_cfg;
 
 #define ANS_MAX_TX_CODE 23
