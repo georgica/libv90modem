@@ -840,7 +840,8 @@ enum { HST_XS_NONE = 0, HST_XS_CUT, HST_XS_GAP, HST_XS_WAIT };
                                          [OURS; BinModem 400, BM] */
 #define HST_REV_BOUND_MS 3000         /* holder switched: no forward signal this long, the forward
                                          channel taken back [OURS] */
-#define HST_TAKE_MS      1000         /* holding forward, an 0x3R we granted carried out by marks:
+#define HST_TAKE_MS      1000         /* holding forward, an 0x3R we granted carried out by marks
+                                         (or a reversal we granted, until our switch):
                                          the forward receiver listens this long from our LNA for
                                          the far end's own training, which, once under way, is a
                                          reversal it took unasked (a Courier V.Everything trained

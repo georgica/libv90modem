@@ -134,10 +134,19 @@ courier: N(SA) 1 on every LN: its 0x34, 0x35, 0x36 by marks; then its reversal, 
   the data both ways intact: pass
 courier_take: its 0x35 an upshift; the LNA to its 0x36 taken for a reversal, its training at 9600 unasked
   its 0x35 carried out by marks, 14400 -> 12000, and no switch: still holding forward: pass
-  its training followed: to the back channel, within 1 s of its LN: pass
+  its training followed: to the back channel, within 1.6 s of its LN: pass
   the caller trains forward at 9600, its first forward training: pass
   RATES there: tx 450, rx 9600: pass
+  no retrain but the post-agreement one (its training was not missed): pass
   retrains 1, reversals 2; LNs ours 1, last 0x14, the caller's last 0x36, violations 0; data 12288 to the caller, 2048 to us, 0 wrong
   no violation, the data both ways intact: pass
-v90m_get_status against the getters: 1768 moments, 0 off
-test_answer_hst: 621 checks, 0 failures
+courier_take_ln: its LN 0x14 after our LNA to its 0x36, its training before our switch
+  its 0x35 carried out by marks, 14400 -> 12000, and no switch: still holding forward: pass
+  its training followed: to the back channel, within 1.6 s of its LN: pass
+  the caller trains forward at 9600, its first forward training: pass
+  RATES there: tx 450, rx 9600: pass
+  no retrain but the post-agreement one (its training was not missed): pass
+  retrains 1, reversals 4; LNs ours 2, last 0x14, the caller's last 0x14, violations 0; data 12288 to the caller, 2048 to us, 0 wrong
+  no violation, the data both ways intact: pass
+v90m_get_status against the getters: 1845 moments, 0 off
+test_answer_hst: 640 checks, 0 failures

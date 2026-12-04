@@ -394,6 +394,10 @@ typedef struct {
                               its training at the code it last sent forward at (4 before any), as a
                               Courier V.Everything did on the bench (hst-facts `Reversal`, [REC]
                               2026-12-04: its LN 0x36, our LNA, its training at 9600 150 ms on) */
+    int     rev_on_3r_ln;  /* > 0, with rev_on_3r_ms: at that LNA it also sends LN 0x1R (R its training's
+                              code) and keeps its back channel on this many ms, for it (the next bench
+                              call, [REC]: its 0x14 75 ms after our LNA to its 0x36, both N(SA) 5) */
+    int     rev_gap_ms;    /* its gap from the LNA to its training at a reversal (0: 200) */
     /* HST started by a V.42 XID (0.8.0; the recording report, [REC]; sim/hstxid) */
     int     xid_start;     /* no tone stage: from init (its V.22bis carrier's stop) in HC_XWAIT, its
                               forward receiver listening at code 4 (AB from 20 ms on), its back
@@ -449,6 +453,7 @@ typedef struct {
     int      lnas_ignored, lns_ignored;
     int      ld_sent;      /* LD asked; its carrier stop pending */
     long     ld_off;
+    long     bstop_at;     /* ms its back transmitter stops (rev_on_3r_ln), -1 none */
     long     rx_bits;      /* bits given to MNP */
 } hstcall_t;
 

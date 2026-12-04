@@ -1018,7 +1018,7 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     c->role = HC_ROLE_BACK;
     c->fwd_code = open_code(c);
     c->back_bps = c->cfg.start_bps;
-    c->conf_at = -1; c->ln_pend = -1; c->ln_rx = -1; c->lna_done = -1; c->rate_rx = -1;
+    c->conf_at = -1; c->ln_pend = -1; c->ln_rx = -1; c->lna_done = -1; c->rate_rx = -1; c->bstop_at = -1;
     c->tq1 = c->tq2 = 0;
     hc_btx_init(&c->btx, c->back_bps, c->level, hc_bit, c);
     hc_ftx_init(&c->ftx, c->level, hc_bit, c);
@@ -1108,19 +1108,25 @@ static int best_code(int rates)
 /* our LN's LNA is in */
 static void ln_done(hstcall_t *c, int code)
 {
-    int r = code & 0x0F, kind = code & 0xF0;
+    int r = code & 0x0F, kind = code & 0xF0, took = 0;
     if (kind == 0x30 && c->role == HC_ROLE_BACK && c->cfg.rev_on_3r_ms > 0 && c->ms >= c->cfg.rev_on_3r_ms) {
         /* the Courier as recorded: the forward channel taken unasked */
         kind = 0x10;
         r = c->trained ? c->wait_code : 4;
+        took = 1;
     }
     if (kind == 0x10 && c->role == HC_ROLE_BACK) {
-        /* the reversal: our back transmitter stops at once; 200 ms; our
-         * training. The forward equaliser is kept for when we listen again */
+        /* the reversal: our back transmitter stops at once (or, taken with
+         * rev_on_3r_ln, once our LN 0x1R has had the time to go); the gap;
+         * our training. The forward equaliser is kept for when we listen again */
         hc_frx_keep(&c->frx);
-        hc_btx_stop(&c->btx);
+        if (took && c->cfg.rev_on_3r_ln > 0) {
+            c->ln_pend = 0x10 | r;
+            mnppeer_send_ln(&c->mnp, c->ln_pend);
+            c->bstop_at = c->ms + c->cfg.rev_on_3r_ln;
+        } else hc_btx_stop(&c->btx);
         c->phase = HC_GAP;
-        c->t_wait = c->ms + 200;
+        c->t_wait = c->ms + (c->cfg.rev_gap_ms > 0 ? c->cfg.rev_gap_ms : 200);
         c->wait_code = r;
         if (c->cfg.stale_3r >= 2 && c->cfg.stale_3r <= 6) {
             /* its fallback, still holding back, asks a rate of the forward
@@ -1244,6 +1250,7 @@ static void every_ms(hstcall_t *c)
         c->ln_pend = 0x10 | c->fwd_code;
         mnppeer_send_ln(m, c->ln_pend);
     }
+    if (c->bstop_at >= 0 && c->ms >= c->bstop_at) { hc_btx_stop(&c->btx); c->bstop_at = -1; }
     if (c->phase == HC_GAP && c->ms >= c->t_wait) {
         hc_ftx_train(&c->ftx, c->wait_code, !c->trained, c->cfg.bm_training);
         c->trained = 1;

@@ -10,6 +10,20 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier on the build below (9600 / 450, 34 s): v90d's PPP stopped
+hearing it 8 s in. At 34.7 s it sent 0x36 and, straight after, 0x14; we
+granted both, and it trained forward 23 ms after our second LNA, inside
+the 100 ms we hold the forward channel after a grant. The grant had ended
+the 0x36's watch, and our switch restarted the receiver after the
+Courier's AB, so it never reached data: its new LTs (pppd's next ConfReq)
+were never received or acknowledged, it resent them, and 3 s on we took
+the forward channel back over its own.
+- HST: the watch for the far end's training also runs from a reversal's
+  grant until our switch (at the grant's rate), and the switch keeps the
+  receiver on a training it has heard instead of starting it again. Test:
+  `test_answer_hst` `courier_take_ln` (sim/hstcall `rev_on_3r_ln`,
+  `rev_gap_ms`).
+
 The Courier once more, on the build with 0x0R taken (14400 / 450, 33 s,
 PPP up to LCP): at 35.4 s, holding the back channel, it sent attention 0x36,
 and once our LNA was in it stopped its back channel and trained forward at

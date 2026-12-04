@@ -573,7 +573,7 @@ static void fwd_retrain(answer_t *a, int why)
 /* holding forward, connected, no reversal in progress: the far end's
  * 0x2R or 0x3R we granted (rate_order, once our LNA has gone), carried
  * out between frames; and recovery */
-static void take_watch(answer_t *a);
+static void take_watch(answer_t *a, int code);
 static void rate_fwd(answer_t *a)
 {
     hst_t *h = &a->u.hst;
@@ -586,7 +586,7 @@ static void rate_fwd(answer_t *a)
             r = h->rc_order & 15;
             /* by marks (our carrier never trains on it): the far end may take
              * the grant for a reversal's (take_rx) */
-            if (!by_training(h, h->rc_order)) take_watch(a);
+            if (!by_training(h, h->rc_order)) take_watch(a, h->far_code ? h->far_code : HST_TAKE_CODE);
             if (!by_training(h, h->rc_order) && r == h->code) { h->link.epoch++; break; }   /* no change */
             h->rc = HST_RC_WAIT; h->rct = 0;
         } else if (h->link.recover) {
@@ -694,23 +694,33 @@ static void to_back(answer_t *a, int took)
 /* holding forward, an 0x3R we granted to be carried out by marks: the
  * forward receiver, idle while we hold forward, listens HST_TAKE_MS for
  * the far end's own training, from the equaliser kept from our last time on
- * it, at the code the far end last sent forward at (HST_TAKE_CODE if it
- * never has). A Courier V.Everything took the LNA to its 0x36 for a
+ * it, at `code`: the code the far end last sent forward at (HST_TAKE_CODE if
+ * it never has). A Courier V.Everything took the LNA to its 0x36 for a
  * reversal's: its back channel stopped and it trained forward at 9600 with
- * no 0x1R (hst-facts `Reversal`, [REC] 2026-12-04) */
-static void take_watch(answer_t *a)
+ * no 0x1R (hst-facts `Reversal`, [REC] 2026-12-04). Likewise from a
+ * reversal's grant (HST_REV_GRANT), at its R: the requester may train
+ * before our switch (the next bench call: within our HST_REV_HOLD_MS) */
+static void take_watch(answer_t *a, int code)
 {
     hst_t *h = &a->u.hst;
     hst_frx_init(&h->frx);
     hst_frx_restore(&h->frx, &h->eq_fwd);
-    hst_frx_set_code(&h->frx, h->far_code ? h->far_code : HST_TAKE_CODE);
+    hst_frx_set_code(&h->frx, code);
     h->tw = MS(HST_TAKE_MS);
+}
+
+/* the watch has the far end's training under way (AB heard, or on) */
+static int take_heard(const hst_t *h)
+{
+    int st = hst_frx_state(&h->frx);
+    return h->tw && (st == HST_FRX_AB || st == HST_FRX_TRAIN || st == HST_FRX_DATA);
 }
 
 /* the watch's sample: only while our forward transmitter is in data, so that
  * no AB of ours is on the line (its echo is our data, which no receiver
- * takes for AB); a training of ours, a reversal or the end of the window
- * ends it. The far end's training under way (hst_frx's acquisition: AB
+ * takes for AB); a training of ours, a reversal past its grant (HST_REV_GRANT
+ * goes on watching: its switch keeps a training heard) or the end of the
+ * window ends it. The far end's training under way (hst_frx's acquisition: AB
  * for HST_FRX_AB_MS, or HST_FRX_AB_MIN_MS and then its end, and the
  * training begun; never the line's power alone): the far end holds forward,
  * and so we hold back, as at a reversal's switch, the forward receiver
@@ -722,7 +732,7 @@ static void take_rx(answer_t *a, int16_t rx)
 {
     hst_t *h = &a->u.hst;
     int k, n;
-    if (!a->connected || a->retraining || h->rev != HST_REV_NONE || !hst_ftx_in_data(&h->ftx)) { h->tw = 0; return; }
+    if (!a->connected || a->retraining || (h->rev != HST_REV_NONE && h->rev != HST_REV_GRANT) || !hst_ftx_in_data(&h->ftx)) { h->tw = 0; return; }
     h->tw--;
     n = hst_frx_tick(&h->frx, rx);
     if (hst_frx_state(&h->frx) != HST_FRX_TRAIN && hst_frx_state(&h->frx) != HST_FRX_DATA) return;
@@ -774,6 +784,9 @@ static void reversal(answer_t *a)
         if (h->link.role == HST_ROLE_FWD && h->link.rev_lna_sent && !a->retraining && h->rc == HST_RC_NONE) {
             h->link.rev_lna_sent = 0;
             h->rev = HST_REV_GRANT; h->rt = 0;
+            /* the requester's training listened for from here (take_rx); a
+             * watch whose AB is under way goes on at its code */
+            if (!take_heard(h)) take_watch(a, h->link.rev_code);
         } else if (h->link.role == HST_ROLE_BACK && h->link.rev_lna_rx) {
             /* our 0x1R granted: the far end has stopped its forward
              * carrier for our training, so a change of ours or the
@@ -796,7 +809,7 @@ static void reversal(answer_t *a)
          * HST_BM_TOFF_ONES symbols of ones (the cut's), then the forward
          * carrier's silence from the switch, which is longer than its
          * HST_BM_TOFF_QUIET symbols (Task 15's ruling) */
-        if (h->cut > (HST_LONG_V17 ? HST_BM_TOFF_ONES : HST_REV_TAIL) || h->rt >= MS(500)) to_back(a, 0);
+        if (h->cut > (HST_LONG_V17 ? HST_BM_TOFF_ONES : HST_REV_TAIL) || h->rt >= MS(500)) to_back(a, take_heard(h));
         break;
     case HST_REV_LISTEN:
         /* the far end's training: in data, LTs go again (epoch). Not heard

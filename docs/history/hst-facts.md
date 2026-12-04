@@ -862,6 +862,26 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
   training's start, not at its data: in the simulation (our echo 15 dB
   down) our carrier on its training kept the receiver out of data at 9600.
   A false start costs `HST_REV_BOUND_MS` and a retrain. [OURS]
+- The same Courier, fourth bench call (2026-12-04, build a7a9368, 9600 /
+  450, `hst-a7a9368-rec-2026-12-04.cap`): holding back, our forward channel
+  at 12000, its LN `06 05 36` ended at 34.677 s and, straight after it, its
+  LN `06 05 14` (the same N(SA)) at 34.803 s. Our LNAs `07 05` went out at
+  34.728 s and 34.854 s. It trained forward from 34.877 s (AB 88 symbols,
+  TRN 43), 150 ms after the first LNA and 23 ms after the second, inside
+  our `HST_REV_HOLD_MS`; its back channel ended about 34.91 s. Our
+  forward carrier stopped and our back channel ran from about 34.8 s to
+  37.8 s with no frame on it. Its LTs `08 09`, `04 0A` to `04 10` (pppd's
+  ConfReq id 2, new N(S)) came at 9600 from 35.858 s, its LA `05 24 08` at
+  37.646 s, then `04 09` and `08 0A` again from 39.52 s. We took the forward
+  channel back with a training at 37.95 s, both ends forward to the
+  recording's end (39.7 s); no LD in it. [REC]
+- Ours from then: the watch also runs from a reversal's grant until our
+  switch, at the grant's R, and the switch keeps a training it has heard
+  (AB or on) instead of starting the receiver again after it (`test_answer_hst`
+  `courier_take_ln`). Before, the grant ended the 0x36's watch and the
+  switch, 100 ms on, restarted the receiver after the Courier's AB: it
+  never reached data, and `HST_REV_BOUND_MS` (3 s) took the forward
+  channel back. [OURS]
 - BinModem's: the holder waits until its encoder and queue are empty plus 120
   ms; the requester waits 400 ms (BF §4). [BM]
 - Our endpoint sends an LA as its first frame on its new channel once the
