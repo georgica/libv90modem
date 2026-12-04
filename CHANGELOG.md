@@ -10,6 +10,18 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The same Courier again, on the build with the fixes below: reversals now
+worked, but at 55.8 s it asked for the forward channel with attention 0x04
+where it had sent 0x14 before. We sent the LNA and kept the forward
+channel; it stopped its back channel and trained forward, both ends sent
+forward, and the call ended with `ANS_ERR_HST_CARRIER`.
+- HST: an attention 0x0R is a reversal, as 0x1R (granted holding forward,
+  a violation holding back). It was a violation, an LNA alone. Test:
+  `test_ec_hst` `attn_0r`. No recording fixture: from 17.5 s on, the replay
+  of that call sends what the recording's host did not, so by 55.8 s its
+  MNP state is not the call's: with this fix it still answers that LN
+  with an LNA alone (rev_lna_sent stays 0).
+
 Found on the bench with a USR Courier V.Everything forced to HST calling a
 v90d port (HST through the V.42 XID, 14400 / 450): the link died 15 s into
 data mode, and what the Courier sent upstream stuck at one frame.

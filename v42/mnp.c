@@ -354,7 +354,11 @@ static void hst_hold(mnp_t *m)
 static void hst_attn(mnp_t *m, int code)
 {
     int act = code >> 4, r = code & 15;
-    if (act < 1 || act > 3 || r < 2 || r > 7 || !((m->hst_rates >> r) & 1)) {
+    /* 0x0R is a reversal too: a Courier V.Everything sent 0x04 holding
+     * back at 9600 and, given our LNA, stopped its back channel and trained
+     * forward at 9600, as it does after 0x14 (hst-facts `Reversal`, [REC]) */
+    if (act == 0) act = 1;
+    if (act > 3 || r < 2 || r > 7 || !((m->hst_rates >> r) & 1)) {
         m->violations++;                                  /* an LNA, nothing more */
         return;
     }

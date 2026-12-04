@@ -828,6 +828,19 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
   and under our requester's 200 ms gap and BinModem's 400 [BM], so a
   requester's training is not met by our carrier. A rate change by training
   (0x2R) keeps its 20 ms: the carrier does not stop there. [OURS]
+- The same Courier, second bench call (2026-12-04, build e2a9140, HST
+  through the XID, `hst-e2a9140-rec-2026-12-04.cap`): with the forward
+  channel at 9600 and ours, it sent the LN `06 07 04` (attention 0x04) at
+  55.800 s. Our LNA `07 07` went out at 55.852 s and we kept the forward
+  channel. The Courier then stopped its back channel (our back receiver
+  lost it at 56.303 s) and trained forward (AB from 56.001 s, in data at
+  9600). Both ends sent forward until the call ended 5 s later. Before
+  that it had asked for the forward channel with 0x14 twice in the same
+  call (`06 03 14`, `06 06 14`). [REC]
+- Ours from then: on HST, 0x0R is a reversal, as 0x1R: granted holding
+  forward, a violation holding back (`v42/mnp.c` `hst_attn`;
+  `test_ec_hst` `attn_0r`). The patent calls the reversal LN "a type 4 LN"
+  (P1:416), which this does not settle. [OURS]
 - BinModem's: the holder waits until its encoder and queue are empty plus 120
   ms; the requester waits 400 ms (BF §4). [BM]
 - Our endpoint sends an LA as its first frame on its new channel once the

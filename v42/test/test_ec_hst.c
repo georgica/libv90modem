@@ -5,7 +5,8 @@
  * through a delay (the back receiver's hold-back), 1 ms ticks. What is
  * checked: our 0xC0 offer and the merge; the streamlined send rule and the
  * tolerant receiver; the mailbox (agreement, the caller's LA, LD);
- * attention codes as forward holder and as requester (an LN of ours lost:
+ * attention codes as forward holder (a Courier's 0x0R: attn_0r) and as
+ * requester (an LN of ours lost:
  * attn_lost); LTs held while an
  * attention is pending; frames of an unknown id; the reversal policy; the
  * max_up cap; T401 with the back channel's latency; throughput at
@@ -379,6 +380,32 @@ static void attn_in(void)
     printf("attn_in: LN 14: LNA, rev_lna_sent after its closing flag (early %d), rev_code %d, LTs held %d until the epoch; "
            "LN 23, 35: rate_order %02X, %02X; LN 37, 45: violations +%lu, no order\n",
            early, S.L.rev_code, held, r23, r35, E.l.mnp.violations - viol);
+}
+
+/* a Courier's 0x04 (hst-facts.md `Reversal`, [REC]): after our LNA it
+ * stopped its back channel and trained forward at 9600, as after 0x14.
+ * Holding forward, 0x0R is granted as 0x1R: the LNA, rev_lna_sent, rev_code
+ * R, no violation */
+static void attn_0r(void)
+{
+    unsigned long viol;
+    int acked;
+    hst_setup(peer_bm(0x01), 14400, 450, 127, 0x7C, 6);
+    CHECK(connect(5000) > 0);
+    data_reset();
+    run(100);
+    viol = E.l.mnp.violations;
+    watch_rev = 1;
+    acked = peer_ln(0x04, 3000);
+    CHECK(acked);
+    CHECK(rev_seen);
+    CHECK_EQ_I(rev_early, 0);
+    CHECK_EQ_I(S.L.rev_lna_sent, 1);
+    CHECK_EQ_I(S.L.rev_code, 4);
+    CHECK_EQ_I(st().attn_rx, 0x04);
+    CHECK_EQ_I(E.l.mnp.violations, viol);
+    printf("attn_0r: LN 04 holding forward: LNA %d, rev_lna_sent %d, rev_code %d, violations +%lu\n",
+           acked, S.L.rev_lna_sent, S.L.rev_code, E.l.mnp.violations - viol);
 }
 
 /* a Courier's attentions (hst-facts.md `Rate changes`, [REC]): 0x35,
@@ -970,6 +997,7 @@ int main(void)
     streamlined_rule();
     mailbox();
     attn_in();
+    attn_0r();
     attn_same_nsa();
     attn_same_code();
     attn_out();
