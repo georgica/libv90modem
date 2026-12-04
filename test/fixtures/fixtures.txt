@@ -47,8 +47,11 @@ ht802-move.raw.xz -W -V -r 3000 -s 0   modulation 5, 31200 bit/s down, 28800 up 
 #
 # usrb1 is a call that did not connect, kept for what the modem makes of its
 # B1: the caller's E comes 0.237 s after our MP' (0.004 s in calls that go
-# well; why it is late is not known) and the B1 after it has a third or more
-# of its bits wrong on a clean line (36 dB or better). Up to 0.8.2 that ended
+# well; why it is late is not known), and the B1 after it is wrong as sent.
+# Its first 65 bits are right; from there the same 128 bits (those 65 and 63
+# others) repeat to the end, so a third of B1 is wrong on a clean line (36 dB
+# or better) with the trellis code and shell mapping intact. Four live calls
+# with a late E sent the same. Up to 0.8.2 that ended
 # the call (P34_ERR_B1 at 17.313 s); from 0.9.0 it is a retrain of ours, where
 # the recording ends: the host had hung up. Recorded by the answering host, A-law, through
 # an FXS gateway (SIP, a Cisco VG204, 3 dB of output attenuation).
