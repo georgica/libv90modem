@@ -10,6 +10,39 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+Found on the bench with a USR Courier V.Everything forced to HST calling a
+v90d port (HST through the V.42 XID, 14400 / 450): the link died 15 s into
+data mode, and what the Courier sent upstream stuck at one frame.
+- HST, holding the forward channel: a reversal we grant now keeps our
+  forward carrier on for 100 ms of flags (`HST_REV_HOLD_MS`) after the
+  granting LNA's closing flag, then the cut, where it kept it on for 20 ms.
+  The Courier asked for the forward channel (LN 0x14) and never took our
+  LNA, whose end was still in its decoder when our carrier stopped: the same
+  LN every 2.5 s, its back channel on, no training, and our retrain after
+  3 s of listening, nine times until the call ended. A rate change by
+  training (0x2R) keeps its 20 ms.
+- HST, the caller's layout streamlined: two short frames of the Courier's
+  are taken: an LT of one octet, `N(S)<<4 | 9, octet`, and an LT with an LA,
+  `08 N(S) N(R) N(k) octets`. They were unknown frames, dropped and not
+  acknowledged; the one-octet LTs came again in the long form after a
+  timeout, but an LT the Courier sent again only as an `08` (its N(S) 8 in
+  that call) was never taken, and nothing it sent after it either. Its `03
+  N(R) N(k)` stays an unknown frame (meaning not known).
+- `v90m-replay -H -X -F`: two `hst-xid` lines per reversal we grant, "reversal
+  granted: our LNA out" and "reversal: the switch, our forward carrier stops
+  N ms after that LNA".
+- Recording: `test/fixtures/courier-hst-rev.raw.xz` (25.6 s of that call, to
+  0.4 s after the Courier's first LN 0x14), checked by
+  `test/fixtures/replay-courier-rev.sh` in `make test-fixtures`; the short
+  frames by `test_mnp_xid` `usr_short`. The simulated caller's back
+  receiver, after a reversal, now takes the line's carrier offset from its
+  forward receiver (`hc_brx_seed`): its own 100 ms estimate is pulled off by
+  the data's phase steps (10.6 Hz on a line with none, at 300 bit/s with
+  the new timing), and the call failed in `test_answer_hst` `rev_back300`.
+  Not yet against the Courier again:
+  whether 100 ms is enough for it, and what it does once it has the LNA, the
+  bench has to show.
+
 
 Found on the bench with a USR Courier calling a v90d port in HST mode: it
 sends V.8 CM, and an HST-only answerer found nothing in common and hung up

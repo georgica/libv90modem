@@ -227,6 +227,8 @@ void hc_brx_init(hc_brx *r, int bps)
     r->thr_off = rms_of(-48) * rms_of(-48) / 2;
 }
 
+void hc_brx_seed(hc_brx *r, double fo) { r->seeded = 1; r->seed = fo; }
+
 /* the matched pulse at time t, in 1600 Hz samples */
 static void brx_mf(const hc_brx *r, double t, double *yr, double *yi)
 {
@@ -317,7 +319,7 @@ int hc_brx_tick(hc_brx *r, double x)
             r->ar += r->zr[m % HC_BZN] * r->zr[q] + r->zi[m % HC_BZN] * r->zi[q];
             r->ai += r->zi[m % HC_BZN] * r->zr[q] - r->zr[m % HC_BZN] * r->zi[q];
             if (++r->an >= 160) {
-                r->fo = atan2(r->ai, r->ar);
+                r->fo = r->seeded ? r->seed : atan2(r->ai, r->ar);
                 r->acq = 2;
             }
         }
@@ -1242,6 +1244,10 @@ static void every_ms(hstcall_t *c)
         c->trained = 1;
         c->fwd_code = c->wait_code;
         hc_brx_init(&c->brx, c->back_bps);
+        /* the back channel comes over the line the forward one came over, the
+         * same way: its offset is the forward receiver's (radians a symbol
+         * at 2400 baud, here a 1600 Hz sample), as a real receiver keeps it */
+        if (c->frx.stored) hc_brx_seed(&c->brx, 1.5 * c->frx.sfreq);
         c->role = HC_ROLE_FWD;
         c->phase = HC_FWD;
         c->reversals++;

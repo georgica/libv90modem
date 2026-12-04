@@ -3,7 +3,7 @@ test_answer_hst: the HST answering branch through the API (W 650 ms)
 rev_caller: the caller's backlog: its 0x1R, our LNA, its training
   switches 1; the caller's training S3 3096 at code 6
   one reversal: to the back channel: pass
-  to the back channel 20 ms and 20 symbols of ones after our LNA drained: pass
+  to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained: pass
   ones, no host bit, from the cut to the switch: pass
   there our forward carrier stops, our back transmitter starts at the agreed speed: pass
   RATES with tx and rx exchanged: pass
@@ -14,7 +14,7 @@ rev_caller: the caller's backlog: its 0x1R, our LNA, its training
 rev_ours: then our backlog: our 0x1R, its LNA, our training
   switches 2; our 0x1R 0x16; the caller's receiver from its kept equaliser on 1 of 1 of our trainings
   two reversals: to the back channel and back: pass
-  to the back channel 20 ms and 20 symbols of ones after our LNA drained: pass
+  to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained: pass
   ones, no host bit, from the cut to the switch: pass
   there our forward carrier stops, our back transmitter starts at the agreed speed: pass
   RATES with tx and rx exchanged: pass
@@ -29,7 +29,7 @@ rev_ours: then our backlog: our 0x1R, its LNA, our training
 rev_back300: the same, the back channel at 300
   switches 2; our 0x1R 0x16; the caller's receiver from its kept equaliser on 1 of 1 of our trainings
   two reversals: to the back channel and back: pass
-  to the back channel 20 ms and 20 symbols of ones after our LNA drained: pass
+  to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained: pass
   ones, no host bit, from the cut to the switch: pass
   there our forward carrier stops, our back transmitter starts at the agreed speed: pass
   RATES with tx and rx exchanged: pass
@@ -42,9 +42,9 @@ rev_back300: the same, the back channel at 300
   data never stopped after the post-agreement retrain: pass
   the data both ways, intact: pass
 rev_many: both ends behind, 20 reversals
-  20 reversals (the caller's 20) within 120 s; the caller's trainings 12, the long one first 1, short after 1
+  20 reversals (the caller's 20) within 120 s; the caller's trainings 13, the long one first 1, short after 1
   the caller's trainings: long the first time, short after: pass
-  then: reversals 23 (the caller's 23); data 11008 octets to the caller, 10944 to us, 0 wrong
+  then: reversals 25 (the caller's 25); data 11136 octets to the caller, 9280 to us, 0 wrong
   then the data delivered, intact; both ends count the same: pass
   data never stopped after the post-agreement retrain: pass
 rev_lost: the caller never trains after our LNA
@@ -58,7 +58,7 @@ snr: holding the back channel, the forward receiver's SNR
 rev_ours_la: rev_ours, the caller sending an LA first after each switch
   switches 2; our 0x1R 0x16; the caller's receiver from its kept equaliser on 1 of 1 of our trainings
   two reversals: to the back channel and back: pass
-  to the back channel 20 ms and 20 symbols of ones after our LNA drained: pass
+  to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained: pass
   ones, no host bit, from the cut to the switch: pass
   there our forward carrier stops, our back transmitter starts at the agreed speed: pass
   RATES with tx and rx exchanged: pass
@@ -125,10 +125,10 @@ recovery: the caller expects a training where we switch by marks; 2 x T401: our 
   retrains 2, reversals 0; LNs ours 0, last 0x00, the caller's last 0x35, violations 0; data 5632 to the caller, 768 to us, 0 wrong
   the data both ways intact, and moving again: pass
 fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and staying there
-  our LNs 3: 0x25 0x24 0x23; retrains 8
+  our LNs 3: 0x25 0x24 0x23; retrains 7
   in data at 7200, holding back: pass
   no loop: at most 8 retrains, none and no LN in the last 15 s: pass
-  retrains 9, reversals 1; LNs ours 3, last 0x23, the caller's last 0x15, violations 0; data 2048 to the caller, 11904 to us, 0 wrong
+  retrains 8, reversals 1; LNs ours 3, last 0x23, the caller's last 0x15, violations 0; data 2048 to the caller, 25216 to us, 0 wrong
   the data intact: pass
-v90m_get_status against the getters: 470 moments, 0 off
-test_answer_hst: 258 checks, 0 failures
+v90m_get_status against the getters: 468 moments, 0 off
+test_answer_hst: 260 checks, 0 failures

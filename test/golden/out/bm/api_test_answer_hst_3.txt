@@ -27,7 +27,7 @@ rates: code 6, back 300, start 300
 rev_caller: the caller's backlog: its 0x1R, our LNA, its training
   switches 1; the caller's training S3 64 at code 6
   one reversal: to the back channel: pass
-  to the back channel 20 ms and V.17's turn-off after our LNA drained: pass
+  to the back channel HST_REV_HOLD_MS and V.17's turn-off after our LNA drained: pass
   ones, no host bit, from the cut to the switch: pass
   there our forward carrier stops, our back transmitter starts at the agreed speed: pass
   RATES with tx and rx exchanged: pass

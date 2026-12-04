@@ -440,6 +440,23 @@ is the type. From the firmware's receive path 8FBB:1892 and frame builders at
   item 1). [PUB]
 - An LR is always in the standard layout, even after optimisation; a decoder
   in streamlined mode recognises an LR by its second octet 0x01 (BF §5). [FW]
+- A Courier V.Everything on the bench (2026-12-04, HST through the XID,
+  `test/fixtures/courier-hst-rev.raw.xz` and the whole call) sent two more
+  short forms on the back channel, with good FCS: an LT of one octet,
+  `N(S)<<4 | 9, octet` (`19 0D` at 16.151 s, `29 7E`, `59 7E`, `89 7E`), each
+  but the last sent again 0.1 to 1.3 s later as `04 N(S) octet` with the same
+  N(S) and octet; and an LT with an LA, `08 N(S) N(R) N(k) octets` (`08 08 17
+  08 7E` ten times, 3.6 s apart: the N(S) and octet of its `89 7E`, N(R) our
+  last LT 0x17, N(k) 8). Unacknowledged, its N(S) 8 was never sent any other
+  way, so everything it sent after it was stuck. [REC]
+- It also sent `03 N(R) N(k)` (`03 00 08` at 19.958 s, `03 12 08`), each with
+  the N(R) and N(k) of an LA it sent 0.14 or 0.64 s around it; what it asks
+  is not known. [REC]
+- Ours: on HST, connected, the caller's layout streamlined (no streamlined
+  type is 8 or ends in 9): a 2-octet frame whose first octet ends in 9 is an
+  LT of one octet, its N(S) the one nearest V(R) with those 4 high bits; a
+  frame `08` of 5 octets or more is an LA (N(R), N(k)) and then an LT (N(S),
+  the rest). `03` stays an unknown frame (counted, not acted on). [OURS]
 - BinModem's standard layouts of LA, LN, LNA and LD follow MNP's published
   parameter form, not the Courier (BF §5). [BM]
 - We send streamlined layouts when HST is agreed and both LRs carry a non-zero
@@ -789,7 +806,28 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
   stops the forward carrier and starts the back transmitter (preamble) and the
   forward receiver; the requester, on the LNA, stops the back transmitter at
   once, waits 200 ms, then sends the forward training at R, long or short
-  (spec "Channel reversal"). [OURS]
+  (spec "Channel reversal"). [OURS] Amended 2026-12-04: the holder's 20 ms
+  is now `HST_REV_HOLD_MS`, 100 ms (below).
+- A Courier V.Everything as requester, on the bench (2026-12-04, HST through
+  the XID, at 14400 / 450; `test/fixtures/courier-hst-rev.raw.xz`): its LN
+  `06 03 14` at 30.198 s; our LNA `07 03` went out, and our forward carrier
+  stopped about 30 ms after that LNA's closing flag (20 ms of flags, 20
+  symbols of ones). It never took that LNA: the same LN every 2.5 s, its back
+  channel on throughout, no forward training in our 3 s of listening; nine
+  times in 40 s, each ending in our retrain, and the link died. Its two
+  earlier LNs (0x35, 0x36), whose LNAs our carrier went on after, were taken:
+  its next LN came with the next N(SA). [REC]
+- Our own forward receiver (`hst_frx`, the same recording's transmit) gives
+  that LNA's last octet about 37 ms after it is on the line, 10 ms after our
+  carrier had stopped. A receiver that drops what its decoder holds when the
+  carrier goes loses it. [REC]
+- Ours from then: the holder sends `HST_REV_HOLD_MS` (100 ms) of the
+  endpoint's flags after the granting LNA's closing flag, then the cut and
+  `HST_REV_TAIL`. Reason: the Courier's receive delay is not known; 100 ms is
+  well over our own receiver's 37 ms, near BinModem's holder (120 ms [BM]),
+  and under our requester's 200 ms gap and BinModem's 400 [BM], so a
+  requester's training is not met by our carrier. A rate change by training
+  (0x2R) keeps its 20 ms: the carrier does not stop there. [OURS]
 - BinModem's: the holder waits until its encoder and queue are empty plus 120
   ms; the requester waits 400 ms (BF §4). [BM]
 - Our endpoint sends an LA as its first frame on its new channel once the

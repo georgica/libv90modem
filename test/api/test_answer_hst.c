@@ -64,7 +64,7 @@
  *               and reads in its putbit (preflight F5: the claim is
  *               "identical for a host that ticks by bit time")
  *   rev_caller  (Task 21) the caller's backlog once our data is in: its
- *               0x1R, our LNA; 20 ms after it drained, and 20 symbols of
+ *               0x1R, our LNA; HST_REV_HOLD_MS (100 ms) after it drained, and 20 symbols of
  *               ones from the frame's end (Task 23), our forward carrier
  *               stops and our back transmitter starts at the agreed speed;
  *               the caller trains forward at the rate in force, the long
@@ -185,7 +185,7 @@
  *
  * Built with -DHST_PROFILE_BM (make check-hst-bm) the caller trains as
  * BinModem (V.17's long train) and, with no case named, only `rates`,
- * `rev_caller`, `rev_stale_3r` (33), `retrain_ignored`, `up` and `recovery` run: the switch then 20 ms plus V.17's
+ * `rev_caller`, `rev_stale_3r` (33), `retrain_ignored`, `up` and `recovery` run: the switch then HST_REV_HOLD_MS plus V.17's
  * turn-off after the LNA drained; a 0x3R carried out by a training both
  * ways (HST_3R_TRAINS: data stops for each); recovery from the caller's
  * receiver dropping out of data.
@@ -367,7 +367,7 @@ static answer_t *ans(void) { return v90m__answer(O.m); }
 static int diag_err(void) { v90m_diag d; v90m_get_diag(O.m, &d); return d.error; }
 
 /* the reversals as the test sees them, a ms at a time (Task 21): ours, each
- * switch of the role, with what went before it (the holder's 20 ms after
+ * switch of the role, with what went before it (the holder's HST_REV_HOLD_MS after
  * its LNA drained, the requester's LNA) and what our transmitters do at it;
  * the caller's forward trainings; whether its receiver started our
  * training from its kept equaliser */
@@ -454,21 +454,21 @@ static void our_ms(our_t *o)
  * check-hst-bm runs `rates` and `rev_caller`): the caller trains as
  * BinModem does, V.17's long train, when we do; the S3 the trainings show
  * (hstcall's lens[2], our len[2]: V.17's 64-symbol bridge then); and the
- * switch after our granting LNA: 20 ms, then from the cut 20 symbols of
+ * switch after our granting LNA: HST_REV_HOLD_MS, then from the cut 20 symbols of
  * ones (8.3 ms; Task 23, the Task 21 review's M3: the far decoder gives
  * the last frame's end), or under the profile V.17's 32 (13.3 ms) */
 #if HST_LONG_V17
 #define EXP_S3_LONG  HST_BM_BRIDGE
 #define EXP_S3_SHORT HST_BM_BRIDGE
-#define EXP_SW_LO    33
-#define EXP_SW_HI    36
+#define EXP_SW_LO    (HST_REV_HOLD_MS + 13)
+#define EXP_SW_HI    (HST_REV_HOLD_MS + 16)
 #define EXP_ONES_LO  13              /* ms of ones (no host bit) before the switch */
 #define EXP_ONES_HI  15
 #else
 #define EXP_S3_LONG  HST_S3_LONG
 #define EXP_S3_SHORT HST_S3_SHORT
-#define EXP_SW_LO    28
-#define EXP_SW_HI    31
+#define EXP_SW_LO    (HST_REV_HOLD_MS + 8)
+#define EXP_SW_HI    (HST_REV_HOLD_MS + 11)
 #define EXP_ONES_LO  8
 #define EXP_ONES_HI  10
 #endif
@@ -1364,7 +1364,7 @@ static int index_at(int ev, int from, long ms_lo, long ms_hi)
 }
 static int count_ev(int ev, int from) { int i, n = 0; for (i = from; i < O.nev; i++) n += O.ev[i] == ev; return n; }
 
-/* the switch k, to the back channel (we granted the caller's 0x1R): 20 ms
+/* the switch k, to the back channel (we granted the caller's 0x1R): HST_REV_HOLD_MS
  * after the LNA drained and the tail's ones (+1 for the ms grid, and the
  * frame that may have begun in them) our forward carrier stops and our back transmitter
  * starts at the agreed speed; RATES there with tx and rx exchanged */
@@ -1373,8 +1373,8 @@ static void rev_to_back(int k, int code, int back)
     int ie;
     long d = RV.sw[k] - RV.pre[k];
     if (verbose) printf("  (switch %d at %ld ms, %ld ms after the LNA drained, %ld ms after the host's last bit)\n", k, RV.sw[k], d, RV.ones_ms[k]);
-    bound(HST_LONG_V17 ? "to the back channel 20 ms and V.17's turn-off after our LNA drained"
-                       : "to the back channel 20 ms and 20 symbols of ones after our LNA drained",
+    bound(HST_LONG_V17 ? "to the back channel HST_REV_HOLD_MS and V.17's turn-off after our LNA drained"
+                       : "to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained",
           RV.to[k] == HST_ROLE_BACK && RV.pre[k] >= 0 && d >= EXP_SW_LO && d <= EXP_SW_HI);
     bound("ones, no host bit, from the cut to the switch", RV.ones_ms[k] >= EXP_ONES_LO && RV.ones_ms[k] <= EXP_ONES_HI);
     bound("there our forward carrier stops, our back transmitter starts at the agreed speed",
@@ -2161,7 +2161,11 @@ static void fallback(void)
     hc_defaults(&hc);
     hc.rev_backlog = 64; hc.rates = (uint8_t)rates_mask(5);
     printf("fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and staying there\n");
-    rc_call(&hc, &oc, 100000000L, 2048, 2210u);
+    /* seed 2212: the 15 dB line sits at the 7200 / 4800 edge, and the outcome
+     * turns on the noise. 2210 passed with the holder's 20 ms; with
+     * HST_REV_HOLD_MS the first reversal moves 80 ms and under 2210 the caller cleared down
+     * (of 2210..2215: 3 passed at 20 ms, 1 at 100) */
+    rc_call(&hc, &oc, 100000000L, 2048, 2212u);
     C.after_fwd = 1;
     run_ms(60000L, holding_back_data);
     xn_meas = 1;

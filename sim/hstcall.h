@@ -141,6 +141,7 @@ typedef struct {
     /* acquisition */
     int      acq;                         /* 0 none, 1 estimating, 2 deciding */
     double   ar, ai; int an;              /* lag-one correlation */
+    int      seeded; double seed;         /* hc_brx_seed: the offset known, taken in place of the estimate */
     double   fo, ph;                      /* the carrier's offset, radians a 1600 Hz sample; its phase */
     double   ts;                          /* the next strobe, in 1600 Hz samples */
     int      half;
@@ -156,6 +157,10 @@ typedef struct {
 
 void hc_brx_init(hc_brx *r, int bps);
 /* one sample; returns the bits decided (0 or 3), in r->bits[] */
+/* after hc_brx_init: the carrier's offset already known (radians a 1600 Hz
+ * sample), taken at the end of the acquisition in place of the lag-one
+ * estimate, which the data's steps pull off by up to ~10 Hz over its 100 ms */
+void hc_brx_seed(hc_brx *r, double fo);
 int  hc_brx_tick(hc_brx *r, double x);
 /* Es/N0 from the decisions, dB (0 without carrier) */
 double hc_brx_snr(const hc_brx *r);

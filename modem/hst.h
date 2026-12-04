@@ -826,7 +826,13 @@ enum { HST_XS_NONE = 0, HST_XS_CUT, HST_XS_GAP, HST_XS_WAIT };
                                          (48 symbols, V.17's segment 4) before the first data
                                          bit: the far receiver enters data on them [OURS] */
 
-#define HST_REV_DRAIN_MS   20         /* holder: our granting LNA drained, then this, then the switch [OURS] */
+#define HST_REV_DRAIN_MS   20         /* a rate change by training (0x2R): our granting LNA
+                                         drained, then this of ones, then the training [OURS] */
+#define HST_REV_HOLD_MS   100         /* a reversal we grant: our LNA out, then this of the
+                                         endpoint's flags before the cut, so that the far decoder
+                                         gives the LNA before our carrier stops. A Courier took none
+                                         at 20 (bench 2026-12-04, hst-facts "Reversal") [OURS;
+                                         BinModem 120, BM] */
 #define HST_REV_TAIL       20         /* ... and from the cut this many symbols of ones (8.3 ms; V.17's
                                          turn-off under the BinModem profile): the far decoder gives the
                                          last frame's end (the Task 21 review's M3) [OURS] */
@@ -892,7 +898,7 @@ enum {
 /* a channel reversal in progress (spec "Channel reversal"; Task 21) */
 enum {
     HST_REV_NONE,
-    HST_REV_GRANT,                    /* holding forward: our LNA granting a 0x1R has drained; 20 ms */
+    HST_REV_GRANT,                    /* holding forward: our LNA granting a 0x1R has drained; HST_REV_HOLD_MS */
     HST_REV_LISTEN,                   /* switched to the back channel: the far end's training awaited */
     HST_REV_GAP,                      /* holding back: our 0x1R's LNA came, our back transmitter
                                          stopped; 200 ms */

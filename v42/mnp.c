@@ -479,11 +479,35 @@ static int parse_learn(mnp_t *m, const uint8_t *f, int len, mnp_hdr_t *h)
     return a.type != s.type ? -1 : r;
 }
 
+/* HST, connected, the caller's layout streamlined: the two short frames a
+ * Courier V.Everything sent on the bench (hst-facts "MNP frames", [REC]),
+ * which no streamlined type collides with: an LT of one octet, `N(S)<<4 |
+ * 9, octet`, its N(S) the one nearest V(R) with those 4 high bits; and an
+ * LA with an LT, `08 N(S) N(R) N(k) octets`. 1 when f was one (acted on) */
+static int usr_short(mnp_t *m, const uint8_t *f, int len)
+{
+    if (len == 2 && (f[0] & 0x0F) == 0x09) {
+        int d = ((f[0] >> 4) - m->vr) & 15;
+        if (d >= 8) d -= 16;
+        m->heard = 1;
+        on_lt(m, (uint8_t)(m->vr + d), f + 1, 1);
+        return 1;
+    }
+    if (len >= 5 && f[0] == 0x08) {
+        m->heard = 1;
+        on_la(m, f[2], f[3]);
+        if (m->state == MNP_S_CONNECTED) on_lt(m, f[1], f + 4, len - 4);   /* unless the LA ended it */
+        return 1;
+    }
+    return 0;
+}
+
 void mnp_rx_frame(mnp_t *m, const uint8_t *f, int len)
 {
     mnp_hdr_t h;
     int r;
     if (m->state != MNP_S_CONFIRMING && m->state != MNP_S_CONNECTED) return;
+    if (m->hst && m->state == MNP_S_CONNECTED && m->rx_layout == MNP_LAYOUT_STREAM && usr_short(m, f, len)) return;
     /* plain MNP: Annex A's layouts only; HST: every layout (mnp.h) */
     if (m->hst && m->rx_layout == MNP_LAYOUT_ANY) r = parse_learn(m, f, len, &h);
     else r = mnp_hdr_parse(f, len, m->hst ? m->rx_layout : m->layout,

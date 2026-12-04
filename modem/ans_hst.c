@@ -34,7 +34,7 @@
  * Channel reversal (spec "Channel reversal", decision 13; Task 21), both
  * roles, `rev` (HST_REV_*):
  *  - holding forward, the endpoint's LNA granting the caller's 0x1R has
- *    drained (rev_lna_sent): GRANT, HST_REV_DRAIN_MS, then from the
+ *    drained (rev_lna_sent): GRANT, HST_REV_HOLD_MS of its flags, then from the
  *    endpoint's first bit between frames ones (`cut`; under the BinModem
  *    profile V.17's turn-off, HST_BM_TOFF_ONES symbols of them); the
  *    switch: our forward carrier stops; the back receivers' held bits go
@@ -130,10 +130,10 @@ static int fwd_getbit(void *u)
     int b;
     if (!a->connected || a->retraining || h->rev == HST_REV_TRAIN || h->cut) return 1;
     b = a->cfg.getbit(a->cfg.user) & 1;
-    /* a reversal granted, its 20 ms over: from the endpoint's first bit
+    /* a reversal granted, HST_REV_HOLD_MS over: from the endpoint's first bit
      * between frames on, ones until the switch (a symbol's bits seldom end
      * on an octet's boundary) */
-    if (h->rev == HST_REV_GRANT && h->rt >= MS(HST_REV_DRAIN_MS) && h->link.ep_idle) h->cut = 1;
+    if (h->rev == HST_REV_GRANT && h->rt >= MS(HST_REV_HOLD_MS) && h->link.ep_idle) h->cut = 1;
     /* a rate change granted, our LNA gone: likewise, the change at the cut */
     if (h->rc == HST_RC_WAIT && h->link.ep_idle) h->cut = 1;
     return b;
@@ -607,7 +607,8 @@ static void rate_fwd(answer_t *a)
         break;
     case HST_RC_ONES:
         /* ones, so that the far decoder gives the LNA's end before the
-         * training restarts it (as a reversal's 20 ms) */
+         * training restarts it; the carrier goes on, so 20 ms do here
+         * (a reversal, which stops it, holds HST_REV_HOLD_MS) */
         if (++h->rct >= MS(HST_REV_DRAIN_MS)) {
             h->next = r;
             h->ones = 0;
@@ -737,7 +738,7 @@ static void reversal(answer_t *a)
         }
         break;
     case HST_REV_GRANT:
-        /* 20 ms [OURS], and the frame that began in them out (fwd_getbit's
+        /* HST_REV_HOLD_MS [OURS], and the frame that began in them out (fwd_getbit's
          * cut; at most 0.5 s), then HST_REV_TAIL symbols of ones so that
          * the far decoder gives that frame's end (Task 23). Under the
          * BinModem profile V.17's turn-off ends the burst instead:
