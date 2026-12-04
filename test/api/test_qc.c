@@ -4,7 +4,8 @@
  * a host drives it), against the simulated V.92 caller (sim/v92call, from
  * the dev archive) sending its QC1a (WXYZ 0101: UQTS 70; P 1) ahead of its
  * CM:
- *   - accepted: QCA1d, QTS, ANSpcm (LM 01, -12 dBm0), the caller's TONEq,
+ *   - accepted: QCA1d, QTS, ANSpcm (LM 10, -15 dBm0: the default since
+ *     0.9.0), the caller's TONEq,
  *     short Phase 2 (Table 18, DIL N = 0), V.92 data; V.42's ODP/ADP
  *     bypassed by the two P bits (9.2.5), as v90m_state says;
  *   - fallback: no TONEq: ANSam again, V.8, Phase 2, V.92 data; the bypass
@@ -153,7 +154,7 @@ static void accepted(void)
     v90m_get_qc(m, &q);
     show("accepted", &q, &st);
     CHECK_EQ_I(q.heard, 1); CHECK_EQ_I(q.uqts, 70); CHECK_EQ_I(q.lapm, 1); CHECK_EQ_I(q.accepted, 1);
-    CHECK_EQ_I(q.level_db10, -120);
+    CHECK_EQ_I(q.level_db10, -150);
     CHECK(q.toneq_ms > 0 && q.toneq_ms <= 2000);
     CHECK_EQ_I(q.fallback, 0); CHECK_EQ_I(q.bypass, 1); CHECK_EQ_I(q.short_p2, 1); CHECK_EQ_I(q.v8bis_ack, 0);
     CHECK_EQ_I(st.odp_bypass, 1); CHECK_EQ_I(q.bypass, st.odp_bypass);
@@ -210,7 +211,7 @@ static void fallback(const char *name, int lapm)
     v90m_get_qc(m, &q);
     show(name, &q, &st);
     CHECK_EQ_I(q.heard, 1); CHECK_EQ_I(q.uqts, 70); CHECK_EQ_I(q.lapm, lapm);
-    CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.level_db10, -120);
+    CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.level_db10, -150);
     CHECK_EQ_I(q.toneq_ms, 0); CHECK_EQ_I(q.fallback, 1);
     CHECK_EQ_I(q.short_p2, 0); CHECK_EQ_I(q.v8bis_ack, 0);
     /* the bypass the call used: V.8's after the fallback (9.3.1) */
@@ -348,6 +349,7 @@ int main(void)
     level("level_150", -150, -150);
     level("level_180", -180, -180);
     level("level_95", -95, -120);
+    level("level_120", -120, -120);     /* the default before 0.9.0 */
     fallback("fallback", 1);
     fallback("fallback_nolapm", 0);
     not_taken("default_mods", 0, V90M_CONN_V90);

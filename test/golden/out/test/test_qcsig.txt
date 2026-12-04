@@ -12,4 +12,4 @@ toneq_no_false
   240 runs, 0 false TONEq
   two echo paths and noise, CM and 60 ms mark runs: 216 runs, 0 false TONEq
 table19
-test_qcsig: 154 checks, 0 failures
+test_qcsig: 157 checks, 0 failures

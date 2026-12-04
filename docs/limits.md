@@ -958,15 +958,19 @@ From 0.7.4.
   our QCA1d, QTS and ANSpcm has not been seen: not yet tested live. The
   live runs did not exercise our short-Phase-2 recovery or retrain; those
   are proven in simulation only.
-- **One Courier hangs up after a short DIL (0.9.0: an option, not a fix).**
+- **One Courier hangs up after a short DIL (0.9.0: -15 dBm0 by default).**
   A U.S. Robotics Courier V.Everything (supervisor 2.2.09, DSP 2.0.34,
   A-law, one line, December 2026) redialling with Quick Connect often asks
   for a DIL of two 66-symbol segments of Ucode 86. It stops sending 36 to
   40 ms after that DIL reaches it and then hangs up. It did so only when
-  our ANSpcm was at the default -12 dBm0; with `v90m_cfg.qc_level_db10` at
-  -150 or -180 it asked for the full DIL or took PCM upstream instead. Its
-  reason is not known, no other modem was tried, and the option is off by
-  default.
+  our ANSpcm was at -12 dBm0 (the default before 0.9.0); at -15 or -18
+  it asked for the full DIL or took PCM upstream instead. In 90 redials
+  at each level (two runs, one build each): 50 hung up at -12, none at
+  -15. Its reason is not known and no other modem was tried live. V.92
+  8.3.1 notes that some network equipment alters the channel in response
+  to ANSpcm; whether the Courier or the VoIP path (a Cisco VG204 FXS port
+  and Asterisk) reacts to the level here has not been separated.
+  `v90m_cfg.qc_level_db10` -120 gives the old level.
 - **A false QC1a is possible in one pattern.** A caller that sends no QC1a
   could still be taken for one if its signal holds, twice, at least 8
   marks, the character 0x55, one character with bits 0, 1 and 4 clear and

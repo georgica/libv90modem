@@ -87,7 +87,8 @@ int qc_lm_at(int level_db10, int tx_dbm0, int max_tx_code)
     int k;
     for (k = 0; k < 4; k++)
         if (lm_db10[k] == level_db10) return lm_capped(k, max_tx_code);
-    return qc_lm(tx_dbm0, max_tx_code);
+    k = qc_lm(tx_dbm0, max_tx_code);
+    return k < QC_LM_DEFAULT ? QC_LM_DEFAULT : k;
 }
 
 uint8_t qc_qts_octet(int alaw, int ucode, int i)

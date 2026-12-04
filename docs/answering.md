@@ -442,17 +442,19 @@ exactly as in 0.7.3.
      symbol (V.92 8.3.6), and every Phase 3 of the call, retrains
      included, keeps it.
   4. ANSpcm, while we listen for the caller's TONEq. ANSpcm's level (LM)
-     is the nearest of -9.5, -12, -15 and -18 dBm0 to our nominal Phase 2
-     transmit power (a tie goes to the lower), moved down while it is
-     above the maximum our INFO0d will advertise, never below -18 dBm0.
-     It goes on until TONEq comes or the 2 s run out.
-     `v90m_cfg.qc_level_db10` (0.9.0, experimental, off by default) asks
-     for one of the four instead, under the same maximum; QCA1d names it.
-     Why it exists: one U.S. Robotics Courier V.Everything (supervisor
-     2.2.09, DSP 2.0.34, A-law, one line) asked for a two-segment DIL of
-     Ucode 86 in redials answered at -12 dBm0, and hung up on it, and
-     never asked for it in redials answered at -15 or -18. Why it does
-     either is not known ([limits.md](limits.md)).
+     is -15 dBm0 (from 0.9.0), or the nearest of -9.5, -12, -15 and -18
+     dBm0 to our nominal Phase 2 transmit power when that is lower (a tie
+     goes to the lower), moved down while it is above the maximum our
+     INFO0d will advertise, never below -18 dBm0. Before 0.9.0 it was
+     the nearest to that power: -12 dBm0. It goes on until TONEq comes
+     or the 2 s run out. `v90m_cfg.qc_level_db10` (0.9.0, experimental)
+     asks for one of the four instead, under the same maximum; QCA1d
+     names it; -120 gives the old level. Why the default moved: one U.S.
+     Robotics Courier V.Everything (supervisor 2.2.09, DSP 2.0.34, A-law,
+     one line) asked for a two-segment DIL of Ucode 86 in redials
+     answered at -12 dBm0, and hung up on it, and never asked for it in
+     redials answered at -15 or -18. Why it does either is not known
+     ([limits.md](limits.md)).
   5. On TONEq, 75 ms of silence and Phase 2, with INFO0d bit 26 set: the
      short Phase 2 below.
 - **TONEq** is 980 Hz held for at least 100 ms (6 blocks of the tone

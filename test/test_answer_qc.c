@@ -3,7 +3,8 @@
  * G.711 interface, against the simulated QC caller (sim/v92call with cfg.qc:
  * QC1a ahead of its CM, then sim/qca's QCA1d reader and its own QTS and
  * ANSpcm checks, TONEq, Phase 2), PRBS data both ways:
- *   - qc_full: QCA1d (P 1, LM 01: 0x87), 75 ms of silence, QTS and QTS\,
+ *   - qc_full: QCA1d (P 1, LM 10: -15 dBm0, the default since 0.9.0),
+ *     75 ms of silence, QTS and QTS\,
  *     ANSpcm until TONEq, 75 ms, Phase 2 (INFO0d with bit 26, as in every
  *     call through short Phase 1; the caller does not ask: full), V.92
  *     data; the 6-symbol
@@ -99,7 +100,7 @@ typedef struct {
     const uint8_t *qc2a; int nqc2a; /* its QC2a after our CRe's first 50 ms (needs bis) */
     int qc2a_no_tq;                 /* no TONEq after QCA2d (then QC1a and CM, unless no_qc) */
     int level_db10;                 /* ours: answer_cfg.qc_level_db10 (0 the default) */
-    int lm;                         /* the LM it must come to (scen: 1, the default's) */
+    int lm;                         /* the LM it must come to (scen: 2, the default's) */
 } qscen;
 static int want_lm;
 
@@ -120,7 +121,7 @@ static struct {
 static void scen(qscen *s, unsigned modes)
 {
     memset(s, 0, sizeof *s);
-    s->modes = modes; s->lapm = 1; s->pcm_up = 1; s->lm = 1;
+    s->modes = modes; s->lapm = 1; s->pcm_up = 1; s->lm = 2;
 }
 
 static void start(const qscen *s)
@@ -238,6 +239,7 @@ static void phase1_ok(const char *what, int alaw, int lapm)
     CHECK(W.pre_end > 0 && W.hand > W.pre_end);
     CHECK(W.hand + 1 - W.pre_end <= 250);
     if (want_lm == 1) CHECK_EQ_I(C.qca1d, lapm ? 0x87 : 0x83);
+    if (want_lm == 2) CHECK_EQ_I(C.qca1d, lapm ? 0x47 : 0x43);
     CHECK_EQ_I(C.qca1d, qca1d_octet(want_lm, lapm));
     CHECK_EQ_I((A.v8.qc.aux >> V8A_QCX_LM_SHIFT) & 3, want_lm);
     /* what went out, within 0.2 dB of the level LM names */
@@ -271,7 +273,7 @@ static void qc_full(int alaw)
     CHECK_EQ_I(to_data(30000), 1);
     phase1_ok(name, alaw, 1);
     CHECK_EQ_I(A.v8.qc.flags, ALLF);
-    CHECK_EQ_I((A.v8.qc.aux >> V8A_QCX_LM_SHIFT) & 3, 1);
+    CHECK_EQ_I((A.v8.qc.aux >> V8A_QCX_LM_SHIFT) & 3, QC_LM_DEFAULT);
     CHECK_EQ_I(A.v8.selected, V8_SEL_V90); CHECK_EQ_I(A.used_v8, 1);
     CHECK_EQ_I(A.phase, ANS_V92); CHECK_EQ_I(A.modulation, ANS_MOD_V92);
     CHECK_EQ_I(answer_odp_bypass(&A), 1);
@@ -707,6 +709,7 @@ static void qc2a_case(const char *name, int ns, int qc_off, int level_db10, int 
         CHECK(W.hand > 0);
         CHECK_EQ_I(C.qca2d[0], 0x2D);
         if (lm == 1) CHECK_EQ_I(C.qca2d[1], 0xE2);
+        if (lm == 2) CHECK_EQ_I(C.qca2d[1], 0xE1);     /* its FCS takes one stuffed bit: QTS 3.3 ms later */
         CHECK_EQ_I((C.qca2d[1] & 1) * 2 + ((C.qca2d[1] >> 1) & 1), lm);
         CHECK(fabs(anspcm_db10(0) - qc_lm_db10(lm)) <= 2);
         CHECK_EQ_I(C.qca1d, 0);
@@ -742,7 +745,7 @@ static void qc2a_then_qc1a(void)
     CHECK_EQ_I(to_data(40000), 1);
     CHECK_EQ_I(C.qca2d[0], 0x2D);
     CHECK_EQ_I(C.qc_fallbacks, 1);
-    CHECK_EQ_I(C.qca1d, 0x87);                      /* then QCA1d: the QC1a taken */
+    CHECK_EQ_I(C.qca1d, qca1d_octet(2, 1));         /* then QCA1d: the QC1a taken */
     CHECK(A.v8.qc.flags & V8A_QC_FALLBACK);
     CHECK((A.v8.qc.flags & ALLF) == ALLF);
     CHECK_EQ_I(A.v8.selected, V8_SEL_V90);            /* as in qc_full: the QC1a path's */
@@ -833,9 +836,9 @@ int main(void)
         k56_ms_v8("k56_ms_v8", bm1);
         k56_ms_v8("k56_ms_v8_rev2", bm);
         k56_agreed();
-        qc2a_case("qc2a_after_cre", 0, 0, 0, 1);
-        qc2a_case("qc2a_k56_both", 1, 0, 0, 1);
-        qc2a_case("qc2a_no_qc", 0, 1, 0, 1);
+        qc2a_case("qc2a_after_cre", 0, 0, 0, 2);
+        qc2a_case("qc2a_k56_both", 1, 0, 0, 2);
+        qc2a_case("qc2a_no_qc", 0, 1, 0, 2);
         qc2a_case("qc2a_level", 0, 0, -150, 2);
         qc2a_then_qc1a();
         qc2a_onhold();

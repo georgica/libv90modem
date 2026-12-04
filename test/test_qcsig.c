@@ -113,8 +113,12 @@ static void lm(void)
     CHECK_EQ_I(qc_lm(-21, 23), 3);
     CHECK_EQ_I(qc_lm(-21, 31), 3);
     /* a level asked for (v90m_cfg.qc_level_db10), never above INFO0d's maximum */
-    CHECK_EQ_I(qc_lm_at(0, -12, 23), 1);        /* 0: qc_lm's choice */
+    /* 0 (0.9.0): -15 dBm0, or qc_lm's choice when that is lower */
+    CHECK_EQ_I(qc_lm_at(0, -12, 23), 2);
     CHECK_EQ_I(qc_lm_at(0, -14, 23), 2);
+    CHECK_EQ_I(qc_lm_at(0, -6, 18), 2);         /* -9.5 allowed: still -15 */
+    CHECK_EQ_I(qc_lm_at(0, -21, 23), 3);        /* Phase 2 at -21: -18 */
+    CHECK_EQ_I(qc_lm_at(0, -12, 30), 3);        /* maximum -15.5: -18 */
     CHECK_EQ_I(qc_lm_at(-120, -12, 23), 1);
     CHECK_EQ_I(qc_lm_at(-150, -12, 23), 2);
     CHECK_EQ_I(qc_lm_at(-180, -12, 23), 3);

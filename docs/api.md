@@ -103,7 +103,7 @@ version; the init functions check the length given):
 | `user` | passed to `getbit`, `putbit` and `on_event` |
 | `k56_shift` | (added in 0.8.0, **experimental**) answering K56flex: our first data symbol this many symbols past the grid of 24 the client counts (from TRN1B's first symbol), 0..23 (else `V90M_EINVAL`, either role); default 0, the grid itself. For a live A/B with a client whose grid is found off ours; the first value to try is 12 (Gough Lui's real server starts its data there, k56-facts.md "The grid from R2"). Calling: unused |
 | `options` | (added in 0.8.0) the `V90M_OPT_*` bits in a field of their own: see "Options" below. Default 0; a bit that is no `V90M_OPT_*` is `V90M_EINVAL` |
-| `qc_level_db10` | (appended in 0.9.0, **experimental**) answering V.92 Quick Connect: the ANSpcm level, in 0.1 dBm0: -95, -120, -150 or -180; 0 (the default) is the nearest to our Phase 2 power, as before; anything else is `V90M_EINVAL`, either role. Never above what INFO0d allows (`max_tx_code`, -12 dBm0 by default): then the next lower one. `v90m_get_qc` reports the level used. Nothing else changes: not INFO0d, not the power of Phase 2 or of data mode. See [answering.md](answering.md), "V.92 Quick Connect". Calling: ignored. On 32-bit hosts `v90m_cfg` grows 64 -> 68; on 64-bit hosts it stays 88 (a hole after `options`) |
+| `qc_level_db10` | (appended in 0.9.0, **experimental**) answering V.92 Quick Connect: the ANSpcm level, in 0.1 dBm0: -95, -120, -150 or -180; 0 (the default) is -15 dBm0 since 0.9.0 (it was -12, the nearest to our Phase 2 power: -120 gives that back); anything else is `V90M_EINVAL`, either role. Never above what INFO0d allows (`max_tx_code`, -12 dBm0 by default): then the next lower one. `v90m_get_qc` reports the level used. Nothing else changes: not INFO0d, not the power of Phase 2 or of data mode. See [answering.md](answering.md), "V.92 Quick Connect". Calling: ignored. On 32-bit hosts `v90m_cfg` grows 64 -> 68; on 64-bit hosts it stays 88 (a hole after `options`) |
 
 0.8.0 adds `k56_shift` after `send_ci`, not at the end: there it fills a
 hole on 64-bit hosts (before `options` was appended, `v90m_cfg` stayed 80
@@ -538,7 +538,7 @@ endpoint should then start without ODP / ADP detection
 ([error-control.md](error-control.md)). Without a QC1a it is 0.7.3's rule.
 
 A typical Quick Connect call reads `heard 1, uqts 70, lapm 1, accepted 1,
-level_db10 -120, toneq_ms` between 1 and 2000, `fallback 0, bypass 1, short_p2
+level_db10 -150, toneq_ms` between 1 and 2000, `fallback 0, bypass 1, short_p2
 1`; one whose caller never sent TONEq, `heard 1, accepted 1, fallback 1,
 toneq_ms 0, short_p2 0`.
 
