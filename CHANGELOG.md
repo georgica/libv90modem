@@ -10,6 +10,21 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+### Added, tests: two recordings through a Grandstream HT802V2, from Will Sowerbutts
+
+Will Sowerbutts recorded two calls through an HT802V2 answered by his
+audiosocket-modem (his commit a7c751e) and gave written leave to distribute
+both under this licence (issue #23, 2026-12-03). `ht802-move` (154 KB, a
+U.S. Robotics Sportster; about 4 s of data mode: V.42 start-up and one typed
+command) is in `test/fixtures`: it replays to 31200 / 28800 bit/s, SNR 27.6
+dB, no renegotiation, the trace before his echo search (a jitter-buffer step
+of 102 samples at 12.6 s that the receive and transmit sides must follow).
+`courier-delay` (1.8 MB, 123 s, our soak filler as the caller's data) is
+kept out of the tree: `make replay-extra` replays it when it is in
+`test/fixtures/extra/`, skips it when not, and `test/fixtures/README.md`
+says where to get it. `check.sh` takes `V90M_FIXTURE_LIST` and
+`V90M_FIXTURE_DIR` for this. Library code unchanged.
+
 ### Added, calling: the PCM downstream moves back in step at a reported slip (line E11)
 
 The 0.8.0 follow-up's diagnosis, repaired: a host's `v90m_line_slip` now
