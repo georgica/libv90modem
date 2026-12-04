@@ -28,3 +28,19 @@ x2b.raw.xz   -9 -Q -u 33600 modulation 5, 28800 bit/s down, 28800 up   U.S. Robo
 # an FXS gateway); the host sent through v90m_process_linear and its own
 # G.711 encoder, so the transmit differs from the replay's in rounding.
 usrc1.raw.xz -r 3000 -d 0 -s 0   modulation 0, 0 bit/s down, 0 up   U.S. Robotics Courier V.Everything, FXS gateway   2026-11-25
+#
+# ht802-move: a call answered by audiosocket-modem behind Asterisk's
+# AudioSocket, through a Grandstream HT802V2 (FXS), recorded as linear by
+# the host (-W: v90m_process_linear both ways; -V: the V.34 upstream kept,
+# -r 3000, -s 0 as the call ran), and on into data mode: it ends about 4 s
+# after it (the Sportster's V.42 start-up and one typed command; what we
+# sent is in it as echo only). 12.6 s in, the ATA's jitter buffer stepped by
+# 102 samples: our echo came that much later, and what we sent slipped as
+# much on its way to the modem, which decoded nothing right from then on
+# (it renegotiated itself 3.4 s later, past the recording's end). This tree
+# has no echo search yet (it is Will's V90M_ECHO_SEARCH, ported later), so
+# the trace is the "before": data at 31200 / 28800, SNR 27.6 dB, no
+# renegotiation; with the search the SNR stays at 37.7 dB. Recorded by Will
+# Sowerbutts (2026-11-26), who gave leave to distribute it under this
+# repository's licence (issue #23, 2026-12-03); see test/fixtures/README.md.
+ht802-move.raw.xz -W -V -r 3000 -s 0   modulation 5, 31200 bit/s down, 28800 up   U.S. Robotics 56K FAX EXT (Sportster), HT802V2   2026-11-26

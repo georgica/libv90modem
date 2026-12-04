@@ -190,7 +190,7 @@ HSTX_PARTS := 1 2 3
 API_TESTS := test_api test_ec_fields test_getters_compat test_reneg test_restarts test_data_end test_v34align test_slips test_line_events test_rideout test_bearer test_diag test_neg test_qc test_mnp_call test_ec_hstlink test_x2 test_v23_api test_call_pcm test_phase2 $(addprefix test_answer_hst_,$(HST_PARTS)) $(addprefix test_answer_hst_xid_,$(HSTX_PARTS))
 SUBS     := v34 v90 v92 v42 v32
 
-.PHONY: test-x2-courier test-k56-sm56 test-fixtures test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
+.PHONY: test-x2-courier test-k56-sm56 test-fixtures replay-extra test-examples all lib dev install uninstall clean check check-arm check-ubsan test test-arm test-all test-times test-api test-interop examples bench-v90 bench-v34 bench-v90a bench-v90c bench-v92c replay
 all: lib examples
 lib: $(STATIC) $(SHARED) $(PCFILE)
 dev: $(DEV)
@@ -552,6 +552,13 @@ verify-phase:
 .PHONY: cost-check
 cost-check:
 	@tools/cost-check.sh check
+# the recordings kept out of the tree (test/fixtures/extra.txt, README.md):
+# replayed when test/fixtures/extra/ (or the directory V90M_FIXTURE_DIR
+# names) has them, skipped when it does not; not part of check
+replay-extra: $(BUILD)/v90m-replay
+	@echo "== recordings kept out of the tree =="; V90M_FIXTURE_LIST=extra.txt \
+	   V90M_FIXTURE_DIR=$(abspath $(or $(V90M_FIXTURE_DIR),test/fixtures/extra)) \
+	   test/fixtures/check.sh $(abspath $(BUILD))/v90m-replay
 # recordings of real calls (test/fixtures/fixtures.txt) through the replay tool
 test-fixtures: $(BUILD)/v90m-replay $(BUILD)/rec_orig $(BUILD)/rec_hst $(BUILD)/hst-scan $(BUILD)/bench_hst
 	@echo "== real-modem recordings =="; test/fixtures/check.sh $(abspath $(BUILD))/v90m-replay
