@@ -5,26 +5,33 @@
 # golden/cxa.txt). Exit 1 on any difference. --record writes the traces
 # to golden/ instead (the connection is still checked); a trace is
 # re-recorded only when a change explains it, and the commit says why.
+# V90M_FIXTURE_LIST (default fixtures.txt) and V90M_FIXTURE_DIR (default: this
+# directory) name another list and the directory its recordings are in: that
+# is how `make replay-extra` runs recordings kept out of the tree.
 rec=0
 [ "${1:-}" = --record ] && { rec=1; shift; }
 [ $# -eq 1 ] || { echo "usage: test/fixtures/check.sh [--record] REPLAY" >&2; exit 2; }
 R=$1
 case $R in /*) ;; *) R=$(pwd)/$R ;; esac
+FD=${V90M_FIXTURE_DIR:-}
+case $FD in ""|/*) ;; *) FD=$(pwd)/$FD ;; esac
 cd "$(dirname "$0")" || exit 1
+[ -n "$FD" ] || FD=$(pwd)
+FL=${V90M_FIXTURE_LIST:-fixtures.txt}
 tmp=${TMPDIR:-/tmp}/v90m-fixtures.$$
 rm -rf "$tmp"; mkdir -p "$tmp" || exit 1
 trap 'rm -rf "$tmp"' EXIT
-list=$(grep -v '^#' fixtures.txt | grep .)
+list=$(grep -v '^#' "$FL" | grep .)
 
 # replay each present fixture in the background: TMP/<name>.txt, .rc
 while IFS= read -r line; do
     f=${line%% *}; n=${f%.raw.xz}
-    [ -f "$f" ] || continue
+    [ -f "$FD/$f" ] || continue
     opts=$(echo "$line" | sed 's/^[^ ]* *//; s/ *modulation.*//')
     # shellcheck disable=SC2086
     # in a directory of its own: v90m-replay writes bits.txt where it runs
     mkdir -p "$tmp/$n" || exit 1
-    { xz -dc "$f" > "$tmp/$n/$n.raw" && (cd "$tmp/$n" && "$R" $opts "$n.raw") > "$tmp/$n.txt" 2>&1
+    { xz -dc "$FD/$f" > "$tmp/$n/$n.raw" && (cd "$tmp/$n" && "$R" $opts "$n.raw") > "$tmp/$n.txt" 2>&1
       echo $? > "$tmp/$n.rc"; rm -f "$tmp/$n/$n.raw"; } &
 done <<EOT
 $list
@@ -35,7 +42,7 @@ fail=0
 [ $rec -eq 1 ] && mkdir -p golden
 while IFS= read -r line; do
     f=${line%% *}; n=${f%.raw.xz}
-    if [ ! -f "$f" ]; then echo "  $f: not here, skipped"; continue; fi
+    if [ ! -f "$FD/$f" ]; then echo "  $f: not here, skipped"; continue; fi
     want=$(echo "$line" | grep -o 'modulation [0-9]*, [0-9]* bit/s down, [0-9]* up')
     got=$(grep -o 'modulation [0-9]*, [0-9]* bit/s down, [0-9]* up' "$tmp/$n.txt" 2>/dev/null)
     rc=$(cat "$tmp/$n.rc" 2>/dev/null || echo none)
