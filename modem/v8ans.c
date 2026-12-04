@@ -29,6 +29,7 @@ void v8ans_offer_qc(v8ans_t *v, int on)
 }
 
 void v8ans_offer_x2(v8ans_t *v) { v->x2_offer = 1; }
+void v8ans_no_v8(v8ans_t *v) { v->qc.opts |= V8A_OPT_NO_V8; ansam_plain(&v->ansam); }
 int v8ans_x2(const v8ans_t *v) { return v->x2; }
 
 /* x2 (docs/history/x2-facts.md "Phase 1"): the client's CM offers V.34 and
@@ -49,6 +50,7 @@ static void go(v8ans_t *v, v8a_state s) { v->state = s; v->t = 0; }
 void v8ans_restart_ansam(v8ans_t *v)
 {
     ansam_init(&v->ansam, v->fs, v->ansam.amp, 1);
+    if (v->qc.opts & V8A_OPT_NO_V8) ansam_plain(&v->ansam);
     v8rx_init(&v->rx, v->fs);
     v->njm = v->jmpos = 0;
     v->result = V8A_RES_NONE; v->selected = 0;
@@ -90,7 +92,7 @@ v8a_state v8ans_tick(v8ans_t *v, int16_t rx, int16_t *tx)
     uint8_t oct[V8_MAX_OCTETS];
 
     *tx = 0;
-    if (v->state == V8A_ANSAM || v->state == V8A_JM) {
+    if ((v->state == V8A_ANSAM || v->state == V8A_JM) && !(v->qc.opts & V8A_OPT_NO_V8)) {
         level = v21demod_tick(&v->dem, rx);
         if (v->dem.energy < v->squelch) level = 1;
         if (v->state == V8A_ANSAM && !(v->qc.flags & V8A_QC_HEARD)) {

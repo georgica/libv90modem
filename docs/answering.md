@@ -88,6 +88,12 @@ first: below, "K56flex".) The menu decides:
   no V.8 is first listened to for HST's back channel for 650 ms, and for up
   to 2 s while its band holds energy. Other pre-V.8 callers therefore meet
   this wait first; without an HST signal the legacy offers below follow.
+- **V.8 with nothing in common** (from 0.9.0), HST offered and an endpoint
+  linked, a data call: the call goes on to listen for the caller's back channel
+  (an HST-only answerer, whose caller sends CM as a USR Courier does even in
+  HST mode). No back channel heard: `V90M_END_NO_COMMON`, as before. Nothing
+  else falls back: V.22, V.21 and V.23 have code points in V.8, so a CM
+  without them says the caller lacks them.
 - **No V.8 at all**: the V.22bis answer sequence after ANSam, V.32bis AA,
   V.21 after 8 s. With V.23 on offer: V.23 at once when it is the only one
   of V.22, V.21 and V.23 offered; otherwise only where the call would end,
@@ -118,6 +124,21 @@ first: below, "K56flex".) The menu decides:
   without K56flex, only later.
 
 `v90m_state.used_v8` says whether the caller spoke V.8.
+
+### No V.8: `V90M_OPT_NO_V8` (0.9.0)
+
+An option in `v90m_cfg.options` (not in `modulations`), off by default,
+for a port that is to answer without V.8: our answer tone is plain ANS
+(2100 Hz with the phase reversals, no 15 Hz modulation), the caller's CI,
+CM and QC1a are not listened for, no JM is sent, and after the same 5 s of
+tone the call goes on as for a caller without V.8 (the entries above: HST's
+back channel, V.32bis AA, V.22bis, V.21, Bell 103, V.23, by what the caller
+starts). What needs V.8 is not offered: V.34, V.90, V.92 and Quick Connect,
+x2 and K56flex (V.8bis). Answering with none of V.21, V.22, V.32bis, Bell 103, V.23 or HST offered
+is `V90M_EINVAL`. A caller that sends CM gets no JM and, with HST
+on offer, is listened to for its back channel. Calling: ignored. Tried in
+simulation (V.32bis, V.22bis and HST callers, `test_answer_hst` `no_v8`);
+not yet against a real modem.
 
 ## What the program sees
 

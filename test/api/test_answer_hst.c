@@ -170,6 +170,16 @@
  *               with reversals (both ends behind) and the caller's 0x3R and
  *               0x2R every 8 s while it holds back: every octet delivered,
  *               intact; at least 2 reversals and 2 rate changes
+ * V.8 off and V.8 with nothing in common (0.9.0):
+ *   no_v8       V90M_OPT_NO_V8: our tone is plain ANS (sim/anstone reads ANS,
+ *               ANSam without the option); V.32bis (AA), V.22bis and HST callers
+ *               connect as with V.8 (same modulation, rates, data); a V.8
+ *               caller's CM gets no JM and we listen for its back channel
+ *   v8_nocommon a V.8 caller whose CM (V.34) shares nothing with an HST-only
+ *               answerer: V.8 completes, then it connects as HST (HST's back
+ *               channel listened for); no back channel, a CM of another call
+ *               function, V.22 / V.21 offered without HST, HST not linked,
+ *               V.34 / V.90 offered and a CM of V.22 only: V90M_END_NO_COMMON
  * The no_lr and lost_fwd cases also check v90m_get_diag's error
  * (ANS_ERR_HST_LINK, ANS_ERR_HST_CARRIER).
  *
@@ -203,6 +213,8 @@
 #include "v32line.h"
 #include "v32call.h"
 #include "callpeer.h"
+#include "v8call.h"
+#include "anstone.h"
 
 #define FS 8000
 #define PI 3.14159265358979323846
@@ -327,7 +339,7 @@ static void our_event(void *u, v90m_event ev)
     }
 }
 
-typedef struct { unsigned mods; int link, raw, bittime, alaw, max_down, max_up, level; } our_cfg;
+typedef struct { unsigned mods; int link, raw, bittime, alaw, max_down, max_up, level; unsigned opts; } our_cfg;
 static void our_init(our_t *o, const our_cfg *c)
 {
     v90m_cfg mc; int err;
@@ -342,7 +354,7 @@ static void our_init(our_t *o, const our_cfg *c)
     o->ec = v90m_ec_create(&o->ecfg, &err);
     CHECK(o->ec != NULL);
     v90m_cfg_default(&mc);
-    mc.role = V90M_ROLE_ANSWER; mc.modulations = c->mods; mc.alaw = c->alaw; mc.max_down_bps = c->max_down; mc.max_up_bps = c->max_up;
+    mc.role = V90M_ROLE_ANSWER; mc.modulations = c->mods; mc.options = c->opts; mc.alaw = c->alaw; mc.max_down_bps = c->max_down; mc.max_up_bps = c->max_up;
     if (c->level) mc.tx_level = c->level;
     mc.getbit = our_get; mc.putbit = our_put; mc.on_event = our_event; mc.user = o;
     o->m = v90m_create(&mc, &err);
@@ -542,12 +554,31 @@ typedef struct {
     callpeer_t cp;
     /* K_V21, K_B103 */
     fsk_t f; int sent;
+    /* K_HST after V.8 (v8_hst): the V.8 caller first, the HST caller from the end of V.8 */
+    int v8_on, v8_done, v8_only; v8call_t v8; long tone_n;
     /* raw bits, every kind but K_HST and the FSK callers */
     uint32_t rawtx, rawh; long rawn;
     int up;                      /* connected, by its own account */
 } cal_t;
 static cal_t C;
 static v32line_t L;
+
+/* the HST caller that speaks V.8 first, as a USR Courier does (it sends CM in
+ * HST mode too, ATB1): a V.8 calling modem with the CM of C.v8 until V.8 is
+ * over (CJ, 75 ms), then the HST caller at once: its tone detector has been
+ * given a 2100 Hz tone all along, in place of the line, and the line (quiet:
+ * the answerer is in ANS_HST_WAIT) ends it. Nothing is known of a Courier
+ * past its CJ: this is the caller as the issue describes it */
+static int16_t v8hst_tick(cal_t *c, int16_t x)
+{
+    int16_t y = 0;
+    if (!c->v8_done) {
+        (void)hstcall_tick(&HC, sat16(4000.0 * sin(2 * PI * 2100.0 * (double)c->tone_n++ / FS)));
+        if (v8call_tick(&c->v8, x, &y) == V8C_DONE) c->v8_done = 1;
+        return y;
+    }
+    return c->v8_only ? 0 : hstcall_tick(&HC, x);
+}
 
 static int cal_get(void *u) { cal_t *c = u; c->rawtx = c->rawtx * 22695477u + 1u; return (int)(c->rawtx >> 30) & 1; }
 static void cal_put(void *u, int b) { cal_t *c = u; c->rawh = (c->rawh ^ (uint32_t)(b & 1)) * 16777619u; c->rawn++; }
@@ -557,7 +588,7 @@ static double peer(void *u, double rx)
     cal_t *c = u;
     int16_t x = sat16(rx), y = 0;
     switch (c->kind) {
-    case K_HST: y = hstcall_tick(&HC, x); break;
+    case K_HST: y = c->v8_on ? v8hst_tick(c, x) : hstcall_tick(&HC, x); break;
     case K_ORIG: (void)v90m_process_linear(c->o, &x, &y, 1); break;
     case K_AA: return v32call_tick(&c->vc, rx);
     case K_V22: y = callpeer_tick(&c->cp, x); break;
@@ -614,6 +645,7 @@ static long nsamp;               /* samples so far */
 static long proc_err;            /* v90m_process_* calls that did not return V90M_OK */
 static uint32_t txhash;
 static void (*rx_tap)(int16_t x);      /* sees each sample we receive (the snr case) */
+static void (*tx_tap)(int16_t x);      /* sees each sample we send */
 /* white noise added at our input (the fallback case): RMS xn_rms, 0 none;
  * and our input's power, summed while xn_meas */
 static double xn_rms, xn_pw; static long xn_n; static int xn_meas;
@@ -649,7 +681,7 @@ static void block(int b, int d)
     } else {
         if (v90m_process_linear(O.m, rx, tx, (size_t)b) != V90M_OK) proc_err++;
     }
-    for (i = 0; i < b; i++) { txq[(nsamp + i) & (TXQ - 1)] = tx[i]; txhash = fnv(txhash, &tx[i], sizeof tx[i]); }
+    for (i = 0; i < b; i++) { txq[(nsamp + i) & (TXQ - 1)] = tx[i]; txhash = fnv(txhash, &tx[i], sizeof tx[i]); if (tx_tap) tx_tap(tx[i]); }
     nsamp += b;
     now_ms = nsamp / 8;
 }
@@ -1003,6 +1035,7 @@ static void lost_fwd(void)
 
 /* ===================== legacy_unchanged ===================== */
 typedef struct { int mod, tx, rx; long conn; uint32_t txh, oh, ch; long on, cn; int end; } leg_t;
+static unsigned leg_opts;                /* legacy_run: the answerer's options (V90M_OPT_NO_V8 in no_v8) */
 
 static void leg_cal_init(int kind)
 {
@@ -1049,7 +1082,7 @@ static void legacy_run(int kind, int v34, int hst, int xid, leg_t *r)
     oc.mods = V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_V32BIS | V90M_MOD_V34 | V90M_MOD_V90 | V90M_MOD_BELL103;
     if (hst) oc.mods |= V90M_MOD_HST;
     if (xid) oc.mods |= V90M_OPT_HST_XID;
-    oc.link = hst; oc.raw = 1;
+    oc.link = hst; oc.raw = 1; oc.opts = leg_opts;
     our_init(&O, &oc);
     line_init(0, 440u + (uint32_t)kind);
     leg_cal_init(kind);
@@ -1111,6 +1144,160 @@ static void legacy_unchanged(void)
         } else {
             snprintf(what, sizeof what, "%s: connected at most HST_W_MS later", cl[i].name);
             bound(what, on.conn >= off.conn && on.conn - off.conn <= HST_W_MS);
+        }
+    }
+}
+
+/* ===================== no_v8 ===================== */
+/* our answer tone, from the first sample on (the first 3 s): ANSam or ANS */
+static anst_t ansd;
+static long ansd_n;
+static anst_result ansd_res;
+static void tx_ans(int16_t x) { if (++ansd_n <= 3L * FS && ansd_res == ANST_NONE) ansd_res = anst_tick(&ansd, x); }
+static void ans_watch(void) { anst_init(&ansd, 0); ansd_n = 0; ansd_res = ANST_NONE; tx_tap = tx_ans; }
+
+/* the V.8 caller of an HST caller (v8hst_tick), its CM offering modes */
+static void v8_hst_init(const hstcall_cfg *hc, unsigned modes, int callf, uint32_t seed)
+{
+    v8_menu_t cm;
+    cal_init_hst(hc, DATA_BACK, DATA_FWD, seed);
+    memset(&cm, 0, sizeof cm);
+    cm.call_function = (uint8_t)callf; cm.modes = (uint16_t)modes; cm.n_mod_octets = 3;
+    v8call_init(&C.v8, FS, 3000, &cm);
+    C.v8_on = 1;
+}
+
+/* no_v8 (0.9.0, V90M_OPT_NO_V8): the answerer without V.8. Our tone is plain
+ * ANS (the tone detector of a calling modem says ANS, ANSam without the
+ * option); V.32bis (AA), V.22bis and HST callers connect as they do with V.8
+ * on (the same modulation, rates and data); a V.8 caller's CM is not
+ * answered (no JM) and the call goes on as for a caller without V.8: our
+ * back channel listened to at the end of the tone */
+static void no_v8(void)
+{
+    static const struct { int kind, mod; const char *name; } cl[] = {
+        { K_AA, V90M_CONN_V32BIS, "V.32bis (AA)" }, { K_V22, V90M_CONN_V22BIS, "V.22bis (no V.8)" }
+    };
+    unsigned i;
+    for (i = 0; i < sizeof cl / sizeof cl[0]; i++) {
+        leg_t off, on;
+        anst_result r_off, r_on;
+        char what[96];
+        leg_opts = 0; ans_watch(); legacy_run(cl[i].kind, 0, 0, 0, &off); r_off = ansd_res;
+        leg_opts = V90M_OPT_NO_V8; ans_watch(); legacy_run(cl[i].kind, 0, 0, 0, &on); r_on = ansd_res;
+        leg_opts = 0; tx_tap = NULL;
+        printf("no_v8: %s: modulation %d, %d / %d bit/s; without V.8 modulation %d, %d / %d bit/s; data %s; answer tone %s, with V.8 %s\n",
+               cl[i].name, off.mod, off.tx, off.rx, on.mod, on.tx, on.rx,
+               off.oh == on.oh && off.ch == on.ch && off.on == on.on && off.cn == on.cn ? "the same" : "different",
+               r_on == ANST_ANS ? "ANS" : r_on == ANST_ANSAM ? "ANSam" : "cut short by the AA", r_off == ANST_ANS ? "ANS" : r_off == ANST_ANSAM ? "ANSam" : "cut short by the AA");
+        snprintf(what, sizeof what, "%s: connected, the same modulation, rates and data as with V.8", cl[i].name);
+        bound(what, on.conn >= 0 && on.mod == cl[i].mod && off.mod == on.mod && off.tx == on.tx && off.rx == on.rx && on.on > 0 && on.cn > 0
+                    && off.oh == on.oh && off.ch == on.ch && off.on == on.on && off.cn == on.cn && on.end == off.end);
+        snprintf(what, sizeof what, "%s: our tone is ANS with the option, ANSam without", cl[i].name);
+        bound(what, cl[i].kind == K_AA ? r_on != ANST_ANSAM && r_off != ANST_ANS : r_on == ANST_ANS && r_off == ANST_ANSAM);
+    }
+    {
+        hstcall_cfg hc;
+        our_cfg oc = hst_ours();
+        anst_result r;
+        printf("no_v8: an HST caller\n");
+        hc_defaults(&hc);
+        oc.opts = V90M_OPT_NO_V8;
+        ans_watch();
+        hst_call(&hc, &oc, DATA_BACK, DATA_FWD, 4101u, 1200000L);
+        r = ansd_res; tx_tap = NULL;
+        printf("  HST %d, tx %d rx %d; data %ld of %ld to the caller, %ld of %ld to us, %ld wrong\n", O.conn_mod == V90M_CONN_HST,
+               O.conn_tx, O.conn_rx, C.r, O.to_send, O.r, C.to_send, C.bad + O.bad);
+        bound("the HST caller connects as HST, the data both ways intact", O.conn_mod == V90M_CONN_HST && C.r == O.to_send
+              && O.r == C.to_send && C.bad == 0 && O.bad == 0 && O.end_ms < 0);
+        bound("our tone is ANS", r == ANST_ANS);
+    }
+    {
+        /* the caller that sends CM: unanswered, 9 s of it; then (a caller
+         * that sent CM, HST offered and linked) we listen for its back
+         * channel; with V.8 on, the same caller gets its JM */
+        hstcall_cfg hc;
+        our_cfg oc = hst_ours();
+        int k, got[2], cms[2], waiting[2];
+        hc_defaults(&hc);
+        for (k = 0; k < 2; k++) {
+            oc.mods = V90M_MOD_V34 | V90M_MOD_HST; oc.opts = k ? 0 : V90M_OPT_NO_V8;
+            our_init(&O, &oc);
+            line_init(0, 4102u);
+            v8_hst_init(&hc, V8_MOD_V34, V8_CALLF_DATA, 4102u);
+            rv_init();
+            run_start();
+            waiting[k] = 0;
+            while (now_ms < 9000 && !C.v8_done) { block(8, 8); our_ms(&O); if (ans()->phase == ANS_HST_WAIT) waiting[k] = 1; }
+            got[k] = C.v8.got_jm; cms[k] = C.v8.cm_sent;
+        }
+        printf("  a V.8 caller (CM offering V.34), 9 s: without V.8 its CM sent %d times, JM %s; with V.8 JM %s\n",
+               cms[0], got[0] ? "heard" : "never", got[1] ? "heard" : "never");
+        bound("with the option its CM is never answered by a JM, we wait for its back channel", got[0] == 0 && cms[0] > 3 && waiting[0]);
+        bound("without it the same caller gets its JM", got[1] == 1);
+    }
+}
+
+/* ===================== v8_nocommon ===================== */
+/* v8_nocommon (0.9.0): V.8 ends with no mode in common. With a start-up of a
+ * caller without V.8 to go to (HST's back channel, or V.22 / V.21 / V.23),
+ * the call goes on as if the caller had not used V.8: an HST-only answerer
+ * reaches an HST caller that sent CM (V.34 only). With none, the end it
+ * always was, V90M_END_NO_COMMON */
+static void v8_nocommon(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    hc_defaults(&hc);
+    printf("v8_nocommon: a V.8 caller whose CM (V.34) shares nothing with an HST-only answerer\n");
+    oc.mods = V90M_MOD_HST;
+    our_init(&O, &oc);
+    line_init(0, 4103u);
+    v8_hst_init(&hc, V8_MOD_V34, V8_CALLF_DATA, 4103u);
+    rv_init();
+    run_start();
+    run_ms(1200000L, data_done);
+    printf("  V.8 done %d, its JM %s; HST %d, tx %d rx %d; data %ld of %ld to the caller, %ld of %ld to us, %ld wrong\n", C.v8_done,
+           C.v8.got_jm ? "heard" : "never", O.conn_mod == V90M_CONN_HST, O.conn_tx, O.conn_rx, C.r, O.to_send, O.r, C.to_send, C.bad + O.bad);
+    bound("V.8 ran its course, then the HST caller connects as HST, the data both ways intact", C.v8_done && C.v8.got_jm
+          && O.conn_mod == V90M_CONN_HST && C.r == O.to_send && O.r == C.to_send && C.bad == 0 && O.bad == 0 && O.end_ms < 0);
+    printf("v8_nocommon: nothing to fall back to: V.34 and V.90 offered, a CM with V.22 only\n");
+    oc.mods = V90M_MOD_V34 | V90M_MOD_V90; oc.link = 0;
+    our_init(&O, &oc);
+    line_init(0, 4104u);
+    v8_hst_init(&hc, V8_MOD_V22, V8_CALLF_DATA, 4104u);
+    rv_init();
+    run_start();
+    run_ms(30000L, ended);
+    printf("  ended %d, end %d (V90M_END_NO_COMMON %d), diag error %d\n", O.end_ms >= 0, O.end, V90M_END_NO_COMMON, diag_err());
+    bound("the call ends with V90M_END_NO_COMMON", O.end_ms >= 0 && O.end == V90M_END_NO_COMMON && O.conn_ms < 0);
+    /* what falls back, and what does not (0.9.0): the fall-back is HST's alone,
+     * for a data call. V.22 and V.21 have code points in V.8: a CM without them
+     * says the caller lacks them. Each ends V90M_END_NO_COMMON, at the end of V.8
+     * or, with HST's back channel listened for, 650 ms later */
+    {
+        static const struct { unsigned mods; int link; unsigned cm; int callf, only; const char *what; } nc[] = {
+            { V90M_MOD_HST, 1, V8_MOD_V34, V8_CALLF_DATA, 1, "HST linked, a data CM (V.34), no back channel comes" },
+            { V90M_MOD_HST, 1, V8_MOD_V34, 5, 0, "HST linked, a CM of another call function (not data), an HST caller" },
+            { V90M_MOD_V21 | V90M_MOD_V22, 0, V8_MOD_V32, V8_CALLF_DATA, 0, "V.22 and V.21 offered, no HST, a CM of V.32 only" },
+            { V90M_MOD_V21 | V90M_MOD_V22 | V90M_MOD_HST, 0, V8_MOD_V32, V8_CALLF_DATA, 0, "V.22 and V.21 offered, HST not linked" }
+        };
+        unsigned i;
+        for (i = 0; i < sizeof nc / sizeof nc[0]; i++) {
+            char what[128];
+            hc_defaults(&hc);
+            oc = hst_ours();
+            oc.mods = nc[i].mods; oc.link = nc[i].link;
+            our_init(&O, &oc);
+            line_init(0, 4110u + i);
+            v8_hst_init(&hc, nc[i].cm, nc[i].callf, 4110u + i);
+            C.v8_only = nc[i].only;
+            rv_init();
+            run_start();
+            run_ms(40000L, ended);
+            printf("v8_nocommon: %s: ended %d, end %d (V90M_END_NO_COMMON %d)\n", nc[i].what, O.end_ms >= 0, O.end, V90M_END_NO_COMMON);
+            snprintf(what, sizeof what, "%s: V90M_END_NO_COMMON, never connected", nc[i].what);
+            bound(what, O.end_ms >= 0 && O.end == V90M_END_NO_COMMON && O.conn_ms < 0);
         }
     }
 }
@@ -2559,7 +2746,7 @@ static void courier(void)
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r == O.to_send && O.r == C.to_send && O.end_ms < 0);
 }
 
-#define NCASES 40
+#define NCASES 42
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2593,7 +2780,7 @@ static int in_part(int c)
     case 1: return c == RATES_23;
     case 2: return c == RATES_45;
     case 3: return c == RATES_6;
-    case 4: return c >= 2 && c <= 11;
+    case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
     case 6: return c >= 25 && c <= 39;
     default: return 1;
@@ -2646,6 +2833,8 @@ static void run_case(int c)
     case 38: max_down_4800(); break;
     case 39: courier(); break;
     case 40: rev_ours_pending(); break;
+    case 41: no_v8(); break;
+    case 42: v8_nocommon(); break;
     default: break;
     }
 }
@@ -2654,7 +2843,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;

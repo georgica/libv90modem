@@ -57,7 +57,10 @@ typedef enum { V8A_SILENCE, V8A_ANSAM, V8A_JM, V8A_POST, V8A_DONE } v8a_state;
 #define V8A_QCX_ONHOLD    0x80  /* the QC1a heard had WXYZ 1111: ignored */
 /* oct: the QC1a's information octet once V8A_QC_HEARD (before it, the
  * tracker's held copy); grid 0..5; tq_lo, tq_hi: TONEq's time in ms */
-typedef struct { uint8_t flags, oct, aux, grid, tq_lo, tq_hi, spare[2]; } v8a_qc_t;
+typedef struct { uint8_t flags, oct, aux, grid, tq_lo, tq_hi, opts, spare; } v8a_qc_t;
+/* opts (not Quick Connect's: kept in the record's tail so that v8ans_t
+ * keeps its size): */
+#define V8A_OPT_NO_V8 0x01   /* v8ans_no_v8 */
 
 typedef struct {
     v8a_state  state;
@@ -87,6 +90,11 @@ v8a_state v8ans_tick(v8ans_t *v, int16_t rx, int16_t *tx);
 /* Between v8ans_init and the first tick: offer x2. Nothing is offered on an
  * A-law line (alaw != 0): no known x2 client completed it. */
 void v8ans_offer_x2(v8ans_t *v);
+/* Between v8ans_init and the first tick: no V.8 (V90M_OPT_NO_V8). Plain ANS
+ * (2100 Hz with the phase reversals, no 15 Hz modulation) for V8A_ANSAM_MS,
+ * the caller's CI, CM and QC1a not listened for, no JM; then V8A_RES_NO_CM,
+ * as for a caller that never answered the tone. */
+void v8ans_no_v8(v8ans_t *v);
 /* 1 when x2 was offered and the CM selected V.34 without PCM: our JM is x2's,
  * and Phase 2 is to offer x2 too (p2ans_cfg.x2) */
 int  v8ans_x2(const v8ans_t *v);

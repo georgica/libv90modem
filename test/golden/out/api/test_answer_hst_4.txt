@@ -110,5 +110,32 @@ block_size 160: 5 events, in data 1 at 14400 / 450; 7104 octets to the caller, 8
 block_size 4000: 5 events, in data 1 at 14400 / 450; 7104 octets to the caller, 896 to us, 0 wrong
   in data at 14400 / 450, data intact: pass
   blocks of 1, 160 and 4000: the same samples, events and endpoint status: pass
-v90m_get_status against the getters: 2197 moments, 0 off
-test_answer_hst: 246 checks, 0 failures
+no_v8: V.32bis (AA): modulation 6, 14400 / 14400 bit/s; without V.8 modulation 6, 14400 / 14400 bit/s; data the same; answer tone cut short by the AA, with V.8 cut short by the AA
+  V.32bis (AA): connected, the same modulation, rates and data as with V.8: pass
+  V.32bis (AA): our tone is ANS with the option, ANSam without: pass
+no_v8: V.22bis (no V.8): modulation 3, 2400 / 2400 bit/s; without V.8 modulation 3, 2400 / 2400 bit/s; data the same; answer tone ANS, with V.8 ANSam
+  V.22bis (no V.8): connected, the same modulation, rates and data as with V.8: pass
+  V.22bis (no V.8): our tone is ANS with the option, ANSam without: pass
+no_v8: an HST caller
+  HST 1, tx 9600 rx 450; data 16384 of 16384 to the caller, 16384 of 16384 to us, 0 wrong
+  the HST caller connects as HST, the data both ways intact: pass
+  our tone is ANS: pass
+  a V.8 caller (CM offering V.34), 9 s: without V.8 its CM sent 37 times, JM never; with V.8 JM heard
+  with the option its CM is never answered by a JM, we wait for its back channel: pass
+  without it the same caller gets its JM: pass
+v8_nocommon: a V.8 caller whose CM (V.34) shares nothing with an HST-only answerer
+  V.8 done 1, its JM heard; HST 1, tx 9600 rx 450; data 16384 of 16384 to the caller, 16384 of 16384 to us, 0 wrong
+  V.8 ran its course, then the HST caller connects as HST, the data both ways intact: pass
+v8_nocommon: nothing to fall back to: V.34 and V.90 offered, a CM with V.22 only
+  ended 1, end 7 (V90M_END_NO_COMMON 7), diag error 103
+  the call ends with V90M_END_NO_COMMON: pass
+v8_nocommon: HST linked, a data CM (V.34), no back channel comes: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  HST linked, a data CM (V.34), no back channel comes: V90M_END_NO_COMMON, never connected: pass
+v8_nocommon: HST linked, a CM of another call function (not data), an HST caller: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  HST linked, a CM of another call function (not data), an HST caller: V90M_END_NO_COMMON, never connected: pass
+v8_nocommon: V.22 and V.21 offered, no HST, a CM of V.32 only: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  V.22 and V.21 offered, no HST, a CM of V.32 only: V90M_END_NO_COMMON, never connected: pass
+v8_nocommon: V.22 and V.21 offered, HST not linked: ended 1, end 7 (V90M_END_NO_COMMON 7)
+  V.22 and V.21 offered, HST not linked: V90M_END_NO_COMMON, never connected: pass
+v90m_get_status against the getters: 2982 moments, 0 off
+test_answer_hst: 298 checks, 0 failures

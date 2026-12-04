@@ -196,6 +196,11 @@ typedef enum {
                                            Phase 2 and the training: V90M_OPT_K56_ALAW */
 #define ANS_K56_OPT_58_60       0x08u   /* rate codes 14 and 15 served (our own tables, 0.8.0
                                            calling plan C7): V90M_OPT_K56_58_60 */
+/* answer_cfg.v8_opts (0.9.0): */
+#define ANS_V8_OPT_NO_V8 0x01u  /* no V.8 at all: plain ANS, no CI/CM listened for, no JM,
+                                   then the start-up of a caller without V.8
+                                   (V90M_OPT_NO_V8). x2, K56flex (V.8bis) and V.92 Quick
+                                   Connect, which need V.8, are not offered */
 /* with ANS_MODE_HST and ANS_MODE_HST_LINKED: HST started through the V.42
  * XID on a V.22bis call (V90M_OPT_HST_XID; ans_hst.c ans_start_hst_xid) */
 #define ANS_MODE_HST_XID 0x10000000u
@@ -263,9 +268,11 @@ typedef struct {
                                 answer_t keeps its size, 0.8.0) */
     uint8_t       k56_opts;  /* ANS_K56_OPT_*: K56flex's experimental options */
     uint8_t       v23_opts;  /* ANS_V23_OPT_*: V.23's way (the fourth octet of that int) */
-    int           max_tx_code; /* INFO0d bits 33:37, the most power the caller may ask our
+    uint8_t       max_tx_code; /* INFO0d bits 33:37, the most power the caller may ask our
                                 downstream to have: -0.5 dBm0 less 0.5 dB per step, 1..31;
-                                0 = the default, ANS_MAX_TX_CODE (-12 dBm0) */
+                                0 = the default, ANS_MAX_TX_CODE (-12 dBm0) (a byte since
+                                0.9.0: it was an int, and v8_opts takes the room) */
+    uint8_t       v8_opts;   /* ANS_V8_OPT_*: V.8's way */
 } answer_cfg;
 
 #define ANS_MAX_TX_CODE 23

@@ -10,7 +10,34 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
-### Added, tests: two recordings through a Grandstream HT802V2, from Will Sowerbutts
+
+Found on the bench with a USR Courier calling a v90d port in HST mode: it
+sends V.8 CM, and an HST-only answerer found nothing in common and hung up
+in 2 to 3 s, so HST was never tried.
+- `V90M_OPT_NO_V8` (0x8000, `v90m_cfg.options` only: every option bit from
+  16 up is taken; in `modulations` it is `V90M_EINVAL`), off by default. Answering: plain ANS (2100 Hz with the
+  phase reversals, no 15 Hz modulation), the caller's CI and CM ignored, no
+  JM, then the start-up of a caller without V.8 (HST's back channel, V.32bis,
+  V.22bis, V.21, Bell 103, V.23) after the same 5 s of tone. V.34, V.90,
+  V.92, x2 and K56flex are not offered. Answering with none of V.21, V.22,
+  V.32bis, Bell 103, V.23 or HST offered is `V90M_EINVAL`. Calling: ignored.
+  `v90m-replay -N` sets it.
+- Without it, a V.8 exchange that ends with no mode in common and a data
+  call function in the CM, with `V90M_MOD_HST` offered and an endpoint
+  linked, now listens for the caller's HST back channel (a Courier sends CM
+  in HST mode too) and connects as HST when it comes. Nothing else falls
+  back: V.22, V.21 and V.23 have code points in V.8, so a CM without them
+  says the caller lacks them; a CM of another call function is not data. No
+  back channel in the usual 650 ms (or 2 s while energy holds): the end is
+  `V90M_END_NO_COMMON` as before, and without HST linked nothing changes.
+  Every answerer offering a mode the caller also offers is unchanged: V.8
+  still picks it (the faster mode first).
+- Simulation only: `test_answer_hst` `no_v8` (V.32bis, V.22bis and HST
+  callers against the option, the tone read by the calling modem's detector,
+  a caller's CM left without a JM) and `v8_nocommon` (a V.8 caller whose CM
+  shares nothing with an HST-only answerer connects as HST; no back channel,
+  a non-data CM, and V.22 / V.21 offered all end as before). Not yet against a real Courier.
+
 
 Will Sowerbutts recorded two calls through an HT802V2 answered by his
 audiosocket-modem (his commit a7c751e) and gave written leave to distribute
@@ -25,7 +52,6 @@ kept out of the tree: `make replay-extra` replays it when it is in
 says where to get it. `check.sh` takes `V90M_FIXTURE_LIST` and
 `V90M_FIXTURE_DIR` for this. Library code unchanged.
 
-### Added, calling: the PCM downstream moves back in step at a reported slip (line E11)
 
 The 0.8.0 follow-up's diagnosis, repaired: a host's `v90m_line_slip` now
 reaches the V.90 and V.92 calling PCM downstream (`modem/v90arx`,
