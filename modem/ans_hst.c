@@ -573,6 +573,7 @@ static void fwd_retrain(answer_t *a, int why)
 /* holding forward, connected, no reversal in progress: the far end's
  * 0x2R or 0x3R we granted (rate_order, once our LNA has gone), carried
  * out between frames; and recovery */
+static void take_watch(answer_t *a);
 static void rate_fwd(answer_t *a)
 {
     hst_t *h = &a->u.hst;
@@ -583,6 +584,9 @@ static void rate_fwd(answer_t *a)
             h->rc_order = h->link.rate_order;
             h->link.rate_order = 0;
             r = h->rc_order & 15;
+            /* by marks (our carrier never trains on it): the far end may take
+             * the grant for a reversal's (take_rx) */
+            if (!by_training(h, h->rc_order)) take_watch(a);
             if (!by_training(h, h->rc_order) && r == h->code) { h->link.epoch++; break; }   /* no change */
             h->rc = HST_RC_WAIT; h->rct = 0;
         } else if (h->link.recover) {
@@ -653,8 +657,10 @@ static int back_bps(const hst_t *h) { return h->link.back300 ? 300 : 450; }
  * back channels share one band, and listening on would be under our own
  * back channel's echo; Task 21 review M2); our back transmitter
  * starts (its preamble), and the forward receiver, from the equaliser
- * kept from our last time on it (spec "Channel reversal", steps 2 and 4) */
-static void to_back(answer_t *a)
+ * kept from our last time on it (spec "Channel reversal", steps 2 and 4).
+ * `took`: the far end took the forward channel unasked (take_rx), the
+ * forward receiver already in data on its training at its code */
+static void to_back(answer_t *a, int took)
 {
     hst_t *h = &a->u.hst;
     uint8_t bits[HST_BRX_FLUSH];
@@ -664,12 +670,16 @@ static void to_back(answer_t *a)
     for (k = 0; k < n; k++) a->cfg.putbit(a->cfg.user, bits[k]);
     (void)hst_brx_flush(&h->det.rx[1 - h->lane], bits);
     rx_abort(a);
-    h->code = h->link.rev_code;
+    h->code = took ? h->frx.code : h->link.rev_code;
+    h->far_code = h->code;
+    h->tw = 0;
     hst_btx_init(&h->btx, back_bps(h), a->cfg.level, back_getbit, a);
     hst_btx_preamble(&h->btx);
-    hst_frx_init(&h->frx);
-    hst_frx_restore(&h->frx, &h->eq_fwd);
-    hst_frx_set_code(&h->frx, h->code);
+    if (!took) {
+        hst_frx_init(&h->frx);
+        hst_frx_restore(&h->frx, &h->eq_fwd);
+        hst_frx_set_code(&h->frx, h->code);
+    }
     h->link.role = HST_ROLE_BACK;
     h->link.fwd_code = h->code;
     a->bitrate = h->link.tx_bps = back_bps(h);
@@ -679,6 +689,45 @@ static void to_back(answer_t *a)
     h->cut = 0;
     rc_clear(h);
     h->rev = HST_REV_LISTEN; h->rt = 0;
+}
+
+/* holding forward, an 0x3R we granted to be carried out by marks: the
+ * forward receiver, idle while we hold forward, listens HST_TAKE_MS for
+ * the far end's own training, from the equaliser kept from our last time on
+ * it, at the code the far end last sent forward at (HST_TAKE_CODE if it
+ * never has). A Courier V.Everything took the LNA to its 0x36 for a
+ * reversal's: its back channel stopped and it trained forward at 9600 with
+ * no 0x1R (hst-facts `Reversal`, [REC] 2026-12-04) */
+static void take_watch(answer_t *a)
+{
+    hst_t *h = &a->u.hst;
+    hst_frx_init(&h->frx);
+    hst_frx_restore(&h->frx, &h->eq_fwd);
+    hst_frx_set_code(&h->frx, h->far_code ? h->far_code : HST_TAKE_CODE);
+    h->tw = MS(HST_TAKE_MS);
+}
+
+/* the watch's sample: only while our forward transmitter is in data, so that
+ * no AB of ours is on the line (its echo is our data, which no receiver
+ * takes for AB); a training of ours, a reversal or the end of the window
+ * ends it. The far end's training under way (hst_frx's acquisition: AB
+ * for HST_FRX_AB_MS, or HST_FRX_AB_MIN_MS and then its end, and the
+ * training begun; never the line's power alone): the far end holds forward,
+ * and so we hold back, as at a reversal's switch, the forward receiver
+ * going on (its bits from this sample on). At once, not at its data mode:
+ * our carrier on its training, our echo 15 dB down in the simulation, kept
+ * its receiver out of data at 9600. Taken wrongly, the switch's
+ * HST_REV_BOUND_MS takes the forward channel back, as a retrain [OURS] */
+static void take_rx(answer_t *a, int16_t rx)
+{
+    hst_t *h = &a->u.hst;
+    int k, n;
+    if (!a->connected || a->retraining || h->rev != HST_REV_NONE || !hst_ftx_in_data(&h->ftx)) { h->tw = 0; return; }
+    h->tw--;
+    n = hst_frx_tick(&h->frx, rx);
+    if (hst_frx_state(&h->frx) != HST_FRX_TRAIN && hst_frx_state(&h->frx) != HST_FRX_DATA) return;
+    to_back(a, 1);
+    for (k = 0; k < n; k++) a->cfg.putbit(a->cfg.user, h->frx.bits[k]);
 }
 
 /* holding back, to the forward channel: our back transmitter stops at
@@ -693,6 +742,8 @@ static void to_fwd(answer_t *a, int rev)
 {
     hst_t *h = &a->u.hst;
     hst_btx_stop(&h->btx);
+    h->far_code = h->frx.code;            /* the far end's forward rate, as last received */
+    h->tw = 0;
     if (hst_frx_state(&h->frx) == HST_FRX_DATA) hst_frx_store(&h->frx, &h->eq_fwd);
     rx_abort(a);
     hst_brx_init(&h->det.rx[0], 450);
@@ -745,7 +796,7 @@ static void reversal(answer_t *a)
          * HST_BM_TOFF_ONES symbols of ones (the cut's), then the forward
          * carrier's silence from the switch, which is longer than its
          * HST_BM_TOFF_QUIET symbols (Task 15's ruling) */
-        if (h->cut > (HST_LONG_V17 ? HST_BM_TOFF_ONES : HST_REV_TAIL) || h->rt >= MS(500)) to_back(a);
+        if (h->cut > (HST_LONG_V17 ? HST_BM_TOFF_ONES : HST_REV_TAIL) || h->rt >= MS(500)) to_back(a, 0);
         break;
     case HST_REV_LISTEN:
         /* the far end's training: in data, LTs go again (epoch). Not heard
@@ -887,7 +938,10 @@ static int16_t tick_hst(answer_t *a, int16_t rx)
         }
         return sat16(tx);
     }
-    if (h->link.role == HST_ROLE_FWD) back_rx(a, rx);
+    if (h->link.role == HST_ROLE_FWD) {
+        back_rx(a, rx);
+        if (h->tw) take_rx(a, rx);
+    }
     else fwd_rx(a, rx);
     /* both transmitters: the one stopped rings out */
     tx = hst_ftx_tick(&h->ftx);

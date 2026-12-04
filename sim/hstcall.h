@@ -389,6 +389,11 @@ typedef struct {
                               ms at 150 baud (`Back channel`) */
     int     courier_train; /* its forward trainings the recorded one (hc_ftx_courier: AB 72, CD 8,
                               TRN 192, the scrambler carried on; `Training`) */
+    int     rev_on_3r_ms;  /* > 0: holding back, the LNA to an 0x3R of its own that comes from this ms
+                              on is taken as the grant of a reversal: its back transmitter stops, 200 ms,
+                              its training at the code it last sent forward at (4 before any), as a
+                              Courier V.Everything did on the bench (hst-facts `Reversal`, [REC]
+                              2026-12-04: its LN 0x36, our LNA, its training at 9600 150 ms on) */
     /* HST started by a V.42 XID (0.8.0; the recording report, [REC]; sim/hstxid) */
     int     xid_start;     /* no tone stage: from init (its V.22bis carrier's stop) in HC_XWAIT, its
                               forward receiver listening at code 4 (AB from 20 ms on), its back

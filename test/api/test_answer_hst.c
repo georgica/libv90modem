@@ -180,6 +180,9 @@
  *               channel listened for); no back channel, a CM of another call
  *               function, V.22 / V.21 offered without HST, HST not linked,
  *               V.34 / V.90 offered and a CM of V.22 only: V90M_END_NO_COMMON
+ *   courier_take  (43) the Courier's 0x35 an upshift by marks, no switch; the
+ *               LNA to its 0x36 taken for a reversal, its training at 9600
+ *               with no 0x1R: we follow it to the back channel (HST_TAKE_MS)
  * The no_lr and lost_fwd cases also check v90m_get_diag's error
  * (ANS_ERR_HST_LINK, ANS_ERR_HST_CARRIER).
  *
@@ -2750,7 +2753,61 @@ static void courier(void)
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r == O.to_send && O.r == C.to_send && O.end_ms < 0);
 }
 
-#define NCASES 42
+/* courier_take (the bench, 2026-12-04, hst-facts `Reversal`, [REC]): the
+ * Courier as in `courier`, holding back, our forward channel at 14400. Its
+ * 0x35 is a plain upshift's LN: carried out by marks, nothing else (no
+ * switch, still holding forward 1.8 s on). Its 0x36 it takes for a
+ * reversal once our LNA is in, with no 0x1R: its back channel stops and it
+ * trains forward at 9600. We follow (HST_TAKE_MS): on its training our
+ * forward carrier stops, our back channel starts, our receiver in data at
+ * 9600 (RATES tx 450, rx 9600); its LTs taken, the data both ways intact
+ * (our backlog later takes the forward channel back with our 0x1R) */
+static void courier_take(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_ec_status es;
+    long t_back;
+    int before;
+    hc_defaults(&hc);
+    hc.ln_nsa_fixed = 1; hc.bpre_syms = 17; hc.courier_train = !HST_LONG_V17;
+    hc.force_kind = 0x30; hc.force_rate_code = 5; hc.force_rate_at_ms = 12000;
+    hc.force_more[0].kind = 0x30; hc.force_more[0].code = 6; hc.force_more[0].at_ms = 13900;
+    hc.rev_on_3r_ms = 13900;
+    printf("courier_take: its 0x35 an upshift; the LNA to its 0x36 taken for a reversal, its training at 9600 unasked\n");
+    our_init(&O, &oc);
+    line_init(0, 3907u);
+    cal_init_hst(&hc, 2048, 12288, 3907u);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(13850L, ended);
+    before = RV.n;
+    bound("its 0x35 carried out by marks, 14400 -> 12000, and no switch: still holding forward",
+          before == 0 && ans()->u.hst.link.role == HST_ROLE_FWD
+          && (HST_3R_TRAINS || (RC.nmk == 1 && RC.mk_from[0] == 6 && RC.mk_to[0] == 5 && rates_at(RC.mk_ms[0], 12000, 0) >= 0)));
+    run_ms(60000L, holding_back_data);
+    t_back = now_ms;
+    run_ms(t_back + 3000L, ended);
+    run_ms(80000L, data_done);
+    v90m_ec_get_status(O.ec, &es);
+    if (verbose) {
+        int i;
+        printf("  (switch at %ld ms; holding back in data at %ld; the caller's training at code %d)\n",
+               RV.n ? RV.sw[0] : -1L, t_back, RV.nhc ? RV.hc_code[0] : 0);
+        for (i = 0; i < O.nev; i++)
+            if (O.ev[i] == V90M_EV_RATES && O.ev_ms[i] >= 13900) printf("  (%ld ms: RATES tx %d rx %d)\n", O.ev_ms[i], O.ev_tx[i], O.ev_rx[i]);
+    }
+    bound("its training followed: to the back channel, within 1 s of its LN",
+          RV.n >= 1 && RV.to[0] == HST_ROLE_BACK && RV.sw[0] >= 13900 && RV.sw[0] <= 14900 && HC.reversals >= 1);
+    bound("the caller trains forward at 9600, its first forward training", RV.nhc == 1 && RV.hc_code[0] == 4);
+    bound("RATES there: tx 450, rx 9600", RV.n >= 1 &&rates_at(RV.sw[0], 450, 9600) >= 0);
+    rc_data_line();
+    bound("no violation, the data both ways intact", es.violations == 0 && C.bad == 0 && O.bad == 0
+          && C.r == O.to_send && O.r == C.to_send && O.end_ms < 0);
+}
+
+#define NCASES 43
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2786,7 +2843,7 @@ static int in_part(int c)
     case 3: return c == RATES_6;
     case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
-    case 6: return c >= 25 && c <= 39;
+    case 6: return (c >= 25 && c <= 39) || c == 43;
     default: return 1;
     }
 }
@@ -2839,6 +2896,7 @@ static void run_case(int c)
     case 40: rev_ours_pending(); break;
     case 41: no_v8(); break;
     case 42: v8_nocommon(); break;
+    case 43: courier_take(); break;
     default: break;
     }
 }
@@ -2847,7 +2905,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 41, 42 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;

@@ -1109,6 +1109,11 @@ static int best_code(int rates)
 static void ln_done(hstcall_t *c, int code)
 {
     int r = code & 0x0F, kind = code & 0xF0;
+    if (kind == 0x30 && c->role == HC_ROLE_BACK && c->cfg.rev_on_3r_ms > 0 && c->ms >= c->cfg.rev_on_3r_ms) {
+        /* the Courier as recorded: the forward channel taken unasked */
+        kind = 0x10;
+        r = c->trained ? c->wait_code : 4;
+    }
     if (kind == 0x10 && c->role == HC_ROLE_BACK) {
         /* the reversal: our back transmitter stops at once; 200 ms; our
          * training. The forward equaliser is kept for when we listen again */

@@ -840,6 +840,15 @@ enum { HST_XS_NONE = 0, HST_XS_CUT, HST_XS_GAP, HST_XS_WAIT };
                                          [OURS; BinModem 400, BM] */
 #define HST_REV_BOUND_MS 3000         /* holder switched: no forward signal this long, the forward
                                          channel taken back [OURS] */
+#define HST_TAKE_MS      1000         /* holding forward, an 0x3R we granted carried out by marks:
+                                         the forward receiver listens this long from our LNA for
+                                         the far end's own training, which, once under way, is a
+                                         reversal it took unasked (a Courier V.Everything trained
+                                         150 ms after the LNA to its 0x36; hst-facts `Reversal`,
+                                         [REC] 2026-12-04) [OURS] */
+#define HST_TAKE_CODE       4         /* ... the code listened at when the far end has never
+                                         held forward: 9600, the XID's opening rate and the
+                                         Courier's in that recording [OURS] */
 
 /* rate changes (spec "Rate changes", decision 15; Task 22b). The policy,
  * holding the back channel (we receive the forward one) [PUB, US
@@ -957,6 +966,9 @@ typedef struct {
      * caller without V.8. (Placed in the tail: hst_t is not the union's largest
      * member, answer_t keeps its size) */
     int32_t       v8_nocommon;
+    /* the far end's reversal taken unasked (HST_TAKE_MS) */
+    int32_t       tw;                 /* holding forward: samples left of the watch, 0 none */
+    int32_t       far_code;           /* the code the far end last sent forward at, 0 never */
 } hst_t;
 
 #endif

@@ -10,6 +10,28 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier once more, on the build with 0x0R taken (14400 / 450, 33 s,
+PPP up to LCP): at 35.4 s, holding the back channel, it sent attention 0x36,
+and once our LNA was in it stopped its back channel and trained forward at
+9600 with no 0x1R. We carried out the 0x36 by marks and kept the forward
+channel; both ends sent forward for 1.7 s and it gave up (LD, reason 3).
+pppd then saw its own frames come back, at the DTE's speed with nothing on
+the line: the Courier's own echo after the call, not ours (our transmit
+carries no byte of pppd's ConfReqs). Its repeated ConfAcks were v90d's
+answers to pppd's repeated ConfReqs, each in an LT of its own: our resent
+LTs keep their N(S).
+- HST, holding the forward channel: after an 0x3R we grant that we carry
+  out by marks, the forward receiver listens for 1 s (`HST_TAKE_MS`) for
+  the far end's own training (AB, then the training begun; our own
+  training ends the watch), at the rate it last sent forward at, else
+  9600. Heard, the far end has taken the forward channel: we switch to
+  the back channel as at a reversal, the receiver going on. Taken wrongly,
+  3 s without its data take the forward channel back, as a retrain. Test:
+  `test_answer_hst` `courier_take` (sim/hstcall `rev_on_3r_ms`), whose
+  0x35 before is an upshift and switches nothing. No recording fixture:
+  the replay of that call holds the back channel from 25.7 s on, so at
+  35.4 s its state is not the call's.
+
 The same Courier again, on the build with the fixes below: reversals now
 worked, but at 55.8 s it asked for the forward channel with attention 0x04
 where it had sent 0x14 before. We sent the LNA and kept the forward

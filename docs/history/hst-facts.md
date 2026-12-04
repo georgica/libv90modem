@@ -841,6 +841,27 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
   forward, a violation holding back (`v42/mnp.c` `hst_attn`;
   `test_ec_hst` `attn_0r`). The patent calls the reversal LN "a type 4 LN"
   (P1:416), which this does not settle. [OURS]
+- The same Courier, third bench call (2026-12-04, build 46f00c2, HST
+  through the XID, 14400 / 450, `hst-46f00c2-rec-2026-12-04.cap`): holding
+  the back channel, our forward channel at 12000, it sent the LN `06 05 36`
+  (attention 0x36) at 35.443 s; our LNA `07 05` went out at 35.494 s and we
+  switched to 14400 by marks. It then stopped its back channel (its last
+  frame ended 35.676 s) and trained forward: AB from 35.644 s, a TRN of 25
+  symbols, its LTs `04 0C` to `04 0E` at 9600 from 35.941 s (9600 the rate
+  of its one earlier forward run, from its 0x14 at 25.639 s). Both ends sent
+  forward until its LD (`02 03`, reason 3) at 37.311 s. Its 0x35 at 32.697
+  s and its 0x35 and 0x36 at 18.652 s and 20.526 s, granted the same way,
+  were upshifts: no training of its own followed. [REC]
+- Ours from then: holding forward, after an 0x3R we grant and carry out by
+  marks, the forward receiver listens `HST_TAKE_MS` (1 s) for the far
+  end's own training, at the code it last sent forward at, else
+  `HST_TAKE_CODE` (4, 9600); while our forward transmitter is in data only
+  (no AB of ours on the line). AB and the training begun: the far end
+  holds forward, and we switch to the back channel as at a reversal
+  (`modem/ans_hst.c` `take_rx`; `test_answer_hst` `courier_take`). At the
+  training's start, not at its data: in the simulation (our echo 15 dB
+  down) our carrier on its training kept the receiver out of data at 9600.
+  A false start costs `HST_REV_BOUND_MS` and a retrain. [OURS]
 - BinModem's: the holder waits until its encoder and queue are empty plus 120
   ms; the requester waits 400 ms (BF §4). [BM]
 - Our endpoint sends an LA as its first frame on its new channel once the
