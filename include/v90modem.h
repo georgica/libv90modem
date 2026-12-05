@@ -518,6 +518,15 @@ typedef struct {
                                        joined with any in .modulations (still taken there
                                        in 0.8); a bit that is no V90M_OPT_* is V90M_EINVAL.
                                        Default 0 */
+    int            qc_level_db10;   /* EXPERIMENTAL (appended in 0.9.0). Answering V.92 Quick Connect:
+                                       the ANSpcm level (V.92 Table 13's LM), in 0.1 dBm0: -95, -120,
+                                       -150 or -180; 0 (the default): -15 dBm0 since 0.9.0 (it was
+                                       -12, the nearest to our Phase 2 power: -120 gives that back)
+                                       (anything else is V90M_EINVAL, either role).
+                                       Never above what INFO0d allows (max_tx_code): then the next
+                                       lower one; v90m_get_qc tells the level used. Nothing else
+                                       changes: not INFO0d, not Phase 2's or data mode's power.
+                                       Calling: ignored */
 } v90m_cfg;
 
 /* Memory for v90m_init() / v90m_ec_init() / v90m_async_init() as part of a
@@ -851,6 +860,7 @@ typedef enum {
     V90M_CAUSE_FAR,         /* the far modem began it */
     V90M_CAUSE_OURS,        /* ours: a step of a start-up, retrain or renegotiation
                                failed or ran out of time, a failed V.92 start-up,
+                               (0.9.0) a wrong B1 in answering V.90's start-up,
                                HST's training after MNP's agreement, its upshift,
                                the V.90 / V.92 caller's and (0.9.0) V.32bis's
                                renegotiation back up
@@ -1041,8 +1051,9 @@ typedef enum {
                                    (stage V90M_STAGE_RENEG_MP: the caller gone, noise or a
                                    tone in its place) */
     V90M_STOP_B1,               /* the far end's B1 more than one bit in eight wrong, in a
-                                   start-up's Phase 4 (in a renegotiation that is a retrain
-                                   from 0.7.5 on) */
+                                   V.34 start-up's Phase 4 (in a renegotiation that is a
+                                   retrain from 0.7.5 on, answering V.90's start-up from
+                                   0.9.0) */
     V90M_STOP_RATE,             /* no data signalling rate in common, or one that cannot be
                                    set up */
     V90M_STOP_CLEARDOWN_FAR,    /* the far modem cleared down */

@@ -208,6 +208,28 @@ report nothing changes, sample for sample.
   is the answering engine's and does not move (106568 on x86-64, 106256
   on armv5 and armv7).
 
+### Added, answering: the Quick Connect answer tone's level (experimental)
+
+`v90m_cfg.qc_level_db10` (`int`, appended; default 0, -15 dBm0, below):
+the ANSpcm level of V.92 Quick Connect, -95, -120, -150 or -180 (0.1
+dBm0), in ANSpcm and in the LM of QCA1d or QCA2d. Never above INFO0d's
+maximum (`max_tx_code`), where the next lower level is sent. INFO0d, Phase
+2 and data mode are as without it. Any other value is `V90M_EINVAL`.
+`v90m-replay -q` sets it. `v90m_cfg` grows 64 -> 68 on 32-bit hosts and
+stays 88 on 64-bit ones. For one Courier that hangs up after a short DIL
+(docs/limits.md); tried live with that one modem only.
+
+### Changed, answering: Quick Connect's answer tone at -15 dBm0
+
+ANSpcm, and the LM in QCA1d or QCA2d, is now -15 dBm0 by default; it was
+-12 (the level nearest our Phase 2 power, which is still used when that
+power is lower). `qc_level_db10` -120 gives the old level. INFO0d, Phase 2
+and data mode are unchanged. A U.S. Robotics Courier V.Everything
+(Supervisor 2.2.09, DSP 2.0.34, A-law, one line, 2026-12-03) redialling
+with Quick Connect asked for a DIL of two segments of Ucode 86 and hung
+up in 50 of 90 redials answered at -12 dBm0 and in none of 90 at -15
+(two runs, one build each, interleaved). No other V.92 caller tried live.
+
 ### Added, either role: V.90's and V.92's V.34 upstream at 3429
 
 The item 0.8.0's F19 left out. V.90 5.2 makes 3429 the digital modem's
@@ -296,6 +318,17 @@ pair, recorded callers, and one live caller (BinModem 6.2.5, below).
 - `v90m_status` (0.8.1): answering V.90, rx reads the caller's upstream
   at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
   both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.
+
+### Changed, answering V.90: a wrong B1 in the start-up is a retrain
+
+Before, more than one bit in eight wrong in the B1 of the start-up's Phase 4
+ended the call (`P34_ERR_B1`, `V90M_STOP_B1`, `V90M_END_FAILED`). Now it is a
+retrain of ours (`V90M_CAUSE_OURS`), as no B1 in 9.4.1's time is. The retrains
+in a row are counted as before: with every B1 wrong the call ends with
+`V90M_END_FAILED` after three. A U.S. Robotics Courier sends such a B1 in about
+one call in forty on a clean line, its E 0.2 to 0.3 s late (why is not known):
+test/fixtures usrb1. This gets round it and does not explain it. V.34's
+start-up (`DX_ERR_B1`) is as it was.
 
 ### Added, either role: V.32bis rate renegotiation (8.1, 8.2)
 

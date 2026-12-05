@@ -419,7 +419,8 @@ server (30 of 30 QC requests accepted); other V.92 clients (U.S. Robotics
 5686, Conexant) are not yet tested live ([limits.md](limits.md)). Quick
 Connect is part of `V90M_MOD_V92`: it is offered whenever `V90M_MOD_V90` and `V90M_MOD_V92`
 are both on, unless K56flex was agreed in the call or `V90M_OPT_NO_QC` is
-set. There is no other setting. A caller that sends no QC1a is answered
+set. The one other setting is the ANSpcm level
+(`v90m_cfg.qc_level_db10`, 0.9.0, below). A caller that sends no QC1a is answered
 exactly as in 0.7.3.
 
 - **What we listen for.** The V.8 receiver we already run during ANSam
@@ -441,10 +442,19 @@ exactly as in 0.7.3.
      symbol (V.92 8.3.6), and every Phase 3 of the call, retrains
      included, keeps it.
   4. ANSpcm, while we listen for the caller's TONEq. ANSpcm's level (LM)
-     is the nearest of -9.5, -12, -15 and -18 dBm0 to our nominal Phase 2
-     transmit power (a tie goes to the lower), moved down while it is
-     above the maximum our INFO0d will advertise, never below -18 dBm0.
-     It goes on until TONEq comes or the 2 s run out.
+     is -15 dBm0 (from 0.9.0), or the nearest of -9.5, -12, -15 and -18
+     dBm0 to our nominal Phase 2 transmit power when that is lower (a tie
+     goes to the lower), moved down while it is above the maximum our
+     INFO0d will advertise, never below -18 dBm0. Before 0.9.0 it was
+     the nearest to that power: -12 dBm0. It goes on until TONEq comes
+     or the 2 s run out. `v90m_cfg.qc_level_db10` (0.9.0, experimental)
+     asks for one of the four instead, under the same maximum; QCA1d
+     names it; -120 gives the old level. Why the default moved: one U.S.
+     Robotics Courier V.Everything (supervisor 2.2.09, DSP 2.0.34, A-law,
+     one line) asked for a two-segment DIL of Ucode 86 in redials
+     answered at -12 dBm0, and hung up on it, and never asked for it in
+     redials answered at -15 or -18. Why it does either is not known
+     ([limits.md](limits.md)).
   5. On TONEq, 75 ms of silence and Phase 2, with INFO0d bit 26 set: the
      short Phase 2 below.
 - **TONEq** is 980 Hz held for at least 100 ms (6 blocks of the tone
@@ -538,7 +548,8 @@ exactly as in 0.7.3.
   is 70 ms of silence and Phase 2 again from Tone B. Ours also comes when
   V.90 has not reached B1 15 s plus five round trips after INFO1a
   (9.4.1; from 0.7.5, and from 0.8.0 before Ri too, where 0.7.4 counted 15 s in each state and then
-  failed), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
+  failed), when the start-up's B1 cannot be decoded (from 0.9.0; 0.8.2 ended
+  the call), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
   call there, as lost). `v90m_get_data_end` says which check ended a V.34 or
   V.90 call after data mode, and where (`docs/api.md`). Too many retrains
   in a row let a call go with `V90M_END_RETRAIN_FAILED` (`DESIGN.md`,

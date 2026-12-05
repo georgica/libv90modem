@@ -608,7 +608,11 @@ static void rx_symbol(p34d_t *p)
                 p->in_reneg = 0; p->up_flags2 = 0; rate_down(p, 1); p->up_flags |= P34_HOLD; v34up_hold(&p->up);
             }
             else if (p->in_reneg) retrain(p, WHY_RX_ERRORS);    /* (the caller's, or our up-step's) */
-            else fail(p, P34_ERR_B1);
+            /* the start-up's: the step failed, and the start-up is tried again,
+             * as when no B1 has come in 9.4.1's time (0.8.2 ended the call: a
+             * Courier's B1 now and then comes wrong on a clean line, after a late
+             * E: test/fixtures usrb1). The retrains in a row are counted above us */
+            else retrain(p, WHY_OURS);
             break;
         case V34UP_DEAD:   retrain(p, WHY_RX_LOST); break;
         /* the error watch: first our Rd at the same ceiling, as for the

@@ -143,7 +143,9 @@ static int check_cfg(const v90m_cfg *c)
     if (c->options & ~(uint32_t)(V90M_OPTS | V90M_OPTS_FIELD)) return V90M_EINVAL;     /* 0.8.0: the options' own field */
     if (c->max_tx_code < 0 || c->max_tx_code > 31 || c->tx_level < 0 || c->tx_level > V90M_TX_LEVEL_MAX
         || c->max_down_bps < 0 || c->max_up_bps < 0 || c->echo_delay < -1
-        || c->k56_shift < 0 || c->k56_shift > 23)
+        || c->k56_shift < 0 || c->k56_shift > 23
+        || (c->qc_level_db10 && c->qc_level_db10 != -95 && c->qc_level_db10 != -120
+            && c->qc_level_db10 != -150 && c->qc_level_db10 != -180))
         return V90M_EINVAL;
     if (!(c->modulations & V90M_MOD_ALL)) return V90M_EINVAL;
     /* V.92 is V.90's start-up with PCM upstream on top, in either role */
@@ -284,6 +286,7 @@ static void setup(v90m_t *m, const v90m_cfg *cfg_in)
         ac.user = cfg->user;
         ac.rx_linear = cfg->codec_linear_rx != 0;
         ac.max_tx_code = cfg->max_tx_code;
+        ac.qc_level_db10 = (int16_t)cfg->qc_level_db10;
         ac.k56_shift = (uint8_t)cfg->k56_shift;
         answer_init(&m->u.a, &ac);
         if (cfg->alaw) {

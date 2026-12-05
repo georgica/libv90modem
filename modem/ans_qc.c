@@ -15,7 +15,7 @@ static void start(answer_t *a, int v8bis)
 {
     v8a_qc_t *r = &a->v8.qc;
     int wxyz = 0, lapm = 0;
-    int lm = qc_lm(a->p2cfg.tx_dbm0, a->p2cfg.max_tx_code);
+    int lm = qc_lm_at(a->cfg.qc_level_db10, a->p2cfg.tx_dbm0, a->p2cfg.max_tx_code);
     (void)qc1a_parse(r->oct, &wxyz, &lapm);
     if (v8bis) qcd_init_v8bis(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);
     else qcd_init(&a->u.qc, a->p2cfg.alaw, ans_msg_amp(a), wxyz, lapm, lm);

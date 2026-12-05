@@ -103,6 +103,7 @@ version; the init functions check the length given):
 | `user` | passed to `getbit`, `putbit` and `on_event` |
 | `k56_shift` | (added in 0.8.0, **experimental**) answering K56flex: our first data symbol this many symbols past the grid of 24 the client counts (from TRN1B's first symbol), 0..23 (else `V90M_EINVAL`, either role); default 0, the grid itself. For a live A/B with a client whose grid is found off ours; the first value to try is 12 (Gough Lui's real server starts its data there, k56-facts.md "The grid from R2"). Calling: unused |
 | `options` | (added in 0.8.0) the `V90M_OPT_*` bits in a field of their own: see "Options" below. Default 0; a bit that is no `V90M_OPT_*` is `V90M_EINVAL` |
+| `qc_level_db10` | (appended in 0.9.0, **experimental**) answering V.92 Quick Connect: the ANSpcm level, in 0.1 dBm0: -95, -120, -150 or -180; 0 (the default) is -15 dBm0 since 0.9.0 (it was -12, the nearest to our Phase 2 power: -120 gives that back); anything else is `V90M_EINVAL`, either role. Never above what INFO0d allows (`max_tx_code`, -12 dBm0 by default): then the next lower one. `v90m_get_qc` reports the level used. Nothing else changes: not INFO0d, not the power of Phase 2 or of data mode. See [answering.md](answering.md), "V.92 Quick Connect". Calling: ignored. On 32-bit hosts `v90m_cfg` grows 64 -> 68; on 64-bit hosts it stays 88 (a hole after `options`) |
 
 0.8.0 adds `k56_shift` after `send_ci`, not at the end: there it fills a
 hole on 64-bit hosts (before `options` was appended, `v90m_cfg` stayed 80
@@ -430,7 +431,7 @@ after the end until `v90m_reset`. A struct and a function of their own, as
 |---|---|
 | `V90M_CAUSE_NONE` (0, `none`) | none yet |
 | `V90M_CAUSE_FAR` (`far`) | the far modem began it |
-| `V90M_CAUSE_OURS` (`ours`) | ours: a step of a start-up, retrain or renegotiation failed or ran out of time (Phase 2's own retrains, a time limit of Phases 3 and 4 or of a renegotiation, a failed V.92 start-up, a calling V.90's failed Phase 3, 4 or renegotiation), HST's training after MNP's agreement and its upshifts, the calling V.90 / V.92 receiver's watch and (0.9.0) V.32bis's policy taking the rate back up once the line is good again, V.32bis's renegotiation asked for (`orig_renegotiate`) or one the far end never answered (then a retrain, also ours), or an engine that says no more |
+| `V90M_CAUSE_OURS` (`ours`) | ours: a step of a start-up, retrain or renegotiation failed or ran out of time (Phase 2's own retrains, a time limit of Phases 3 and 4 or of a renegotiation, a failed V.92 start-up, (0.9.0) a wrong B1 in answering V.90's start-up, a calling V.90's failed Phase 3, 4 or renegotiation), HST's training after MNP's agreement and its upshifts, the calling V.90 / V.92 receiver's watch and (0.9.0) V.32bis's policy taking the rate back up once the line is good again, V.32bis's renegotiation asked for (`orig_renegotiate`) or one the far end never answered (then a retrain, also ours), or an engine that says no more |
 | `V90M_CAUSE_RX_ERRORS` (`rx_errors`) | ours: our receiver's errors too many for the rate. V.34 and answering V.90: the rate drop (a renegotiation, or a retrain with no lower rate), and from 0.8.0 the error watch's first answer to a possible slip, a renegotiation at the same rates before any drop; V.92's upstream drop; the calling V.90 / V.92 receiver's watch (a renegotiation down, or a retrain); answering x2: a rate change's B1 more than 1 in 8 wrong, and from 0.8.0 a deaf upstream (its error over the rate's limit for 5 s in data mode; past two retrains `V90M_END_RETRAIN_FAILED`); V.32bis's (from 0.9.0 a renegotiation down to the rate the error allows, or at the lowest rate a retrain); HST's frame errors (our 0x2R one rate lower) |
 | `V90M_CAUSE_RX_LOST` (`rx_lost`) | ours: our receiver lost the far end's data or signal (V.34's and answering V.90's dead receiver; HST holding back: the receiver out of data, or the forward carrier gone) |
 | `V90M_CAUSE_HOST` (`host`) | ours: `v90m_retrain` |
@@ -537,7 +538,7 @@ endpoint should then start without ODP / ADP detection
 ([error-control.md](error-control.md)). Without a QC1a it is 0.7.3's rule.
 
 A typical Quick Connect call reads `heard 1, uqts 70, lapm 1, accepted 1,
-level_db10 -120, toneq_ms` between 1 and 2000, `fallback 0, bypass 1, short_p2
+level_db10 -150, toneq_ms` between 1 and 2000, `fallback 0, bypass 1, short_p2
 1`; one whose caller never sent TONEq, `heard 1, accepted 1, fallback 1,
 toneq_ms 0, short_p2 0`.
 
@@ -593,7 +594,7 @@ if (x.check != V90M_STOP_NONE)
 |---|---|
 | `V90M_STOP_NONE` (0, `none`) | no report |
 | `V90M_STOP_SIGNAL` (`signal`) | our receiver's signal watch: the far signal 12 dB or more under its nominal for half a second (`P34_ERR_CARRIER`, `DX_ERR_CARRIER`: `V90M_END_LOST`). Answering V.90, from 0.8.0, also a renegotiation of ours whose Rd no S answered in V.90 9.6.1's time, and the one retrain that follows it (cause `rx_lost`) failing in its Phase 2 (`V90M_STAGE_RENEG_MP`, `level_db10` not low; `v90m_diag` names the Phase 2 failure, or `P34_ERR_CARRIER` for a second such Rd in the call): the caller has gone and the line brings noise or a tone in its place (docs/answering.md, "When the caller hangs up") |
-| `V90M_STOP_B1` (`b1`) | the far end's B1 more than one bit in eight wrong, in a start-up's Phase 4. In a renegotiation that is a retrain of ours from 0.7.5 on (0.7.4 ended the call there, as lost) |
+| `V90M_STOP_B1` (`b1`) | the far end's B1 more than one bit in eight wrong, in a V.34 start-up's Phase 4. In a renegotiation that is a retrain of ours from 0.7.5 on (0.7.4 ended the call there, as lost), and in answering V.90's start-up from 0.9.0 (cause `ours`; 0.8.2 ended the call there) |
 | `V90M_STOP_RATE` (`rate`) | no data signalling rate in common, or one that cannot be set up |
 | `V90M_STOP_CLEARDOWN_FAR` (`cleardown_far`) | the far modem cleared down (a renegotiation's MP exchange whose MP carries no rate) |
 | `V90M_STOP_CLEARDOWN_OURS` (`cleardown_ours`) | `v90m_cleardown` (the same, ours) |
