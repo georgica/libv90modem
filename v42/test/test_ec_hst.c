@@ -5,12 +5,14 @@
  * through a delay (the back receiver's hold-back), 1 ms ticks. What is
  * checked: our 0xC0 offer and the merge; the streamlined send rule and the
  * tolerant receiver; the mailbox (agreement, the caller's LA, LD);
- * attention codes as forward holder and as requester (an LN of ours lost:
+ * attention codes as forward holder (a Courier's 0x0R: attn_0r) and as
+ * requester (an LN of ours lost:
  * attn_lost); LTs held while an
  * attention is pending; frames of an unknown id; the reversal policy; the
  * max_up cap; T401 with the back channel's latency; throughput at
  * 14400/450 and 9600/300 (figures under HST_VERBOSE). One line per case. */
 #include <stdint.h>
+#include <stdio.h>
 #include "v42.h"
 #include "hst_link.h"
 #include "../../sim/mnppeer.h"
@@ -379,6 +381,32 @@ static void attn_in(void)
     printf("attn_in: LN 14: LNA, rev_lna_sent after its closing flag (early %d), rev_code %d, LTs held %d until the epoch; "
            "LN 23, 35: rate_order %02X, %02X; LN 37, 45: violations +%lu, no order\n",
            early, S.L.rev_code, held, r23, r35, E.l.mnp.violations - viol);
+}
+
+/* a Courier's 0x04 (hst-facts.md `Reversal`, [REC]): after our LNA it
+ * stopped its back channel and trained forward at 9600, as after 0x14.
+ * Holding forward, 0x0R is granted as 0x1R: the LNA, rev_lna_sent, rev_code
+ * R, no violation */
+static void attn_0r(void)
+{
+    unsigned long viol;
+    int acked;
+    hst_setup(peer_bm(0x01), 14400, 450, 127, 0x7C, 6);
+    CHECK(connect(5000) > 0);
+    data_reset();
+    run(100);
+    viol = E.l.mnp.violations;
+    watch_rev = 1;
+    acked = peer_ln(0x04, 3000);
+    CHECK(acked);
+    CHECK(rev_seen);
+    CHECK_EQ_I(rev_early, 0);
+    CHECK_EQ_I(S.L.rev_lna_sent, 1);
+    CHECK_EQ_I(S.L.rev_code, 4);
+    CHECK_EQ_I(st().attn_rx, 0x04);
+    CHECK_EQ_I(E.l.mnp.violations, viol);
+    printf("attn_0r: LN 04 holding forward: LNA %d, rev_lna_sent %d, rev_code %d, violations +%lu\n",
+           acked, S.L.rev_lna_sent, S.L.rev_code, E.l.mnp.violations - viol);
 }
 
 /* a Courier's attentions (hst-facts.md `Rate changes`, [REC]): 0x35,
@@ -907,6 +935,46 @@ static void t401(void)
     printf("t401: 14400/450 %d ms, 9600/450 %d ms, 450/9600 %d ms, 9600/300 %d ms\n", a, b, c, d);
 }
 
+/* rej_03 (the bench, 2026-12-05: hst-facts `MNP frames`, [REC]): a
+ * Courier that loses one of our LTs follows its LA with `03 N(R) N(k)`,
+ * N(R) the last LT it took. Taken as the go-back it asks, our LTs go again
+ * from N(R) + 1 at once, not a T401 or a repeated LA later; the peer
+ * (mnppeer rej_03) at 9600/450 with forward bit errors at 300 per million
+ * (a Courier lost some 18 % of our 66-octet LTs on the bench). Checked:
+ * every 03 met by our going back within 400 ms of its first bit (its
+ * 3 octets at 450 bit/s, the back channel's hold, our LT in hand), the
+ * data intact; the octets delivered and LTs sent again over the 30 s
+ * printed (before: some 2.1 s a loss, 4032 octets, 80 sent again) */
+static void rej_03(void)
+{
+    mnp_peer_cfg pc = peer_bm(0x01);
+    long t0, gaps = 0, sum = 0, worst = 0, last_rej = -1;
+    int rej = 0, waiting = 0;
+    unsigned long retx = 0, g0;
+    pc.rej_03 = 1; pc.idle_la_ms = 1850;
+    hst_setup(pc, 9600, 450, 127, 0x7C, 6);
+    CHECK(connect(8000) > 0);
+    data_reset();
+    fwd_err_ppm = 300;
+    t0 = now;
+    g0 = up_got;
+    while (now - t0 < 30000) {
+        step(); data_step(up_made + 512, 0);
+        if (P.tx_rej != rej) { rej = P.tx_rej; last_rej = now; waiting = 1; retx = E.l.mnp.tx_retx; }
+        if (waiting && E.l.mnp.tx_retx != retx) {
+            long g = now - last_rej;
+            waiting = 0; gaps++; sum += g; if (g > worst) worst = g;
+        }
+    }
+    CHECK_EQ_I(up_bad, 0);
+    CHECK(rej >= 5);
+    CHECK(gaps >= rej - 1);
+    CHECK(worst <= 400);
+    printf("rej_03: the peer's 03 frames %d; our going back after them %ld, %ld ms on average, %ld at worst; "
+           "%lu octets in 30 s, LTs sent again %lu\n", rej, gaps, gaps ? sum / gaps : -1L, worst,
+           up_got - g0, E.l.mnp.tx_retx);
+}
+
 /* throughput, our LTs at the forward rate, the caller's LAs on the back
  * channel with its hold-back: the share of the line's rate delivered, and
  * LTs sent again per LT lost */
@@ -970,6 +1038,7 @@ int main(void)
     streamlined_rule();
     mailbox();
     attn_in();
+    attn_0r();
     attn_same_nsa();
     attn_same_code();
     attn_out();
@@ -980,6 +1049,7 @@ int main(void)
     max_up();
     attn_lost();
     attn_stale();
+    rej_03();
     far_ld();
     t401();
     throughput();

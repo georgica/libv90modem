@@ -124,6 +124,23 @@ typedef struct {
     int tx_bps, rx_bps;  /* our transmit rate, the far end's: T401 from the formula */
     int drop_ln;         /* the first N LN frames received are lost: neither taken nor
                             acknowledged (a peer deaf to attention; the final review's m2) */
+    int no_lna_rate;     /* HST: an LN of 0x2R or 0x3R gets no LNA, and is taken each time it comes
+                            (a repeat of the same N(SA) too), as a Courier V.Everything holding
+                            forward did: it carried out our 0x26 every time we sent it, LNA never
+                            (hst-facts `Rate changes`, [REC] 2026-12-05) */
+    int rej_03;          /* HST, streamlined: the first LT out of sequence after a gap (N(S) past
+                            V(R)) gets an LA and straight after it `03 N(R) N(k)` with that LA's
+                            N(R) and N(k), once a V(R); the LTs after it in the gap go
+                            unanswered, a frame with a bad FCS gets no LA at all, and with
+                            nothing of its own to send it acknowledges every k/2 LTs (or at
+                            T402), not each one, as a
+                            Courier V.Everything did after each of our LTs it lost (its LA
+                            repeated only by idle_la_ms) (hst-facts `MNP frames`,
+                            [REC] 2026-12-05) */
+    int lna_splice;      /* HST, streamlined: an LNA owed while an LT is on the line cuts it at
+                            the next octet and goes at once, with no flag between, its own FCS
+                            and the closing flag after it (a Courier V.Everything, hst-facts
+                            `Reversal`, [REC] 2026-12-05); the LT cut is sent again later */
     int ln_nsa_fixed;    /* HST: V(SA) does not step on an LNA, so every LN goes with the
                             first's N(SA) (1), a new attention told only by its code, as a
                             Courier sent 0x35, 0x36 and 0x37 (hst-facts.md `Rate changes`, [REC]) */
@@ -222,6 +239,11 @@ typedef struct {
 
     /* counters */
     int rx_lt;                    /* valid LT frames received (any N(S)) */
+    int rx_la;                    /* valid LA frames received */
+    int lna_spliced;              /* LNAs run on after an LT cut (lna_splice) */
+    int rej_due;                  /* rej_03: the 03 is owed: 1 its LA first, 2 next */
+    int rej_vr;                   /* rej_03: V(R) + 1 it was last sent for (0 none) */
+    int tx_rej;                   /* rej_03: 03 frames sent */
     int tx_lt;                    /* LT frames sent, first time */
     int tx_retx;                  /* LT frames sent again */
     int rx_ld_reason;             /* reason of the LD received, 0 none */

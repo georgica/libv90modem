@@ -113,6 +113,9 @@ typedef struct {
                                  asked (ln_req), outstanding: the far end has it; the endpoint clears
                                  it at every LN it sends (mnp.h, the supersede) */
     unsigned epoch;           /* bumped when a reversal or rate change has completed */
+    int      tx_break;        /* set while the pump puts ones where the endpoint's bits were (a
+                                 training's, a cut's) or switches channel; the endpoint clears it:
+                                 the flag it was in is gone, its next frame wants one of its own */
     uint8_t  pre[HST_PRE_BITS / 8]; unsigned pre_w, pre_r; unsigned long pre_lost;
     int      xid_cd;          /* HST_LINK_XID: the caller's V.22bis carrier lost while xid_offered */
     /* the endpoint writes */

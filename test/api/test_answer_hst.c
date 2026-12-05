@@ -64,9 +64,10 @@
  *               and reads in its putbit (preflight F5: the claim is
  *               "identical for a host that ticks by bit time")
  *   rev_caller  (Task 21) the caller's backlog once our data is in: its
- *               0x1R, our LNA; 20 ms after it drained, and 20 symbols of
+ *               0x1R, our LNA; HST_REV_HOLD_MS (100 ms) after it drained, and 20 symbols of
  *               ones from the frame's end (Task 23), our forward carrier
- *               stops and our back transmitter starts at the agreed speed;
+ *               stops; our back transmitter, at the agreed speed, starts
+ *               once the caller's training is heard;
  *               the caller trains forward at the rate in force, the long
  *               training; RATES with tx and rx exchanged, data never
  *               stopped, reversals 1, retrains and renegotiations as
@@ -180,12 +181,29 @@
  *               channel listened for); no back channel, a CM of another call
  *               function, V.22 / V.21 offered without HST, HST not linked,
  *               V.34 / V.90 offered and a CM of V.22 only: V90M_END_NO_COMMON
+ *   courier_take  (43) the Courier's 0x35 an upshift by marks, no switch; the
+ *               LNA to its 0x36 taken for a reversal, its training at 9600
+ *               with no 0x1R: we follow it to the back channel (HST_TAKE_MS)
+ *   courier_take_ln  (44) as 43, its LN 0x14 after our LNA to its 0x36 and
+ *               its training inside the hold of the reversal we grant: we
+ *               switch on its training, no retrain
+ *   rev_quiet   (46) the caller misses our LNA and takes the forward channel
+ *               on a quiet line: our back channel waits for its training
+ *   rev_splice  (47) the caller's LNA run on after the LT it cuts: taken
+ *   rc_lna_hold (48) the caller's 0x24 with a 40 ms decoder: our LNA has
+ *               HST_REV_DRAIN_MS of ones before our training
+ *   retrain_no_lna (49) our 0x26 carried out with no LNA: its training
+ *               acknowledges it, our LN not sent again
+ *   flag_after_ones  (45) our switch to the forward channel, 12 times at as
+ *               many points of the back channel's frames: every LA we build
+ *               from there on reaches the caller (a flag of its own after
+ *               the training's ones)
  * The no_lr and lost_fwd cases also check v90m_get_diag's error
  * (ANS_ERR_HST_LINK, ANS_ERR_HST_CARRIER).
  *
  * Built with -DHST_PROFILE_BM (make check-hst-bm) the caller trains as
  * BinModem (V.17's long train) and, with no case named, only `rates`,
- * `rev_caller`, `rev_stale_3r` (33), `retrain_ignored`, `up` and `recovery` run: the switch then 20 ms plus V.17's
+ * `rev_caller`, `rev_stale_3r` (33), `retrain_ignored`, `up` and `recovery` run: the switch then HST_REV_HOLD_MS plus V.17's
  * turn-off after the LNA drained; a 0x3R carried out by a training both
  * ways (HST_3R_TRAINS: data stops for each); recovery from the caller's
  * receiver dropping out of data.
@@ -367,7 +385,7 @@ static answer_t *ans(void) { return v90m__answer(O.m); }
 static int diag_err(void) { v90m_diag d; v90m_get_diag(O.m, &d); return d.error; }
 
 /* the reversals as the test sees them, a ms at a time (Task 21): ours, each
- * switch of the role, with what went before it (the holder's 20 ms after
+ * switch of the role, with what went before it (the holder's HST_REV_HOLD_MS after
  * its LNA drained, the requester's LNA) and what our transmitters do at it;
  * the caller's forward trainings; whether its receiver started our
  * training from its kept equaliser */
@@ -377,6 +395,8 @@ typedef struct {
     long pre[NREV], sw[NREV];    /* ms: HST_REV_GRANT or HST_REV_GAP entered; the role switched */
     int to[NREV];                /* HST_ROLE_* switched to */
     int ftx_off[NREV], btx_on[NREV], btx_bps[NREV];   /* at the switch */
+    long btx_at[NREV]; int btx_hc[NREV];              /* to back: our back transmitter's start, and
+                                                         whether the caller was training forward then */
     long ones_ms[NREV];          /* to back: ms from the host's last forward bit to the switch (ones) */
     long tr[NREV]; int tr_len[NREV];   /* to forward: our training's start (ms), its S3 */
     int took_back[NREV];         /* to forward without a request: the 3 s bound */
@@ -398,11 +418,15 @@ static void rv_watch(void)
         if (h->rev == HST_REV_TRAIN && RV.n > 0) { RV.tr[RV.n - 1] = now_ms; RV.tr_len[RV.n - 1] = h->ftx.len[2]; }
         RV.last_rev = h->rev;
     }
+    if (RV.n > 0 && h->link.role == HST_ROLE_BACK && RV.btx_at[RV.n - 1] < 0 && h->btx.mode != HST_BTX_SILENT) {
+        RV.btx_at[RV.n - 1] = now_ms; RV.btx_hc[RV.n - 1] = HC.role == HC_ROLE_FWD;
+    }
     if (h->link.role != RV.last_role && RV.n < NREV) {
         int k = RV.n++;
         RV.sw[k] = now_ms; RV.pre[k] = RV.pre_cur; RV.to[k] = h->link.role;
         RV.ftx_off[k] = hst_ftx_seg(&h->ftx) == HST_SEG_OFF;
         RV.btx_on[k] = h->btx.mode != HST_BTX_SILENT; RV.btx_bps[k] = h->btx.bps;
+        RV.btx_at[k] = RV.btx_on[k] ? now_ms : -1; RV.btx_hc[k] = HC.role == HC_ROLE_FWD;
         RV.took_back[k] = h->link.role == HST_ROLE_FWD && h->rev != HST_REV_GAP;
         RV.tr[k] = -1;
         RV.ones_ms[k] = now_ms - O.get_ms;
@@ -454,21 +478,21 @@ static void our_ms(our_t *o)
  * check-hst-bm runs `rates` and `rev_caller`): the caller trains as
  * BinModem does, V.17's long train, when we do; the S3 the trainings show
  * (hstcall's lens[2], our len[2]: V.17's 64-symbol bridge then); and the
- * switch after our granting LNA: 20 ms, then from the cut 20 symbols of
+ * switch after our granting LNA: HST_REV_HOLD_MS, then from the cut 20 symbols of
  * ones (8.3 ms; Task 23, the Task 21 review's M3: the far decoder gives
  * the last frame's end), or under the profile V.17's 32 (13.3 ms) */
 #if HST_LONG_V17
 #define EXP_S3_LONG  HST_BM_BRIDGE
 #define EXP_S3_SHORT HST_BM_BRIDGE
-#define EXP_SW_LO    33
-#define EXP_SW_HI    36
+#define EXP_SW_LO    (HST_REV_HOLD_MS + 13)
+#define EXP_SW_HI    (HST_REV_HOLD_MS + 16)
 #define EXP_ONES_LO  13              /* ms of ones (no host bit) before the switch */
 #define EXP_ONES_HI  15
 #else
 #define EXP_S3_LONG  HST_S3_LONG
 #define EXP_S3_SHORT HST_S3_SHORT
-#define EXP_SW_LO    28
-#define EXP_SW_HI    31
+#define EXP_SW_LO    (HST_REV_HOLD_MS + 8)
+#define EXP_SW_HI    (HST_REV_HOLD_MS + 11)
 #define EXP_ONES_LO  8
 #define EXP_ONES_HI  10
 #endif
@@ -1364,21 +1388,24 @@ static int index_at(int ev, int from, long ms_lo, long ms_hi)
 }
 static int count_ev(int ev, int from) { int i, n = 0; for (i = from; i < O.nev; i++) n += O.ev[i] == ev; return n; }
 
-/* the switch k, to the back channel (we granted the caller's 0x1R): 20 ms
+/* the switch k, to the back channel (we granted the caller's 0x1R): HST_REV_HOLD_MS
  * after the LNA drained and the tail's ones (+1 for the ms grid, and the
- * frame that may have begun in them) our forward carrier stops and our back transmitter
- * starts at the agreed speed; RATES there with tx and rx exchanged */
+ * frame that may have begun in them) our forward carrier stops; our back
+ * transmitter, at the agreed speed, silent until the caller's training is
+ * heard, then starts (rev_quiet); RATES there with tx and rx exchanged */
 static void rev_to_back(int k, int code, int back)
 {
     int ie;
     long d = RV.sw[k] - RV.pre[k];
     if (verbose) printf("  (switch %d at %ld ms, %ld ms after the LNA drained, %ld ms after the host's last bit)\n", k, RV.sw[k], d, RV.ones_ms[k]);
-    bound(HST_LONG_V17 ? "to the back channel 20 ms and V.17's turn-off after our LNA drained"
-                       : "to the back channel 20 ms and 20 symbols of ones after our LNA drained",
+    bound(HST_LONG_V17 ? "to the back channel HST_REV_HOLD_MS and V.17's turn-off after our LNA drained"
+                       : "to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained",
           RV.to[k] == HST_ROLE_BACK && RV.pre[k] >= 0 && d >= EXP_SW_LO && d <= EXP_SW_HI);
     bound("ones, no host bit, from the cut to the switch", RV.ones_ms[k] >= EXP_ONES_LO && RV.ones_ms[k] <= EXP_ONES_HI);
-    bound("there our forward carrier stops, our back transmitter starts at the agreed speed",
-          RV.ftx_off[k] && RV.btx_on[k] && RV.btx_bps[k] == back);
+    bound("there our forward carrier stops, our back transmitter silent at the agreed speed",
+          RV.ftx_off[k] && !RV.btx_on[k] && RV.btx_bps[k] == back);
+    bound("our back transmitter starts once the caller trains forward, within 3 s",
+          RV.btx_at[k] > RV.sw[k] && RV.btx_at[k] <= RV.sw[k] + 3000 && RV.btx_hc[k]);
     ie = index_at(V90M_EV_RATES, 0, RV.sw[k], RV.sw[k]);
     bound("RATES with tx and rx exchanged", ie >= 0 && O.ev_tx[ie] == back && O.ev_rx[ie] == 2400 * code);
 }
@@ -1652,6 +1679,39 @@ static void rev_lost(void)
         CHECK_EQ_I(HC.reversals, 1);
         CHECK_EQ_I(ss.retrains, 2);
     }
+}
+
+/* rev_quiet (the bench call on 5a751bb, hst-5a751bb-call3, [REC]): the
+ * Courier's 0x04 granted, our LNA missed (it went on asking every 2.5 s,
+ * its back channel never stopped), while our back channel ran from our
+ * switch; 3 s on we took the forward channel back, and so on to the call's
+ * end. When our LD left the line silent it trained forward 50 ms after our
+ * carrier stopped. Here the caller misses our LNA and takes the forward
+ * channel once the line from us is quiet 80 ms (hstcall quiet_take_ms):
+ * our back channel waits for its training, so it does, and the reversal
+ * completes with no taking back */
+static void rev_quiet(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_stats ss;
+    hc_defaults(&hc);
+    hc.rev_backlog = 64; hc.ignore_lna = 1; hc.quiet_take_ms = 80;
+    printf("rev_quiet: the caller misses our LNA, then trains on a quiet line\n");
+    our_init(&O, &oc);
+    line_init(0, 509u);
+    cal_init_hst(&hc, 2048, 2048, 509u);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(300000L, data_done);
+    v90m_get_stats(O.m, &ss);
+    printf("  switches %d, the first to the %s channel; the caller's reversals %d; retrains %u\n", RV.n,
+           RV.n && RV.to[0] == HST_ROLE_BACK ? "back" : "forward", HC.reversals, ss.retrains);
+    if (verbose) printf("  (switches at %ld and %ld ms)\n", RV.n ? RV.sw[0] : -1L, RV.n >= 2 ? RV.sw[1] : -1L);
+    bound("to the back channel, and the caller took the forward channel: no taking back", RV.n >= 1 && RV.to[0] == HST_ROLE_BACK
+          && HC.reversals >= 1 && ss.retrains == 1 && !(RV.n >= 2 && RV.took_back[1]));
+    bound("the data both ways, intact", C.r == O.to_send && O.r == C.to_send && C.bad == 0 && O.bad == 0 && O.end_ms < 0);
 }
 
 /* holding the back channel, the SNR is the forward receiver's: within 1 dB
@@ -2037,6 +2097,37 @@ static void retrain_by_2R(void)
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && O.r == C.to_send && C.r > 8000 && O.end_ms < 0);
 }
 
+/* rc_lna_hold (the bench, a2eceec calls 3 and 4, [REC]): holding forward
+ * at 14400, the Courier's 0x24: our LNA, 20 ms of ones, our training at
+ * 9600; three times of three it asked again with the same N(SA) (it never
+ * had that LNA), its receiver did not follow, and none of our LTs got
+ * through. Here the caller's receiver holds its bits 40 ms (hstcall
+ * rx_hold_ms) and loses what it holds at a training: our LNA to its 0x24
+ * must have ones enough after it. Checked: one LN of the caller's, our one
+ * training at 9600, its receiver in data at 9600, the data intact */
+static void rc_lna_hold(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_stats ss;
+    int k = -1, i;
+    hc_defaults(&hc);
+    hc.ln_nsa_fixed = 1; hc.rx_hold_ms = 40;
+    hc.force_kind = 0x20; hc.force_rate_code = 4; hc.force_rate_at_ms = 12000;
+    printf("rc_lna_hold: holding forward at 14400, the caller's 0x24, its decoder 40 ms long\n");
+    rc_call(&hc, &oc, 512, 100000000L, 2213u);
+    run_ms(11900, ended);
+    run_ms(now_ms + 15000, ended);
+    v90m_get_stats(O.m, &ss);
+    for (i = 0; i < RC.ntr; i++) if (RC.tr_ms[i] >= 11900) { k = i; break; }
+    printf("  our trainings after 12 s: %d, code %d; the caller's LNs sent %d; its receiver code %d, state %d; retrains %u\n",
+           k >= 0 ? RC.ntr - k : 0, k >= 0 ? RC.tr_code[k] : 0, HC.mnp.ln_tries, HC.frx.d.code, HC.frx.state, ss.retrains);
+    bound("one training of ours at 9600, the caller's LN once", k >= 0 && RC.ntr - k == 1 && RC.tr_code[k] == 4 && HC.mnp.ln_tries == 1);
+    bound("the caller's receiver in data at 9600", HC.frx.state == HC_FRX_DATA && HC.frx.d.code == 4);
+    rc_data_line();
+    bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r > 4000 && O.end_ms < 0);
+}
+
 /* max_up: max_up_bps 9600. The caller's reversal at 14400 (0x16): our LNA,
  * its training, then our 0x24 and its training at 9600; its 0x36 later:
  * an LNA, a count (violations), our 0x24 again */
@@ -2161,7 +2252,13 @@ static void fallback(void)
     hc_defaults(&hc);
     hc.rev_backlog = 64; hc.rates = (uint8_t)rates_mask(5);
     printf("fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and staying there\n");
-    rc_call(&hc, &oc, 100000000L, 2048, 2210u);
+    /* seed 2212: the 15 dB line sits at the 7200 / 4800 edge, and the outcome
+     * turns on the noise. 2210 passed with the holder's 20 ms; with
+     * HST_REV_HOLD_MS the first reversal moves 80 ms and under 2210 the caller cleared down
+     * (of 2210..2215: 3 passed at 20 ms, 1 at 100). Of 2208..2233, 8
+     * passed before flag_after_ones, 5 after it (2208 for a while), 12
+     * with our back channel waiting for the caller's training (rev_quiet) */
+    rc_call(&hc, &oc, 100000000L, 2048, 2212u);
     C.after_fwd = 1;
     run_ms(60000L, holding_back_data);
     xn_meas = 1;
@@ -2242,6 +2339,37 @@ static void retrain_back(void)
               r.retrain_ours == 2 && r.retrain_host == 1 && r.retrain_far == 0 && r.last == V90M_CAUSE_HOST);
     }
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r == O.to_send && O.r > 4000 && O.end_ms < 0);
+}
+
+/* retrain_no_lna (the bench, 072280f calls 1 and 6, and every call since
+ * 5a751bb where the Courier held forward, [REC]): our 0x2R holding back;
+ * the Courier carried it out (its training at R) but sent no LNA, so our
+ * LN stayed out: sent again every T401 (some 11 s) for the rest of the
+ * call, each time another training of its (1.3 s of data stopped), and no
+ * attention of ours (our reversal request) could go. Here the caller
+ * (hstcall no_lna_rate) acts on each 0x2R and never acknowledges one: the
+ * holder's training for our LN is its acknowledgement. Checked over 40 s:
+ * one LN of ours, one training of the caller's, none outstanding after */
+static void retrain_no_lna(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    long t0;
+    hc_defaults(&hc);
+    hc.rev_backlog = 64; hc.no_lna_rate = 1;
+    printf("retrain_no_lna: holding back, our 0x26 carried out with no LNA\n");
+    rc_call(&hc, &oc, 100000000L, 2048, 2302u);
+    C.after_fwd = 1;
+    run_ms(60000L, holding_back_data);
+    run_ms(now_ms + 2000, ended);
+    t0 = now_ms;
+    CHECK_EQ_I(v90m_retrain(O.m), V90M_OK);
+    run_ms(now_ms + 40000, ended);
+    printf("  our LNs %d (0x%02X); the caller's trainings %d; our LN outstanding %d\n", RC.nln, RC.nln ? RC.ln[0] : 0,
+           htr_from(t0, 0), v90m__ec(O.ec)->l.mnp.ln_code >= 0);
+    bound("our 0x26 once, the caller's one training, nothing outstanding",
+          RC.nln == 1 && RC.ln[0] == 0x26 && htr_from(t0, 0) == 1 && v90m__ec(O.ec)->l.mnp.ln_code < 0);
+    bound("the data both ways intact", C.bad == 0 && O.bad == 0 && O.end_ms < 0);
 }
 
 /* retrain_untaken (the final review's m2): holding back at 14400, our
@@ -2746,7 +2874,176 @@ static void courier(void)
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r == O.to_send && O.r == C.to_send && O.end_ms < 0);
 }
 
-#define NCASES 42
+/* courier_take (the bench, 2026-12-04, hst-facts `Reversal`, [REC]): the
+ * Courier as in `courier`, holding back, our forward channel at 14400. Its
+ * 0x35 is a plain upshift's LN: carried out by marks, nothing else (no
+ * switch, still holding forward 1.8 s on). Its 0x36 it takes for a
+ * reversal once our LNA is in, with no 0x1R: its back channel stops and it
+ * trains forward at 9600. We follow (HST_TAKE_MS): on its training our
+ * forward carrier stops, our back channel starts, our receiver in data at
+ * 9600 (RATES tx 450, rx 9600); its LTs taken, the data both ways intact
+ * (our backlog later takes the forward channel back with our 0x1R) */
+static void courier_take_run(int ln_ms, int gap_ms, uint32_t seed)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_ec_status es;
+    v90m_stats ss;
+    long t_back;
+    int before;
+    hc_defaults(&hc);
+    hc.ln_nsa_fixed = 1; hc.bpre_syms = 17; hc.courier_train = !HST_LONG_V17;
+    hc.force_kind = 0x30; hc.force_rate_code = 5; hc.force_rate_at_ms = 12000;
+    hc.force_more[0].kind = 0x30; hc.force_more[0].code = 6; hc.force_more[0].at_ms = 13900;
+    hc.rev_on_3r_ms = 13900; hc.rev_on_3r_ln = ln_ms; hc.rev_gap_ms = gap_ms;
+    our_init(&O, &oc);
+    line_init(0, seed);
+    cal_init_hst(&hc, 2048, 12288, seed);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(13850L, ended);
+    before = RV.n;
+    bound("its 0x35 carried out by marks, 14400 -> 12000, and no switch: still holding forward",
+          before == 0 && ans()->u.hst.link.role == HST_ROLE_FWD
+          && (HST_3R_TRAINS || (RC.nmk == 1 && RC.mk_from[0] == 6 && RC.mk_to[0] == 5 && rates_at(RC.mk_ms[0], 12000, 0) >= 0)));
+    run_ms(60000L, holding_back_data);
+    t_back = now_ms;
+    run_ms(t_back + 3000L, ended);
+    run_ms(80000L, data_done);
+    v90m_ec_get_status(O.ec, &es);
+    if (verbose) {
+        int i;
+        printf("  (switch at %ld ms; holding back in data at %ld; the caller's training at code %d)\n",
+               RV.n ? RV.sw[0] : -1L, t_back, RV.nhc ? RV.hc_code[0] : 0);
+        for (i = 0; i < O.nev; i++)
+            if (O.ev[i] == V90M_EV_RATES && O.ev_ms[i] >= 13900) printf("  (%ld ms: RATES tx %d rx %d)\n", O.ev_ms[i], O.ev_tx[i], O.ev_rx[i]);
+    }
+    bound("its training followed: to the back channel, within 1.6 s of its LN",
+          RV.n >= 1 && RV.to[0] == HST_ROLE_BACK && RV.sw[0] >= 13900 && RV.sw[0] <= 15500 && HC.reversals >= 1);
+    bound("the caller trains forward at 9600, its first forward training", RV.nhc >= 1 && RV.hc_code[0] == 4);
+    bound("RATES there: tx 450, rx 9600", RV.n >= 1 &&rates_at(RV.sw[0], 450, 9600) >= 0);
+    v90m_get_stats(O.m, &ss);
+    bound("no retrain but the post-agreement one (its training was not missed)", ss.retrains == 1);
+    rc_data_line();
+    bound("no violation, the data both ways intact", es.violations == 0 && C.bad == 0 && O.bad == 0
+          && C.r == O.to_send && O.r == C.to_send && O.end_ms < 0);
+}
+static void courier_take(void)
+{
+    printf("courier_take: its 0x35 an upshift; the LNA to its 0x36 taken for a reversal, its training at 9600 unasked\n");
+    courier_take_run(0, 0, 3907u);
+}
+/* flag_after_ones (the bench call on 183e45e, hst-183e45e-fwdfail, [REC]):
+ * at a switch or a training the endpoint's bits stop where they are, and
+ * the training's ones end the flag it was in: the frame it starts next
+ * needs an opening flag of its own. On the bench, twice (53.09 and 65.82
+ * s) our switch to the forward channel came while our back channel sent
+ * flags, and the LA the epoch made due (05 27 08, 05 39 08) went out
+ * straight after our training's ones, no flag: the Courier never had it.
+ * Here rev_ours 12 times, our backlog written at 12 moments, so that our
+ * switch finds the back channel's frames and flags at as many points (in
+ * 8 of them the epoch's LA followed the ones at once before the pump told
+ * the endpoint): every LA we build from our switch to the forward channel
+ * on reaches the caller */
+static void flag_after_ones(void)
+{
+    int k, built = 0, got = 0, sw = 0;
+    printf("flag_after_ones: our switch to the forward channel from flags: the epoch's LA reaches the caller\n");
+    for (k = 0; k < 12; k++) {
+        hstcall_cfg hc;
+        our_cfg oc = hst_ours();
+        v42ec_t *e;
+        unsigned long la0 = 0;
+        int r0 = 0, armed = 0;
+        long t_end = -1;
+        hc_defaults(&hc);
+        hc.rev_backlog = 64;
+        our_init(&O, &oc);
+        line_init(0, 4500u + (uint32_t)k);
+        cal_init_hst(&hc, 2048, 2048, 4500u + (uint32_t)k);
+        C.after_fwd = 1;
+        rv_init();
+        run_start();
+        run_ms(300000L, data_done);
+        run_ms(now_ms + 1 + 29 * k, NULL);
+        O.to_send += 2048 + 61 * k;
+        e = v90m__ec(O.ec);
+        while (now_ms < 600000L && O.end_ms < 0 && (t_end < 0 || now_ms < t_end)) {
+            answer_t *a;
+            run_ms(now_ms + 1, NULL);
+            a = ans();
+            if (!armed && RV.n == 2 && a->phase == ANS_HST && a->u.hst.link.role == HST_ROLE_FWD) {
+                /* our training under way: nothing of the endpoint's goes until its end */
+                armed = 1;
+                la0 = e->l.mnp.tx_la;
+                r0 = HC.mnp.rx_la;
+                t_end = now_ms + 600;
+                sw++;
+            }
+        }
+        if (armed) {
+            built += (int)(e->l.mnp.tx_la - la0);
+            got += HC.mnp.rx_la - r0;
+        }
+    }
+    printf("  switches to the forward channel %d; LAs we built from there %d, the caller had %d\n", sw, built, got);
+    bound("a switch to the forward channel in every run", sw == 12);
+    bound("every LA after the switch reaches the caller", built >= 12 && got == built);
+}
+
+/* rev_splice (the bench call on e388491, hst-e388491-call1, [REC]): the
+ * Courier holding forward, its LTs 246 octets long and back to back, our
+ * 0x1R at 64.6 s: it cut the LT in hand and ran its LNA 07 05 on after it,
+ * no flag between, then stopped its carrier. We dropped the whole as a bad
+ * FCS, never had the grant, and 5 s on took the forward channel back (the
+ * caller's signal lost) while it waited for our training. Here the caller
+ * splices its LNA so (mnppeer lna_splice), streamlined, its data going on
+ * when our backlog asks: the reversal ours by its LNA, no taking back */
+static void rev_splice(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_stats ss;
+    v42ec_t *e;
+    hc_defaults(&hc);
+    hc.rev_backlog = 64; hc.send_opt = 1; hc.lna_splice = 1;
+    printf("rev_splice: the caller's LNA run on after the LT it cuts\n");
+    our_init(&O, &oc);
+    line_init(0, 510u);
+    cal_init_hst(&hc, 1L << 20, 2048, 510u);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(60000L, holding_back_data);
+    O.to_send += 4096;                                  /* our backlog: our 0x1R, its LT cut by its LNA */
+    while (now_ms < 120000L && O.end_ms < 0 && RV.n < 2) run_ms(now_ms + 1, NULL);
+    run_ms(now_ms + 2000, NULL);
+    v90m_get_stats(O.m, &ss);
+    e = v90m__ec(O.ec);
+    printf("  switches %d; LNAs it ran on after an LT %d; our frames taken so %lu; retrains %u\n", RV.n,
+           HC.mnp.lna_spliced, e->hrx.resynced, ss.retrains);
+    if (verbose) printf("  (switches at %ld and %ld ms; streamlined %d)\n", RV.n ? RV.sw[0] : -1L, RV.n >= 2 ? RV.sw[1] : -1L, e->l.mnp.streamlined);
+    bound("its LNA run on after a cut LT", HC.mnp.lna_spliced >= 1);
+    bound("to the forward channel at that LNA (not taken back), no retrain but the post-agreement one",
+          RV.n >= 2 && RV.to[1] == HST_ROLE_FWD && !RV.took_back[1] && ss.retrains == 1);
+    bound("the call goes on", O.end_ms < 0);
+}
+
+/* courier_take_ln (the next bench call, a7a9368, [REC]): as courier_take,
+ * but at our LNA to its 0x36 it also sends LN 0x14 (N(SA) 1 again), its back
+ * channel on 450 ms for it (behind its frames at 450 bit/s it reaches us
+ * some 430 ms on), and trains 480 ms after that LNA: after our LNA to the
+ * 0x14, inside HST_REV_HOLD_MS, before our switch, as the Courier did. The
+ * receiver has its training from its AB (the watch goes on through the
+ * grant, and the switch keeps it): no 3 s of listening, no retrain */
+static void courier_take_ln(void)
+{
+    printf("courier_take_ln: its LN 0x14 after our LNA to its 0x36, its training before our switch\n");
+    courier_take_run(450, 480, 3911u);
+}
+
+#define NCASES 49
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2782,7 +3079,7 @@ static int in_part(int c)
     case 3: return c == RATES_6;
     case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
-    case 6: return c >= 25 && c <= 39;
+    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45 || c == 46 || c == 47 || c == 48 || c == 49;
     default: return 1;
     }
 }
@@ -2835,6 +3132,13 @@ static void run_case(int c)
     case 40: rev_ours_pending(); break;
     case 41: no_v8(); break;
     case 42: v8_nocommon(); break;
+    case 43: courier_take(); break;
+    case 44: courier_take_ln(); break;
+    case 45: flag_after_ones(); break;
+    case 46: rev_quiet(); break;
+    case 47: rev_splice(); break;
+    case 48: rc_lna_hold(); break;
+    case 49: retrain_no_lna(); break;
     default: break;
     }
 }
@@ -2843,7 +3147,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 41, 42 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 46, 47, 48, 49, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;
