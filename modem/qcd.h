@@ -63,7 +63,7 @@ typedef struct {
 
 /* alaw: the law; amp: QCA1d's amplitude (as our JM's); wxyz, lapm: the
  * caller's QC1a, as qc1a_parse gives them (its UQTS and P: our P mirrors
- * it); lm: ANSpcm's level (qc_lm), also in QCA1d */
+ * it); lm: ANSpcm's level (qc_lm_at), also in QCA1d */
 void    qcd_init(qcd_t *q, int alaw, int16_t amp, int wxyz, int lapm, int lm);
 /* the same after our CRe (V.92 9.2.4.2, 0.8.0 F9): QCA2d (Table 14) as a
  * V.8bis frame (modem/v8bismsg) on V.21(L), the caller having sent QC2a,

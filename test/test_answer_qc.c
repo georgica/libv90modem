@@ -3,7 +3,8 @@
  * G.711 interface, against the simulated QC caller (sim/v92call with cfg.qc:
  * QC1a ahead of its CM, then sim/qca's QCA1d reader and its own QTS and
  * ANSpcm checks, TONEq, Phase 2), PRBS data both ways:
- *   - qc_full: QCA1d (P 1, LM 01: 0x87), 75 ms of silence, QTS and QTS\,
+ *   - qc_full: QCA1d (P 1, LM 10: -15 dBm0, the default since 0.9.0),
+ *     75 ms of silence, QTS and QTS\,
  *     ANSpcm until TONEq, 75 ms, Phase 2 (INFO0d with bit 26, as in every
  *     call through short Phase 1; the caller does not ask: full), V.92
  *     data; the 6-symbol
@@ -42,6 +43,7 @@
  *     taken), qc2a_echo_6 / _10 (under the echo of our CRe: recorded).
  * Times are samples at our port (our tick index); the caller's (C.*_at)
  * are its own, 2 later for what we send (PORT). */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "test.h"
@@ -97,7 +99,10 @@ typedef struct {
     const uint8_t *bis; int nbis;   /* its V.8bis MS (sent on our CRe); NULL: CRe ignored */
     const uint8_t *qc2a; int nqc2a; /* its QC2a after our CRe's first 50 ms (needs bis) */
     int qc2a_no_tq;                 /* no TONEq after QCA2d (then QC1a and CM, unless no_qc) */
+    int level_db10;                 /* ours: answer_cfg.qc_level_db10 (0 the default) */
+    int lm;                         /* the LM it must come to (scen: 2, the default's) */
 } qscen;
+static int want_lm;
 
 /* what the run saw, by tick (-1 not seen) */
 static struct {
@@ -116,7 +121,7 @@ static struct {
 static void scen(qscen *s, unsigned modes)
 {
     memset(s, 0, sizeof *s);
-    s->modes = modes; s->lapm = 1; s->pcm_up = 1;
+    s->modes = modes; s->lapm = 1; s->pcm_up = 1; s->lm = 2;
 }
 
 static void start(const qscen *s)
@@ -125,6 +130,7 @@ static void start(const qscen *s)
     memset(&UA, 0, sizeof UA); memset(&UC, 0, sizeof UC); UA.tx = 1; UC.tx = 77;
     memset(&ac, 0, sizeof ac);
     ac.level = 3000; ac.modes = s->modes; ac.getbit = p_get; ac.putbit = p_put; ac.user = &UA;
+    ac.qc_level_db10 = (int16_t)s->level_db10; want_lm = s->lm;
     answer_init(&A, &ac);
     if (s->alaw) { p2d_cfg pc = A.p2cfg; pc.alaw = 1; answer_v90_cfg(&A, &pc); }
     answer_v90_line(&A, -1, 0, 0);
@@ -213,6 +219,17 @@ static void grid_ok(int n)
     }
 }
 
+/* ANSpcm's level as sent (rec, from QTS\'s end, whole 301-codeword periods),
+ * in 0.1 dBm0: a full-scale sine is 3.14 dBm0 (A-law), 3.17 (mu-law) */
+static double anspcm_db10(int alaw)
+{
+    double full = v90_ucode_linear(alaw, 127), p = 0;
+    long k, from = W.qts + 816, n = C.anspcm_n / 301 * 301;
+    if (W.qts < 0 || n < 301 || from + n > RECN) return 0;
+    for (k = from; k < from + n; k++) { double v = v90_octet_linear(alaw, rec[k]); p += v * v; }
+    return 10 * (10 * log10(2 * p / (double)n / (full * full)) + (alaw ? 3.14 : 3.17));
+}
+
 /* short Phase 1 as it went: QCA1d after QC1a, its 600 samples of silence,
  * QTS and ANSpcm the caller's own, TONEq, 75 ms, INFO0d */
 static void phase1_ok(const char *what, int alaw, int lapm)
@@ -221,8 +238,12 @@ static void phase1_ok(const char *what, int alaw, int lapm)
     long k, quiet = 0;
     CHECK(W.pre_end > 0 && W.hand > W.pre_end);
     CHECK(W.hand + 1 - W.pre_end <= 250);
-    CHECK_EQ_I(C.qca1d, lapm ? 0x87 : 0x83);
-    CHECK_EQ_I(C.qca1d, qca1d_octet(1, lapm));
+    if (want_lm == 1) CHECK_EQ_I(C.qca1d, lapm ? 0x87 : 0x83);
+    if (want_lm == 2) CHECK_EQ_I(C.qca1d, lapm ? 0x47 : 0x43);
+    CHECK_EQ_I(C.qca1d, qca1d_octet(want_lm, lapm));
+    CHECK_EQ_I((A.v8.qc.aux >> V8A_QCX_LM_SHIFT) & 3, want_lm);
+    /* what went out, within 0.2 dB of the level LM names */
+    CHECK(fabs(anspcm_db10(alaw) - qc_lm_db10(want_lm)) <= 2);
     CHECK(W.qca_last > W.hand && W.qts > W.qca_last);
     CHECK_EQ_I(W.qts - W.qca_last - 1, 600);
     for (k = W.qca_last + 1; k < W.qts; k++) quiet += rec[k] == sil;
@@ -252,7 +273,7 @@ static void qc_full(int alaw)
     CHECK_EQ_I(to_data(30000), 1);
     phase1_ok(name, alaw, 1);
     CHECK_EQ_I(A.v8.qc.flags, ALLF);
-    CHECK_EQ_I((A.v8.qc.aux >> V8A_QCX_LM_SHIFT) & 3, 1);
+    CHECK_EQ_I((A.v8.qc.aux >> V8A_QCX_LM_SHIFT) & 3, QC_LM_DEFAULT);
     CHECK_EQ_I(A.v8.selected, V8_SEL_V90); CHECK_EQ_I(A.used_v8, 1);
     CHECK_EQ_I(A.phase, ANS_V92); CHECK_EQ_I(A.modulation, ANS_MOD_V92);
     CHECK_EQ_I(answer_odp_bypass(&A), 1);
@@ -266,6 +287,26 @@ static void qc_full(int alaw)
     printf("  %-30s INFO0d bit 26 %d, full Phase 2; connected %.3f s after answering\n", name, C.d_short, W.conn / 8000.0);
     grid_ok(1);
     data_ok(name, ANS_MOD_V92);
+}
+
+/* 0.9.0, answer_cfg.qc_level_db10: the ANSpcm level asked for, in QCA1d and
+ * on the line; the Phase 2 power and INFO0d's maximum as without it; a level
+ * above that maximum (code 23: -12 dBm0) comes to the next lower one; after
+ * V.8bis's QC2a too (qc2a_level) */
+static void qc_level(const char *name, int alaw, int short_p2, int level_db10, int lm)
+{
+    qscen s;
+    printf("%s\n", name);
+    scen(&s, V92); s.alaw = alaw; s.level_db10 = level_db10; s.lm = lm;
+    if (short_p2) { s.short_p2 = 1; s.t19 = 1; s.sr = 4; s.hi = 1; s.pcm_up = 0; }
+    start(&s);
+    CHECK_EQ_I(to_data(30000), 1);
+    phase1_ok(name, alaw, 1);
+    CHECK_EQ_I(A.v8.qc.flags, short_p2 ? ALLF | V8A_QC_SHORT : ALLF);
+    CHECK_EQ_I(A.p2cfg.tx_dbm0, -12); CHECK_EQ_I(A.p2cfg.max_tx_code, 23);
+    CHECK_EQ_I(A.retrains, 0);
+    printf("  %-30s asked %d, sent %.1f (0.1 dBm0)\n", name, level_db10, anspcm_db10(alaw));
+    data_ok(name, short_p2 ? ANS_MOD_V90 : ANS_MOD_V92);
 }
 
 static void lapm_off(void)
@@ -649,7 +690,7 @@ static void k56_agreed(void)
  * ([OURS]: K56flex is agreed only through CL and MS, which a QC2a ends
  * before). qc2a_no_qc: Quick Connect off: heard, not taken, V.8 and V.92
  * data as for a caller whose CRd never came. (qc2a_absent is k56_no_crd.) */
-static void qc2a_case(const char *name, int ns, int qc_off)
+static void qc2a_case(const char *name, int ns, int qc_off, int level_db10, int lm)
 {
     static const uint8_t ms_any[6] = { 0x11, 0x89, 0x80, 0x80, 0x81, 0xc2 };
     static const uint8_t qc2a[2] = { 0x2D, 0x2A };
@@ -657,7 +698,7 @@ static void qc2a_case(const char *name, int ns, int qc_off)
     qscen s;
     printf("%s\n", name);
     scen(&s, V92 | ANS_MODE_K56 | (qc_off ? ANS_MODE_NO_QC : 0)); s.no_qc = 1;
-    s.bis = ms_any; s.nbis = 6;
+    s.bis = ms_any; s.nbis = 6; s.level_db10 = level_db10; s.lm = lm;
     s.qc2a = ns ? qc2a_ns : qc2a; s.nqc2a = ns ? 12 : 2;
     start(&s);
     CHECK_EQ_I(A.phase, ANS_V8BIS);
@@ -666,7 +707,11 @@ static void qc2a_case(const char *name, int ns, int qc_off)
     CHECK_EQ_I(A.v8.qc.oct, 0xA4);
     if (!qc_off) {
         CHECK(W.hand > 0);
-        CHECK_EQ_I(C.qca2d[0], 0x2D); CHECK_EQ_I(C.qca2d[1], 0xE2);
+        CHECK_EQ_I(C.qca2d[0], 0x2D);
+        if (lm == 1) CHECK_EQ_I(C.qca2d[1], 0xE2);
+        if (lm == 2) CHECK_EQ_I(C.qca2d[1], 0xE1);     /* its FCS takes one stuffed bit: QTS 3.3 ms later */
+        CHECK_EQ_I((C.qca2d[1] & 1) * 2 + ((C.qca2d[1] >> 1) & 1), lm);
+        CHECK(fabs(anspcm_db10(0) - qc_lm_db10(lm)) <= 2);
         CHECK_EQ_I(C.qca1d, 0);
         CHECK_EQ_I(A.v8.qc.flags, ALLF);
         CHECK(tq_ms() > 0 && tq_ms() <= 2000);
@@ -700,7 +745,7 @@ static void qc2a_then_qc1a(void)
     CHECK_EQ_I(to_data(40000), 1);
     CHECK_EQ_I(C.qca2d[0], 0x2D);
     CHECK_EQ_I(C.qc_fallbacks, 1);
-    CHECK_EQ_I(C.qca1d, 0x87);                      /* then QCA1d: the QC1a taken */
+    CHECK_EQ_I(C.qca1d, qca1d_octet(2, 1));         /* then QCA1d: the QC1a taken */
     CHECK(A.v8.qc.flags & V8A_QC_FALLBACK);
     CHECK((A.v8.qc.flags & ALLF) == ALLF);
     CHECK_EQ_I(A.v8.selected, V8_SEL_V90);            /* as in qc_full: the QC1a path's */
@@ -755,6 +800,13 @@ int main(void)
 {
     qc_full(0);
     lapm_off();
+    qc_level("level_150", 0, 0, -150, 2);
+    qc_level("level_150_alaw", 1, 0, -150, 2);
+    qc_level("level_150_short", 0, 1, -150, 2);
+    qc_level("level_150_short_alaw", 1, 1, -150, 2);
+    qc_level("level_180_alaw", 1, 0, -180, 3);
+    qc_level("level_120", 0, 0, -120, 1);
+    qc_level("level_95_at_maximum", 0, 0, -95, 1);
     v90_choice();
     retrain();
     fallback("no_toneq", 0, 1, 0);
@@ -784,9 +836,10 @@ int main(void)
         k56_ms_v8("k56_ms_v8", bm1);
         k56_ms_v8("k56_ms_v8_rev2", bm);
         k56_agreed();
-        qc2a_case("qc2a_after_cre", 0, 0);
-        qc2a_case("qc2a_k56_both", 1, 0);
-        qc2a_case("qc2a_no_qc", 0, 1);
+        qc2a_case("qc2a_after_cre", 0, 0, 0, 2);
+        qc2a_case("qc2a_k56_both", 1, 0, 0, 2);
+        qc2a_case("qc2a_no_qc", 0, 1, 0, 2);
+        qc2a_case("qc2a_level", 0, 0, -150, 2);
         qc2a_then_qc1a();
         qc2a_onhold();
         qc2a_echo(0.5);

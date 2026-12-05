@@ -4,7 +4,8 @@
  * a host drives it), against the simulated V.92 caller (sim/v92call, from
  * the dev archive) sending its QC1a (WXYZ 0101: UQTS 70; P 1) ahead of its
  * CM:
- *   - accepted: QCA1d, QTS, ANSpcm (LM 01, -12 dBm0), the caller's TONEq,
+ *   - accepted: QCA1d, QTS, ANSpcm (LM 10, -15 dBm0: the default since
+ *     0.9.0), the caller's TONEq,
  *     short Phase 2 (Table 18, DIL N = 0), V.92 data; V.42's ODP/ADP
  *     bypassed by the two P bits (9.2.5), as v90m_state says;
  *   - fallback: no TONEq: ANSam again, V.8, Phase 2, V.92 data; the bypass
@@ -58,6 +59,7 @@ typedef struct {
     int no_qc1a, lapm, no_toneq, short_p2;
     const uint8_t *bis; int nbis;
     const uint8_t *qc2a; int nqc2a;     /* its QC2a after our CRe (0.8.0 F9) */
+    int level_db10;             /* ours: v90m_cfg.qc_level_db10 */
 } scen_t;
 
 static v92call_t C;
@@ -71,7 +73,7 @@ static v90m_t *start(const scen_t *s)
     v90m_cfg c; v92call_cfg cc; int err, i;
     memset(&UA, 0, sizeof UA); memset(&UC, 0, sizeof UC); UA.tx = 1; UC.tx = 77;
     v90m_cfg_default(&c);
-    c.modulations |= s->mods;
+    c.modulations |= s->mods; c.qc_level_db10 = s->level_db10;
     c.getbit = p_get; c.putbit = p_put; c.user = &UA;
     memset(&cc, 0, sizeof cc);
     cc.v92 = 1; cc.pcm_up = 1;
@@ -152,7 +154,7 @@ static void accepted(void)
     v90m_get_qc(m, &q);
     show("accepted", &q, &st);
     CHECK_EQ_I(q.heard, 1); CHECK_EQ_I(q.uqts, 70); CHECK_EQ_I(q.lapm, 1); CHECK_EQ_I(q.accepted, 1);
-    CHECK_EQ_I(q.level_db10, -120);
+    CHECK_EQ_I(q.level_db10, -150);
     CHECK(q.toneq_ms > 0 && q.toneq_ms <= 2000);
     CHECK_EQ_I(q.fallback, 0); CHECK_EQ_I(q.bypass, 1); CHECK_EQ_I(q.short_p2, 1); CHECK_EQ_I(q.v8bis_ack, 0);
     CHECK_EQ_I(st.odp_bypass, 1); CHECK_EQ_I(q.bypass, st.odp_bypass);
@@ -178,6 +180,24 @@ static void accepted(void)
     v90m_destroy(m);
 }
 
+/* v90m_cfg.qc_level_db10 (0.9.0): the level asked for is the one reported,
+ * or the next lower under INFO0d's maximum (-12 dBm0 by default) */
+static void level(const char *name, int level_db10, int want)
+{
+    scen_t s; v90m_t *m; v90m_state st; v90m_qc q;
+    printf("%s\n", name);
+    memset(&s, 0, sizeof s); s.mods = V90M_MOD_V92; s.lapm = 1; s.short_p2 = 1; s.level_db10 = level_db10;
+    m = start(&s);
+    CHECK(m != NULL);
+    if (!m) return;
+    CHECK_EQ_I(to_data(m, &st), 1);
+    CHECK_EQ_I((int)st.modulation, (int)V90M_CONN_V92);
+    v90m_get_qc(m, &q);
+    show(name, &q, &st);
+    CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.level_db10, want); CHECK_EQ_I(q.fallback, 0); CHECK_EQ_I(q.short_p2, 1);
+    v90m_destroy(m);
+}
+
 static void fallback(const char *name, int lapm)
 {
     scen_t s; v90m_t *m; v90m_state st; v90m_qc q;
@@ -191,7 +211,7 @@ static void fallback(const char *name, int lapm)
     v90m_get_qc(m, &q);
     show(name, &q, &st);
     CHECK_EQ_I(q.heard, 1); CHECK_EQ_I(q.uqts, 70); CHECK_EQ_I(q.lapm, lapm);
-    CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.level_db10, -120);
+    CHECK_EQ_I(q.accepted, 1); CHECK_EQ_I(q.level_db10, -150);
     CHECK_EQ_I(q.toneq_ms, 0); CHECK_EQ_I(q.fallback, 1);
     CHECK_EQ_I(q.short_p2, 0); CHECK_EQ_I(q.v8bis_ack, 0);
     /* the bypass the call used: V.8's after the fallback (9.3.1) */
@@ -326,6 +346,10 @@ int main(void)
     printf("qc: v90m_get_qc, V.92 Quick Connect answering\n");
     CHECK_EQ_I((int)sizeof(v90m_qc), (int)(10 * sizeof(int)));
     accepted();
+    level("level_150", -150, -150);
+    level("level_180", -180, -180);
+    level("level_95", -95, -120);
+    level("level_120", -120, -120);     /* the default before 0.9.0 */
     fallback("fallback", 1);
     fallback("fallback_nolapm", 0);
     not_taken("default_mods", 0, V90M_CONN_V90);
