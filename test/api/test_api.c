@@ -219,8 +219,9 @@ static void test_cfg(void)
 #if defined(__x86_64__)
         size_t expect = 106568, was = 118824;
 #elif defined(__arm__)
-        /* 0.8.0 (F15): ARMv5 uClibc and ARMv7 musl under qemu, CI's armv7hf */
-        size_t expect = 106256, was = 118512;
+        /* 0.8.0 (F15): ARMv5 uClibc and ARMv7 musl under qemu, CI's armv7hf;
+         * 0.9.0: 8 more with qc_level_db10 (v90m_cfg 64 -> 68) */
+        size_t expect = 106264, was = 118512;
 #else
         size_t expect = v90m_mem_size(), was = expect + 12000;
 #endif
