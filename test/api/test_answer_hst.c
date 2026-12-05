@@ -190,6 +190,8 @@
  *   rev_quiet   (46) the caller misses our LNA and takes the forward channel
  *               on a quiet line: our back channel waits for its training
  *   rev_splice  (47) the caller's LNA run on after the LT it cuts: taken
+ *   rc_lna_hold (48) the caller's 0x24 with a 40 ms decoder: our LNA has
+ *               HST_REV_DRAIN_MS of ones before our training
  *   flag_after_ones  (45) our switch to the forward channel, 12 times at as
  *               many points of the back channel's frames: every LA we build
  *               from there on reaches the caller (a flag of its own after
@@ -2093,6 +2095,37 @@ static void retrain_by_2R(void)
     bound("the data both ways intact", C.bad == 0 && O.bad == 0 && O.r == C.to_send && C.r > 8000 && O.end_ms < 0);
 }
 
+/* rc_lna_hold (the bench, a2eceec calls 3 and 4, [REC]): holding forward
+ * at 14400, the Courier's 0x24: our LNA, 20 ms of ones, our training at
+ * 9600; three times of three it asked again with the same N(SA) (it never
+ * had that LNA), its receiver did not follow, and none of our LTs got
+ * through. Here the caller's receiver holds its bits 40 ms (hstcall
+ * rx_hold_ms) and loses what it holds at a training: our LNA to its 0x24
+ * must have ones enough after it. Checked: one LN of the caller's, our one
+ * training at 9600, its receiver in data at 9600, the data intact */
+static void rc_lna_hold(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_stats ss;
+    int k = -1, i;
+    hc_defaults(&hc);
+    hc.ln_nsa_fixed = 1; hc.rx_hold_ms = 40;
+    hc.force_kind = 0x20; hc.force_rate_code = 4; hc.force_rate_at_ms = 12000;
+    printf("rc_lna_hold: holding forward at 14400, the caller's 0x24, its decoder 40 ms long\n");
+    rc_call(&hc, &oc, 512, 100000000L, 2213u);
+    run_ms(11900, ended);
+    run_ms(now_ms + 15000, ended);
+    v90m_get_stats(O.m, &ss);
+    for (i = 0; i < RC.ntr; i++) if (RC.tr_ms[i] >= 11900) { k = i; break; }
+    printf("  our trainings after 12 s: %d, code %d; the caller's LNs sent %d; its receiver code %d, state %d; retrains %u\n",
+           k >= 0 ? RC.ntr - k : 0, k >= 0 ? RC.tr_code[k] : 0, HC.mnp.ln_tries, HC.frx.d.code, HC.frx.state, ss.retrains);
+    bound("one training of ours at 9600, the caller's LN once", k >= 0 && RC.ntr - k == 1 && RC.tr_code[k] == 4 && HC.mnp.ln_tries == 1);
+    bound("the caller's receiver in data at 9600", HC.frx.state == HC_FRX_DATA && HC.frx.d.code == 4);
+    rc_data_line();
+    bound("the data both ways intact", C.bad == 0 && O.bad == 0 && C.r > 4000 && O.end_ms < 0);
+}
+
 /* max_up: max_up_bps 9600. The caller's reversal at 14400 (0x16): our LNA,
  * its training, then our 0x24 and its training at 9600; its 0x36 later:
  * an LNA, a count (violations), our 0x24 again */
@@ -2977,7 +3010,7 @@ static void courier_take_ln(void)
     courier_take_run(450, 480, 3911u);
 }
 
-#define NCASES 47
+#define NCASES 48
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -3013,7 +3046,7 @@ static int in_part(int c)
     case 3: return c == RATES_6;
     case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
-    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45 || c == 46 || c == 47;
+    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45 || c == 46 || c == 47 || c == 48;
     default: return 1;
     }
 }
@@ -3071,6 +3104,7 @@ static void run_case(int c)
     case 45: flag_after_ones(); break;
     case 46: rev_quiet(); break;
     case 47: rev_splice(); break;
+    case 48: rc_lna_hold(); break;
     default: break;
     }
 }
@@ -3079,7 +3113,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 46, 47, 41, 42 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 46, 47, 48, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;

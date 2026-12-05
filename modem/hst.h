@@ -826,8 +826,11 @@ enum { HST_XS_NONE = 0, HST_XS_CUT, HST_XS_GAP, HST_XS_WAIT };
                                          (48 symbols, V.17's segment 4) before the first data
                                          bit: the far receiver enters data on them [OURS] */
 
-#define HST_REV_DRAIN_MS   20         /* a rate change by training (0x2R): our granting LNA
-                                         drained, then this of ones, then the training [OURS] */
+#define HST_REV_DRAIN_MS  100         /* a rate change by training (0x2R): our granting LNA
+                                         drained, then this of ones, then the training. A Courier
+                                         took none of three at 20 (bench 2026-12-05, a2eceec calls 3
+                                         and 4, hst-facts "Rate changes"): the training reached its
+                                         decoder before the LNA's end; the reversal's hold [OURS] */
 #define HST_REV_HOLD_MS   100         /* a reversal we grant: our LNA out, then this of the
                                          endpoint's flags before the cut, so that the far decoder
                                          gives the LNA before our carrier stops. A Courier took none

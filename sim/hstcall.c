@@ -1303,6 +1303,20 @@ int16_t hstcall_tick(hstcall_t *c, int16_t rx)
     } else if (c->phase != HC_DROPPED) {
         if (c->role == HC_ROLE_BACK && (c->phase == HC_BACK || c->phase == HC_XWAIT)) {
             nb = hc_frx_tick(&c->frx, x);
+            if (c->cfg.rx_hold_ms > 0) {
+                int st = hc_frx_state(&c->frx), cap = c->cfg.rx_hold_ms * 2400 * (c->fwd_code > 0 ? c->fwd_code : 4) / 1000;
+                if (cap > (int)sizeof c->hq) cap = (int)sizeof c->hq;
+                if (c->hq_st == HC_FRX_DATA && st != HC_FRX_DATA) c->hq_n = 0;     /* lost in the pipeline */
+                c->hq_st = st;
+                for (k = 0; k < nb; k++) {
+                    while (c->hq_n >= cap) {           /* the oldest out to MNP */
+                        mnppeer_rx_bit(&c->mnp, c->hq[c->hq_h]); c->rx_bits++;
+                        c->hq_h = (c->hq_h + 1) % (int)sizeof c->hq; c->hq_n--;
+                    }
+                    c->hq[(c->hq_h + c->hq_n) % (int)sizeof c->hq] = c->frx.bits[k];
+                    c->hq_n++;
+                }
+            } else
             for (k = 0; k < nb; k++) { mnppeer_rx_bit(&c->mnp, c->frx.bits[k]); c->rx_bits++; }
         } else if (c->role == HC_ROLE_FWD) {
             nb = hc_brx_tick(&c->brx, x);

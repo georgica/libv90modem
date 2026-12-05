@@ -366,6 +366,12 @@ typedef struct {
     int     ignore_lna;    /* the first N LNAs to our own LNs are not acted on (as if lost):
                               no reversal, no rate change follows (Task 21's rev_lost) */
     int     lna_splice;    /* mnppeer's lna_splice: its LNA run on after the LT it cuts */
+    int     rx_hold_ms;    /* > 0: its forward receiver's bits reach its MNP this much later, and those
+                              still held when the receiver leaves data mode (a training in data) are
+                              lost: a decoder pipeline longer than our trellis's (its MNP side alone: a
+                              switch by marks is not modelled with it), as a Courier
+                              V.Everything's (hst-facts `Rate changes`, [REC] 2026-12-05: our LNA to
+                              its 0x24 lost 20 ms before our training, three times of three) */
     int     quiet_take_ms; /* > 0, with ignore_lna: an LNA to its own 0x1R so ignored leaves it wanting
                               the forward channel; holding back, it takes it (as at that LNA: its back
                               channel stops, the gap, its training) once the line from us has been
@@ -464,6 +470,8 @@ typedef struct {
     long     bstop_at;     /* ms its back transmitter stops (rev_on_3r_ln), -1 none */
     long     rx_bits;      /* bits given to MNP */
     int      want_fwd;     /* quiet_take_ms: the 0x1R whose LNA it ignored, -1 none */
+    uint8_t  hq[2048];     /* rx_hold_ms: the bits held, a ring */
+    int      hq_h, hq_n, hq_st;   /* ... its head, count; the receiver's state at the last sample */
     double   rxp;          /* quiet_take_ms: the line's power from us, smoothed */
     int      quiet;        /* ... ms it has been under -30 dBm0 */
 } hstcall_t;

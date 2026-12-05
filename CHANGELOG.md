@@ -10,6 +10,17 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier on a2eceec, we holding forward (call 3, 47 s, none of our
+frames reached the caller's host): at 14400, which it had asked for, it
+lost some 80 % of our LTs (9600: some 40 %, losses and the window behind
+them); then it asked 0x24 three times, in calls 3 and 4, and each time
+asked again with the same N(SA): it never had our LNA, which our training
+followed 20 ms after, and its receiver did not follow the training.
+- HST: after our LNA granting a 0x2R, `HST_REV_DRAIN_MS` (100 ms, was 20)
+  of ones before the training, as at a reversal. Test: `test_answer_hst`
+  `rc_lna_hold` (sim/hstcall `rx_hold_ms`, a decoder 40 ms long): before,
+  its LN 5 times and its receiver left at 14400; now once, at 9600.
+
 The resends on the bench (45 to 75 % of our LTs sent again, every call):
 lined up against the Courier's acknowledgements, 0 to 2 a call went again
 after it had acknowledged them. The rest it had lost: some 15 to 20 % of

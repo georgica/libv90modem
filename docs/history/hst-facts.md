@@ -470,6 +470,15 @@ is the type. From the firmware's receive path 8FBB:1892 and frame builders at
   the forward channel at 9600, each costing the rest of the window
   (go-back, nothing kept out of sequence); of our LTs sent again, 0 to 2 a call had been acknowledged
   before. Its LTs to us, on the same line: 1 sent again in 126. [REC]
+- Rates on the bench, our LTs to it (a2eceec call 3, we holding forward):
+  at 9600 some 40 % not taken (losses and the window behind them), at
+  12000 and 14400, which it asked for itself (0x35, 0x36), some 80 %. Its
+  LTs to us at 14400 on the same line: clean. [REC]
+- Its 0x24 (a2eceec calls 3 and 4, 3 of 3): our LNA, 20 ms of ones, our
+  training at 9600; it asked again with the same N(SA) (it never had the
+  LNA) and took none of our LTs after. Ours from then: HST_REV_DRAIN_MS
+  100 ms, as the reversal's hold (`test_answer_hst` `rc_lna_hold`). [REC,
+  OURS]
 - Ours from then: `03 N(R) N(k)` is an LA and the go-back it asks, at once
   (`v42/mnp.c` `usr_short`, counted in `rx_rej`; `test_ec_hst` `rej_03`,
   sim/mnppeer `rej_03`). [OURS]

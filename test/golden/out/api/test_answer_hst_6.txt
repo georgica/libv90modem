@@ -59,7 +59,7 @@ unlock_loop: holding the back channel at 12000, its lock lost every 4 s
   4 at 9600 (the downshift and 3 retrains), then the end: pass
   the end within 30 s of the downshift: pass
   the data intact: pass
-levels -9 dBm0, +100 ppm: reversals 23, rate changes 6 (the caller asked 6), retrains 4; data 11648 to the caller, 12352 to us, 0 wrong
+levels -9 dBm0, +100 ppm: reversals 23, rate changes 5 (the caller asked 5), retrains 3; data 10880 to the caller, 12992 to us, 0 wrong
   every octet delivered both ways, intact; the call up: pass
   reversals and rate changes on the way (2 each at least): pass
 levels -9 dBm0, -100 ppm: reversals 23, rate changes 5 (the caller asked 5), retrains 3; data 10112 to the caller, 13120 to us, 0 wrong
@@ -161,5 +161,11 @@ rev_splice: the caller's LNA run on after the LT it cuts
   its LNA run on after a cut LT: pass
   to the forward channel at that LNA (not taken back), no retrain but the post-agreement one: pass
   the call goes on: pass
-v90m_get_status against the getters: 2057 moments, 0 off
-test_answer_hst: 764 checks, 0 failures
+rc_lna_hold: holding forward at 14400, the caller's 0x24, its decoder 40 ms long
+  our trainings after 12 s: 1, code 4; the caller's LNs sent 1; its receiver code 4, state 3; retrains 2
+  one training of ours at 9600, the caller's LN once: pass
+  the caller's receiver in data at 9600: pass
+  retrains 2, reversals 0; LNs ours 0, last 0x00, the caller's last 0x24, violations 0; data 8064 to the caller, 512 to us, 0 wrong
+  the data both ways intact: pass
+v90m_get_status against the getters: 2089 moments, 0 off
+test_answer_hst: 773 checks, 0 failures
