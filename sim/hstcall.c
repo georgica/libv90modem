@@ -1039,6 +1039,7 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     m.drop_ln = c->cfg.drop_ln;
     m.ln_nsa_fixed = c->cfg.ln_nsa_fixed;
     m.lna_splice = c->cfg.lna_splice;
+    m.no_lna_rate = c->cfg.no_lna_rate;
     m.idle_la_ms = c->cfg.idle_la_ms;
     if (c->cfg.xid_start) {
         /* the streamlined layouts both ways from the start [REC];
@@ -1164,7 +1165,8 @@ static void ln_take(hstcall_t *c, int code)
         c->phase = HC_TURN;
     } else if (kind == 0x20 || kind == 0x30) {
         c->rate_rx = code;                    /* done in hc_bit, after our LNA */
-        if (c->mnp.lna_due || c->lna_going) c->lna_done = -1;
+        if (c->cfg.no_lna_rate) c->lna_done = c->ms;          /* none: from now */
+        else if (c->mnp.lna_due || c->lna_going) c->lna_done = -1;
     }
 }
 

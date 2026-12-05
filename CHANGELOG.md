@@ -10,6 +10,19 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier on 072280f, holding forward (six calls): in five of them our
+0x2R (holding back, after an upshift it did not carry out by marks) stayed
+out for the rest of the call. It carried the 0x2R out (its training at R)
+but never sends an LNA for one, so we sent the LN again every T401 (some
+11 s), and it retrained each time (1.3 s of data stopped, v90d's "the
+caller's signal lost" entries); with our LN out no reversal request of
+ours could go either, so our data had only the 450 bit/s back channel.
+- HST: holding back, the holder's training for our 0x2R/0x3R (the pump's
+  `ln_acted`) and the change done acknowledge that LN: V(SA) moves on, it
+  is not sent again. Test: `test_answer_hst` `retrain_no_lna` (sim/hstcall
+  `no_lna_rate`): before, our LN sent again and the caller trained 4 times
+  in 40 s; now once.
+
 The Courier on a2eceec, we holding forward (call 3, 47 s, none of our
 frames reached the caller's host): at 14400, which it had asked for, it
 lost some 80 % of our LTs (9600: some 40 %, losses and the window behind

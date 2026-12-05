@@ -366,6 +366,7 @@ typedef struct {
     int     ignore_lna;    /* the first N LNAs to our own LNs are not acted on (as if lost):
                               no reversal, no rate change follows (Task 21's rev_lost) */
     int     lna_splice;    /* mnppeer's lna_splice: its LNA run on after the LT it cuts */
+    int     no_lna_rate;   /* mnppeer's no_lna_rate: our 0x2R/0x3R carried out with no LNA, each time */
     int     rx_hold_ms;    /* > 0: its forward receiver's bits reach its MNP this much later, and those
                               still held when the receiver leaves data mode (a training in data) are
                               lost: a decoder pipeline longer than our trellis's (its MNP side alone: a

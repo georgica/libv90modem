@@ -399,7 +399,6 @@ static void mnp_rx_bit(v42ec_t *e, int bit)
 
     if (e->state == V42EC_DISCONNECTED) return;
     if (both || m->framing == 3) {
-        e->hrx.tail_id = m->hst ? 0x07 : 0;     /* the Courier's LNA run on after an LT it cut */
         r = v42hdlc_rx_bit(&e->hrx, bit);
         if (r > 0) { mnp_rx_frame(m, e->hrx.buf, r); v42ec__mnp_sync(e); }
         else if ((r == V42HDLC_RX_BAD_FCS || r == V42HDLC_RX_LONG) && fr == 3) { mnp_rx_bad(m); v42ec__mnp_sync(e); }
@@ -520,6 +519,7 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
             L->agreed = 1;
             L->agreed_rates = m->hst ? m->hst_rates : 0;
             L->back300 = m->hst ? m->back300 : 0;
+            e->hrx.tail_id = m->hst ? 0x07 : 0;   /* the Courier's LNA run on after an LT it cut */
             if (m->hst) {
                 /* v42ec_get_hst_info: the LRs' 0xC0 */
                 e->hinfo.via = V42EC_HST_VIA_LR;

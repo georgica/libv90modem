@@ -167,5 +167,9 @@ rc_lna_hold: holding forward at 14400, the caller's 0x24, its decoder 40 ms long
   the caller's receiver in data at 9600: pass
   retrains 2, reversals 0; LNs ours 0, last 0x00, the caller's last 0x24, violations 0; data 8064 to the caller, 512 to us, 0 wrong
   the data both ways intact: pass
-v90m_get_status against the getters: 2089 moments, 0 off
-test_answer_hst: 773 checks, 0 failures
+retrain_no_lna: holding back, our 0x26 carried out with no LNA
+  our LNs 1 (0x26); the caller's trainings 1; our LN outstanding 0
+  our 0x26 once, the caller's one training, nothing outstanding: pass
+  the data both ways intact: pass
+v90m_get_status against the getters: 2143 moments, 0 off
+test_answer_hst: 783 checks, 0 failures

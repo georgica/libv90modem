@@ -124,6 +124,10 @@ typedef struct {
     int tx_bps, rx_bps;  /* our transmit rate, the far end's: T401 from the formula */
     int drop_ln;         /* the first N LN frames received are lost: neither taken nor
                             acknowledged (a peer deaf to attention; the final review's m2) */
+    int no_lna_rate;     /* HST: an LN of 0x2R or 0x3R gets no LNA, and is taken each time it comes
+                            (a repeat of the same N(SA) too), as a Courier V.Everything holding
+                            forward did: it carried out our 0x26 every time we sent it, LNA never
+                            (hst-facts `Rate changes`, [REC] 2026-12-05) */
     int rej_03;          /* HST, streamlined: the first LT out of sequence after a gap (N(S) past
                             V(R)) gets an LA and straight after it `03 N(R) N(k)` with that LA's
                             N(R) and N(k), once a V(R); the LTs after it in the gap go

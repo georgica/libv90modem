@@ -479,6 +479,15 @@ is the type. From the firmware's receive path 8FBB:1892 and frame builders at
   LNA) and took none of our LTs after. Ours from then: HST_REV_DRAIN_MS
   100 ms, as the reversal's hold (`test_answer_hst` `rc_lna_hold`). [REC,
   OURS]
+- Our 0x2R/0x3R, it holding forward (every call since 5a751bb where it
+  held forward; 072280f calls 1, 2, 3, 5, 6): no LNA ever. Our 0x35 went
+  twice, then our 0x25 (the supersede); it retrained at R for it, and
+  again at each repeat of that LN, every T401 (some 11 s), to the call's
+  end (call 6: its trainings at 101.69, 113.15, 136.16, 159.10 s, each
+  some 50 ms before we decoded our repeat). [REC]
+- Ours from then: the holder's training for our 0x2R/0x3R, the change
+  done, acknowledges it (`v42/mnp.c` `mnp_hst_poll`; `test_answer_hst`
+  `retrain_no_lna`). [OURS]
 - Ours from then: `03 N(R) N(k)` is an LA and the go-back it asks, at once
   (`v42/mnp.c` `usr_short`, counted in `rx_rej`; `test_ec_hst` `rej_03`,
   sim/mnppeer `rej_03`). [OURS]

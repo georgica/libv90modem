@@ -919,6 +919,21 @@ static void hst_attention(mnp_t *m, hst_link_t *L, size_t queued)
     }
 }
 
+/* at an epoch, holding back, our 0x2R/0x3R carried out (the pump saw the
+ * holder's training for it, ln_acted, and the change is done): its
+ * acknowledgement, LNA or none. A Courier V.Everything sends none, and
+ * carried it out again at each T401's repeat (hst-facts `Rate changes`,
+ * [REC] 2026-12-05) */
+static void ln_carried_out(mnp_t *m, hst_link_t *L)
+{
+    if (m->hst_role != HST_ROLE_BACK || !L->ln_acted || ((m->ln_code >> 4) != 2 && (m->ln_code >> 4) != 3)) return;
+    m->vsa++;
+    m->ln_code = -1;
+    m->ln_send = 0;
+    m->ln_t = 0;
+    L->ln_acted = 0;
+}
+
 void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
 {
     int t = ms > 60000u ? 60000 : (int)ms;
@@ -943,6 +958,7 @@ void mnp_hst_poll(mnp_t *m, hst_link_t *L, unsigned ms, size_t queued)
          * other than its R (a retrain or a rate change of another's) */
         if (m->attn_cmp && ((m->attn_rx >> 4) == 1 || (m->attn_rx & 15) != L->fwd_code)) m->attn_cmp = 0;
         m->la_due = 1;          /* the LAs in flight at the switch are lost: acknowledge anew [OURS] */
+        if (m->ln_code >= 0) ln_carried_out(m, L);
         if (L->tx_bps > 0 && L->rx_bps > 0) mnp_set_rates(m, L->tx_bps, L->rx_bps);
         if (m->cap_due == 1 && m->hst_role == HST_ROLE_BACK) m->cap_due = 2;
     }
