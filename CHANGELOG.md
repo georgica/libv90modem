@@ -191,6 +191,17 @@ pair, recorded callers, and one live caller (BinModem 6.2.5, below).
   at 3000, 3200 or 3429; calling, tx. `test_getters_compat` reads 3429 at
   both ends of a V.90 call, and 3200 with `V90M_OPT_V34_NO_3429` at both.
 
+### Changed, answering V.90: a wrong B1 in the start-up is a retrain
+
+Before, more than one bit in eight wrong in the B1 of the start-up's Phase 4
+ended the call (`P34_ERR_B1`, `V90M_STOP_B1`, `V90M_END_FAILED`). Now it is a
+retrain of ours (`V90M_CAUSE_OURS`), as no B1 in 9.4.1's time is. The retrains
+in a row are counted as before: with every B1 wrong the call ends with
+`V90M_END_FAILED` after three. A U.S. Robotics Courier sends such a B1 in about
+one call in forty on a clean line, its E 0.2 to 0.3 s late (why is not known):
+test/fixtures usrb1. This gets round it and does not explain it. V.34's
+start-up (`DX_ERR_B1`) is as it was.
+
 ### Added, either role: V.32bis rate renegotiation (8.1, 8.2)
 
 V.32bis changes its rate without a retrain, as section 8 has it. Before,

@@ -2326,8 +2326,10 @@ static void test_cfg_ranges(void)
         /* the mu-law V.90 caller at 16384 too: clipped, not wrapped; the call
          * connects (since Task 21b: the answerer picks 24000 up; it picked
          * 26400 before and B1 failed) or ends with a defined end code. With
-         * the upstream at 3429 (0.9.0) it ends (end 1); the A-law pair above
-         * connects at 36000 / 24000 there (56000 / 28800 at 3200) */
+         * the upstream at 3429 (0.9.0) its first B1 is wrong and it connects
+         * after one retrain of ours (it ended there, end 1, before a wrong B1 in
+         * the start-up was a retrain); the A-law pair above connects at
+         * 36000 / 24000 there (56000 / 28800 at 3200) */
         int ok = lvl_pair(V90M_MOD_V90 | V90M_MOD_V34, 0, 16384, 40, &sc, &sa);
         printf("  tx_level %d both, V.90 back to back: %s, answerer end %d\n", V90M_TX_LEVEL_MAX,
                ok ? "data mode" : "no data mode", (int)sa.end);

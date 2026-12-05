@@ -851,6 +851,7 @@ typedef enum {
     V90M_CAUSE_FAR,         /* the far modem began it */
     V90M_CAUSE_OURS,        /* ours: a step of a start-up, retrain or renegotiation
                                failed or ran out of time, a failed V.92 start-up,
+                               (0.9.0) a wrong B1 in answering V.90's start-up,
                                HST's training after MNP's agreement, its upshift,
                                the V.90 / V.92 caller's and (0.9.0) V.32bis's
                                renegotiation back up
@@ -1041,8 +1042,9 @@ typedef enum {
                                    (stage V90M_STAGE_RENEG_MP: the caller gone, noise or a
                                    tone in its place) */
     V90M_STOP_B1,               /* the far end's B1 more than one bit in eight wrong, in a
-                                   start-up's Phase 4 (in a renegotiation that is a retrain
-                                   from 0.7.5 on) */
+                                   V.34 start-up's Phase 4 (in a renegotiation that is a
+                                   retrain from 0.7.5 on, answering V.90's start-up from
+                                   0.9.0) */
     V90M_STOP_RATE,             /* no data signalling rate in common, or one that cannot be
                                    set up */
     V90M_STOP_CLEARDOWN_FAR,    /* the far modem cleared down */
