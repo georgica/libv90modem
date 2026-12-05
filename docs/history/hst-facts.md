@@ -906,6 +906,19 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
   ones in place of the endpoint's bits or switches channel, and the
   endpoint, clearing it, sends a flag before its next frame (`test_answer_hst`
   `flag_after_ones`). [OURS]
+- A missed LNA (bench, 2026-12-05, build 5a751bb,
+  `hst-5a751bb-call3-fwd-2026-12-05.cap`, we held forward at 9600): the
+  Courier's LN `06 04 04` at 27.13 s, our LNA `07 04` at 27.18 s, framed
+  like the ones it took (and as fast, 51 ms after its LN); its back channel
+  did not stop (in the reversals it took, it stopped within 80 ms of our
+  LNA, with our carrier). It asked again every 2.5 s to the end, took none
+  of our later LNAs nor delivered our later LTs. Our LD then left the line
+  silent (our carrier off, no back channel) and it trained forward 50 ms
+  after our carrier stopped, and held it 13 s. The same happened on
+  183e45e from 67.99 s (`06 07 04`). [REC]
+- Ours from then: after a grant our back transmitter waits for the far
+  end's training before its preamble (`test_answer_hst` `rev_quiet`).
+  [OURS]
 - At the holder's switch our back receivers' held bits are given, and a back
   receiver losing a lock gives its held bits but for the faded symbols', so
   a frame sent just before a far carrier stop arrives whole (Task 21). [OURS]

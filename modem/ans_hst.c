@@ -676,7 +676,11 @@ static void to_back(answer_t *a, int took)
     h->far_code = h->code;
     h->tw = 0;
     hst_btx_init(&h->btx, back_bps(h), a->cfg.level, back_getbit, a);
-    hst_btx_preamble(&h->btx);
+    /* our back channel once the far end's training is heard (reversal()'s
+     * HST_REV_LISTEN): a Courier that missed our LNA takes the forward
+     * channel when the line from us goes quiet, never while our back
+     * channel is on (hst-facts `Reversal`, [REC] 2026-12-05) */
+    if (took) hst_btx_preamble(&h->btx);
     if (!took) {
         hst_frx_init(&h->frx);
         hst_frx_restore(&h->frx, &h->eq_fwd);
@@ -821,6 +825,8 @@ static void reversal(answer_t *a)
         if (h->cut > (HST_LONG_V17 ? HST_BM_TOFF_ONES : HST_REV_TAIL) || h->rt >= MS(500)) to_back(a, take_heard(h));
         break;
     case HST_REV_LISTEN:
+        if (h->btx.mode == HST_BTX_SILENT && hst_frx_state(&h->frx) >= HST_FRX_AB
+            && hst_frx_state(&h->frx) <= HST_FRX_DATA) hst_btx_preamble(&h->btx);
         /* the far end's training: in data, LTs go again (epoch). Not heard
          * within HST_REV_BOUND_MS (nor training by then, nor in data within
          * HST_REV_BOUND_MS + 2 s): the forward channel taken back, as a

@@ -29,7 +29,8 @@ rev_caller: the caller's backlog: its 0x1R, our LNA, its training
   one reversal: to the back channel: pass
   to the back channel HST_REV_HOLD_MS and V.17's turn-off after our LNA drained: pass
   ones, no host bit, from the cut to the switch: pass
-  there our forward carrier stops, our back transmitter starts at the agreed speed: pass
+  there our forward carrier stops, our back transmitter silent at the agreed speed: pass
+  our back transmitter starts once the caller trains forward, within 3 s: pass
   RATES with tx and rx exchanged: pass
   the caller trains forward at the rate in force, the long training: pass
   reversals 1 (the caller's 1), retrains 1, renegotiations 0; data 2048 of 2048 to the caller, 2048 of 2048 to us, 0 wrong
@@ -66,4 +67,4 @@ recovery: the caller's receiver drops out of data; 2 x T401: our short training
   a retrain: DATA_STOPPED, DATA_MOVING; retrains 2; the caller's receiver at 14400: pass
   retrains 2, reversals 0; LNs ours 0, last 0x00, the caller's last 0x00, violations 0; data 4096 to the caller, 768 to us, 0 wrong
   the data both ways intact, and moving again: pass
-test_answer_hst: 120 checks, 0 failures
+test_answer_hst: 121 checks, 0 failures

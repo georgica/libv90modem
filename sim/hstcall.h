@@ -365,6 +365,13 @@ typedef struct {
                               each on its own, sent at its time once no LN of ours is outstanding */
     int     ignore_lna;    /* the first N LNAs to our own LNs are not acted on (as if lost):
                               no reversal, no rate change follows (Task 21's rev_lost) */
+    int     quiet_take_ms; /* > 0, with ignore_lna: an LNA to its own 0x1R so ignored leaves it wanting
+                              the forward channel; holding back, it takes it (as at that LNA: its back
+                              channel stops, the gap, its training) once the line from us has been
+                              quiet (our forward carrier and our back channel both off) this long, as
+                              a Courier V.Everything did on the bench (hst-facts `Reversal`, [REC]
+                              2026-12-05: it missed our LNA, kept asking, and trained 50 ms after our
+                              forward carrier stopped with no back channel of ours) */
     int     ignore_ln;     /* the first N LNs from the answerer are not acted on (its LNA still goes) */
     int     ld_hold_ms;    /* carrier held this long after the LD has gone (0: 1000: BinModem's ATH holds
                               the line 1000 ms for its LD to get out, hst-facts `Cleardown` [BM]) */
@@ -455,6 +462,9 @@ typedef struct {
     long     ld_off;
     long     bstop_at;     /* ms its back transmitter stops (rev_on_3r_ln), -1 none */
     long     rx_bits;      /* bits given to MNP */
+    int      want_fwd;     /* quiet_take_ms: the 0x1R whose LNA it ignored, -1 none */
+    double   rxp;          /* quiet_take_ms: the line's power from us, smoothed */
+    int      quiet;        /* ... ms it has been under -30 dBm0 */
 } hstcall_t;
 
 void    hstcall_init(hstcall_t *c, const hstcall_cfg *cfg);

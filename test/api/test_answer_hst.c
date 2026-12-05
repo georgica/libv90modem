@@ -66,7 +66,8 @@
  *   rev_caller  (Task 21) the caller's backlog once our data is in: its
  *               0x1R, our LNA; HST_REV_HOLD_MS (100 ms) after it drained, and 20 symbols of
  *               ones from the frame's end (Task 23), our forward carrier
- *               stops and our back transmitter starts at the agreed speed;
+ *               stops; our back transmitter, at the agreed speed, starts
+ *               once the caller's training is heard;
  *               the caller trains forward at the rate in force, the long
  *               training; RATES with tx and rx exchanged, data never
  *               stopped, reversals 1, retrains and renegotiations as
@@ -387,6 +388,8 @@ typedef struct {
     long pre[NREV], sw[NREV];    /* ms: HST_REV_GRANT or HST_REV_GAP entered; the role switched */
     int to[NREV];                /* HST_ROLE_* switched to */
     int ftx_off[NREV], btx_on[NREV], btx_bps[NREV];   /* at the switch */
+    long btx_at[NREV]; int btx_hc[NREV];              /* to back: our back transmitter's start, and
+                                                         whether the caller was training forward then */
     long ones_ms[NREV];          /* to back: ms from the host's last forward bit to the switch (ones) */
     long tr[NREV]; int tr_len[NREV];   /* to forward: our training's start (ms), its S3 */
     int took_back[NREV];         /* to forward without a request: the 3 s bound */
@@ -408,11 +411,15 @@ static void rv_watch(void)
         if (h->rev == HST_REV_TRAIN && RV.n > 0) { RV.tr[RV.n - 1] = now_ms; RV.tr_len[RV.n - 1] = h->ftx.len[2]; }
         RV.last_rev = h->rev;
     }
+    if (RV.n > 0 && h->link.role == HST_ROLE_BACK && RV.btx_at[RV.n - 1] < 0 && h->btx.mode != HST_BTX_SILENT) {
+        RV.btx_at[RV.n - 1] = now_ms; RV.btx_hc[RV.n - 1] = HC.role == HC_ROLE_FWD;
+    }
     if (h->link.role != RV.last_role && RV.n < NREV) {
         int k = RV.n++;
         RV.sw[k] = now_ms; RV.pre[k] = RV.pre_cur; RV.to[k] = h->link.role;
         RV.ftx_off[k] = hst_ftx_seg(&h->ftx) == HST_SEG_OFF;
         RV.btx_on[k] = h->btx.mode != HST_BTX_SILENT; RV.btx_bps[k] = h->btx.bps;
+        RV.btx_at[k] = RV.btx_on[k] ? now_ms : -1; RV.btx_hc[k] = HC.role == HC_ROLE_FWD;
         RV.took_back[k] = h->link.role == HST_ROLE_FWD && h->rev != HST_REV_GAP;
         RV.tr[k] = -1;
         RV.ones_ms[k] = now_ms - O.get_ms;
@@ -1376,8 +1383,9 @@ static int count_ev(int ev, int from) { int i, n = 0; for (i = from; i < O.nev; 
 
 /* the switch k, to the back channel (we granted the caller's 0x1R): HST_REV_HOLD_MS
  * after the LNA drained and the tail's ones (+1 for the ms grid, and the
- * frame that may have begun in them) our forward carrier stops and our back transmitter
- * starts at the agreed speed; RATES there with tx and rx exchanged */
+ * frame that may have begun in them) our forward carrier stops; our back
+ * transmitter, at the agreed speed, silent until the caller's training is
+ * heard, then starts (rev_quiet); RATES there with tx and rx exchanged */
 static void rev_to_back(int k, int code, int back)
 {
     int ie;
@@ -1387,8 +1395,10 @@ static void rev_to_back(int k, int code, int back)
                        : "to the back channel HST_REV_HOLD_MS and 20 symbols of ones after our LNA drained",
           RV.to[k] == HST_ROLE_BACK && RV.pre[k] >= 0 && d >= EXP_SW_LO && d <= EXP_SW_HI);
     bound("ones, no host bit, from the cut to the switch", RV.ones_ms[k] >= EXP_ONES_LO && RV.ones_ms[k] <= EXP_ONES_HI);
-    bound("there our forward carrier stops, our back transmitter starts at the agreed speed",
-          RV.ftx_off[k] && RV.btx_on[k] && RV.btx_bps[k] == back);
+    bound("there our forward carrier stops, our back transmitter silent at the agreed speed",
+          RV.ftx_off[k] && !RV.btx_on[k] && RV.btx_bps[k] == back);
+    bound("our back transmitter starts once the caller trains forward, within 3 s",
+          RV.btx_at[k] > RV.sw[k] && RV.btx_at[k] <= RV.sw[k] + 3000 && RV.btx_hc[k]);
     ie = index_at(V90M_EV_RATES, 0, RV.sw[k], RV.sw[k]);
     bound("RATES with tx and rx exchanged", ie >= 0 && O.ev_tx[ie] == back && O.ev_rx[ie] == 2400 * code);
 }
@@ -1662,6 +1672,39 @@ static void rev_lost(void)
         CHECK_EQ_I(HC.reversals, 1);
         CHECK_EQ_I(ss.retrains, 2);
     }
+}
+
+/* rev_quiet (the bench call on 5a751bb, hst-5a751bb-call3, [REC]): the
+ * Courier's 0x04 granted, our LNA missed (it went on asking every 2.5 s,
+ * its back channel never stopped), while our back channel ran from our
+ * switch; 3 s on we took the forward channel back, and so on to the call's
+ * end. When our LD left the line silent it trained forward 50 ms after our
+ * carrier stopped. Here the caller misses our LNA and takes the forward
+ * channel once the line from us is quiet 80 ms (hstcall quiet_take_ms):
+ * our back channel waits for its training, so it does, and the reversal
+ * completes with no taking back */
+static void rev_quiet(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_stats ss;
+    hc_defaults(&hc);
+    hc.rev_backlog = 64; hc.ignore_lna = 1; hc.quiet_take_ms = 80;
+    printf("rev_quiet: the caller misses our LNA, then trains on a quiet line\n");
+    our_init(&O, &oc);
+    line_init(0, 509u);
+    cal_init_hst(&hc, 2048, 2048, 509u);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(300000L, data_done);
+    v90m_get_stats(O.m, &ss);
+    printf("  switches %d, the first to the %s channel; the caller's reversals %d; retrains %u\n", RV.n,
+           RV.n && RV.to[0] == HST_ROLE_BACK ? "back" : "forward", HC.reversals, ss.retrains);
+    if (verbose) printf("  (switches at %ld and %ld ms)\n", RV.n ? RV.sw[0] : -1L, RV.n >= 2 ? RV.sw[1] : -1L);
+    bound("to the back channel, and the caller took the forward channel: no taking back", RV.n >= 1 && RV.to[0] == HST_ROLE_BACK
+          && HC.reversals >= 1 && ss.retrains == 1 && !(RV.n >= 2 && RV.took_back[1]));
+    bound("the data both ways, intact", C.r == O.to_send && O.r == C.to_send && C.bad == 0 && O.bad == 0 && O.end_ms < 0);
 }
 
 /* holding the back channel, the SNR is the forward receiver's: within 1 dB
@@ -2171,13 +2214,13 @@ static void fallback(void)
     hc_defaults(&hc);
     hc.rev_backlog = 64; hc.rates = (uint8_t)rates_mask(5);
     printf("fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and staying there\n");
-    /* seed 2208: the 15 dB line sits at the 7200 / 4800 edge, and the outcome
+    /* seed 2212: the 15 dB line sits at the 7200 / 4800 edge, and the outcome
      * turns on the noise. 2210 passed with the holder's 20 ms; with
      * HST_REV_HOLD_MS the first reversal moves 80 ms and under 2210 the caller cleared down
-     * (of 2210..2215: 3 passed at 20 ms, 1 at 100). 2208 since the flag
-     * before a frame after our trainings (flag_after_ones) moved the bits:
-     * of 2208..2233, 8 passed before it and 5 after, 2212 no longer */
-    rc_call(&hc, &oc, 100000000L, 2048, 2208u);
+     * (of 2210..2215: 3 passed at 20 ms, 1 at 100). Of 2208..2233, 8
+     * passed before flag_after_ones, 5 after it (2208 for a while), 12
+     * with our back channel waiting for the caller's training (rev_quiet) */
+    rc_call(&hc, &oc, 100000000L, 2048, 2212u);
     C.after_fwd = 1;
     run_ms(60000L, holding_back_data);
     xn_meas = 1;
@@ -2893,7 +2936,7 @@ static void courier_take_ln(void)
     courier_take_run(450, 480, 3911u);
 }
 
-#define NCASES 45
+#define NCASES 46
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2929,7 +2972,7 @@ static int in_part(int c)
     case 3: return c == RATES_6;
     case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
-    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45;
+    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45 || c == 46;
     default: return 1;
     }
 }
@@ -2985,6 +3028,7 @@ static void run_case(int c)
     case 43: courier_take(); break;
     case 44: courier_take_ln(); break;
     case 45: flag_after_ones(); break;
+    case 46: rev_quiet(); break;
     default: break;
     }
 }
@@ -2993,7 +3037,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 41, 42 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 46, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;

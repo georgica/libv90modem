@@ -10,6 +10,22 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier again on 5a751bb, holding the forward channel ourselves (call 3
+of 6, 9600 / 450): at 27.13 s it asked for the forward channel (attention
+0x04) and missed our LNA: its back channel never stopped, and it asked
+again every 2.5 s to the call's end. We switched to the back channel and
+started our back channel at once, waited 3 s and took the forward channel
+back, again and again; its CHAP Response never reached us. When our LD
+left the line silent at the end it trained forward 50 ms after our
+carrier stopped.
+- HST: after we grant a reversal our back transmitter stays silent until
+  the far end's training is heard (AB), then starts its preamble; a far
+  end that missed our LNA but takes the forward channel on a quiet line
+  can now do so. Test: `test_answer_hst` `rev_quiet` (sim/hstcall
+  `quiet_take_ms`); `rev_to_back`'s checks follow (silent at the switch,
+  started once the caller trains). `fallback` back on seed 2212 (of
+  2208..2233, 12 pass now).
+
 The Courier on the build below, with us holding the forward channel (9600 /
 450, 104 s): it acknowledged none of our LTs on its back channel in two of
 the epochs we held forward, and from 65.7 s none at all; PPP stalled. Both

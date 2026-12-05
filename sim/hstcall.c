@@ -1018,7 +1018,7 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     c->role = HC_ROLE_BACK;
     c->fwd_code = open_code(c);
     c->back_bps = c->cfg.start_bps;
-    c->conf_at = -1; c->ln_pend = -1; c->ln_rx = -1; c->lna_done = -1; c->rate_rx = -1; c->bstop_at = -1;
+    c->conf_at = -1; c->ln_pend = -1; c->ln_rx = -1; c->lna_done = -1; c->rate_rx = -1; c->bstop_at = -1; c->want_fwd = -1;
     c->tq1 = c->tq2 = 0;
     hc_btx_init(&c->btx, c->back_bps, c->level, hc_bit, c);
     hc_ftx_init(&c->ftx, c->level, hc_bit, c);
@@ -1226,8 +1226,10 @@ static void every_ms(hstcall_t *c)
         else if (c->ln_out && m->ln_code < 0) {
             int was = c->ln_pend;
             c->ln_pend = -1; c->ln_out = 0;
-            if (c->lnas_ignored < c->cfg.ignore_lna) c->lnas_ignored++;
-            else ln_done(c, was);
+            if (c->lnas_ignored < c->cfg.ignore_lna) {
+                c->lnas_ignored++;
+                if (c->cfg.quiet_take_ms > 0 && (was & 0xF0) == 0x10) c->want_fwd = was;
+            } else ln_done(c, was);
         }
     }
     /* forced requests: request 0 (force_rate_*) and force_more[0..2], each
@@ -1249,6 +1251,16 @@ static void every_ms(hstcall_t *c)
         && hstcall_backlog(c) > c->cfg.rev_backlog && c->ms - c->t_switch >= 2000) {
         c->ln_pend = 0x10 | c->fwd_code;
         mnppeer_send_ln(m, c->ln_pend);
+    }
+    if (c->cfg.quiet_take_ms > 0) {
+        /* -30 dBm0 (0 dBm0 an RMS of 16111): our back channel comes at some
+         * -18, the line with its own echo at some -38 */
+        if (c->rxp < 509.0 * 509.0) c->quiet++; else c->quiet = 0;
+        if (c->want_fwd >= 0 && c->role == HC_ROLE_BACK && c->phase == HC_BACK && c->quiet >= c->cfg.quiet_take_ms) {
+            int was = c->want_fwd;
+            c->want_fwd = -1;
+            ln_done(c, was);
+        }
     }
     if (c->bstop_at >= 0 && c->ms >= c->bstop_at) { hc_btx_stop(&c->btx); c->bstop_at = -1; }
     if (c->phase == HC_GAP && c->ms >= c->t_wait) {
@@ -1297,6 +1309,7 @@ int16_t hstcall_tick(hstcall_t *c, int16_t rx)
         }
     }
     out = hc_btx_tick(&c->btx) + hc_ftx_tick(&c->ftx);
+    if (c->cfg.quiet_take_ms > 0) c->rxp += (x * x - c->rxp) / 64.0;
     c->n++;
     if (c->n % 8 == 0) every_ms(c);
     out = floor(out + 0.5);
