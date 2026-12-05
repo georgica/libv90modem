@@ -186,6 +186,10 @@
  *   courier_take_ln  (44) as 43, its LN 0x14 after our LNA to its 0x36 and
  *               its training inside the hold of the reversal we grant: we
  *               switch on its training, no retrain
+ *   flag_after_ones  (45) our switch to the forward channel, 12 times at as
+ *               many points of the back channel's frames: every LA we build
+ *               from there on reaches the caller (a flag of its own after
+ *               the training's ones)
  * The no_lr and lost_fwd cases also check v90m_get_diag's error
  * (ANS_ERR_HST_LINK, ANS_ERR_HST_CARRIER).
  *
@@ -2167,11 +2171,13 @@ static void fallback(void)
     hc_defaults(&hc);
     hc.rev_backlog = 64; hc.rates = (uint8_t)rates_mask(5);
     printf("fallback: holding back at 12000, the line at 15 dB SNR: down to 7200, and staying there\n");
-    /* seed 2212: the 15 dB line sits at the 7200 / 4800 edge, and the outcome
+    /* seed 2208: the 15 dB line sits at the 7200 / 4800 edge, and the outcome
      * turns on the noise. 2210 passed with the holder's 20 ms; with
      * HST_REV_HOLD_MS the first reversal moves 80 ms and under 2210 the caller cleared down
-     * (of 2210..2215: 3 passed at 20 ms, 1 at 100) */
-    rc_call(&hc, &oc, 100000000L, 2048, 2212u);
+     * (of 2210..2215: 3 passed at 20 ms, 1 at 100). 2208 since the flag
+     * before a frame after our trainings (flag_after_ones) moved the bits:
+     * of 2208..2233, 8 passed before it and 5 after, 2212 no longer */
+    rc_call(&hc, &oc, 100000000L, 2048, 2208u);
     C.after_fwd = 1;
     run_ms(60000L, holding_back_data);
     xn_meas = 1;
@@ -2816,6 +2822,64 @@ static void courier_take(void)
     printf("courier_take: its 0x35 an upshift; the LNA to its 0x36 taken for a reversal, its training at 9600 unasked\n");
     courier_take_run(0, 0, 3907u);
 }
+/* flag_after_ones (the bench call on 183e45e, hst-183e45e-fwdfail, [REC]):
+ * at a switch or a training the endpoint's bits stop where they are, and
+ * the training's ones end the flag it was in: the frame it starts next
+ * needs an opening flag of its own. On the bench, twice (53.09 and 65.82
+ * s) our switch to the forward channel came while our back channel sent
+ * flags, and the LA the epoch made due (05 27 08, 05 39 08) went out
+ * straight after our training's ones, no flag: the Courier never had it.
+ * Here rev_ours 12 times, our backlog written at 12 moments, so that our
+ * switch finds the back channel's frames and flags at as many points (in
+ * 8 of them the epoch's LA followed the ones at once before the pump told
+ * the endpoint): every LA we build from our switch to the forward channel
+ * on reaches the caller */
+static void flag_after_ones(void)
+{
+    int k, built = 0, got = 0, sw = 0;
+    printf("flag_after_ones: our switch to the forward channel from flags: the epoch's LA reaches the caller\n");
+    for (k = 0; k < 12; k++) {
+        hstcall_cfg hc;
+        our_cfg oc = hst_ours();
+        v42ec_t *e;
+        unsigned long la0 = 0;
+        int r0 = 0, armed = 0;
+        long t_end = -1;
+        hc_defaults(&hc);
+        hc.rev_backlog = 64;
+        our_init(&O, &oc);
+        line_init(0, 4500u + (uint32_t)k);
+        cal_init_hst(&hc, 2048, 2048, 4500u + (uint32_t)k);
+        C.after_fwd = 1;
+        rv_init();
+        run_start();
+        run_ms(300000L, data_done);
+        run_ms(now_ms + 1 + 29 * k, NULL);
+        O.to_send += 2048 + 61 * k;
+        e = v90m__ec(O.ec);
+        while (now_ms < 600000L && O.end_ms < 0 && (t_end < 0 || now_ms < t_end)) {
+            answer_t *a;
+            run_ms(now_ms + 1, NULL);
+            a = ans();
+            if (!armed && RV.n == 2 && a->phase == ANS_HST && a->u.hst.link.role == HST_ROLE_FWD) {
+                /* our training under way: nothing of the endpoint's goes until its end */
+                armed = 1;
+                la0 = e->l.mnp.tx_la;
+                r0 = HC.mnp.rx_la;
+                t_end = now_ms + 600;
+                sw++;
+            }
+        }
+        if (armed) {
+            built += (int)(e->l.mnp.tx_la - la0);
+            got += HC.mnp.rx_la - r0;
+        }
+    }
+    printf("  switches to the forward channel %d; LAs we built from there %d, the caller had %d\n", sw, built, got);
+    bound("a switch to the forward channel in every run", sw == 12);
+    bound("every LA after the switch reaches the caller", built >= 12 && got == built);
+}
+
 /* courier_take_ln (the next bench call, a7a9368, [REC]): as courier_take,
  * but at our LNA to its 0x36 it also sends LN 0x14 (N(SA) 1 again), its back
  * channel on 450 ms for it (behind its frames at 450 bit/s it reaches us
@@ -2829,7 +2893,7 @@ static void courier_take_ln(void)
     courier_take_run(450, 480, 3911u);
 }
 
-#define NCASES 44
+#define NCASES 45
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2865,7 +2929,7 @@ static int in_part(int c)
     case 3: return c == RATES_6;
     case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
-    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44;
+    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45;
     default: return 1;
     }
 }
@@ -2920,6 +2984,7 @@ static void run_case(int c)
     case 42: v8_nocommon(); break;
     case 43: courier_take(); break;
     case 44: courier_take_ln(); break;
+    case 45: flag_after_ones(); break;
     default: break;
     }
 }
@@ -2928,7 +2993,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 41, 42 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;

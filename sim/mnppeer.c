@@ -850,6 +850,7 @@ static void on_frame_annex(mnppeer_t *p, const uint8_t *b, int n, int framing)
         if (type == T_LA) {
             nr = form == MNPP_LAYOUT_STD ? b[4] : b[2];
             nk = form == MNPP_LAYOUT_STD ? b[7] : b[3];
+            p->rx_la++;
             if (p->phase == PH_R_LR) { link_up(p, nk); p->last_nr = nr; return; }
             on_la(p, nr, nk);
         } else {

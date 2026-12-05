@@ -499,6 +499,13 @@ static hst_link_t *link_poll_live(v42ec_t *e, int *state, unsigned ms)
         e->t400 = -1;
     }
     L->ep_seen = 1;
+    if (L->tx_break) {
+        /* the pump put ones where our flag was: a flag before the next
+         * frame, which would otherwise open on that broken one
+         * (hst-facts `Reversal`, [REC] 2026-12-04, 183e45e) */
+        L->tx_break = 0;
+        if (e->hdlc_tx_on) v42hdlc_tx_flags(&e->htx, 1);
+    }
     while ((b = hst_pre_get(L)) >= 0) rx_line(e, b, 0);
     e->link_r = L->pre_r;
     if (L->tx_bps > 0 && L->rx_bps > 0 && (L->tx_bps != e->tx_bps || L->rx_bps != e->rx_bps))

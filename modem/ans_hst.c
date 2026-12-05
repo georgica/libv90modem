@@ -128,7 +128,7 @@ static int fwd_getbit(void *u)
     answer_t *a = (answer_t *)u;
     hst_t *h = &a->u.hst;
     int b;
-    if (!a->connected || a->retraining || h->rev == HST_REV_TRAIN || h->cut) return 1;
+    if (!a->connected || a->retraining || h->rev == HST_REV_TRAIN || h->cut) { h->link.tx_break = 1; return 1; }
     b = a->cfg.getbit(a->cfg.user) & 1;
     /* a reversal granted, HST_REV_HOLD_MS over: from the endpoint's first bit
      * between frames on, ones until the switch (a symbol's bits seldom end
@@ -145,7 +145,8 @@ static int fwd_getbit(void *u)
 static int back_getbit(void *u)
 {
     answer_t *a = (answer_t *)u;
-    return a->u.hst.rev != HST_REV_LISTEN ? a->cfg.getbit(a->cfg.user) & 1 : 1;
+    if (a->u.hst.rev == HST_REV_LISTEN) { a->u.hst.link.tx_break = 1; return 1; }
+    return a->cfg.getbit(a->cfg.user) & 1;
 }
 
 /* 0xC0's rates (bit n: code n, 2400n bit/s) for a ceiling in bit/s, 0 none */
@@ -666,6 +667,7 @@ static void to_back(answer_t *a, int took)
     uint8_t bits[HST_BRX_FLUSH];
     int k, n;
     hst_ftx_stop(&h->ftx);
+    h->link.tx_break = 1;                 /* the endpoint's bits go on on the other channel */
     n = hst_brx_flush(&h->det.rx[h->lane], bits);
     for (k = 0; k < n; k++) a->cfg.putbit(a->cfg.user, bits[k]);
     (void)hst_brx_flush(&h->det.rx[1 - h->lane], bits);
@@ -752,6 +754,7 @@ static void to_fwd(answer_t *a, int rev)
 {
     hst_t *h = &a->u.hst;
     hst_btx_stop(&h->btx);
+    h->link.tx_break = 1;                 /* the endpoint's bits go on on the other channel */
     h->far_code = h->frx.code;            /* the far end's forward rate, as last received */
     h->tw = 0;
     if (hst_frx_state(&h->frx) == HST_FRX_DATA) hst_frx_store(&h->frx, &h->eq_fwd);
@@ -787,6 +790,12 @@ static void reversal(answer_t *a)
             /* the requester's training listened for from here (take_rx); a
              * watch whose AB is under way goes on at its code */
             if (!take_heard(h)) take_watch(a, h->link.rev_code);
+        } else if (h->link.role == HST_ROLE_BACK && h->link.rev_lna_sent) {
+            /* an LNA granting a 0x1R that went out once we held back (the
+             * far end took the forward channel first, take_rx, its LN
+             * still in hand): moot, and not to be carried out the next
+             * time we hold forward */
+            h->link.rev_lna_sent = 0;
         } else if (h->link.role == HST_ROLE_BACK && h->link.rev_lna_rx) {
             /* our 0x1R granted: the far end has stopped its forward
              * carrier for our training, so a change of ours or the

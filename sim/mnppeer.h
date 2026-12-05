@@ -222,6 +222,7 @@ typedef struct {
 
     /* counters */
     int rx_lt;                    /* valid LT frames received (any N(S)) */
+    int rx_la;                    /* valid LA frames received */
     int tx_lt;                    /* LT frames sent, first time */
     int tx_retx;                  /* LT frames sent again */
     int rx_ld_reason;             /* reason of the LD received, 0 none */

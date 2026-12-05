@@ -54,7 +54,7 @@ up: our switch by training to 9600 as holder; then holding back, 10 s good: our 
   our 0x35 10 s after the receiver came into data, our first LN: pass
   our 0x36 10 s after the switch to 12000 was in: pass
   the receiver retrained at 12000, then 14400; RATES rx 12000, rx 14400: pass
-  retrains 4, reversals 1; LNs ours 2, last 0x36, the caller's last 0x14, violations 0; data 2048 to the caller, 24192 to us, 0 wrong
+  retrains 4, reversals 1; LNs ours 2, last 0x36, the caller's last 0x14, violations 0; data 2048 to the caller, 24448 to us, 0 wrong
   data stopped for each of the three changes (trainings), not otherwise: pass
   no more LNs (14400 is the top); the data both ways intact, ours all in: pass
   restarts: retrains ours 3 (host 0), far 1; renegotiations 0; the last ours

@@ -891,6 +891,21 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
   unacknowledged octets would ask for a needless reversal before its T401
   (Task 21). sim/hstcall does the same only with `la_after_rev` set (off by
   default: nothing says a Courier does). [OURS]
+- That LA needs an opening flag of its own. On the bench (2026-12-04, build
+  183e45e, `hst-183e45e-fwdfail-2026-12-04.cap`, we held forward at 9600)
+  our switch to the forward channel came twice while our back channel sent
+  flags; our training's ones ended that flag, and the epoch's LA went out
+  straight after them (`05 27 08` at 53.09 s, `05 39 08` at 65.82 s: ones,
+  then `0`, then the LA and its closing flag). The Courier never had it,
+  and in those two epochs it sent no LA for our LTs on its back channel
+  (in the two whose LA it had, it did within 1 s of starting that
+  channel); from 65.7 s it acknowledged nothing and asked for the forward
+  channel (`06 07 04`) every 2.5 s, our LNAs (`07 07`) not acted on, to
+  the call's end. [REC]
+- Ours from then: the pump sets the mailbox's `tx_break` while it puts
+  ones in place of the endpoint's bits or switches channel, and the
+  endpoint, clearing it, sends a flag before its next frame (`test_answer_hst`
+  `flag_after_ones`). [OURS]
 - At the holder's switch our back receivers' held bits are given, and a back
   receiver losing a lock gives its held bits but for the faded symbols', so
   a frame sent just before a far carrier stop arrives whole (Task 21). [OURS]

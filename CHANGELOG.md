@@ -10,6 +10,31 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier on the build below, with us holding the forward channel (9600 /
+450, 104 s): it acknowledged none of our LTs on its back channel in two of
+the epochs we held forward, and from 65.7 s none at all; PPP stalled. Both
+times our switch to the forward channel had come while our back channel
+was between frames (in a flag), and the LA the epoch made due (`05 27 08`
+at 53.09 s, `05 39 08` at 65.82 s) went out straight after our training's
+ones with no opening flag of its own: the flag before the training no
+longer counted, so the Courier never had that LA. In the two epochs whose
+LA got through (a frame cut at the switch had put a flag before it) the
+Courier acknowledged on its back channel within a second of starting it.
+- HST: whenever the pump puts ones where the endpoint's bits were (a
+  training's, a cut's) or switches channel, it sets the mailbox's
+  `tx_break`; the endpoint clears it and sends a flag before its next
+  frame. Test: `test_answer_hst` `flag_after_ones` (sim/mnppeer `rx_la`):
+  before, 4 of the 12 epoch LAs reached the caller; now all 12.
+- HST: an LNA of ours granting a 0x1R that leaves once we hold the back
+  channel (the far end's training heard first, its LN still in hand) no
+  longer starts a reversal the next time we hold forward. The timing this
+  change moves let `courier_take_ln` meet it: 140 ms into our next time
+  holding forward we switched to the back channel for nothing, and took the
+  forward channel back 3 s after that.
+- `test_answer_hst` `fallback`: seed 2208 (2212 now fails; the 15 dB case
+  sits on the 7200 / 4800 edge: of seeds 2208..2233, 8 passed before this
+  change and 5 after).
+
 The Courier on the build below (9600 / 450, 34 s): v90d's PPP stopped
 hearing it 8 s in. At 34.7 s it sent 0x36 and, straight after, 0x14; we
 granted both, and it trained forward 23 ms after our second LNA, inside
