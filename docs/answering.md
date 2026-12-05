@@ -548,7 +548,8 @@ exactly as in 0.7.3.
   is 70 ms of silence and Phase 2 again from Tone B. Ours also comes when
   V.90 has not reached B1 15 s plus five round trips after INFO1a
   (9.4.1; from 0.7.5, and from 0.8.0 before Ri too, where 0.7.4 counted 15 s in each state and then
-  failed), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
+  failed), when the start-up's B1 cannot be decoded (from 0.9.0; 0.8.2 ended
+  the call), and when a renegotiation's B1 cannot be decoded (0.7.4 ended the
   call there, as lost). `v90m_get_data_end` says which check ended a V.34 or
   V.90 call after data mode, and where (`docs/api.md`). Too many retrains
   in a row let a call go with `V90M_END_RETRAIN_FAILED` (`DESIGN.md`,

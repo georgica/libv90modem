@@ -62,7 +62,7 @@ static void start_data(p34a_t *p)
     p->up_rate = pick_up_rate(p);
     c.symbol_rate = (uint16_t)p->cfg.sym_rate; c.data_rate = (uint16_t)p->up_rate;
     c.trellis = p->mp.trellis; c.expanded = p->mp.shaping; c.nonlinear = p->mp.nonlinear;
-    c.scrambler = V34_GPA;
+    c.scrambler = p->data_starts < p->cfg.b1_bad ? V34_GPC : V34_GPA;
     memcpy(c.h, p->mp.h, sizeof c.h);
     if (!p->up_rate || v34_params_init(&p->vpar, &c) != 0) { p->up_rate = 0; unext(p, U_SIL1); return; }
     v34_tx_init(&p->vtx, &p->vpar, p->cfg.getbit, p->cfg.user);

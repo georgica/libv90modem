@@ -44,16 +44,19 @@ void t5_put(void *u, int b) { t5_prbs *p = (t5_prbs *)((void **)u)[1]; p->n++; i
 typedef struct { uint32_t s; long n, bad; } fc_prbs;
 static fc_prbs dsrc, dsink, asrc, asink;
 static p34a_t p34;
-typedef struct { long at, click_at, end_at, bad10, n10; } fc_out;
-static void full_call(answer_t *a, int secs, long click_ms, fc_out *r)
+typedef struct { long at, click_at, end_at, bad10, n10; int rt_seen; } fc_out;
+/* b1_bad: this many of the caller's start-ups send a wrong B1 (p34a_cfg.b1_bad);
+ * the caller follows our retrains */
+static void full_call(answer_t *a, int secs, long click_ms, int b1_bad, fc_out *r)
 {
     static v8call_t v8; static p2a_t p2;
     static void *aio[2], *dio[2];
     v8_menu_t cm; p2a_cfg pc; p34a_cfg qc; answer_cfg ac; channel_t ch;
     uint8_t atx = 0xFF; double ctx = 0;
     long n;
-    int stage = 0;
+    int stage = 0, rt_wait = 0, starts = 0;
 
+    r->rt_seen = 0;
     r->at = r->click_at = r->end_at = -1; r->bad10 = r->n10 = 0;
     chan(&ch);
     memset(&dsrc, 0, sizeof dsrc); memset(&dsink, 0, sizeof dsink);
@@ -102,11 +105,23 @@ static void full_call(answer_t *a, int secs, long click_ms, fc_out *r)
                 qc.dil_n = 8; qc.dil_syms = 1200;
                 qc.Kt = 12; qc.Mt = 4; qc.Kd = 32; qc.Md = 41; qc.up_rates = 0x1FFF;
                 qc.getbit = t5_get; qc.putbit = t5_put; qc.user = aio;
+                qc.b1_bad = starts++ < b1_bad;
                 p34a_init(&p34, &qc);
+                if (starts > 1) {
+                    /* what was under way at the retrain is lost: both ways begin again */
+                    memset(&dsrc, 0, sizeof dsrc); memset(&dsink, 0, sizeof dsink);
+                    memset(&asrc, 0, sizeof asrc); memset(&asink, 0, sizeof asink);
+                    dsrc.s = asink.s = 5; asrc.s = dsink.s = 9;
+                }
                 stage = 2;
             } else if (p2.state == P2A_FAILED) break;
+        } else if (stage == 3) {
+            /* V.90 9.5.2: 70 ms of silence, then Tone A and Phase 2 again */
+            ctx = 0;
+            if (++rt_wait >= 560) { p2a_init_retrain(&p2, &pc); stage = 1; }
         } else {
             ctx = p34a_tick(&p34, atx);
+            if (a->phase == ANS_RETRAIN) { r->rt_seen++; rt_wait = 0; stage = 3; }
         }
         if (r->at < 0 && a->connected) r->at = n;
         if (a->phase == ANS_FAILED) { r->end_at = n; break; }
@@ -255,7 +270,7 @@ int main(void)
     /* 5. the whole V.90 call (full_call) */
     {
         fc_out r;
-        full_call(&a, 16, 0, &r);
+        full_call(&a, 16, 0, 0, &r);
         printf("  answer_v90: full call connected at %.2f s: %d bit/s down, %d bit/s up; "
                "down %ld bits %ld bad, up %ld bits %ld bad\n", r.at / 8000.0, a.bitrate, a.rx_bitrate,
                asink.n, asink.bad, dsink.n, dsink.bad);
@@ -279,11 +294,29 @@ int main(void)
      * is clean, or the call has ended */
     {
         fc_out r;
-        full_call(&a, 30, 2000, &r);
+        full_call(&a, 30, 2000, 0, &r);
         printf("  answer_v90: a click 2 s into data mode: up %ld bits %ld bad, %ld bits %ld bad from 10 s after it; end %d\n",
                dsink.n, dsink.bad, dsink.n - r.n10, dsink.bad - r.bad10, answer_end(&a));
         CHECK(r.at > 0); CHECK(r.click_at > r.at);
         CHECK((dsink.bad == r.bad10 && dsink.n - r.n10 >= 4L * a.rx_bitrate) || answer_end(&a) != ANS_END_NONE);
+    }
+
+    /* 7. the caller's first B1 wrong (test_p34 case 51): one retrain of ours
+     * and the call is up, its data clean. Every B1 wrong: the retrains run
+     * out and the start-up has failed, as one that never got there does */
+    {
+        fc_out r;
+        full_call(&a, 40, 0, 1, &r);
+        printf("  answer_v90: first B1 wrong: %d retrain(s), connected at %.2f s: %d bit/s down, %d up; down %ld bits %ld bad, up %ld bits %ld bad\n",
+               a.retrains, r.at / 8000.0, a.bitrate, a.rx_bitrate, asink.n, asink.bad, dsink.n, dsink.bad);
+        CHECK(r.at > 0); CHECK_EQ_I(r.rt_seen, 1); CHECK_EQ_I(a.retrains, 1);
+        CHECK_EQ_I(a.phase, ANS_V90); CHECK_EQ_I(a.bitrate, 50666);
+        CHECK(dsink.n > 40000); CHECK_EQ_I(dsink.bad, 0);
+        CHECK(asink.n > 100000); CHECK_EQ_I(asink.bad, 0);
+        full_call(&a, 120, 0, 100, &r);
+        printf("  answer_v90: every B1 wrong: %d retrain(s), over at %.2f s, end %d\n", a.retrains, r.end_at / 8000.0, answer_end(&a));
+        CHECK(r.at < 0); CHECK(r.end_at > 0); CHECK_EQ_I(a.retrains, 3);
+        CHECK_EQ_I(answer_end(&a), ANS_END_FAILED);
     }
 
     T_REPORT("answer_v90");

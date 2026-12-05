@@ -51,6 +51,7 @@ typedef struct {
     int shift_ms[2], shift_n;                   /* the caller's stream to us shift_n samples later at each of
                                                    these ms into data mode (a late packet; 0 = none) */
     int ignore_rd;                              /* the caller never answers our Rd in data mode */
+    int b1_bad;                                 /* the caller's first B1 is wrong in its bits (p34a_cfg.b1_bad) */
     int rd_spent;                               /* the engine of a later start-up of a call that has retrained once
                                                    for an unanswered Rd (P34_RD_SPENT, set as the answerer does) */
     int max_up;                                 /* the digital modem's upstream ceiling, bit/s (0: none) */
@@ -120,6 +121,7 @@ static void run(const scen_t *s, out_t *o)
     ac.Kt = 12; ac.Mt = 4; ac.Kd = 32; ac.Md = 41; ac.sr_d = s->sr_d; ac.ld_d = s->ld_d;
     ac.up_rates = 0x1FFF;
     ac.ignore_rd = s->ignore_rd;
+    ac.b1_bad = s->b1_bad;
     ac.getbit = src_bit; ac.putbit = sink_bit; ac.user = &aio;
     p34a_init(&a, &ac);
 
@@ -267,7 +269,7 @@ static void check_good(const scen_t *s, const out_t *o)
 
 /* each run and its checks is a case (test/test.h, t_case_arg); the scenario
  * is set up as the whole program sets it up, whichever case runs */
-#define NCASES 50
+#define NCASES 51
 
 /* spec 4.3: sd_phase48, (our first Sd at our port - the start of the
  * caller's Ja at our port) mod 48, against what the test knows: the
@@ -815,6 +817,23 @@ int main(int argc, char **argv)
         } else {
             CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK(!o.retrain_ours);
             CHECK(o.d_end_at > o.tone_at + 50 * 8 && o.d_end_at < o.tone_at + 200 * 8);
+        }
+    }
+    /* 51. the start-up's B1 clean on the line but wrong in its bits (a U.S.
+     * Robotics Courier, test/fixtures usrb1): a retrain of ours, a step of the
+     * start-up failed, where 0.8.2 ended the call (P34_ERR_B1). The caller's B1
+     * right, the same scenario reaches data mode */
+    for (int k = 0; k < 2; k++) if (T_CASE(only, 51)) {
+        memset(&s, 0, sizeof s);
+        s.rate = 3200; s.cn = 4; s.cd = 7; s.gain = 4000; s.snr_db = 40; s.d_down = s.d_up = 100;
+        s.alaw = 1; s.scr_syms = 100; s.ld_d = 0; s.seconds = 9; s.dil_n = 8;
+        s.b1_bad = k;
+        run(&s, &o); report(k ? "a wrong B1 in the start-up" : "the same, B1 right", &s, &o);
+        if (k) {
+            CHECK_EQ_I(o.state, P34_RETRAIN); CHECK_EQ_I(o.error, 0); CHECK_EQ_I(o.retrain_ours, WHY_OURS);
+            CHECK_EQ_I(o.up_bits, 0);               /* nothing of it delivered */
+        } else {
+            CHECK_EQ_I(o.state, P34_DATA); CHECK_EQ_I(o.up_bad, 0); CHECK(o.up_bits > 10000);
         }
     }
     T_REPORT("p34");
