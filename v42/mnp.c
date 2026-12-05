@@ -483,11 +483,14 @@ static int parse_learn(mnp_t *m, const uint8_t *f, int len, mnp_hdr_t *h)
     return a.type != s.type ? -1 : r;
 }
 
-/* HST, connected, the caller's layout streamlined: the two short frames a
+/* HST, connected, the caller's layout streamlined: the short frames a
  * Courier V.Everything sent on the bench (hst-facts "MNP frames", [REC]),
  * which no streamlined type collides with: an LT of one octet, `N(S)<<4 |
- * 9, octet`, its N(S) the one nearest V(R) with those 4 high bits; and an
- * LA with an LT, `08 N(S) N(R) N(k) octets`. 1 when f was one (acted on) */
+ * 9, octet`, its N(S) the one nearest V(R) with those 4 high bits; an
+ * LA with an LT, `08 N(S) N(R) N(k) octets`; and `03 N(R) N(k)`, which it
+ * sends straight after its LA when an LT of ours is lost (N(R) the last it
+ * took): an LA, and the go-back it asks at once (the LA before it makes it
+ * a repeat), not a T401 or its next LA ~2 s on. 1 when f was one (acted on) */
 static int usr_short(mnp_t *m, const uint8_t *f, int len)
 {
     if (len == 2 && (f[0] & 0x0F) == 0x09) {
@@ -495,6 +498,18 @@ static int usr_short(mnp_t *m, const uint8_t *f, int len)
         if (d >= 8) d -= 16;
         m->heard = 1;
         on_lt(m, (uint8_t)(m->vr + d), f + 1, 1);
+        return 1;
+    }
+    if (len == 3 && f[0] == 0x03) {
+        m->heard = 1;
+        m->rx_rej++;
+        on_la(m, f[1], f[2]);
+        if (m->state == MNP_S_CONNECTED && sent(m) > 0 && m->credit > 0 && m->gb_nr != f[1] && f[1] == m->ack) {
+            if (m->retries >= m->cfg.n400) { finish(m, LD_RETRY, MNP_R_N400); return 1; }
+            m->retries++;
+            m->gb_nr = f[1];
+            m->nxt = (uint8_t)(m->ack + 1);
+        }
         return 1;
     }
     if (len >= 5 && f[0] == 0x08) {

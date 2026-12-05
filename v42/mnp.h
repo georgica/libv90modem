@@ -249,6 +249,7 @@ typedef struct {
 
     /* statistics */
     unsigned long tx_lt, tx_retx, rx_lt, rx_dropped, tx_la, rx_la;
+    unsigned long rx_rej;        /* HST: a Courier's `03 N(R) N(k)` taken (usr_short) */
     unsigned long t401_expiries, rx_bad, rx_unknown, violations;
     int rx_unknown_id;
 } mnp_t;

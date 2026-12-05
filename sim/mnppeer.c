@@ -421,9 +421,18 @@ static void next_frame(mnppeer_t *p)
         int ready = lt_ready(p), half = p->k / 2 > 0 ? p->k / 2 : 1;
         int la = !p->brk_wait
               && (p->la_now
-                  || (p->unacked > 0 && (!ready || p->unacked >= half))      /* A.7.3.3 e, f */
+                  || (p->unacked > 0 && ((!ready && !p->cfg.rej_03) || p->unacked >= half))   /* A.7.3.3 e, f;
+                                                                                               rej_03: k/2 only */
                   || (p->adv_credit == 0 && credit_now(p) > 0));            /* credit back */
-        if (la) { send_la(p, p->framing); return; }
+        if (p->rej_due == 2 && p->layout == MNPP_LAYOUT_STREAM) {
+            /* `03 N(R) N(k)`, straight after its LA (rej_03) */
+            p->rej_due = 0;
+            p->tx_rej++;
+            b[0] = 3; b[1] = (uint8_t)(p->vr - 1); b[2] = (uint8_t)credit_now(p);
+            put_frame(p, b, 3, p->framing);
+            return;
+        }
+        if (la) { send_la(p, p->framing); if (p->rej_due == 1) p->rej_due = 2; return; }
         if (ready) send_lt(p);
     }
 }
@@ -570,7 +579,8 @@ static void bad_frame(mnppeer_t *p, int framing)
     if (!our_framing(p, framing)) return;
     p->rx_bad++;
     if (p->state != MNPP_CONNECTED && p->state != MNPP_IDLE) return;
-    if (p->phase == PH_DATA) p->la_now = 1;                 /* A.7.3.3 a */
+    if (p->phase == PH_DATA && !p->cfg.rej_03) p->la_now = 1;   /* A.7.3.3 a; rej_03: its LA
+                                                               waits for the next good LT */
     else if (p->phase == PH_O_LR) {                          /* A.7.1.2 b */
         if (p->est_tries < p->n400) p->est_t = -1;
     } else if (p->phase == PH_R_LR) {                        /* A.7.1.3 */
@@ -731,6 +741,13 @@ static void on_lt(mnppeer_t *p, uint8_t ns, const uint8_t *info, int len)
         if (p->k == 1) p->la_now = 1;
     } else if (ns == (uint8_t)(p->vr - 1) && !p->dup_seen) {
         p->dup_seen = 1;                                         /* A.7.3.2.2 */
+    } else if (p->cfg.rej_03 && p->hst && (uint8_t)(ns - p->vr) < 128) {
+        /* a gap: one LA and its 03 for this V(R), the rest dropped unanswered */
+        if (p->rej_vr != p->vr + 1) {
+            p->la_now = 1;
+            p->rej_due = 1;
+            p->rej_vr = p->vr + 1;
+        }
     } else {
         p->la_now = 1;
     }

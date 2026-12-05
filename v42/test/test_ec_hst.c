@@ -12,6 +12,7 @@
  * max_up cap; T401 with the back channel's latency; throughput at
  * 14400/450 and 9600/300 (figures under HST_VERBOSE). One line per case. */
 #include <stdint.h>
+#include <stdio.h>
 #include "v42.h"
 #include "hst_link.h"
 #include "../../sim/mnppeer.h"
@@ -934,6 +935,46 @@ static void t401(void)
     printf("t401: 14400/450 %d ms, 9600/450 %d ms, 450/9600 %d ms, 9600/300 %d ms\n", a, b, c, d);
 }
 
+/* rej_03 (the bench, 2026-12-05: hst-facts `MNP frames`, [REC]): a
+ * Courier that loses one of our LTs follows its LA with `03 N(R) N(k)`,
+ * N(R) the last LT it took. Taken as the go-back it asks, our LTs go again
+ * from N(R) + 1 at once, not a T401 or a repeated LA later; the peer
+ * (mnppeer rej_03) at 9600/450 with forward bit errors at 300 per million
+ * (a Courier lost some 18 % of our 66-octet LTs on the bench). Checked:
+ * every 03 met by our going back within 400 ms of its first bit (its
+ * 3 octets at 450 bit/s, the back channel's hold, our LT in hand), the
+ * data intact; the octets delivered and LTs sent again over the 30 s
+ * printed (before: some 2.1 s a loss, 4032 octets, 80 sent again) */
+static void rej_03(void)
+{
+    mnp_peer_cfg pc = peer_bm(0x01);
+    long t0, gaps = 0, sum = 0, worst = 0, last_rej = -1;
+    int rej = 0, waiting = 0;
+    unsigned long retx = 0, g0;
+    pc.rej_03 = 1; pc.idle_la_ms = 1850;
+    hst_setup(pc, 9600, 450, 127, 0x7C, 6);
+    CHECK(connect(8000) > 0);
+    data_reset();
+    fwd_err_ppm = 300;
+    t0 = now;
+    g0 = up_got;
+    while (now - t0 < 30000) {
+        step(); data_step(up_made + 512, 0);
+        if (P.tx_rej != rej) { rej = P.tx_rej; last_rej = now; waiting = 1; retx = E.l.mnp.tx_retx; }
+        if (waiting && E.l.mnp.tx_retx != retx) {
+            long g = now - last_rej;
+            waiting = 0; gaps++; sum += g; if (g > worst) worst = g;
+        }
+    }
+    CHECK_EQ_I(up_bad, 0);
+    CHECK(rej >= 5);
+    CHECK(gaps >= rej - 1);
+    CHECK(worst <= 400);
+    printf("rej_03: the peer's 03 frames %d; our going back after them %ld, %ld ms on average, %ld at worst; "
+           "%lu octets in 30 s, LTs sent again %lu\n", rej, gaps, gaps ? sum / gaps : -1L, worst,
+           up_got - g0, E.l.mnp.tx_retx);
+}
+
 /* throughput, our LTs at the forward rate, the caller's LAs on the back
  * channel with its hold-back: the share of the line's rate delivered, and
  * LTs sent again per LT lost */
@@ -1008,6 +1049,7 @@ int main(void)
     max_up();
     attn_lost();
     attn_stale();
+    rej_03();
     far_ld();
     t401();
     throughput();

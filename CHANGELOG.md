@@ -10,6 +10,19 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The resends on the bench (45 to 75 % of our LTs sent again, every call):
+lined up against the Courier's acknowledgements, 0 to 2 a call went again
+after it had acknowledged them. The rest it had lost: some 15 to 20 % of
+our 66-octet LTs on the forward channel, and each loss costs the rest of
+the window (MNP keeps nothing out of sequence). After each loss it sends
+its LA and `03 N(R) N(k)`; we took the `03` for an unknown frame and went
+back only at its next LA or T401, 1.5 to 3 s later.
+- HST: `03 N(R) N(k)` is an LA and a go-back at once; counted in
+  `v90m_ec_status.rx_rej` for MNP. Test: `test_ec_hst` `rej_03`
+  (sim/mnppeer `rej_03`, a Courier-like receiver; 300 bit errors per
+  million): our going back within 400 ms of each `03`, where it took some
+  2.1 s; 6592 octets in 30 s where 4032 got through before.
+
 The Courier on e388491 (call 1 of 3, we started holding forward; 9600 /
 450): holding forward itself with 246-octet LTs back to back, it got our
 0x1R at 64.6 s, cut the LT in hand and ran its LNA `07 05` on after it

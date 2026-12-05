@@ -14,7 +14,8 @@ max_up: cap code 4: LN 16 granted, then our 24 after the switch; its LN 36: a co
 attn_lost: our LN 25 lost, then the pump's 24: sent again at once, the far end gets 25 then 24, V(SA) in step: 1 1 1 (at 14400/450, 450/9600, 300/9600)
 attn_lost: with ln_acted the next goes at once: 2 LNs, the last 22
 attn_stale: ln_acted cleared by the cap's LN 1; it lost, then the pump's 23: the far end gets 24 then 23, in step 1
+rej_03: the peer's 03 frames 15; our going back after them 14, 214 ms on average, 301 at worst; 6592 octets in 30 s, LTs sent again 159
 far_ld: far_ld 1, peer_ld_reason 255
 t401: 14400/450 2932 ms, 9600/450 3088 ms, 450/9600 11027 ms, 9600/300 3887 ms
 throughput: clean >= 70 % at 14400/450 and 9600/300: yes; bit errors: >= 55 %, at most k sent again per LT lost: yes
-test_ec_hst: 188 checks, 0 failures
+test_ec_hst: 193 checks, 0 failures

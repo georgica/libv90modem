@@ -457,6 +457,22 @@ is the type. From the firmware's receive path 8FBB:1892 and frame builders at
   LT of one octet, its N(S) the one nearest V(R) with those 4 high bits; a
   frame `08` of 5 octets or more is an LA (N(R), N(k)) and then an LT (N(S),
   the rest). `03` stays an unknown frame (counted, not acted on). [OURS]
+- What `03` asks (bench, 2026-12-05, six calls on 183e45e, 5a751bb and
+  e388491, both directions; each of our LTs lined up with its LAs): it comes
+  straight after an LA with the same N(R) and N(k), and its N(R) is the
+  last LT it took before one it lost (30 of 40 named the LT before a lost
+  one; the rest fall where our decode of the call has gaps). It never
+  repeated an LA for each LT out of sequence after the lost one, and
+  acknowledged a bad frame with nothing, so without acting on the `03` we
+  went back only at its next LA with that N(R) (its idle LA, ~1.9 s on)
+  or at T401: 1.5 to 3 s a loss. Our LTs it lost first (not behind another
+  loss): 13 to 41 a call, 12 to 23 % of our LTs, mostly 66-octet ones on
+  the forward channel at 9600, each costing the rest of the window
+  (go-back, nothing kept out of sequence); of our LTs sent again, 0 to 2 a call had been acknowledged
+  before. Its LTs to us, on the same line: 1 sent again in 126. [REC]
+- Ours from then: `03 N(R) N(k)` is an LA and the go-back it asks, at once
+  (`v42/mnp.c` `usr_short`, counted in `rx_rej`; `test_ec_hst` `rej_03`,
+  sim/mnppeer `rej_03`). [OURS]
 - BinModem's standard layouts of LA, LN, LNA and LD follow MNP's published
   parameter form, not the Courier (BF §5). [BM]
 - We send streamlined layouts when HST is agreed and both LRs carry a non-zero

@@ -1035,6 +1035,7 @@ void v42ec_get_status(const v42ec_t *e, v42ec_status_t *st)
         st->rx_frames_bad += m->rx2.bad;
         st->tx_i = m->tx_lt; st->tx_i_retx = m->tx_retx;
         st->rx_i = m->rx_lt; st->rx_i_dropped = m->rx_dropped;
+        st->rx_rej = m->rx_rej;
         st->t401_expiries = m->t401_expiries; st->violations = m->violations;
         st->mnp_framing = m->framing; st->mnp_opt = m->opt;
         st->mnp_streamlined = m->layout == MNP_LAYOUT_STREAM;
