@@ -156,5 +156,10 @@ rev_quiet: the caller misses our LNA, then trains on a quiet line
   switches 1, the first to the back channel; the caller's reversals 1; retrains 1
   to the back channel, and the caller took the forward channel: no taking back: pass
   the data both ways, intact: pass
-v90m_get_status against the getters: 2043 moments, 0 off
-test_answer_hst: 753 checks, 0 failures
+rev_splice: the caller's LNA run on after the LT it cuts
+  switches 2; LNAs it ran on after an LT 1; our frames taken so 1; retrains 1
+  its LNA run on after a cut LT: pass
+  to the forward channel at that LNA (not taken back), no retrain but the post-agreement one: pass
+  the call goes on: pass
+v90m_get_status against the getters: 2057 moments, 0 off
+test_answer_hst: 764 checks, 0 failures

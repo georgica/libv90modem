@@ -1038,6 +1038,7 @@ void hstcall_init(hstcall_t *c, const hstcall_cfg *cfg)
     m.confirm_la_standard = 1;                /* [BM] */
     m.drop_ln = c->cfg.drop_ln;
     m.ln_nsa_fixed = c->cfg.ln_nsa_fixed;
+    m.lna_splice = c->cfg.lna_splice;
     m.idle_la_ms = c->cfg.idle_la_ms;
     if (c->cfg.xid_start) {
         /* the streamlined layouts both ways from the start [REC];

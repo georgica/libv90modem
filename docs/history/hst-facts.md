@@ -919,6 +919,18 @@ As responder (we answer), from Annex A.7.1 (PS §3.1):
 - Ours from then: after a grant our back transmitter waits for the far
   end's training before its preamble (`test_answer_hst` `rev_quiet`).
   [OURS]
+- An LNA run on after a cut LT (bench, 2026-12-05, build e388491,
+  `hst-e388491-call1-fwd-2026-12-05.cap`): the Courier holding forward,
+  its LTs 246 octets (the XID's N401) back to back, our LN `06 05 14` at
+  64.6 s. It cut its LT 7F after 182 octets and sent `07 05` and that
+  LNA's own FCS (`E2 15`) straight after, no flag or abort between, then
+  the closing flag, and stopped its carrier 8 ms later, as after every
+  LNA of its. [REC]
+- Ours from then: on HST our HDLC receiver takes such a tail (a bad-FCS
+  frame ending in `07 N` with a good FCS over those 4 octets) as the LNA
+  (`v42hdlc_rx_t.tail_id`; `test_hdlc` on the recorded bits). [OURS]
+- Its 0x0R requests on e388491: 16 of 16 across three calls were followed
+  by its forward training within 1 s of our LNA. [REC]
 - At the holder's switch our back receivers' held bits are given, and a back
   receiver losing a lock gives its held bits but for the faded symbols', so
   a frame sent just before a far carrier stop arrives whole (Task 21). [OURS]

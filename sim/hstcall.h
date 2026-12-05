@@ -365,6 +365,7 @@ typedef struct {
                               each on its own, sent at its time once no LN of ours is outstanding */
     int     ignore_lna;    /* the first N LNAs to our own LNs are not acted on (as if lost):
                               no reversal, no rate change follows (Task 21's rev_lost) */
+    int     lna_splice;    /* mnppeer's lna_splice: its LNA run on after the LT it cuts */
     int     quiet_take_ms; /* > 0, with ignore_lna: an LNA to its own 0x1R so ignored leaves it wanting
                               the forward channel; holding back, it takes it (as at that LNA: its back
                               channel stops, the gap, its training) once the line from us has been

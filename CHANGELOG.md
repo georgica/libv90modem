@@ -10,6 +10,22 @@ this library's own answering modem, never against a real modem or server.
 
 ## Unreleased (0.9.0)
 
+The Courier on e388491 (call 1 of 3, we started holding forward; 9600 /
+450): holding forward itself with 246-octet LTs back to back, it got our
+0x1R at 64.6 s, cut the LT in hand and ran its LNA `07 05` on after it
+with no flag between, then stopped its carrier. Our receiver dropped the
+whole as a bad FCS, so we never had the grant and stayed on the back
+channel; it waited, silent, for our training, and 5 s on we took the
+forward channel back ("the caller's signal lost"). The caller hung up
+soon after.
+- HDLC: `v42hdlc_rx_t.tail_id` (in existing padding: no size change);
+  when set, a frame failing its FCS whose last four octets are a frame of
+  two with that first octet and a good FCS gives those two (counted in
+  good and resynced). The endpoint sets it to 0x07 (LNA) on HST. Tests:
+  `test_hdlc` `test_tail` (the recorded bits, and random bad frames);
+  `test_answer_hst` `rev_splice` (sim/mnppeer `lna_splice`): before, the
+  reversal was taken back; now it is ours at the LNA.
+
 The Courier again on 5a751bb, holding the forward channel ourselves (call 3
 of 6, 9600 / 450): at 27.13 s it asked for the forward channel (attention
 0x04) and missed our LNA: its back channel never stopped, and it asked

@@ -451,6 +451,19 @@ int mnppeer_tx_bit(mnppeer_t *p)
             return bit;
         case 2:                                     /* body and FCS */
             if (p->tx_ones == 5) { p->tx_ones = 0; return 0; }
+            if (p->cfg.lna_splice && p->lna_due && p->layout == MNPP_LAYOUT_STREAM && p->line_bit == 0
+                && p->line_i >= 2 && p->line_i + 4 < p->line_n && (p->line[0] == T_LT || p->line[0] == 0x08)) {
+                /* the LT cut here, the LNA run on after it */
+                uint8_t a[2];
+                uint16_t c;
+                a[0] = T_LNA; a[1] = p->lna_nr;
+                c = (uint16_t)(crc_x25(0xFFFFu, a, 2) ^ 0xFFFFu);
+                p->line[p->line_i] = a[0]; p->line[p->line_i + 1] = a[1];
+                p->line[p->line_i + 2] = (uint8_t)(c & 0xFFu); p->line[p->line_i + 3] = (uint8_t)(c >> 8);
+                p->line_n = p->line_i + 4;
+                p->lna_due = 0;
+                p->lna_spliced++;
+            }
             bit = (p->line[p->line_i] >> p->line_bit) & 1;
             p->tx_ones = bit ? p->tx_ones + 1 : 0;
             if (++p->line_bit == 8) {

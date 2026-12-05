@@ -124,6 +124,10 @@ typedef struct {
     int tx_bps, rx_bps;  /* our transmit rate, the far end's: T401 from the formula */
     int drop_ln;         /* the first N LN frames received are lost: neither taken nor
                             acknowledged (a peer deaf to attention; the final review's m2) */
+    int lna_splice;      /* HST, streamlined: an LNA owed while an LT is on the line cuts it at
+                            the next octet and goes at once, with no flag between, its own FCS
+                            and the closing flag after it (a Courier V.Everything, hst-facts
+                            `Reversal`, [REC] 2026-12-05); the LT cut is sent again later */
     int ln_nsa_fixed;    /* HST: V(SA) does not step on an LNA, so every LN goes with the
                             first's N(SA) (1), a new attention told only by its code, as a
                             Courier sent 0x35, 0x36 and 0x37 (hst-facts.md `Rate changes`, [REC]) */
@@ -223,6 +227,7 @@ typedef struct {
     /* counters */
     int rx_lt;                    /* valid LT frames received (any N(S)) */
     int rx_la;                    /* valid LA frames received */
+    int lna_spliced;              /* LNAs run on after an LT cut (lna_splice) */
     int tx_lt;                    /* LT frames sent, first time */
     int tx_retx;                  /* LT frames sent again */
     int rx_ld_reason;             /* reason of the LD received, 0 none */

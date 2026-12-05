@@ -187,6 +187,9 @@
  *   courier_take_ln  (44) as 43, its LN 0x14 after our LNA to its 0x36 and
  *               its training inside the hold of the reversal we grant: we
  *               switch on its training, no retrain
+ *   rev_quiet   (46) the caller misses our LNA and takes the forward channel
+ *               on a quiet line: our back channel waits for its training
+ *   rev_splice  (47) the caller's LNA run on after the LT it cuts: taken
  *   flag_after_ones  (45) our switch to the forward channel, 12 times at as
  *               many points of the back channel's frames: every LA we build
  *               from there on reaches the caller (a flag of its own after
@@ -2923,6 +2926,44 @@ static void flag_after_ones(void)
     bound("every LA after the switch reaches the caller", built >= 12 && got == built);
 }
 
+/* rev_splice (the bench call on e388491, hst-e388491-call1, [REC]): the
+ * Courier holding forward, its LTs 246 octets long and back to back, our
+ * 0x1R at 64.6 s: it cut the LT in hand and ran its LNA 07 05 on after it,
+ * no flag between, then stopped its carrier. We dropped the whole as a bad
+ * FCS, never had the grant, and 5 s on took the forward channel back (the
+ * caller's signal lost) while it waited for our training. Here the caller
+ * splices its LNA so (mnppeer lna_splice), streamlined, its data going on
+ * when our backlog asks: the reversal ours by its LNA, no taking back */
+static void rev_splice(void)
+{
+    hstcall_cfg hc;
+    our_cfg oc = hst_ours();
+    v90m_stats ss;
+    v42ec_t *e;
+    hc_defaults(&hc);
+    hc.rev_backlog = 64; hc.send_opt = 1; hc.lna_splice = 1;
+    printf("rev_splice: the caller's LNA run on after the LT it cuts\n");
+    our_init(&O, &oc);
+    line_init(0, 510u);
+    cal_init_hst(&hc, 1L << 20, 2048, 510u);
+    C.after_fwd = 1;
+    rv_init();
+    run_start();
+    run_ms(60000L, holding_back_data);
+    O.to_send += 4096;                                  /* our backlog: our 0x1R, its LT cut by its LNA */
+    while (now_ms < 120000L && O.end_ms < 0 && RV.n < 2) run_ms(now_ms + 1, NULL);
+    run_ms(now_ms + 2000, NULL);
+    v90m_get_stats(O.m, &ss);
+    e = v90m__ec(O.ec);
+    printf("  switches %d; LNAs it ran on after an LT %d; our frames taken so %lu; retrains %u\n", RV.n,
+           HC.mnp.lna_spliced, e->hrx.resynced, ss.retrains);
+    if (verbose) printf("  (switches at %ld and %ld ms; streamlined %d)\n", RV.n ? RV.sw[0] : -1L, RV.n >= 2 ? RV.sw[1] : -1L, e->l.mnp.streamlined);
+    bound("its LNA run on after a cut LT", HC.mnp.lna_spliced >= 1);
+    bound("to the forward channel at that LNA (not taken back), no retrain but the post-agreement one",
+          RV.n >= 2 && RV.to[1] == HST_ROLE_FWD && !RV.took_back[1] && ss.retrains == 1);
+    bound("the call goes on", O.end_ms < 0);
+}
+
 /* courier_take_ln (the next bench call, a7a9368, [REC]): as courier_take,
  * but at our LNA to its 0x36 it also sends LN 0x14 (N(SA) 1 again), its back
  * channel on 450 ms for it (behind its frames at 450 bit/s it reaches us
@@ -2936,7 +2977,7 @@ static void courier_take_ln(void)
     courier_take_run(450, 480, 3911u);
 }
 
-#define NCASES 46
+#define NCASES 47
 /* The program is built as several (make: api_test_answer_hst_<k>, from
  * this file with -DHST_PART=k), so that none runs much over 30 s on
  * x86-64 (the whole set took 187 s; the final review's m7). With no case
@@ -2972,7 +3013,7 @@ static int in_part(int c)
     case 3: return c == RATES_6;
     case 4: return (c >= 2 && c <= 11) || c == 41 || c == 42;
     case 5: return (c >= 12 && c <= 24) || c == 40;
-    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45 || c == 46;
+    case 6: return (c >= 25 && c <= 39) || c == 43 || c == 44 || c == 45 || c == 46 || c == 47;
     default: return 1;
     }
 }
@@ -3029,6 +3070,7 @@ static void run_case(int c)
     case 44: courier_take_ln(); break;
     case 45: flag_after_ones(); break;
     case 46: rev_quiet(); break;
+    case 47: rev_splice(); break;
     default: break;
     }
 }
@@ -3037,7 +3079,7 @@ int main(int argc, char **argv)
 {
     /* the whole set's order; the BinModem profile's (its own, below) */
     static const int order[] = { RATES_23, RATES_45, RATES_6, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
-                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 46, 41, 42 };
+                                 18, 40, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 33, 35, 38, 36, 37, 39, 43, 44, 45, 46, 47, 41, 42 };
     static const int order_bm[] = { RATES_23, RATES_45, RATES_6, 12, 33, 34, 19, 23 };
     int only;
     size_t i;
